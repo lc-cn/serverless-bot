@@ -1,9 +1,8 @@
-import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
+import { listAccessibleBots } from '@/lib/auth/permissions';
 import { DiscordCommandCreator } from '@/components/discord/command-creator';
 
 export default async function DiscordCommandsPage() {
-  const session = await requireAuth();
-  const bots = await listAccessibleBots(session, 'discord');
+  const bots = await listAccessibleBots('discord');
   const simpleBots = bots.map((b) => ({ id: b.id, name: b.name }));
 
   return (

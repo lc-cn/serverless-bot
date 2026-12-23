@@ -6,6 +6,13 @@ import { isBenignMigrationError } from './migration-errors';
 
 type DatabaseSyncCtor = typeof import('node:sqlite').DatabaseSync;
 
+/** node:sqlite 不接受 undefined 和布尔值，而可选字段留空时会传进来 */
+function toBindable(args: any[]): any[] {
+  return args.map((arg) =>
+    arg === undefined ? null : typeof arg === 'boolean' ? Number(arg) : arg
+  );
+}
+
 /**
  * Node.js 22.5+ / 24+ 自带的 `node:sqlite`（SQLite3），本地文件、与 SQLite 方言一致。
  * 环境：`DATABASE_ENGINE=nodejs-sqlite` 且设置 `SQLITE_PATH`（可为 `file:./x.db` 或绝对路径）。
@@ -41,7 +48,7 @@ export class NodeSqliteDbClient implements DbClient {
     const database = await this.open();
     try {
       const stmt = database.prepare(sql);
-      return stmt.all(...args) as T[];
+      return stmt.all(...toBindable(args)) as T[];
     } catch (error) {
       console.error('[DB node-sqlite] Query failed:', { sql, argCount: args.length, error });
       throw error;
@@ -57,7 +64,7 @@ export class NodeSqliteDbClient implements DbClient {
     const database = await this.open();
     try {
       const stmt = database.prepare(sql);
-      const info = stmt.run(...args.map((a) => a ?? null)) as { changes: number };
+      const info = stmt.run(...toBindable(args)) as { changes: number };
       return { changes: Number(info.changes ?? 0) };
     } catch (error) {
       if (!isBenignMigrationError(error)) {

@@ -1,9 +1,8 @@
-import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
+import { listAccessibleBots } from '@/lib/auth/permissions';
 import { QQSettingsClient } from '@/components/qq/settings-client';
 
 export default async function QQSettingsPage() {
-  const session = await requireAuth();
-  const bots = await listAccessibleBots(session, 'qq');
+  const bots = await listAccessibleBots('qq');
   const simpleBots = bots.map((b) => ({ id: b.id, name: b.name }));
 
   return (

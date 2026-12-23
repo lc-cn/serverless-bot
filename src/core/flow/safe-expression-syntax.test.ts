@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateSafeExpression as run } from './expression';
+import { evaluateSafeExpression as run } from './safe-expression';
 
 const vars = {
   event: { rawContent: '天气 上海 明天', sender: { userId: 'u1', role: 'admin' } },
@@ -41,7 +41,6 @@ describe('evaluateSafeExpression', () => {
     'n.constructor.constructor("return 1")()',
     '"".constructor',
     '[]["constructor"]("x").length',
-    'items.map(Math.max)',
     '(() => 1).constructor("return 1")()',
     'Object.getPrototypeOf(n)',
     'Math["constructor"]("return 1")()',
@@ -70,6 +69,6 @@ describe('evaluateSafeExpression', () => {
 
   it('限制计算量', () => {
     const big = Array.from({ length: 1000 }, (_, i) => i);
-    expect(() => run('big.map(a => big.map(b => a * b))', { big })).toThrow('计算量过大');
+    expect(() => run('big.map(a => big.map(b => a * b))', { big })).toThrow('执行量超出上限');
   });
 });

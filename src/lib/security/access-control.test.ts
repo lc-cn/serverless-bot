@@ -51,6 +51,9 @@ const bot = (id: string, ownerId?: string) => ({
 beforeAll(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   await runSqliteMigrations(db);
+  await db.execute(
+    "INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES ('mallory', 'm@example.com', 'm', 1, '', '')",
+  );
 });
 beforeEach(() => as('nobody'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -134,7 +137,7 @@ describe('归属与权限', () => {
   it('不能用已有的 ID 覆盖别人的机器人或流程', async () => {
     as('mallory');
     const r = await botsPost(req({ id: 'enc', name: 'x' }), { params: Promise.resolve({ platform: 'telegram' }) });
-    expect(r.status).toBe(409);
+    expect((await r.json()).bot?.id).not.toBe('enc');
     expect((await storage.getBot('enc'))?.name).toBe('enc');
     const f = await flowsPost(req({ id: 'taken', name: 'f' }));
     expect((await f.json()).flow?.id).not.toBe('taken');

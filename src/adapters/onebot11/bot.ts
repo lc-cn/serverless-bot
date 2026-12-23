@@ -1,5 +1,5 @@
 import { Bot } from '@/core/bot';
-import { outboundFetch } from '@/lib/http/outbound-fetch';
+import { safeFetch } from '@/lib/net/safe-fetch';
 import { Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail, BotConfig } from '@/types';
 
 /**
@@ -26,11 +26,15 @@ export class OneBot11Bot extends Bot {
     if (this.accessToken) {
       headers.Authorization = `Bearer ${this.accessToken}`;
     }
-    const response = await outboundFetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
+    const response = await safeFetch(
+      url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      },
+      { useEnvProxy: true }
+    );
     const text = await response.text();
     let data: { data?: unknown; retcode?: number; status?: string };
     try {

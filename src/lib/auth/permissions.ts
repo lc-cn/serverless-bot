@@ -1,5 +1,5 @@
 import { auth } from './next-auth';
-import { getBot, getBots, hasPermission, hasAnyPermission } from '@/lib/persistence';
+import { getBot, hasPermission, hasAnyPermission, listBotsForConsole } from '@/lib/persistence';
 import { NextResponse } from 'next/server';
 import { jsonApiError } from '@/lib/http/api-wire-error';
 import { pickMessage } from '@/lib/i18n/catalog';
@@ -135,13 +135,30 @@ export function canReadAdapterConfig(session: { user: { permissions?: string[] }
   ]);
 }
 
-/** 当前用户能管理的机器人，规则与 userCanAccessBot 一致 */
-export async function listAccessibleBots(session: ExtendedSession, platform?: string): Promise<BotConfig[]> {
-  const isManager = hasAnyPermission(session.user.permissions || [], ['bots:manage', 'adapters:manage']);
-  const bots = await getBots(isManager ? undefined : session.user.id);
-  return bots.filter(
-    (bot) => (!platform || bot.platform === platform) && userCanAccessBot(session, bot),
+/** 流程、触发器、作业：自己的可以改；没有归属的会作用于所有机器人，只允许流程管理员改 */
+export function userCanEditOwned(
+  session: ExtendedSession,
+  ownerId: string | null | undefined
+): boolean {
+  if (ownerId) return ownerId === session.user.id;
+  return hasPermission(session.user.permissions || [], 'flows:manage');
+}
+
+/** 控制台页面可以展示的机器人，规则与 userCanAccessBot 一致 */
+export async function listAccessibleBots(platform?: string): Promise<BotConfig[]> {
+  const session = await requireAuth();
+  return listBotsForConsole(
+    session.user.id,
+    hasAnyPermission(session.user.permissions || [], ['bots:manage', 'adapters:manage']),
+    platform
   );
+}
+
+/** 控制台页面读取单个机器人；无权访问时按不存在处理 */
+export async function getAccessibleBot(botId: string): Promise<BotConfig | null> {
+  const session = await requireAuth();
+  const bot = await getBot(botId);
+  return userCanAccessBot(session, bot) ? bot : null;
 }
 
 export type BotAccessLevel = 'read' | 'write' | 'admin';

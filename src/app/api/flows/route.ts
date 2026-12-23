@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     const rel = await storage.validateFlowRelationIds(
       flow.triggerIds,
       flow.jobIds,
-      session!.user.id,
+      flow.ownerId,
     );
     if (rel.missingTriggerIds.length > 0 || rel.missingJobIds.length > 0) {
       return NextResponse.json(

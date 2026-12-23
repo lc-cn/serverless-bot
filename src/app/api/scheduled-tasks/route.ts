@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
-import type { ExtendedSession } from '@/types/auth';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import { generateId } from '@/lib/shared/utils';
@@ -53,7 +52,7 @@ export async function POST(req: NextRequest) {
 
     const bot = await storage.getBot(botId);
     if (!bot?.enabled) return NextResponse.json({ error: 'bot_not_found' }, { status: 404 });
-    if (!userCanAccessBot(session as ExtendedSession, bot)) {
+    if (!userCanAccessBot(session!, bot)) {
       return NextResponse.json({ error: 'bot_forbidden' }, { status: 403 });
     }
 

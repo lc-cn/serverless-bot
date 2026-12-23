@@ -19,7 +19,7 @@ vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) 
 vi.mock('@/lib/persistence', () => {
   const api = {
     getBot: async (id: string) => BOTS.find((b) => b.id === id) ?? null,
-    getBots: async (owner?: string) => BOTS.filter((b) => !owner || b.ownerId === owner),
+    listBotsForConsole: async (owner: string) => BOTS.filter((b) => b.ownerId === owner),
     hasPermission: (have: string[], need: string[]) => need.every((p) => have.includes(p)),
     hasAnyPermission: (have: string[], need: string[]) => need.some((p) => have.includes(p)),
   };

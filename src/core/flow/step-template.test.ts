@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { evaluateExpression, interpolate } from './step-template';
+import {
+  evaluateExpression,
+  evaluateTemplatedExpression,
+  getValueByPath,
+  interpolate,
+} from './step-template';
+import { executeConditional, executeSetVariable } from './step-handlers/control';
 import type { JobContext } from './types';
 import type { BotEvent, Flow, Job } from '@/types';
 
@@ -35,5 +41,71 @@ describe('step-template', () => {
   it('interpolate 替换变量', () => {
     const ctx = minimalContext({ name: 'bob' });
     expect(interpolate('hi ${name}', ctx)).toBe('hi bob');
+  });
+});
+
+describe('流程自带的表达式写法', () => {
+  it('Agent 作业按事件类型取文本', () => {
+    const expr =
+      '${event.type === "message" ? event.rawContent : event.type === "request" ? (event.comment || "") : String(event.subType || "")}';
+    const ctx = minimalContext({});
+    (ctx.event as { rawContent: string }).rawContent = '你好 "世界"';
+    expect(interpolate(expr, ctx)).toBe('你好 "世界"');
+  });
+
+  it('message 是 event 的别名', () => {
+    const ctx = minimalContext({});
+    expect(interpolate('${message.messageId}/${event.messageId}', ctx)).toBe('m1/m1');
+  });
+
+  it('bot 只暴露公开字段', () => {
+    const ctx = minimalContext({});
+    Object.assign(ctx.bot, { config: { accessToken: 'token-value' } });
+    expect(getValueByPath(ctx, 'bot.name')).toBe('n');
+    expect(getValueByPath(ctx, 'bot.config.accessToken')).toBeUndefined();
+    expect(interpolate('${JSON.stringify(bot)}', ctx)).not.toContain('token-value');
+  });
+});
+
+describe('聊天内容只作为数据', () => {
+  const step = (config: Record<string, unknown>) =>
+    ({ id: 's', type: 'conditional', name: 's', config, order: 0 }) as never;
+
+  it.each(['" || true || "', "' || true || '", '1 || true', '${flag}', '\\', '`${flag}`'])(
+    '不会改变条件的含义: %s',
+    async (content) => {
+      for (const condition of [
+        '"${content}" === "ok"',
+        "'${content}' === 'ok'",
+        '${content} === "ok"',
+        '`${content}` === "ok"',
+      ]) {
+        const ctx = minimalContext({ content, flag: true });
+        const result = await executeConditional(step({ condition }), ctx);
+        expect(result).toMatchObject({ conditionMet: false });
+      }
+    }
+  );
+
+  it.each(['"${content}" === "ok"', '${content} === "ok"', '`${content}` === "ok"', 'content == "ok"'])(
+    '正常内容照常比较: %s',
+    async (condition) => {
+      const result = await executeConditional(step({ condition }), minimalContext({ content: 'ok' }));
+      expect(result).toMatchObject({ conditionMet: true });
+    }
+  );
+
+  it('数字文本可以直接比较，长编号不丢精度', () => {
+    expect(evaluateTemplatedExpression('${count} + 1', minimalContext({ count: '41' }))).toBe(42);
+    const id = '12345678901234567890';
+    expect(evaluateTemplatedExpression('${id}', minimalContext({ id }))).toBe(id);
+  });
+
+  it('set_variable 保存聊天内容原文，不计算它', async () => {
+    const ctx = minimalContext({ content: 'secret.toUpperCase()', secret: 'abc' });
+    await executeSetVariable(step({ name: 'out', expression: '${content}' }), ctx);
+    expect(ctx.variables.out).toBe('secret.toUpperCase()');
+    await executeSetVariable(step({ name: 'out', expression: '收到：${content}' }), ctx);
+    expect(ctx.variables.out).toBe('收到：secret.toUpperCase()');
   });
 });

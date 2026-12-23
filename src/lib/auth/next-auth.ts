@@ -61,6 +61,7 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         'Google User',
       image: (profile.picture as string | undefined) || (profile.image as string | undefined),
       email,
+      emailVerified: profile.email_verified === true,
     };
   }
 
@@ -72,6 +73,8 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         (profile.name as string) || (profile.login as string) || 'GitHub User',
       image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
       email: profile.email as string | undefined,
+      // GitHub 登录取到的主邮箱可能还没验证，这里无法区分
+      emailVerified: false,
     };
   }
   return {
@@ -83,6 +86,7 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
       'GitLab User',
     image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
     email: profile.email as string | undefined,
+    emailVerified: profile.confirmed_at != null,
   };
 }
 
@@ -140,6 +144,7 @@ async function handleOAuthAccountSignIn(
     existingUser = await storage.createUser({
       name: p.displayName,
       email: p.email,
+      emailVerified: p.email && p.emailVerified ? new Date().toISOString() : undefined,
       image: p.image,
       oauthLinks: [{ provider, providerAccountId: p.externalId, email: p.email }],
       roleIds: [SYSTEM_ROLES.VIEWER.id],

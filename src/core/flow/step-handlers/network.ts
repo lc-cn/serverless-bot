@@ -1,6 +1,25 @@
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
+import { safeFetch } from '@/lib/net/safe-fetch';
 import { interpolate } from '../step-template';
+
+/** call_bot 可调用的方法；其余内部方法和属性不对流程开放 */
+const CALLABLE_BOT_METHODS = new Set([
+  'sendMessage',
+  'sendPrivateMessage',
+  'sendGroupMessage',
+  'sendText',
+  'getUserList',
+  'getUserDetail',
+  'getGroupList',
+  'getGroupDetail',
+  'handleFriendRequest',
+  'handleGroupRequest',
+  'recallMessage',
+  'getLoginInfo',
+  'reply',
+  'replyText',
+]);
 
 function resolveCallApiTimeoutMs(context: JobContext, configMs?: number): number {
   const defaultMs = context.platform?.callApiDefaultTimeoutMs ?? 60_000;
@@ -73,7 +92,7 @@ export async function executeCallApi(
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await safeFetch(url, {
       method,
       headers: headerRecord,
       body,
@@ -133,7 +152,7 @@ export async function executeCallBot(
   };
 
   const bot = context.bot as unknown as Record<string, unknown>;
-  const methodFn = bot[config.method];
+  const methodFn = CALLABLE_BOT_METHODS.has(config.method) ? bot[config.method] : undefined;
 
   if (typeof methodFn !== 'function') {
     throw new Error(`Bot method '${config.method}' not found`);

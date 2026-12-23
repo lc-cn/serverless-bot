@@ -2,8 +2,7 @@ import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft } from 'lucide-react';
-import { getBot } from '@/lib/persistence';
-import { requireAuth, userCanAccessBot } from '@/lib/auth/permissions';
+import { getAccessibleBot } from '@/lib/auth/permissions';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
 import '@/adapters';
 
@@ -12,12 +11,11 @@ interface BotPageProps {
 }
 
 export default async function BotPage({ params }: BotPageProps) {
-  const session = await requireAuth();
   const { platform, bot_id } = await params;
 
-  const bot = await getBot(bot_id);
+  const bot = await getAccessibleBot(bot_id);
 
-  if (!bot || !userCanAccessBot(session, bot)) {
+  if (!bot) {
     return (
       <div className="text-center py-8">
         <h1 className="text-2xl font-bold mb-4">机器人未找到</h1>

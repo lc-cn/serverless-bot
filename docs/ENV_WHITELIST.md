@@ -62,6 +62,7 @@
 | 变量 | 说明 |
 |------|------|
 | `HTTP_PROXY` / `HTTPS_PROXY` | 适配器出站代理（如 Telegram） |
+| `ALLOW_PRIVATE_NETWORK` | 可选；设为 `true` 才允许流程、MCP、LLM 和 OneBot / Milky / Satori 访问内网或本机地址。多人共用的服务不要开启 |
 
 ### 前端公示（可选）
 

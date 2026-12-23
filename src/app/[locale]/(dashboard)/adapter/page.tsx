@@ -1,15 +1,14 @@
 import { getTranslations } from 'next-intl/server';
 import { adapterRegistry } from '@/core';
-import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
+import { listAccessibleBots } from '@/lib/auth/permissions';
 import { AdapterListClient } from '@/components/adapter/adapter-list-client';
 import { FirstVisitOnboardingHint } from '@/components/onboarding/first-visit-onboarding-hint';
 import '@/adapters';
 
 export default async function AdapterHomePage() {
-  const session = await requireAuth();
   const t = await getTranslations('Dashboard.adapter');
   const registeredAdapters = adapterRegistry.getAll();
-  const allBots = await listAccessibleBots(session);
+  const allBots = await listAccessibleBots();
   const botCountByPlatform = allBots.reduce<Record<string, number>>((acc, b) => {
     acc[b.platform] = (acc[b.platform] ?? 0) + 1;
     return acc;
