@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { trustedClientIp } from '@/lib/http/client-ip';
 import { getKvRedis } from '@/lib/kv/kv-runtime';
+import { getPlatformSettings } from '@/lib/platform-settings';
 
 interface Bucket {
   name: string;
@@ -64,4 +65,10 @@ export async function allowFlowRequest(
   perMinute: number
 ): Promise<boolean> {
   return hit([{ name: `flow-${kind}`, subject: ownerId, limit: perMinute, windowSec: 60 }]);
+}
+
+/** 控制台直接调用平台接口时，与流程里的机器人操作共用次数 */
+export async function allowBotAction(ownerId: string): Promise<boolean> {
+  const limit = (await getPlatformSettings()).botActionsPerMinutePerUser;
+  return limit === 0 || allowFlowRequest('bot', ownerId, limit);
 }

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { Bot } from '@/core/bot';
 import en from '@/messages/en.json';
 import zh from '@/messages/zh-CN.json';
@@ -17,8 +17,14 @@ vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefi
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 const safeFetch = vi.hoisted(() => vi.fn(async () => new Response('ok')));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
-const invokeMcpTool = vi.hoisted(() => vi.fn(async () => 'ok'));
-vi.mock('@/lib/mcp/client-runtime', () => ({ invokeMcpTool }));
+const mcp = vi.hoisted(() => ({
+  invokeMcpTool: vi.fn(async () => 'ok'),
+  listMcpToolsOpenAiStyle: vi.fn(async (cfg: { id: string }) => ({
+    tools: [{ type: 'function', function: { name: 'f' } }],
+    router: { f: { serverId: cfg.id, toolName: 'f' } },
+  })),
+}));
+vi.mock('@/lib/mcp/client-runtime', () => mcp);
 
 let data: typeof import('@/lib/persistence/data');
 let create: (kind: string, body?: object) => Promise<{ status: number; body: any }>;
@@ -74,6 +80,11 @@ afterAll(() => {
 
 beforeEach(() => {
   state.user = { id: 'alice', permissions: [] };
+  // 次数按自然分钟计算，固定时间，避免测试跨过整分钟
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it.each(['bots', 'flows', 'triggers', 'jobs'] as const)('%s 到上限后不能再创建', async (kind) => {
@@ -111,26 +122,21 @@ it('能修改平台设置的管理员不受数量限制', async () => {
 });
 
 it('call_api 按机器人归属的用户限制频率，超过后不发请求', async () => {
-  vi.useFakeTimers({ now: 0, toFake: ['Date'] });
-  try {
-    const { flowProcessor } = await import('@/core');
-    const step = { id: 's', type: 'call_api', name: 's', order: 0, config: { url: 'https://example.com/' } };
-    const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
-    const run = async (ownerId: string) => {
-      const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
-      const result = await flowProcessor.runStandaloneJob(job, { id: 'b', ownerId } as unknown as Bot, event);
-      return result.steps[0];
-    };
-    const results = await Promise.all(Array.from({ length: 5 }, () => run('alice')));
-    expect(results.filter((r) => r.success)).toHaveLength(3);
-    expect(safeFetch).toHaveBeenCalledTimes(3);
-    expect((await run('alice')).error).toContain('call_api每分钟最多 3 次');
-    expect((await run('bob')).success).toBe(true);
-    vi.setSystemTime(61_000);
-    expect((await run('alice')).success).toBe(true);
-  } finally {
-    vi.useRealTimers();
-  }
+  const { flowProcessor } = await import('@/core');
+  const step = { id: 's', type: 'call_api', name: 's', order: 0, config: { url: 'https://example.com/' } };
+  const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
+  const run = async (ownerId: string) => {
+    const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
+    const result = await flowProcessor.runStandaloneJob(job, { id: 'b', ownerId } as unknown as Bot, event);
+    return result.steps[0];
+  };
+  const results = await Promise.all(Array.from({ length: 5 }, () => run('alice')));
+  expect(results.filter((r) => r.success)).toHaveLength(3);
+  expect(safeFetch).toHaveBeenCalledTimes(3);
+  expect((await run('alice')).error).toContain('call_api每分钟最多 3 次');
+  expect((await run('bob')).success).toBe(true);
+  vi.setSystemTime(Date.now() + 60_000);
+  expect((await run('alice')).success).toBe(true);
 });
 
 it('机器人操作按用户限制频率，只写变量的步骤不计数', async () => {
@@ -150,24 +156,42 @@ it('机器人操作按用户限制频率，只写变量的步骤不计数', asyn
   expect(sendMessage).toHaveBeenCalledTimes(3);
 });
 
-it('大模型的每一轮和每次 MCP 调用都计数', async () => {
-  const { storage } = await import('@/lib/persistence');
+it('连接 MCP 服务、大模型的每一轮和每次 MCP 调用都计数', async () => {
+  const { savePlatformSettings, getPlatformSettings } = await import('@/lib/platform-settings');
   const registry = await import('@/llm/registry');
   const toolCall = { id: 'c', function: { name: 'f', arguments: '{}' } };
   const chat = vi.fn(async () => ({ content: '', raw: { choices: [{ message: { tool_calls: [toolCall] } }] } }));
   vi.spyOn(registry, 'getLlmAdapter').mockReturnValue({ chat } as never);
-  vi.spyOn(storage, 'getLlmAgentRuntime').mockResolvedValue({
-    vendorKind: 'x', extra: {}, toolsJson: '[{}]', mcpToolRouter: { f: { serverId: 'm', toolName: 'f' } },
+
+  const profile = await data.saveLlmVendorProfile('erin', {
+    vendorKind: 'openai', name: 'p', apiBaseUrl: 'https://example.com', apiKey: 'k',
   } as never);
-  vi.spyOn(storage, 'getLlmMcpServerRuntimeForOwner').mockResolvedValue({} as never);
+  const model = await data.saveLlmVendorModel('erin', { profileId: profile.id, modelId: 'm' } as never);
+  const servers = await Promise.all(
+    ['a', 'b'].map((name) => data.saveLlmMcpServer('erin', { name, url: 'https://example.com/mcp' } as never))
+  );
+  const agent = await data.saveLlmAgent('erin', {
+    name: 'a', configuredModelId: model.id, mcpServerIds: servers.map((x) => x.id),
+  } as never);
 
   const { flowProcessor } = await import('@/core');
-  const step = { id: 's', type: 'llm_agent', name: 's', order: 0, config: { agentId: 'a' } };
+  const step = { id: 's', type: 'llm_agent', name: 's', order: 0, config: { agentId: agent.id } };
   const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
   const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
-  const result = await flowProcessor.runStandaloneJob(job, { id: 'b', ownerId: 'erin' } as unknown as Bot, event);
-  expect(result.steps[0].error).toContain('每分钟最多 3 次');
-  expect([chat.mock.calls.length, invokeMcpTool.mock.calls.length]).toEqual([2, 1]);
+  const run = () =>
+    flowProcessor.runStandaloneJob(job, { id: 'b', ownerId: 'erin' } as unknown as Bot, event);
+  const calls = () =>
+    [mcp.listMcpToolsOpenAiStyle, chat, mcp.invokeMcpTool].map((fn) => fn.mock.calls.length);
+
+  await savePlatformSettings({ ...(await getPlatformSettings()), aiRequestsPerMinutePerUser: 5 });
+  const first = await run();
+  expect(first).toMatchObject({ rateLimited: true });
+  expect(first.error).toContain('每分钟最多 5 次');
+  expect(calls()).toEqual([2, 2, 1]);
+
+  // 次数用完后，MCP 服务也不再连接
+  expect((await run()).rateLimited).toBe(true);
+  expect(calls()).toEqual([2, 2, 1]);
   vi.restoreAllMocks();
 });
 

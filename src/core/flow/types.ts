@@ -36,6 +36,8 @@ export interface StepResult {
   success: boolean;
   data?: unknown;
   error?: string;
+  /** 用户这一分钟的请求次数已用完 */
+  rateLimited?: boolean;
   duration: number;
 }
 
@@ -49,6 +51,8 @@ export interface JobResult {
   error?: string;
   /** 因配置问题没有运行（如 Job 被停用或删除），重试也不会成功 */
   configError?: boolean;
+  /** 因频率上限中断，不重试：重试会从头执行，重复发送前面的消息 */
+  rateLimited?: boolean;
   duration: number;
 }
 

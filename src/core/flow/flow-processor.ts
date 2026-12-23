@@ -450,6 +450,7 @@ export class FlowProcessor {
           executed: true,
           steps: context.stepResults,
           error: `Step '${step.name}' failed: ${result.error}`,
+          rateLimited: result.rateLimited,
           duration: Date.now() - startTime,
         };
       }

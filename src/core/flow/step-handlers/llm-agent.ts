@@ -103,6 +103,7 @@ export async function executeLlmAgent(
   const runtime = await storage.getLlmAgentRuntime(agentId, ownerId, {
     skillInject: injectOpt,
     loadSkillIdsFull,
+    beforeMcpConnect: () => takeFlowRequest('ai', context),
   });
   if (!runtime) {
     throw new Error(`LLM Agent not found or access denied: ${agentId}`);

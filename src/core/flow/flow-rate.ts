@@ -8,6 +8,8 @@ const LABEL: Record<FlowRequestKind, string> = {
   bot: '机器人操作',
 };
 
+export class FlowRateError extends Error {}
+
 /** 流程向外发请求前调用；用户这一分钟的次数用完时抛错 */
 export async function takeFlowRequest(kind: FlowRequestKind, context: JobContext): Promise<void> {
   const limit = context.platform?.perMinute[kind] ?? 0;
@@ -15,7 +17,7 @@ export async function takeFlowRequest(kind: FlowRequestKind, context: JobContext
   // 没有归属的机器人按流程的归属计数，全局流程共用一份
   const payer = context.bot.ownerId || context.flow.ownerId || 'global';
   if (!(await allowFlowRequest(kind, payer, limit))) {
-    throw new Error(`${LABEL[kind]}每分钟最多 ${limit} 次，请稍后再试`);
+    throw new FlowRateError(`${LABEL[kind]}每分钟最多 ${limit} 次，请稍后再试`);
   }
 }
 
