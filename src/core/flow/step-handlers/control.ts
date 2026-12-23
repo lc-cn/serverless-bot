@@ -1,7 +1,7 @@
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
 import { SafeRegex } from '@/lib/shared/safe-regex';
-import { evaluateTemplatedExpression, interpolate } from '../step-template';
+import { evaluateTemplatedExpression, interpolate, isJoinedText } from '../step-template';
 
 export async function executeSetVariable(
   action: FlowAction,
@@ -18,6 +18,9 @@ export async function executeSetVariable(
   if (config.expression) {
     try {
       value = evaluateTemplatedExpression(config.expression, context);
+      if (isJoinedText(config.expression, value, context)) {
+        value = interpolate(config.expression, context);
+      }
     } catch {
       // 不是合法表达式时按普通文本处理，如 `你好 ${name}`
       value = interpolate(config.expression, context);

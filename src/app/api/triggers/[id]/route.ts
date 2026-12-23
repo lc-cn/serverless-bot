@@ -90,7 +90,14 @@ export async function DELETE(
 
     const { id } = await params;
     // 删除 trigger（flow_triggers 关联会通过数据库外键级联删除）
-    await storage.deleteTriggerForUser(id, session!.user.id);
+    const existing = await storage.getTriggerForUser(id, session!.user.id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Trigger not found' }, { status: 404 });
+    }
+    if (!userCanEditOwned(session!, existing.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员删除' }, { status: 403 });
+    }
+    await storage.deleteTrigger(id, existing.ownerId);
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.delete',

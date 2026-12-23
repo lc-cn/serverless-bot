@@ -1017,7 +1017,12 @@
       "configTitle": "机器人配置",
       "secretSaved": "已保存，留空表示不修改",
       "secretCleared": "保存后清除",
-      "secretClear": "清除已保存的内容"
+      "secretClear": "清除已保存的内容",
+      "configUnreadable": "加密密钥已更换，之前保存的配置读不出来，请重新填写。",
+      "unownedTitle": "这个机器人没有归属",
+      "unownedHint": "它只执行全局流程。认领后归你所有，并执行你自己的流程，Webhook 地址不变。",
+      "claim": "认领",
+      "saveFailed": "保存失败，请重试"
     },
     "triggerHub": {
       "title": "触发器管理",

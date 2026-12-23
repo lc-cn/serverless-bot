@@ -10,7 +10,7 @@ import { RegexBudget, SafeRegex } from '@/lib/shared/safe-regex';
  * - 执行量、字符串和数组大小都有上限；正则用线性时间的引擎执行。
  */
 
-const MAX_SOURCE_LENGTH = 8_000;
+export const MAX_SOURCE_LENGTH = 8_000;
 const MAX_STRING_LENGTH = 1_000_000;
 /** 一个值展开成文本后的大致上限，防止反复嵌套同一个数组撑爆内存 */
 const MAX_WEIGHT = 2_000_000;

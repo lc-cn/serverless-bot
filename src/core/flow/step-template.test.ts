@@ -104,6 +104,65 @@ describe('聊天内容只作为数据', () => {
     }
   );
 
+  it.each([
+    ['"${missing}" !== "done"', true],
+    ['`${obj.absent}` === ""', true],
+    ['`你好 ${event.sender.card}`', '你好 '],
+    ['`${obj}`', '{"a":1}'],
+    ['"${event.type === "message" ? "a" : "b"}" === "a"', true],
+    ['list.map(x => `<${x}>`).join("")', '<1><2>'],
+    ['${ids}.toFixed(1)', '12345.0'],
+  ])('沿用原来的取值: %s', (source, expected) => {
+    const ctx = minimalContext({ obj: { a: 1 }, list: [1, 2], ids: '12345' });
+    expect(evaluateTemplatedExpression(source, ctx)).toBe(expected);
+  });
+
+  it('全是数字的列表也能分割', () => {
+    expect(evaluateTemplatedExpression("${ids}.split(',').length", minimalContext({ ids: '12345' }))).toBe(1);
+  });
+
+  it.each([
+    ['${name} - ${city}', '张三 - 北京'],
+    ['${name} | ${city}', '张三 | 北京'],
+    ['${name} [${city}]', '张三 [北京]'],
+    ['${a} | ${b}', 3],
+    ['${a} + ${b}', 3],
+    ['${a} > 0 || ${b} > 5', true],
+    // 查不到、转不成数字都是正常结果，不能存成表达式原文
+    ['users.find(u => u.id === "${name}")', undefined],
+    ['replies["${name}"]', undefined],
+    ['${replies}[${name}]', undefined],
+    ['${replies}.missing', undefined],
+    ['${items}[5]', undefined],
+    ['parseInt("${name}")', NaN],
+    ['${items}.length | 0', 3],
+    ['${name} && ${zero}', 0],
+    ['${name} && ${replies.missing}', undefined],
+    ['${name}[${five}]', undefined],
+    ['${flag} & ${five}', 0],
+    ['${empty} & ${five}', 0],
+    ['${longId} - ${longId}', 0],
+    ['"${name}".length | 0', 2],
+  ])('set_variable 区分文本和算式: %s', async (expression, expected) => {
+    const ctx = minimalContext({
+      name: '张三', city: '北京', a: '1', b: '2', users: [{ id: '1' }], replies: { hi: 'x' }, items: [1, 2, 3],
+      zero: 0, five: 5, flag: 'false', empty: '', longId: '123456789012345678',
+    });
+    await executeSetVariable(step({ name: 'out', expression }), ctx);
+    expect(ctx.variables.out).toBe(expected);
+  });
+
+  it('查不到的人不会通过后面的条件', async () => {
+    const ctx = minimalContext({ id: '9', users: [{ id: '1' }] });
+    await executeSetVariable(
+      step({ name: 'found', expression: 'users.find(u => u.id === "${id}")' }),
+      ctx
+    );
+    expect(await executeConditional(step({ condition: 'found' }), ctx)).toMatchObject({
+      conditionMet: false,
+    });
+  });
+
   it('数字文本可以直接比较，长编号不丢精度', () => {
     expect(evaluateTemplatedExpression('${count} + 1', minimalContext({ count: '41' }))).toBe(42);
     const id = '12345678901234567890';

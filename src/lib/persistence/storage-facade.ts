@@ -12,6 +12,7 @@ export const storage = {
   getBot: data.getBot,
   getBotsByPlatform: data.getBotsByPlatform,
   saveBot: data.saveBot,
+  claimUnownedBot: data.claimUnownedBot,
   deleteBot: data.deleteBot,
 
   // Adapter 配置
@@ -27,21 +28,21 @@ export const storage = {
   getFlowForUser: data.getFlowForUser,
   saveFlow: data.saveFlow,
   validateFlowRelationIds: data.validateFlowRelationIds,
-  deleteFlowForUser: data.deleteFlowForUser,
+  deleteFlow: data.deleteFlow,
 
   // Trigger 配置
   getTriggersForWebhookBot: data.getTriggersForWebhookBot,
   listTriggersForUser: data.listTriggersForUser,
   getTriggerForUser: data.getTriggerForUser,
   saveTrigger: data.saveTrigger,
-  deleteTriggerForUser: data.deleteTriggerForUser,
+  deleteTrigger: data.deleteTrigger,
 
   // Job 配置
   getJobsForWebhookBot: data.getJobsForWebhookBot,
   listJobsForUser: data.listJobsForUser,
   getJobForUser: data.getJobForUser,
   saveJob: data.saveJob,
-  deleteJobForUser: data.deleteJobForUser,
+  deleteJob: data.deleteJob,
 
   listScheduledTasksForUser: data.listScheduledTasksForUser,
   listEnabledScheduledTasks: data.listEnabledScheduledTasks,
@@ -73,6 +74,7 @@ export const storage = {
   createUser: data.createUser,
   updateUser: data.updateUser,
   deleteUser: data.deleteUser,
+  isUnclaimedAccount: data.isUnclaimedAccount,
 
   // LLM Agent
   getLlmAgentsByOwner: data.getLlmAgentsByOwner,

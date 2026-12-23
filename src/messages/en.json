@@ -1017,7 +1017,12 @@
       "configTitle": "Bot configuration",
       "secretSaved": "Saved. Leave blank to keep it",
       "secretCleared": "Will be cleared when you save",
-      "secretClear": "Clear saved value"
+      "secretClear": "Clear saved value",
+      "configUnreadable": "The encryption key has changed, so the saved configuration can't be read. Enter it again.",
+      "unownedTitle": "This bot has no owner",
+      "unownedHint": "It only runs global flows. If you claim it, it becomes yours and runs your flows. Its webhook URL stays the same.",
+      "claim": "Claim",
+      "saveFailed": "Couldn't save. Try again."
     },
     "triggerHub": {
       "title": "Triggers",

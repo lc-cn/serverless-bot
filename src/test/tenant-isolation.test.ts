@@ -167,6 +167,41 @@ describe('机器人', () => {
     expect((await call(bot.GET, 'GET', undefined, params)).status).toBe(200);
   });
 
+  it('管理员可以认领没有归属的机器人，之后执行自己的流程', async () => {
+    await data.saveBot({
+      id: 'old', platform: 'telegram', name: 'O', enabled: true, config: { a: 1 }, createdAt: 0, updatedAt: 0,
+    });
+    const params = { ...telegram, bot_id: 'old' };
+    expect((await call(bot.PUT, 'PUT', { claim: true }, params)).status).toBe(403);
+    state.user = admin;
+    expect((await call(bot.PUT, 'PUT', { claim: true }, params)).status).toBe(200);
+    expect(await data.getBot('old')).toMatchObject({ ownerId: 'admin', config: { a: 1 } });
+    expect(await data.claimUnownedBot('old', 'bob')).toBe(false);
+  });
+
+  it('加密密钥变更后仍能列出、重新填写和删除', async () => {
+    const created = await createBot();
+    const params = { ...telegram, bot_id: created.id };
+    vi.stubEnv('NEXTAUTH_SECRET', 'another-secret');
+    try {
+      expect((await call(bots.GET, 'GET', undefined, telegram)).status).toBe(200);
+      expect((await call(bot.PUT, 'PUT', { enabled: false, config: {} }, params)).status).toBe(200);
+      expect(await data.getBot(created.id)).toMatchObject({ configUnreadable: true, enabled: false });
+
+      vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
+      expect((await data.getBot(created.id))?.config).toEqual({ accessToken: 'alice-token' });
+
+      vi.stubEnv('NEXTAUTH_SECRET', 'another-secret');
+      await call(bot.PUT, 'PUT', { config: { accessToken: 'again' } }, params);
+      const saved = await data.getBot(created.id);
+      expect(saved?.config).toEqual({ accessToken: 'again' });
+      expect(saved?.configUnreadable).toBeUndefined();
+      expect((await call(bot.DELETE, 'DELETE', undefined, params)).status).toBe(200);
+    } finally {
+      vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
+    }
+  });
+
   it('定时任务不能使用对方的机器人', async () => {
     const created = await createBot();
     state.user = bob;
@@ -204,7 +239,7 @@ describe.each(['flows', 'triggers', 'jobs'] as const)('%s', (kind) => {
     state.user = bob;
     expect((await call(item.GET, 'GET', undefined, { id: created.id })).status).toBe(404);
     expect((await call(item.PUT, 'PUT', { name: 'x' }, { id: created.id })).status).toBe(404);
-    await call(item.DELETE, 'DELETE', undefined, { id: created.id });
+    expect((await call(item.DELETE, 'DELETE', undefined, { id: created.id })).status).toBe(404);
     const seen = (await call(list.GET, 'GET')).body[kind] as Array<{ id: string }>;
     expect(seen.map((x) => x.id)).not.toContain(created.id);
     expect((await create({ id: created.id })).id).not.toBe(created.id);
@@ -221,6 +256,7 @@ describe.each(['flows', 'triggers', 'jobs'] as const)('%s', (kind) => {
     // 全局流程只能引用全局作业
     if (created.jobIds) await db.execute('UPDATE jobs SET owner_id = NULL WHERE id = ?', created.jobIds);
     expect((await call(item.PUT, 'PUT', { name: 'x' }, { id: created.id })).status).toBe(403);
+    expect((await call(item.DELETE, 'DELETE', undefined, { id: created.id })).status).toBe(403);
     state.user = admin;
     expect((await call(item.PUT, 'PUT', { name: 'x' }, { id: created.id })).status).toBe(200);
     const row = await db.queryOne<{ owner_id: string | null }>(
@@ -228,6 +264,8 @@ describe.each(['flows', 'triggers', 'jobs'] as const)('%s', (kind) => {
       [created.id]
     );
     expect(row?.owner_id ?? null).toBeNull();
+    expect((await call(item.DELETE, 'DELETE', undefined, { id: created.id })).status).toBe(200);
+    expect((await call(item.GET, 'GET', undefined, { id: created.id })).status).toBe(404);
   });
 });
 
@@ -254,7 +292,8 @@ it('步骤编号和别人重复时不影响双方', async () => {
 it('预设作业不能被普通用户删除', async () => {
   const preset = (await data.listJobsForUser('alice')).find((j) => j.ownerId === '__preset__');
   expect(preset).toBeDefined();
-  await call(owned.jobs.item.DELETE, 'DELETE', undefined, { id: preset!.id });
+  const res = await call(owned.jobs.item.DELETE, 'DELETE', undefined, { id: preset!.id });
+  expect(res.status).toBe(403);
   expect(await data.getJobForUser(preset!.id, 'alice')).not.toBeNull();
 });
 
@@ -427,4 +466,54 @@ it('不能用对方的机器人发消息', async () => {
   state.user = bob;
   const body = { platform: 'telegram', bot_id: created.id, text: 'hi', peer_id: '1', peer_type: 'private' };
   expect((await call(send.POST, 'POST', body)).status).toBe(403);
+});
+
+it('删除 Agent、模型、技能和工具不影响对方，也不能删除预设', async () => {
+  const profile = await data.saveLlmVendorProfile('alice', {
+    vendorKind: 'openai', name: 'p', apiBaseUrl: 'https://example.com', apiKey: 'k',
+  });
+  const model = await data.saveLlmVendorModel('alice', { profileId: profile.id, modelId: 'm' });
+  const skill = await data.saveLlmSkill('alice', { name: 's', content: 'c' });
+  const tool = await data.saveLlmTool('alice', { name: 't', definitionJson: '{}' });
+  const agent = await data.saveLlmAgent('alice', {
+    name: 'a', configuredModelId: model.id, skillIds: [skill.id], toolIds: [tool.id],
+  });
+  const before = await data.getLlmAgentForOwner(agent.id, 'alice');
+  expect(before).toMatchObject({ configuredModelId: model.id });
+
+  expect(await data.deleteLlmAgent(agent.id, 'bob')).toBe(false);
+  expect(await data.deleteLlmVendorModel(model.id, 'bob')).toBe(false);
+  expect(await data.deleteLlmVendorProfile(profile.id, 'bob')).toBe(false);
+  expect(await data.deleteLlmSkill(skill.id, 'bob')).toBe(false);
+  expect(await data.deleteLlmTool(tool.id, 'bob')).toBe(false);
+  expect(await data.getLlmAgentForOwner(agent.id, 'alice')).toEqual(before);
+
+  const preset = (await data.getLlmSkillsByOwner('bob')).find((x) => x.ownerId === '__preset__');
+  expect(await data.deleteLlmSkill(preset!.id, 'bob')).toBe(false);
+  expect(await data.getLlmSkillForOwner(preset!.id, 'bob')).not.toBeNull();
+
+  expect(await data.deleteLlmVendorModel(model.id, 'alice')).toBe(true);
+  expect(await data.deleteLlmAgent(agent.id, 'alice')).toBe(true);
+});
+
+it('删除用户时一并删除其数据，不会变成所有人可见', async () => {
+  await db.execute(
+    "INSERT INTO users (id, name, is_active, created_at, updated_at) VALUES ('leaver', 'l', 1, '2026-01-01', '2026-01-01')",
+    []
+  );
+  state.user = { id: 'leaver', permissions: viewer };
+  const created = await createBot();
+  const jobId = await createJob();
+  const flow = (await call(owned.flows.list.POST, 'POST', { name: 'f', jobIds: [jobId] })).body.flow;
+  const skill = await data.saveLlmSkill('leaver', { name: 's', content: 'c' });
+  await data.deleteUser('leaver');
+  expect(await db.queryOne('SELECT id FROM llm_skills WHERE id = ?', [skill.id])).toBeNull();
+  expect(await data.getBot(created.id)).toBeNull();
+  expect(await data.getJobForUser(jobId, 'bob')).toBeNull();
+  expect(await data.getFlowForUser(flow.id, 'bob')).toBeNull();
+});
+
+it('预设资源库不能当作用户删除', async () => {
+  expect(await data.deleteUser('__preset__')).toBe(false);
+  expect((await data.listJobsForUser('alice')).some((j) => j.ownerId === '__preset__')).toBe(true);
 });

@@ -59,11 +59,25 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    // 没有归属的机器人只执行全局流程；管理员可以认领，之后执行自己的流程
+    const claimed = body.claim === true && !existing.ownerId;
+    if (claimed) {
+      if (!(await storage.claimUnownedBot(botId, session!.user.id))) {
+        return NextResponse.json({ error: '机器人已有归属' }, { status: 409 });
+      }
+      existing.ownerId = session!.user.id;
+    }
+
+    const config = mergeBotConfig(existing.platform, existing.config, body.config ?? {});
+    // 配置读不出来时，表单提交的空配置不算重新填写
+    const refilled = Object.values(config).some((v) => v !== '' && v !== null);
+
     const botConfig = {
       ...existing,
+      configUnreadable: (existing.configUnreadable && !refilled) || undefined,
       name: body.name ?? existing.name,
       enabled: body.enabled ?? existing.enabled,
-      config: mergeBotConfig(existing.platform, existing.config, body.config ?? {}),
+      config,
       updatedAt: Date.now(),
     };
 
@@ -74,7 +88,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       action: 'bot.update',
       entityType: 'bot',
       entityId: botId,
-      payload: { platform, name: botConfig.name, enabled: botConfig.enabled },
+      payload: { platform, name: botConfig.name, enabled: botConfig.enabled, ...(claimed ? { claimed } : {}) },
       request,
     });
 
