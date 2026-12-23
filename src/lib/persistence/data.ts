@@ -35,6 +35,7 @@ import { parseVendorProfileExtraJson, type LlmVendorHttpOptions } from '@/llm/ve
 import { normalizeTriggerScope } from '@/lib/trigger/trigger-scope';
 import type { TriggerScope } from '@/types';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
+import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 import { PRESET_LIBRARY_OWNER_ID } from '@/lib/preset-library';
 import { parseAgentMemoryFromExtra } from '@/lib/llm/agent-memory-config';
 
@@ -50,7 +51,7 @@ export async function getBots(ownerId?: string): Promise<BotConfig[]> {
     platform: row.platform,
     name: row.name,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `bots:${row.id}`),
     ownerId: row.owner_id || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -65,7 +66,7 @@ export async function getBot(id: string): Promise<BotConfig | null> {
     platform: row.platform,
     name: row.name,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `bots:${row.id}`),
     ownerId: row.owner_id || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -83,7 +84,7 @@ export async function getBotsByPlatform(platform: string, ownerId?: string): Pro
     platform: row.platform,
     name: row.name,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `bots:${row.id}`),
     ownerId: row.owner_id || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -97,7 +98,7 @@ export async function saveBot(bot: BotConfig): Promise<void> {
     bot.platform,
     bot.name,
     bot.enabled ? 1 : 0,
-    JSON.stringify(bot.config),
+    sealJson(bot.config, `bots:${bot.id}`),
     bot.ownerId || null,
     now,
     now,
@@ -116,7 +117,7 @@ export async function getAdapters(): Promise<AdapterConfig[]> {
     name: row.name,
     description: row.description,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `adapters:${row.platform}`),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
@@ -130,7 +131,7 @@ export async function getAdapter(platform: string): Promise<AdapterConfig | null
     name: row.name,
     description: row.description,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `adapters:${row.platform}`),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -143,7 +144,7 @@ export async function saveAdapter(adapter: AdapterConfig): Promise<void> {
     adapter.name,
     adapter.description,
     adapter.enabled ? 1 : 0,
-    JSON.stringify(adapter.config),
+    sealJson(adapter.config, `adapters:${adapter.platform}`),
     now,
     now,
   ]);
@@ -292,15 +293,16 @@ export async function saveFlow(flow: Flow): Promise<void> {
 export async function validateFlowRelationIds(
   triggerIds: string[],
   jobIds: string[],
+  userId: string,
 ): Promise<{ missingTriggerIds: string[]; missingJobIds: string[] }> {
   const missingTriggerIds: string[] = [];
   for (const id of triggerIds) {
-    const row = await db.queryOne<{ id: string }>('SELECT id FROM triggers WHERE id = ?', [id]);
+    const row = await db.queryOne<{ id: string }>('SELECT id FROM triggers WHERE id = ? AND (owner_id IS NULL OR owner_id = ?)', [id, userId]);
     if (!row) missingTriggerIds.push(id);
   }
   const missingJobIds: string[] = [];
   for (const id of jobIds) {
-    const row = await db.queryOne<{ id: string }>('SELECT id FROM jobs WHERE id = ?', [id]);
+    const row = await db.queryOne<{ id: string }>('SELECT id FROM jobs WHERE id = ? AND (owner_id IS NULL OR owner_id IN (?, ?))', [id, userId, PRESET_LIBRARY_OWNER_ID]);
     if (!row) missingJobIds.push(id);
   }
   return { missingTriggerIds, missingJobIds };
@@ -714,12 +716,14 @@ function mapUserRow(row: Record<string, unknown>, roleIds: string[]): User {
   };
 }
 
-export async function countUsers(): Promise<number> {
-  const row = await db.queryOne<{ c: number | bigint }>(
-    'SELECT COUNT(*) as c FROM users',
-    [],
+/** 没有可用的超级管理员时，允许凭安装密钥创建一个（首次安装，或管理员账号丢失） */
+export async function hasActiveSuperAdmin(): Promise<boolean> {
+  const row = await db.queryOne(
+    `SELECT 1 AS v FROM users u JOIN user_roles r ON r.user_id = u.id
+     WHERE r.role_id = 'super_admin' AND u.is_active = 1 AND u.id <> ? LIMIT 1`,
+    [PRESET_LIBRARY_OWNER_ID],
   );
-  return Number(row?.c ?? 0);
+  return row != null;
 }
 
 export async function getUsers(): Promise<User[]> {
@@ -1530,7 +1534,7 @@ export async function getLlmAgentRuntime(
             id: String(srv.id),
             url: String(srv.url),
             transport: String(srv.transport ?? 'streamable_http'),
-            headersJson: srv.headers_json != null ? String(srv.headers_json) : null,
+            headersJson: openMcpHeaders(srv.headers_json, String(srv.id)),
           });
           for (const t of tools) {
             const fn = (t as { function?: { name?: string } })?.function?.name;
@@ -1710,6 +1714,10 @@ export async function deleteLlmAgent(id: string, ownerId: string): Promise<boole
 
 // ==================== LLM MCP 服务 ====================
 
+function openMcpHeaders(stored: unknown, id: string): string | null {
+  return stored != null ? openString(String(stored), `llm_mcp_servers:${id}`) : null;
+}
+
 function mapMcpServerRow(row: Record<string, unknown>): LlmMcpServer {
   const hj = row.headers_json as string | null;
   return {
@@ -1765,7 +1773,7 @@ export async function getLlmMcpServerWithHeadersForOwner(
     );
     return {
       ...base,
-      headersJson: row?.headers_json != null ? String(row.headers_json) : null,
+      headersJson: openMcpHeaders(row?.headers_json, id),
     };
   } catch {
     return { ...base, headersJson: null };
@@ -1792,7 +1800,7 @@ export async function getLlmMcpServerRuntimeForOwner(
       id: String(row.id),
       url: String(row.url),
       transport: String(row.transport ?? 'streamable_http'),
-      headersJson: row.headers_json != null ? String(row.headers_json) : null,
+      headersJson: openMcpHeaders(row.headers_json, id),
     };
   } catch {
     return null;
@@ -1826,7 +1834,7 @@ export async function saveLlmMcpServer(ownerId: string, input: SaveLlmMcpServerI
     );
     headersOut = h?.headers_json ?? null;
   } else {
-    headersOut = input.headersJson ?? null;
+    headersOut = input.headersJson ? sealString(input.headersJson, `llm_mcp_servers:${id}`) : null;
   }
   const now = new Date().toISOString();
   const transport = input.transport?.trim() || 'streamable_http';

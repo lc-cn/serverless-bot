@@ -47,7 +47,15 @@
 
 | 变量 | 说明 |
 |------|------|
-| `AGENTS_ENCRYPTION_KEY` | LLM Agent 等 API Key 加密；可选，可回落 `NEXTAUTH_SECRET` |
+| `CREDENTIALS_ENCRYPTION_KEY` | 机器人、适配器、LLM、MCP、第三方登录与 SMTP 凭据的加密密钥；32 字节 hex 或 base64，生产建议设置 |
+| `CREDENTIALS_ENCRYPTION_KEY_PREVIOUS` | 更换密钥期间保留的旧值，只用于解密 |
+| `AGENTS_ENCRYPTION_KEY` | 旧名，只用于 LLM API Key；未设上面的密钥时继续使用，最后回落 `NEXTAUTH_SECRET` |
+
+### 平台范围
+
+| 变量 | 说明 |
+|------|------|
+| `ENABLE_BRIDGE_ADAPTERS` | 设为 `true` 时启用 OneBot 11、Satori、Milky 桥接协议；默认只启用走平台官方接口的适配器 |
 
 ### 出站网络（基础设施）
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
+import { openString, sealString } from '@/lib/crypto/secret-box';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 
 const providerGithubSchema = z.object({
@@ -85,7 +86,7 @@ const emptyTemplate = (): z.infer<typeof emailTemplateSchema> => ({
 
 export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   version: 2,
-  registrationEnabled: true,
+  registrationEnabled: false,
   providers: {
     github: {
       enabled: true,
@@ -169,17 +170,32 @@ export async function getAuthSettingsRow(): Promise<{ settingsJson: string; upda
 export async function getAuthSettings(): Promise<AuthSettings> {
   const row = await getAuthSettingsRow();
   if (!row) return DEFAULT_AUTH_SETTINGS;
-  try {
-    const j = JSON.parse(row.settingsJson) as unknown;
-    return mergeAuthSettings(j);
-  } catch {
-    return DEFAULT_AUTH_SETTINGS;
+  const stored = JSON.parse(row.settingsJson) as Record<string, unknown>;
+  // 只有建表时写入的初始行带这个字段，说明管理员还没保存过设置，按当前默认值处理（注册关闭）
+  if ('loginTokenEnabled' in stored) return DEFAULT_AUTH_SETTINGS;
+  // 解密失败时直接抛错：退回默认值的话，下一次保存会覆盖掉原来的配置
+  return mapSecrets(mergeAuthSettings(stored), openString);
+}
+
+/** 只加密密钥字段，其余配置保持可读 */
+export function mapSecrets(
+  settings: AuthSettings,
+  fn: (value: string, context: string) => string,
+): AuthSettings {
+  const out = structuredClone(settings);
+  for (const p of ['github', 'google', 'gitlab'] as const) {
+    const secret = out.providers[p].clientSecret;
+    if (secret) out.providers[p].clientSecret = fn(secret, `auth_settings:${p}`);
   }
+  if (out.email.smtp.password) {
+    out.email.smtp.password = fn(out.email.smtp.password, 'auth_settings:smtp');
+  }
+  return out;
 }
 
 export async function saveAuthSettings(settings: AuthSettings): Promise<void> {
   const now = new Date().toISOString();
-  const json = JSON.stringify(settings);
+  const json = JSON.stringify(mapSecrets(settings, sealString));
   if (getSqlDialect() === 'mysql') {
     await db.execute(
       `INSERT INTO auth_settings (id, settings_json, updated_at) VALUES (?, ?, ?)

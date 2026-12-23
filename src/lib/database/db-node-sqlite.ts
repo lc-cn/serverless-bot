@@ -43,7 +43,7 @@ export class NodeSqliteDbClient implements DbClient {
       const stmt = database.prepare(sql);
       return stmt.all(...args) as T[];
     } catch (error) {
-      console.error('[DB node-sqlite] Query failed:', { sql, args, error });
+      console.error('[DB node-sqlite] Query failed:', { sql, error });
       throw error;
     }
   }
@@ -57,11 +57,11 @@ export class NodeSqliteDbClient implements DbClient {
     const database = await this.open();
     try {
       const stmt = database.prepare(sql);
-      const info = stmt.run(...args) as { changes: number };
+      const info = stmt.run(...args.map((a) => a ?? null)) as { changes: number };
       return { changes: Number(info.changes ?? 0) };
     } catch (error) {
       if (!isBenignMigrationError(error)) {
-        console.error('[DB node-sqlite] Execute failed:', { sql, args, error });
+        console.error('[DB node-sqlite] Execute failed:', { sql, error });
       }
       throw error;
     }

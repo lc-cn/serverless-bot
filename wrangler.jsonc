@@ -4,6 +4,8 @@
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // 保留函数名会往页面内联脚本（主题切换）里插入浏览器没有的 __name
+  "keep_names": false,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

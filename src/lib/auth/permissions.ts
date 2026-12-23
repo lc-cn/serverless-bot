@@ -126,6 +126,15 @@ export function userCanAccessBot(session: ExtendedSession, bot: Pick<BotConfig, 
   return false;
 }
 
+/** 适配器配置是全站共用的，可能含凭据，只给管理适配器的人看 */
+export function canReadAdapterConfig(session: { user: { permissions?: string[] } } | null): boolean {
+  return hasAnyPermission(session?.user.permissions || [], [
+    'adapters:create',
+    'adapters:update',
+    'adapters:manage',
+  ]);
+}
+
 export type BotAccessLevel = 'read' | 'write' | 'admin';
 
 const BOT_ACCESS_PERM: Record<BotAccessLevel, string[]> = {

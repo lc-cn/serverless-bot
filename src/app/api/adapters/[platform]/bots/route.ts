@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getBotsByPlatform, saveBot, getBot } from '@/lib/persistence';
+import { adapterRegistry } from '@/core';
 import { generateId } from '@/lib/shared/utils';
 import { apiRequireAuth } from '@/lib/auth/permissions';
+import '@/adapters';
 
 interface RouteParams {
   params: Promise<{ platform: string }>;
@@ -39,9 +41,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { platform } = await params;
     const body = await request.json();
 
+    if (!adapterRegistry.get(platform)) {
+      return NextResponse.json({ error: 'Platform not supported' }, { status: 404 });
+    }
+    const requestedId = typeof body.id === 'string' ? body.id.trim() : '';
+    if (requestedId && (await getBot(requestedId))) {
+      return NextResponse.json({ error: 'Bot ID already exists' }, { status: 409 });
+    }
+
     const now = Date.now();
     const botConfig = {
-      id: body.id || generateId(),
+      id: requestedId || generateId(),
       platform,
       name: body.name || 'Unnamed Bot',
       enabled: body.enabled ?? true,

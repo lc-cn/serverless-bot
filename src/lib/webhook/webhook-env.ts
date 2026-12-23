@@ -1,4 +1,5 @@
 import { getPlatformSettings } from '@/lib/platform-settings';
+import { secretEquals } from './verify-secret';
 
 export async function isWebhookFlowAsync(): Promise<boolean> {
   const s = await getPlatformSettings();
@@ -21,5 +22,5 @@ export async function resolveWebhookMaxDurationSec(): Promise<number> {
 export function assertFlowWorkerAuthorized(request: Request): boolean {
   const secret = process.env.FLOW_WORKER_SECRET?.trim();
   if (!secret) return process.env.NODE_ENV !== 'production';
-  return request.headers.get('x-flow-worker-secret') === secret;
+  return secretEquals(request.headers.get('x-flow-worker-secret'), secret);
 }

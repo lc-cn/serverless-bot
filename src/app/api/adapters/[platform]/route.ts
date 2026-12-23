@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
-import { apiRequireAuth, apiRequirePermission } from '@/lib/auth/permissions';
+import { apiRequireAnyPermission, apiRequireAuth, canReadAdapterConfig } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
 import '@/adapters';
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       botConfigSchema: adapter.getBotConfigUISchema(),
       configured: !!config,
       enabled: config?.enabled ?? false,
-      config: config?.config ?? {},
+      config: canReadAdapterConfig(session) ? (config?.config ?? {}) : {},
       bots,
     });
   } catch (error) {
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequirePermission('adapters:update');
+    const { error, session } = await apiRequireAnyPermission(['adapters:update', 'adapters:manage']);
     if (error) return error;
 
     const { platform } = await params;
@@ -101,7 +101,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireAnyPermission(['adapters:delete', 'adapters:manage']);
     if (error) return error;
 
     const { platform } = await params;

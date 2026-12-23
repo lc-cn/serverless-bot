@@ -99,7 +99,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
 
     const flow = parseResult.data;
-    const rel = await storage.validateFlowRelationIds(flow.triggerIds, flow.jobIds);
+    const rel = await storage.validateFlowRelationIds(
+      flow.triggerIds,
+      flow.jobIds,
+      session!.user.id,
+    );
     if (rel.missingTriggerIds.length > 0 || rel.missingJobIds.length > 0) {
       return NextResponse.json(
         {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
+import type { ExtendedSession } from '@/types/auth';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import { generateId } from '@/lib/shared/utils';
@@ -52,14 +53,13 @@ export async function POST(req: NextRequest) {
 
     const bot = await storage.getBot(botId);
     if (!bot?.enabled) return NextResponse.json({ error: 'bot_not_found' }, { status: 404 });
-    const bOwner = bot.ownerId ?? null;
-    if (bOwner != null && bOwner !== userId) {
+    if (!userCanAccessBot(session as ExtendedSession, bot)) {
       return NextResponse.json({ error: 'bot_forbidden' }, { status: 403 });
     }
 
     const now = Date.now();
     const task: ScheduledTask = {
-      id: body.id?.trim() || `sched_${generateId()}`,
+      id: `sched_${generateId()}`,
       name,
       description: body.description != null ? String(body.description) : undefined,
       enabled: body.enabled !== false,

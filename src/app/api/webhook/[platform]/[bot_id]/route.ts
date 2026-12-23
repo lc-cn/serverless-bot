@@ -180,11 +180,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       // 返回成功响应，因为可能是不需要处理的事件类型
       // 对于 Discord，需要返回特定的 PING 响应格式
       const webhookResponse = adapter.getWebhookResponse(rawData as any);
-      console.log('[Webhook] Response to send:', {
-        status: webhookResponse.status,
-        body: webhookResponse.body,
-        headers: webhookResponse.headers,
-      });
       return nextResponseFromWebhook(webhookResponse);
     }
     console.info('[Webhook] Event parsed', { type: event.type, subType: event.subType, sender: event.sender?.userId, groupId: (event as any).groupId });

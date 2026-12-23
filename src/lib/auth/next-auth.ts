@@ -8,6 +8,7 @@ import GitLab from 'next-auth/providers/gitlab';
 import Credentials from 'next-auth/providers/credentials';
 import { getUserPermissions, initializeRBAC, storage } from '@/lib/persistence';
 import { getAuthSettings } from './auth-settings';
+import { oauthLinkCookieName, verifyOAuthLink, type OauthProviderId } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { verifyPasskeyAssertionPayload, type AssertionInput } from '@/lib/webauthn/verify-login';
 import type { User as AppUser } from '@/types/auth';
@@ -35,14 +36,6 @@ export async function userToAuthUser(user: AppUser) {
     permissions,
   };
 }
-
-const LINK_OAUTH_COOKIES = {
-  github: 'oauth_link_github_uid',
-  google: 'oauth_link_google_uid',
-  gitlab: 'oauth_link_gitlab_uid',
-} as const;
-
-type OauthProviderId = keyof typeof LINK_OAUTH_COOKIES;
 
 function normalizeGitlabBaseUrl(raw?: string): string {
   const fallback = 'https://gitlab.com';
@@ -114,8 +107,8 @@ async function handleOAuthAccountSignIn(
   if (!p.externalId) return false;
 
   const cookieStore = await cookies();
-  const linkCookie = LINK_OAUTH_COOKIES[provider];
-  const linkUid = cookieStore.get(linkCookie)?.value;
+  const linkCookie = oauthLinkCookieName(provider);
+  const linkUid = verifyOAuthLink(provider, cookieStore.get(linkCookie)?.value);
   cookieStore.delete(linkCookie);
 
   let existingUser = await lookupUserByOAuthId(provider, p.externalId);
@@ -140,35 +133,16 @@ async function handleOAuthAccountSignIn(
     }
   }
 
-  if (!existingUser && p.email) {
-    const byEmail = await storage.getUserByEmail(p.email);
-    if (byEmail) {
-      if (!byEmail.isActive) return false;
-      const dupOAuth = await storage.getOAuthAccount(provider, p.externalId);
-      if (dupOAuth && dupOAuth.userId !== byEmail.id) return false;
-      if (!dupOAuth) {
-        await storage.linkOAuthAccount({
-          userId: byEmail.id,
-          provider,
-          providerAccountId: p.externalId,
-          email: p.email,
-        });
-      }
-      existingUser = await storage.getUser(byEmail.id);
-    }
-  }
-
   if (!existingUser) {
-    if (!cfg.allowSignup) {
-      return false;
-    }
-    const isFirst = (await storage.countUsers()) === 0;
+    if (!settings.registrationEnabled || !cfg.allowSignup) return false;
+    // 邮箱已有账号时不自动合并：先用原方式登录，再到个人资料里绑定
+    if (p.email && (await storage.getUserByEmail(p.email))) return false;
     existingUser = await storage.createUser({
       name: p.displayName,
       email: p.email,
       image: p.image,
       oauthLinks: [{ provider, providerAccountId: p.externalId, email: p.email }],
-      roleIds: isFirst ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.VIEWER.id],
+      roleIds: [SYSTEM_ROLES.VIEWER.id],
       isActive: true,
     });
   }

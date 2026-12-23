@@ -356,7 +356,8 @@ export function getKvRedis(): KvRedisLike {
   const rest = resolveKvRestConfig();
 
   if (rest && !forceMemory) {
-    const redis = new Redis({ url: rest.url, token: rest.token });
+    // 自行解析 JSON：SDK 默认会把队列里的 JSON 字符串转成对象，worker 就认不出来了
+    const redis = new Redis({ url: rest.url, token: rest.token, automaticDeserialization: false });
     _kv = new UpstashKvAdapter(redis);
     _backend = 'redis-rest';
   } else {
