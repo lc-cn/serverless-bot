@@ -67,7 +67,7 @@ export async function allowFlowRequest(
   return hit([{ name: `flow-${kind}`, subject: ownerId, limit: perMinute, windowSec: 60 }]);
 }
 
-/** 控制台直接调用平台接口时，与流程里的机器人操作共用次数 */
+/** 控制台从平台读取联系人时，与流程里的机器人操作共用次数 */
 export async function allowBotAction(ownerId: string): Promise<boolean> {
   const limit = (await getPlatformSettings()).botActionsPerMinutePerUser;
   return limit === 0 || allowFlowRequest('bot', ownerId, limit);

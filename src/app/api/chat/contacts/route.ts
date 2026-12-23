@@ -29,8 +29,11 @@ export async function GET(req: NextRequest) {
       const adapter = adapterRegistry.get(platform);
       const botConfig = await getBot(botId);
       // 次数用完时只读缓存
-      const allowed = await allowBotAction(botConfig?.ownerId || 'global');
-      if (adapter && botConfig && botConfig.enabled && allowed) {
+      if (
+        adapter &&
+        botConfig?.enabled &&
+        (await allowBotAction(botConfig.ownerId || 'global'))
+      ) {
         const bot = adapter.getOrCreateBot(botConfig);
         const users = await bot.getUserList(groupId);
         if (users && users.length > 0) {

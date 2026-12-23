@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Flow } from '@/types';
-import { isFailedFlowResult, shouldStopProcessingMoreFlows } from './flow-run-policy';
+import { shouldStopProcessingMoreFlows } from './flow-run-policy';
 import type { FlowExecutionResult } from './types';
 
 const baseFlow = { id: 'f1' } as Flow;
@@ -44,10 +44,4 @@ describe('shouldStopProcessingMoreFlows', () => {
       })
     ).toBe(false);
   });
-});
-
-it('频率上限中断的流程不重试，其他错误重试', () => {
-  const job = { jobId: 'j', executed: true, steps: [], error: 'x', duration: 0 };
-  expect(isFailedFlowResult({ ...result(true), jobs: [job] })).toBe(true);
-  expect(isFailedFlowResult({ ...result(true), jobs: [{ ...job, rateLimited: true }] })).toBe(false);
 });

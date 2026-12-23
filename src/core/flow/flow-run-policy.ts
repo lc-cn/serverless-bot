@@ -8,8 +8,8 @@ import type { FlowExecutionResult } from './types';
  */
 export function isFailedFlowResult(result: FlowExecutionResult): boolean {
   if (result.budgetExceeded) return true;
-  if (!result.matched || result.configError) return false;
-  return Boolean(result.error) || result.jobs.some((j) => Boolean(j.error) && !j.configError && !j.rateLimited);
+  if (!result.matched || result.configError || result.rateLimited) return false;
+  return Boolean(result.error) || result.jobs.some((j) => Boolean(j.error) && !j.configError);
 }
 
 /**

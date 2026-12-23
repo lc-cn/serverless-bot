@@ -69,5 +69,7 @@ export interface FlowExecutionResult {
   budgetExceeded?: boolean;
   /** 因流程配置不完整没有运行，重试也不会成功 */
   configError?: boolean;
+  /** 因频率上限中断，不重试 */
+  rateLimited?: boolean;
   duration: number;
 }

@@ -265,6 +265,7 @@ export class FlowProcessor {
         executed: jobResult.executed,
         jobs: [jobResult],
         error: jobResult.error,
+        rateLimited: jobResult.rateLimited,
         duration: Date.now() - startTime,
       };
     }
@@ -314,6 +315,7 @@ export class FlowProcessor {
           executed: true,
           jobs: jobResults,
           error: `Job '${job.name}' failed: ${jobResult.error}`,
+          rateLimited: jobResult.rateLimited,
           duration: Date.now() - startTime,
         };
       }

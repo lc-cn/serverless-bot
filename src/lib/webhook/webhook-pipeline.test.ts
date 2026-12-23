@@ -16,10 +16,15 @@ vi.mock('@/lib/persistence', () => ({
   storage: {
     getBot: async () => ({
       id: 'b', platform: 'telegram', name: 'n', enabled: true,
-      config: { accessToken: 't', secret: 's' }, createdAt: 0, updatedAt: 0,
+      ownerId: 'u', config: { accessToken: 't', secret: 's' }, createdAt: 0, updatedAt: 0,
     }),
     getAdapter: async () => null,
     getWebhookFlowRuntimeSnapshot: async () => h.snapshot,
+    // 连接两个 MCP 服务，次数不够时抛错
+    getLlmAgentRuntime: async (_a: string, _o: string, opts: { beforeMcpConnect: () => Promise<void> }) => {
+      await opts.beforeMcpConnect();
+      await opts.beforeMcpConnect();
+    },
   },
   getChatStore: () => ({ upsertContact: async () => {}, upsertGroup: async () => {}, appendMessage: async () => {} }),
 }));
@@ -177,6 +182,17 @@ describe.each(['memory', 'upstash'])('异步模式（%s）', (backend) => {
     await deliver(updateId);
     expect(await runWorker()).toMatchObject({ processed: 1, retried: 0, dlqPushed: 0 });
     expect(sent).toEqual(['ok']);
+  });
+
+  it.each([
+    ['步骤流水线', () => flow('f2', ['bad', 'after']), ['bad']],
+    ['Agent', () => ({ ...flow('f2', []), targetKind: 'agent', llmAgentId: 'a' }), []],
+  ])('达到频率上限的流程不重试: %s', async (_name, limited, expected) => {
+    h.settings = { webhookFlowAsync: true, botActionsPerMinutePerUser: 1, aiRequestsPerMinutePerUser: 1 };
+    (h.snapshot as { flows: unknown[] }).flows = [limited()];
+    await deliver(updateId);
+    expect(await runWorker()).toMatchObject({ processed: 1, retried: 0, dlqPushed: 0 });
+    expect(sent).toEqual(expected);
   });
 
   it('延时重试到期后只执行一次', async () => {
