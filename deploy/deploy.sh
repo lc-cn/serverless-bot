@@ -40,6 +40,9 @@ IMAGE=$1
 [ -r "$ENV_FILE" ] || { echo "读不到密钥文件 $ENV_FILE" >&2; exit 1; }
 docker pull -q "$IMAGE"
 
+# 专用网络：默认网桥上的其他容器能绕过 Nginx 直连，并伪造来源 IP
+docker network inspect "$NAME" >/dev/null 2>&1 || docker network create "$NAME" >/dev/null
+
 if exists "$NAME"; then
   docker rm -f "$PREVIOUS" >/dev/null 2>&1 || true
   # 先停旧版再起新版：小内存机器放不下两份
@@ -49,6 +52,7 @@ fi
 
 created=true
 docker run -d --name "$NAME" \
+  --network "$NAME" \
   --restart unless-stopped \
   --publish "127.0.0.1:$PORT:3000" \
   --env-file "$ENV_FILE" \

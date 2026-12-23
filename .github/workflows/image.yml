@@ -15,7 +15,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: image-${{ github.ref }}
@@ -29,6 +28,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: docker build -t "$IMAGE:$GITHUB_SHA" .
       - name: 启动检查
         run: |
@@ -40,10 +41,31 @@ jobs:
           docker run -d -p 5000:5000 registry:2
           for _ in $(seq 20); do docker push -q localhost:5000/serverless-bot && break || sleep 1; done
           ENV_FILE=app.env ./deploy/deploy.sh localhost:5000/serverless-bot
-      - name: 推送镜像
+      - name: 保存镜像
         if: github.event_name == 'push'
-        env:
+        run: docker save "$IMAGE:$GITHUB_SHA" | gzip > image.tar.gz
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  # 写权限只给这个 job，它不运行仓库里的代码
+  push:
+    if: github.event_name == 'push'
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - env:
           TOKEN: ${{ github.token }}
         run: |
+          docker load -i image.tar.gz
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push -q "$IMAGE:$GITHUB_SHA"

@@ -6,7 +6,7 @@
 
 - x86-64 的 Linux、Docker、Nginx，以及一个解析到这台服务器的域名。
 - 大约 250 MB 可用内存。平时占用约 125 MB，压测时最高约 233 MB；容器上限默认 320 MB。
-- **不要在小内存服务器上构建**：合并到 `main` 后，GitHub Actions 会构建镜像并推送到 `ghcr.io/<所有者>/<仓库>:<提交 SHA>`。
+- **不要在小内存服务器上构建**：合并到 `main` 后，GitHub Actions 会构建镜像并推送到 `ghcr.io/<所有者>/<仓库>:<提交 SHA>`。不要推送在本机构建的镜像，目录里没被 `.dockerignore` 排除的文件会一起进去。
 
 ## 准备密钥
 
@@ -55,13 +55,13 @@ sudo docker logs --tail 100 serverless-bot      # 看日志
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-- 容器只监听 `127.0.0.1:3100`，不要把这个端口对外开放。
+- 容器只监听 `127.0.0.1:3100`，不要把这个端口对外开放，也不要把其他容器接到 `serverless-bot` 网络：它们能绕过 Nginx。
 - 登录限流靠 Nginx 写入的 `X-Real-IP` 区分来源。前面还有一层 CDN 时，先用 `real_ip` 模块还原真实 IP，否则所有人共用一份限额。
 
 ## 首次上线
 
 - 全新数据库：打开 `/install`，用 `INSTALL_SECRET` 建表，再到 `/sign-up` 用同一个密钥创建管理员。
-- 从旧站迁移：先停掉旧站，再按 [cloudflare.md 的「从 Vercel 迁移」](./cloudflare.md#从-vercel-迁移)第 4 步起操作。删除旧密钥时改 `app.env`，再重新运行 `deploy.sh`。
+- 从旧站迁移：先停掉旧站，再按 [cloudflare.md 的「从 Vercel 迁移」](./cloudflare.md#从-vercel-迁移)第 4 步起操作。删除旧密钥时改 `app.env`，再重新运行 `deploy.sh`；停着的 `serverless-bot-previous` 容器还保留着旧的环境变量，确认新版正常后用 `sudo docker rm serverless-bot-previous` 删除。
 
 ## 换到 Cloudflare
 
