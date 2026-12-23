@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cf:build": "node scripts/check-no-env-files.mjs && opennextjs-cloudflare build",
-    "cf:secrets": "node scripts/prepare-cloudflare-secrets.mjs",
+    "secrets": "node scripts/prepare-secrets.mjs",
     "cf:preview": "pnpm cf:build && wrangler dev",
     "cf:deploy": "pnpm cf:build && wrangler deploy",
     "docker:build": "docker build -t serverless-bot ."

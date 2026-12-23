@@ -1,0 +1,71 @@
+name: Image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - deploy/**
+      - scripts/start-server.mjs
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/image.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t "$IMAGE:$GITHUB_SHA" .
+      - name: 启动检查
+        run: |
+          install -m 600 /dev/null app.env
+          printf '%s\n' NEXTAUTH_URL=http://localhost:3100 NEXTAUTH_SECRET=ci-only-placeholder \
+            CREDENTIALS_ENCRYPTION_KEY=ci-only-placeholder CRON_TICK_SECRET=ci FLOW_WORKER_SECRET=ci \
+            DATABASE_ENGINE=nodejs-sqlite SQLITE_PATH=/tmp/ci.db > app.env
+          docker tag "$IMAGE:$GITHUB_SHA" localhost:5000/serverless-bot
+          docker run -d -p 5000:5000 registry:2
+          for _ in $(seq 20); do docker push -q localhost:5000/serverless-bot && break || sleep 1; done
+          ENV_FILE=app.env ./deploy/deploy.sh localhost:5000/serverless-bot
+      - name: 保存镜像
+        if: github.event_name == 'push'
+        run: docker save "$IMAGE:$GITHUB_SHA" | gzip > image.tar.gz
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  # 写权限只给这个 job，它不运行仓库里的代码
+  push:
+    if: github.event_name == 'push'
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker load -i image.tar.gz
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push -q "$IMAGE:$GITHUB_SHA"

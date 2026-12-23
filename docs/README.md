@@ -4,6 +4,7 @@
 |------|------|
 | **[运行手册](./runbook/deployment.md)** | 部署形态、主库/KV、`/install` 与 `/upgrade`、Docker、环境变量、ChatStore 主备、Serverless 超时 |
 | **[部署到 Cloudflare](./runbook/cloudflare.md)** | Workers 首次部署、从 Vercel 迁移、加密密钥更换 |
+| **[部署到自己的服务器](./runbook/server.md)** | Docker、Nginx、更新和退回、内存要求 |
 | **[环境变量白名单](./ENV_WHITELIST.md)** | 仅保留连库/密钥等；业务参数见控制台「平台参数」「认证设置」 |
 | **[运行手册：审计](./runbook/audit-internal.md)** | `audit_log` 迁移、`audit:read`、`GET /api/audit`、记录范围与运维注意 |
 | **[指南：链式 Flow](./guides/chained-flows.md)** | 链式触发概念与配置 |

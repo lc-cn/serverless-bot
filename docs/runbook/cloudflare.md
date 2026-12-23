@@ -54,10 +54,10 @@ npx wrangler deploy --secrets-file <密钥文件>   # 首次部署连同密钥�
    ```bash
    npx vercel link
    npx vercel env pull ../serverless-bot-vercel.env --environment=production
-   pnpm cf:secrets ../serverless-bot-vercel.env https://serverless-bot.<子域>.workers.dev ../serverless-bot-secrets.json
+   pnpm secrets ../serverless-bot-vercel.env https://serverless-bot.<子域>.workers.dev ../serverless-bot-secrets.json
    ```
 
-   脚本沿用数据库和 Redis 的地址，其余密钥重新生成，只显示变量名。标记为 Sensitive 的变量导出时没有值，脚本会列出来，到 Turso 或 Upstash 控制台查到后补进导出的文件。`AGENTS_ENCRYPTION_KEY` 出现在列表里时也要补上原来的值，否则模型 API Key 读不出来。导出的文件里是明文密钥，不要发给别人。
+   脚本沿用数据库和 Redis 的地址，其余密钥重新生成，只显示变量名。Secret 和 Sensitive 类型的变量导不出来，文件里只有空值或 `[SENSITIVE]`，脚本会列出这些名称，到 Turso 或 Upstash 控制台查到后补进导出的文件。`AGENTS_ENCRYPTION_KEY` 出现在列表里时也要补上原来的值，否则模型 API Key 读不出来。旧的 `NEXTAUTH_SECRET` 找不到时，在命令末尾加 `--without-old-secret`，部署后重新填写模型 API Key。导出的文件里是明文密钥，不要发给别人。
 
    文件里还有 `NEXTAUTH_SECRET_PREVIOUS`，值是 Vercel 上原来的 `NEXTAUTH_SECRET`，用来读取旧版本加密的模型 API Key。旧站设置过 `AGENTS_ENCRYPTION_KEY` 时也要带上。
 3. 按「首次部署」用这个密钥文件部署到 `*.workers.dev` 地址，然后删除两个文件。用原账号重新登录，核对机器人、流程和定时任务。
