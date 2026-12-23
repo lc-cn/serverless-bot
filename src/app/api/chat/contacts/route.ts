@@ -5,6 +5,7 @@ import { storage } from '@/lib/persistence';
 import { type NoticeEvent } from '@/types';
 import { getChatStore, type ContactRecord } from '@/lib/persistence';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { allowBotAction } from '@/lib/security/rate-limit';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
 
 export async function GET(req: NextRequest) {
@@ -27,7 +28,12 @@ export async function GET(req: NextRequest) {
     try {
       const adapter = adapterRegistry.get(platform);
       const botConfig = await getBot(botId);
-      if (adapter && botConfig && botConfig.enabled) {
+      // 次数用完时只读缓存
+      if (
+        adapter &&
+        botConfig?.enabled &&
+        (await allowBotAction(botConfig.ownerId || 'global'))
+      ) {
         const bot = adapter.getOrCreateBot(botConfig);
         const users = await bot.getUserList(groupId);
         if (users && users.length > 0) {

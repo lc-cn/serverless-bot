@@ -1,12 +1,14 @@
 import type { BotEvent, Flow, Job } from '@/types';
 import type { Bot } from '../bot';
+import type { FlowRequestKind } from '@/lib/security/rate-limit';
 
 /** 来自 platform_settings，注入 Job 供步骤读取（call_api、llm_agent 等） */
 export interface FlowPlatformRuntimeOptions {
   stopAfterFirstMatchGlobal: boolean;
   callApiDefaultTimeoutMs: number;
   callApiMaxTimeoutMs: number | null;
-  callApiPerMinutePerUser: number;
+  /** 每个用户每分钟的请求上限，0 表示不限 */
+  perMinute: Record<FlowRequestKind, number>;
   llmAgentMaxToolRounds: number;
 }
 
@@ -34,6 +36,8 @@ export interface StepResult {
   success: boolean;
   data?: unknown;
   error?: string;
+  /** 用户这一分钟的请求次数已用完 */
+  rateLimited?: boolean;
   duration: number;
 }
 
@@ -47,6 +51,8 @@ export interface JobResult {
   error?: string;
   /** 因配置问题没有运行（如 Job 被停用或删除），重试也不会成功 */
   configError?: boolean;
+  /** 因频率上限中断，不重试：重试会从头执行，重复发送前面的消息 */
+  rateLimited?: boolean;
   duration: number;
 }
 
@@ -63,5 +69,7 @@ export interface FlowExecutionResult {
   budgetExceeded?: boolean;
   /** 因流程配置不完整没有运行，重试也不会成功 */
   configError?: boolean;
+  /** 因频率上限中断，不重试 */
+  rateLimited?: boolean;
   duration: number;
 }

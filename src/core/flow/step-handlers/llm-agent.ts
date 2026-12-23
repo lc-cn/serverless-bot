@@ -7,6 +7,7 @@ import type { ChatMessage as UiChatMessage } from '@/lib/persistence/chat-store'
 import { getLlmAdapter } from '@/llm/registry';
 import type { ChatMessage } from '@/llm/types';
 import type { JobContext } from '../types';
+import { takeFlowRequest } from '../flow-rate';
 import { interpolate } from '../step-template';
 
 export type LlmToolRunner = (
@@ -102,6 +103,7 @@ export async function executeLlmAgent(
   const runtime = await storage.getLlmAgentRuntime(agentId, ownerId, {
     skillInject: injectOpt,
     loadSkillIdsFull,
+    beforeMcpConnect: () => takeFlowRequest('ai', context),
   });
   if (!runtime) {
     throw new Error(`LLM Agent not found or access denied: ${agentId}`);
@@ -189,6 +191,7 @@ export async function executeLlmAgent(
   let lastContent = '';
 
   for (let round = 0; round < maxToolRounds; round++) {
+    await takeFlowRequest('ai', context);
     const result = await adapter.chat({
       apiKey: runtime.apiKey,
       baseUrl: runtime.apiBaseUrl,
@@ -243,6 +246,7 @@ export async function executeLlmAgent(
             error: `MCP 服务不存在或无权访问: ${mcpRoute.serverId}`,
           });
         } else {
+          await takeFlowRequest('ai', context);
           try {
             const { invokeMcpTool } = await import('@/lib/mcp/client-runtime');
             payload = await invokeMcpTool(cfg, mcpRoute.toolName, args);

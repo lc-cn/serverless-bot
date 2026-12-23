@@ -1564,6 +1564,8 @@ export interface GetLlmAgentRuntimeOptions {
   skillInject?: SkillInjectMode;
   /** 本回合额外加载正文（须为该 Agent 已关联的技能 id）；与 skillInject 组合：none 时仅这些条会注入正文 */
   loadSkillIdsFull?: string[];
+  /** 连接每个 MCP 服务前调用；抛错时不再连接，错误会传给调用方 */
+  beforeMcpConnect?: () => Promise<void>;
 }
 
 export async function getLlmAgentRuntime(
@@ -1703,6 +1705,7 @@ export async function getLlmAgentRuntime(
   } catch {
     mcpLinkRows = [];
   }
+  for (let i = 0; i < mcpLinkRows.length; i++) await options?.beforeMcpConnect?.();
   if (mcpLinkRows.length > 0) {
     try {
       const { listMcpToolsOpenAiStyle } = await import('@/lib/mcp/client-runtime');

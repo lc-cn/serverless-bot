@@ -22,6 +22,7 @@ import {
   executeUrlDecode,
 } from './step-handlers/codec';
 import { executeLlmAgent } from './step-handlers/llm-agent';
+import { FlowRateError, takeStepRequest } from './flow-rate';
 
 /**
  * Step 执行器（分发到 step-handlers/*）
@@ -43,6 +44,7 @@ export class StepExecutor {
     });
 
     try {
+      await takeStepRequest(step, context);
       let data: unknown;
 
       switch (step.type) {
@@ -132,6 +134,7 @@ export class StepExecutor {
         stepId: step.id,
         success: false,
         error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof FlowRateError ? { rateLimited: true } : {}),
         duration: Date.now() - startTime,
       };
     }

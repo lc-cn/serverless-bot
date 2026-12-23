@@ -14,7 +14,7 @@ import { TriggerScopeChecker } from './trigger-scope-checker';
 import { StepExecutor } from './step-executor';
 import type { FlowExecutionResult, FlowPlatformRuntimeOptions, JobContext, JobResult } from './types';
 import { shouldStopProcessingMoreFlows } from './flow-run-policy';
-import { getPlatformSettings } from '@/lib/platform-settings';
+import { getPlatformSettings, type PlatformSettings } from '@/lib/platform-settings';
 
 /** 单次 process 使用的配置快照（无共享可变状态，适于 serverless 并发） */
 export type FlowRuntimeSnapshot = {
@@ -46,6 +46,20 @@ function tr(traceId: string | undefined): string {
   return traceId ? `[trace:${traceId}] ` : '';
 }
 
+function runtimeOptions(pl: PlatformSettings): FlowPlatformRuntimeOptions {
+  return {
+    stopAfterFirstMatchGlobal: pl.flowStopAfterFirstMatch,
+    callApiDefaultTimeoutMs: pl.callApiDefaultTimeoutMs,
+    callApiMaxTimeoutMs: pl.callApiMaxTimeoutMs,
+    perMinute: {
+      api: pl.callApiPerMinutePerUser,
+      ai: pl.aiRequestsPerMinutePerUser,
+      bot: pl.botActionsPerMinutePerUser,
+    },
+    llmAgentMaxToolRounds: pl.llmAgentMaxToolRounds,
+  };
+}
+
 /**
  * Flow 处理器（无实例级 flows/jobs/triggers；每次 process 传入快照）
  */
@@ -67,13 +81,7 @@ export class FlowProcessor {
     const flowDeadlineAt =
       options?.flowDeadlineAt ??
       (Number.isFinite(budgetMs) && budgetMs > 0 ? Date.now() + budgetMs : undefined);
-    const platform: FlowPlatformRuntimeOptions = {
-      stopAfterFirstMatchGlobal: pl.flowStopAfterFirstMatch,
-      callApiDefaultTimeoutMs: pl.callApiDefaultTimeoutMs,
-      callApiMaxTimeoutMs: pl.callApiMaxTimeoutMs,
-      callApiPerMinutePerUser: pl.callApiPerMinutePerUser,
-      llmAgentMaxToolRounds: pl.llmAgentMaxToolRounds,
-    };
+    const platform = runtimeOptions(pl);
     const { flows, triggerMap, jobMap } = buildFlowRuntimeMaps(snapshot);
     const results: FlowExecutionResult[] = [];
 
@@ -257,6 +265,7 @@ export class FlowProcessor {
         executed: jobResult.executed,
         jobs: [jobResult],
         error: jobResult.error,
+        rateLimited: jobResult.rateLimited,
         duration: Date.now() - startTime,
       };
     }
@@ -306,6 +315,7 @@ export class FlowProcessor {
           executed: true,
           jobs: jobResults,
           error: `Job '${job.name}' failed: ${jobResult.error}`,
+          rateLimited: jobResult.rateLimited,
           duration: Date.now() - startTime,
         };
       }
@@ -442,6 +452,7 @@ export class FlowProcessor {
           executed: true,
           steps: context.stepResults,
           error: `Step '${step.name}' failed: ${result.error}`,
+          rateLimited: result.rateLimited,
           duration: Date.now() - startTime,
         };
       }
@@ -499,13 +510,7 @@ export class FlowProcessor {
       updatedAt: now,
     };
     const pl = await getPlatformSettings();
-    const platform: FlowPlatformRuntimeOptions = {
-      stopAfterFirstMatchGlobal: pl.flowStopAfterFirstMatch,
-      callApiDefaultTimeoutMs: pl.callApiDefaultTimeoutMs,
-      callApiMaxTimeoutMs: pl.callApiMaxTimeoutMs,
-      callApiPerMinutePerUser: pl.callApiPerMinutePerUser,
-      llmAgentMaxToolRounds: pl.llmAgentMaxToolRounds,
-    };
+    const platform = runtimeOptions(pl);
     return this.executeJob(
       job,
       pseudoFlow,

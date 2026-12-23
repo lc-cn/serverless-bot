@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { trustedClientIp } from '@/lib/http/client-ip';
 import { getKvRedis } from '@/lib/kv/kv-runtime';
+import { getPlatformSettings } from '@/lib/platform-settings';
 
 interface Bucket {
   name: string;
@@ -55,7 +56,19 @@ export async function allowRegistration(headers: Headers): Promise<boolean> {
   ]);
 }
 
-/** 流程里的 call_api，按机器人归属的用户计数 */
-export async function allowCallApi(ownerId: string, perMinute: number): Promise<boolean> {
-  return hit([{ name: 'call-api', subject: ownerId, limit: perMinute, windowSec: 60 }]);
+export type FlowRequestKind = 'api' | 'ai' | 'bot';
+
+/** 流程向外发的请求，按机器人归属的用户计数 */
+export async function allowFlowRequest(
+  kind: FlowRequestKind,
+  ownerId: string,
+  perMinute: number
+): Promise<boolean> {
+  return hit([{ name: `flow-${kind}`, subject: ownerId, limit: perMinute, windowSec: 60 }]);
+}
+
+/** 控制台从平台读取联系人时，与流程里的机器人操作共用次数 */
+export async function allowBotAction(ownerId: string): Promise<boolean> {
+  const limit = (await getPlatformSettings()).botActionsPerMinutePerUser;
+  return limit === 0 || allowFlowRequest('bot', ownerId, limit);
 }
