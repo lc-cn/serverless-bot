@@ -71,6 +71,7 @@ export class FlowProcessor {
       stopAfterFirstMatchGlobal: pl.flowStopAfterFirstMatch,
       callApiDefaultTimeoutMs: pl.callApiDefaultTimeoutMs,
       callApiMaxTimeoutMs: pl.callApiMaxTimeoutMs,
+      callApiPerMinutePerUser: pl.callApiPerMinutePerUser,
       llmAgentMaxToolRounds: pl.llmAgentMaxToolRounds,
     };
     const { flows, triggerMap, jobMap } = buildFlowRuntimeMaps(snapshot);
@@ -502,6 +503,7 @@ export class FlowProcessor {
       stopAfterFirstMatchGlobal: pl.flowStopAfterFirstMatch,
       callApiDefaultTimeoutMs: pl.callApiDefaultTimeoutMs,
       callApiMaxTimeoutMs: pl.callApiMaxTimeoutMs,
+      callApiPerMinutePerUser: pl.callApiPerMinutePerUser,
       llmAgentMaxToolRounds: pl.llmAgentMaxToolRounds,
     };
     return this.executeJob(

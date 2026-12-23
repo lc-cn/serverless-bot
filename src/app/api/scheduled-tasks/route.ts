@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
+import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
@@ -73,7 +74,13 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
-    await storage.insertScheduledTask(task);
+    const limited = await createWithinLimit({
+      user: session!.user,
+      resource: 'scheduled_tasks',
+      save: () => storage.insertScheduledTask(task),
+      undo: () => storage.deleteScheduledTaskForUser(task.id, userId),
+    });
+    if (limited) return limited;
 
     await writeAuditLog({
       actorUserId: userId,

@@ -6,6 +6,7 @@ export interface FlowPlatformRuntimeOptions {
   stopAfterFirstMatchGlobal: boolean;
   callApiDefaultTimeoutMs: number;
   callApiMaxTimeoutMs: number | null;
+  callApiPerMinutePerUser: number;
   llmAgentMaxToolRounds: number;
 }
 

@@ -13,6 +13,7 @@ export const storage = {
   getBotsByPlatform: data.getBotsByPlatform,
   saveBot: data.saveBot,
   claimUnownedBot: data.claimUnownedBot,
+  countOwned: data.countOwned,
   deleteBot: data.deleteBot,
 
   // Adapter 配置

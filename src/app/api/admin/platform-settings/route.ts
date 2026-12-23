@@ -27,6 +27,12 @@ const patchSchema = z
     llmAgentMaxToolRounds: z.number().int().min(1).max(100).optional(),
     chatSqlRequired: z.boolean().optional(),
     sessionUserCheckIntervalMs: z.number().int().min(10_000).max(86_400_000).optional(),
+    maxBotsPerUser: z.number().int().min(0).max(100_000).optional(),
+    maxFlowsPerUser: z.number().int().min(0).max(100_000).optional(),
+    maxTriggersPerUser: z.number().int().min(0).max(100_000).optional(),
+    maxJobsPerUser: z.number().int().min(0).max(100_000).optional(),
+    maxScheduledTasksPerUser: z.number().int().min(0).max(100_000).optional(),
+    callApiPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
   })
   .optional();
 

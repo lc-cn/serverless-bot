@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { generateId } from '@/lib/shared/utils';
 import { FlowSchema, type FlowTargetKind } from '@/types';
+import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
@@ -103,7 +104,13 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
-    await storage.saveFlow(flow);
+    const limited = await createWithinLimit({
+      user: session!.user,
+      resource: 'flows',
+      save: () => storage.saveFlow(flow),
+      undo: () => storage.deleteFlow(flow.id, flow.ownerId),
+    });
+    if (limited) return limited;
 
     await writeAuditLog({
       actorUserId: session!.user.id,

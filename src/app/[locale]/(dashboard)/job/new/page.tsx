@@ -40,7 +40,8 @@ export default function NewJobPage() {
         const { job } = await response.json();
         router.push(`/job/${job.id}`);
       } else {
-        alert(ui('createFailed'));
+        const err = await response.json().catch(() => ({}));
+        alert(err.error || ui('createFailed'));
       }
     } catch (error) {
       console.error('Failed to create job:', error);

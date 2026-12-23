@@ -162,6 +162,16 @@ export async function claimUnownedBot(id: string, userId: string): Promise<boole
   return r.changes > 0;
 }
 
+export type OwnedResource = 'bots' | 'flows' | 'triggers' | 'jobs' | 'scheduled_tasks';
+
+export async function countOwned(resource: OwnedResource, ownerId: string): Promise<number> {
+  const row = await db.queryOne<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ${resource} WHERE owner_id = ?`,
+    [ownerId]
+  );
+  return Number(row?.n ?? 0);
+}
+
 export async function deleteBot(id: string): Promise<void> {
   await db.execute('DELETE FROM bots WHERE id = ?', [id]);
 }

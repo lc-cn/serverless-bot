@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
+import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { generateId } from '@/lib/shared/utils';
@@ -43,7 +44,13 @@ export async function POST(req: NextRequest) {
       updatedAt: Date.now(),
     };
 
-    await storage.saveTrigger(trigger);
+    const limited = await createWithinLimit({
+      user: session!.user,
+      resource: 'triggers',
+      save: () => storage.saveTrigger(trigger),
+      undo: () => storage.deleteTrigger(trigger.id, trigger.ownerId),
+    });
+    if (limited) return limited;
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.create',
