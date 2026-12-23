@@ -1,9 +1,10 @@
-import { getBotsByPlatform } from '@/lib/persistence';
+import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
 import { QQSettingsClient } from '@/components/qq/settings-client';
 
 export default async function QQSettingsPage() {
-  const bots = await getBotsByPlatform('qq');
-  const simpleBots = bots.map((b) => ({ id: b.id, name: b.name, config: b.config }));
+  const session = await requireAuth();
+  const bots = await listAccessibleBots(session, 'qq');
+  const simpleBots = bots.map((b) => ({ id: b.id, name: b.name }));
 
   return (
     <div className="space-y-6">

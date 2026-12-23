@@ -1,5 +1,5 @@
 import { auth } from './next-auth';
-import { getBot, hasPermission, hasAnyPermission } from '@/lib/persistence';
+import { getBot, getBots, hasPermission, hasAnyPermission } from '@/lib/persistence';
 import { NextResponse } from 'next/server';
 import { jsonApiError } from '@/lib/http/api-wire-error';
 import { pickMessage } from '@/lib/i18n/catalog';
@@ -124,6 +124,15 @@ export function userCanAccessBot(session: ExtendedSession, bot: Pick<BotConfig, 
     return hasAnyPermission(session.user.permissions || [], ['bots:manage', 'adapters:manage']);
   }
   return false;
+}
+
+/** 当前用户能管理的机器人，规则与 userCanAccessBot 一致 */
+export async function listAccessibleBots(session: ExtendedSession, platform?: string): Promise<BotConfig[]> {
+  const isManager = hasAnyPermission(session.user.permissions || [], ['bots:manage', 'adapters:manage']);
+  const bots = await getBots(isManager ? undefined : session.user.id);
+  return bots.filter(
+    (bot) => (!platform || bot.platform === platform) && userCanAccessBot(session, bot),
+  );
 }
 
 export type BotAccessLevel = 'read' | 'write' | 'admin';
