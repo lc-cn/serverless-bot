@@ -12,7 +12,6 @@ import { getAuthSettings } from './auth-settings';
 import { oauthLinkCookieName, verifyOAuthLink, type OauthProviderId } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { verifyPasskeyAssertionPayload, type AssertionInput } from '@/lib/webauthn/verify-login';
-import { listCredentialsForUser } from '@/lib/webauthn/repo';
 import type { User as AppUser } from '@/types/auth';
 import { SYSTEM_ROLES, ExtendedSession, ExtendedJWT } from '@/types/auth';
 
@@ -96,12 +95,6 @@ async function lookupUserByOAuthId(provider: OauthProviderId, externalId: string
   return storage.getUserByOAuthProvider(provider, externalId);
 }
 
-async function hasLoginMethod(user: AppUser): Promise<boolean> {
-  if (user.passwordHash) return true;
-  if ((await storage.listOAuthAccountsForUser(user.id)).length > 0) return true;
-  return (await listCredentialsForUser(user.id)).length > 0;
-}
-
 /** 默认实现不返回邮箱是否验证过，这里从邮箱列表里补上 */
 async function fetchGithubProfile(accessToken: string | undefined) {
   const headers = { Authorization: `Bearer ${accessToken}`, 'User-Agent': 'authjs' };
@@ -162,9 +155,13 @@ async function handleOAuthAccountSignIn(
   }
 
   // 管理员在后台创建的账号没有任何登录方式，只能靠已验证的邮箱匹配首次登录
-  if (!existingUser && p.email && p.emailVerified) {
+  // 自建 GitLab 可以关闭邮箱验证，不作为依据
+  const trusted =
+    provider !== 'gitlab' ||
+    normalizeGitlabBaseUrl(settings.providers.gitlab.baseUrl) === 'https://gitlab.com';
+  if (!existingUser && p.email && p.emailVerified && trusted) {
     const invited = await storage.getUserByEmail(p.email);
-    if (invited?.isActive && !(await hasLoginMethod(invited))) {
+    if (invited && (await storage.isUnclaimedAccount(invited.id))) {
       await storage.linkOAuthAccount({
         userId: invited.id,
         provider,

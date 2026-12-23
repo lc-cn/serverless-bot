@@ -60,7 +60,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
 
     // 没有归属的机器人只执行全局流程；管理员可以认领，之后执行自己的流程
-    if (body.claim === true && !existing.ownerId) {
+    const claimed = body.claim === true && !existing.ownerId;
+    if (claimed) {
       if (!(await storage.claimUnownedBot(botId, session!.user.id))) {
         return NextResponse.json({ error: '机器人已有归属' }, { status: 409 });
       }
@@ -87,7 +88,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       action: 'bot.update',
       entityType: 'bot',
       entityId: botId,
-      payload: { platform, name: botConfig.name, enabled: botConfig.enabled },
+      payload: { platform, name: botConfig.name, enabled: botConfig.enabled, ...(claimed ? { claimed } : {}) },
       request,
     });
 

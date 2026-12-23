@@ -74,6 +74,7 @@ export const storage = {
   createUser: data.createUser,
   updateUser: data.updateUser,
   deleteUser: data.deleteUser,
+  isUnclaimedAccount: data.isUnclaimedAccount,
 
   // LLM Agent
   getLlmAgentsByOwner: data.getLlmAgentsByOwner,

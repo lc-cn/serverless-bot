@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({
-  config: undefined as any,
-  account: null as any,
-  links: [] as unknown[],
-  passkeys: [] as unknown[],
-}));
+/** 用真实数据库：User 对象不带密码哈希，模拟的账号测不出真实判断 */
+
+const h = vi.hoisted(() => ({ config: undefined as any, gitlabUrl: '' }));
 
 vi.mock('next-auth', () => ({
   CredentialsSignin: class extends Error {},
@@ -19,58 +19,100 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('./auth-settings', () => {
   const p = { enabled: true, clientId: 'id', clientSecret: 's', allowSignup: true, allowBind: true };
-  return { getAuthSettings: async () => ({ registrationEnabled: true, providers: { github: p, google: p, gitlab: p, passkey: p } }) };
-});
-vi.mock('@/lib/webauthn/repo', () => ({ listCredentialsForUser: async () => h.passkeys }));
-vi.mock('@/lib/security/rate-limit', () => ({}));
-vi.mock('@/lib/webauthn/verify-login', () => ({ verifyPasskeyAssertionPayload: vi.fn() }));
-vi.mock('@/lib/persistence', () => {
-  const storage = {
-    getUserByOAuthProvider: async () => null,
-    getUserByEmail: async () => h.account,
-    getOAuthAccount: async () => null,
-    listOAuthAccountsForUser: async () => h.links,
-    linkOAuthAccount: vi.fn(),
-    getUser: async () => h.account,
-    updateUser: vi.fn(),
+  return {
+    getAuthSettings: async () => ({
+      registrationEnabled: true,
+      providers: { github: p, google: p, gitlab: { ...p, baseUrl: h.gitlabUrl }, passkey: p },
+    }),
   };
-  return { storage, initializeRBAC: async () => undefined, getUserPermissions: async () => [] };
 });
 
-import './next-auth';
+const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-auth-'));
+let storage: typeof import('@/lib/persistence').storage;
+let db: typeof import('@/lib/data-layer').db;
 
-const signIn = async (verified: boolean, provider = 'google') =>
-  (await h.config()).callbacks.signIn({
-    user: {},
+beforeAll(async () => {
+  vi.stubEnv('DATABASE_ENGINE', 'nodejs-sqlite');
+  vi.stubEnv('SQLITE_PATH', join(dir, 'test.db'));
+  vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
+  ({ db } = await import('@/lib/data-layer'));
+  const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
+  expect((await runSqliteMigrations(db)).errors).toEqual([]);
+  ({ storage } = await import('@/lib/persistence'));
+  await import('./next-auth');
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+let n = 0;
+let email = '';
+const createAccount = (extra: object = {}) =>
+  storage.createUser({ name: 'u', email, roleIds: ['admin'], isActive: true, ...extra });
+
+const signIn = async (verified = true, provider = 'google') => {
+  const user: { id?: string } = {};
+  const ok = await (await h.config()).callbacks.signIn({
+    user,
     account: { provider },
-    profile: { sub: '1', id: 1, email: 'a@test.local', email_verified: verified },
+    profile: {
+      sub: `ext-${n}`,
+      id: n,
+      email,
+      email_verified: verified,
+      confirmed_at: verified ? '2026-01-01' : null,
+    },
   });
+  return ok ? user.id : false;
+};
 
 describe('第三方登录按邮箱匹配已有账号', () => {
   beforeEach(() => {
-    h.account = { id: 'u', isActive: true, roleIds: [] };
-    h.links = [];
-    h.passkeys = [];
+    email = `u${++n}@test.local`;
+    h.gitlabUrl = '';
   });
 
-  it.each(['google', 'github'])('管理员创建的账号可以用已验证的邮箱首次登录: %s', async (provider) => {
-    expect(await signIn(true, provider)).toBe(true);
+  it.each(['google', 'github', 'gitlab'])('管理员创建的账号可以首次登录: %s', async (provider) => {
+    const { id } = await createAccount();
     expect(await signIn(false, provider)).toBe(false);
+    expect(await signIn(true, provider)).toBe(id);
+    expect(await signIn(true, provider)).toBe(id);
   });
 
-  it('停用的账号不能登录', async () => {
-    h.account.isActive = false;
-    expect(await signIn(true)).toBe(false);
+  it('有密码的账号不合并', async () => {
+    const { id } = await createAccount({ passwordHash: 'hash' });
+    expect(await signIn()).toBe(false);
+    expect(await storage.listOAuthAccountsForUser(id)).toEqual([]);
   });
 
-  it('已有登录方式的账号不自动合并', async () => {
-    h.account.passwordHash = 'x';
-    expect(await signIn(true)).toBe(false);
-    h.account.passwordHash = undefined;
-    h.links = [{}];
-    expect(await signIn(true)).toBe(false);
-    h.links = [];
-    h.passkeys = [{}];
-    expect(await signIn(true)).toBe(false);
+  it('绑定过其他第三方账号或 Passkey 的账号不合并', async () => {
+    await createAccount({ oauthLinks: [{ provider: 'github', providerAccountId: `other-${n}` }] });
+    expect(await signIn()).toBe(false);
+
+    email = `u${++n}@test.local`;
+    const { id } = await createAccount();
+    await db.execute(
+      `INSERT INTO webauthn_credentials (id, user_id, credential_id, public_key, counter, created_at)
+       VALUES (?, ?, ?, 'k', 0, '2026-01-01')`,
+      [`c${n}`, id, `c${n}`]
+    );
+    expect(await signIn()).toBe(false);
+  });
+
+  it('登录过又移除了全部登录方式的账号不合并', async () => {
+    const { id } = await createAccount();
+    await storage.updateUser(id, { lastLoginAt: new Date().toISOString() });
+    expect(await signIn()).toBe(false);
+  });
+
+  it('停用的账号不能登录，自建 GitLab 的邮箱不作为依据', async () => {
+    await createAccount({ isActive: false });
+    expect(await signIn()).toBe(false);
+
+    email = `u${++n}@test.local`;
+    await createAccount();
+    h.gitlabUrl = 'https://git.example.com';
+    expect(await signIn(true, 'gitlab')).toBe(false);
   });
 });

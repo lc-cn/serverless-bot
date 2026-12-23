@@ -111,16 +111,27 @@ describe('聊天内容只作为数据', () => {
     ['`${obj}`', '{"a":1}'],
     ['"${event.type === "message" ? "a" : "b"}" === "a"', true],
     ['list.map(x => `<${x}>`).join("")', '<1><2>'],
-    ["${ids}.split(',').length", 1],
+    ['${ids}.toFixed(1)', '12345.0'],
   ])('沿用原来的取值: %s', (source, expected) => {
     const ctx = minimalContext({ obj: { a: 1 }, list: [1, 2], ids: '12345' });
     expect(evaluateTemplatedExpression(source, ctx)).toBe(expected);
   });
 
-  it('算不出数字的文本拼接按文本保存', async () => {
-    const ctx = minimalContext({ name: '张三', city: '北京' });
-    await executeSetVariable(step({ name: 'out', expression: '${name} - ${city}' }), ctx);
-    expect(ctx.variables.out).toBe('张三 - 北京');
+  it('全是数字的列表也能分割', () => {
+    expect(evaluateTemplatedExpression("${ids}.split(',').length", minimalContext({ ids: '12345' }))).toBe(1);
+  });
+
+  it.each([
+    ['${name} - ${city}', '张三 - 北京'],
+    ['${name} | ${city}', '张三 | 北京'],
+    ['${name} [${city}]', '张三 [北京]'],
+    ['${a} | ${b}', 3],
+    ['${a} + ${b}', 3],
+    ['${a} > 0 || ${b} > 5', true],
+  ])('set_variable 区分文本和算式: %s', async (expression, expected) => {
+    const ctx = minimalContext({ name: '张三', city: '北京', a: '1', b: '2' });
+    await executeSetVariable(step({ name: 'out', expression }), ctx);
+    expect(ctx.variables.out).toBe(expected);
   });
 
   it('数字文本可以直接比较，长编号不丢精度', () => {

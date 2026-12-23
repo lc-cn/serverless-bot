@@ -40,7 +40,8 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
 
       if (res.ok) {
         const saved = ((await res.json()) as { bot: PublicBot }).bot;
-        setConfig(saved.config);
+        // 认领时不提交配置，保留表单里还没保存的修改
+        if (body.config) setConfig(saved.config);
         router.refresh();
       } else {
         setFailed(true);

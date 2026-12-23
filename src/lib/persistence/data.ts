@@ -1128,9 +1128,36 @@ export async function updateUser(id: string, updates: Partial<User>): Promise<Us
   return getUser(id);
 }
 
+/**
+ * 管理员创建、从未登录、也没有任何登录方式的账号。
+ * 直接查表：User 对象不带 passwordHash，不能用它判断。
+ */
+export async function isUnclaimedAccount(userId: string): Promise<boolean> {
+  const row = await db.queryOne<{ id: string }>(
+    `SELECT id FROM users
+     WHERE id = ? AND is_active = 1 AND password_hash IS NULL AND last_login_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM oauth_accounts WHERE user_id = users.id)
+       AND NOT EXISTS (SELECT 1 FROM webauthn_credentials WHERE user_id = users.id)`,
+    [userId]
+  );
+  return row !== null;
+}
+
 export async function deleteUser(id: string): Promise<boolean> {
+  // 预设资源库是占位账号，删掉会连带删除所有人共用的预设
+  if (id === PRESET_LIBRARY_OWNER_ID) return false;
   // 外键只会把归属清空，而没有归属等于全局可见，所以先删掉该用户的数据
-  for (const table of ['flows', 'triggers', 'jobs', 'bots']) {
+  for (const table of [
+    'flows',
+    'triggers',
+    'jobs',
+    'bots',
+    'llm_agents',
+    'llm_vendor_profiles',
+    'llm_skills',
+    'llm_tools',
+    'llm_mcp_servers',
+  ]) {
     await db.execute(`DELETE FROM ${table} WHERE owner_id = ?`, [id]);
   }
   await db.execute('DELETE FROM users WHERE id = ?', [id]);

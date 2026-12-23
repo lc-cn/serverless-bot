@@ -505,8 +505,15 @@ it('删除用户时一并删除其数据，不会变成所有人可见', async (
   const created = await createBot();
   const jobId = await createJob();
   const flow = (await call(owned.flows.list.POST, 'POST', { name: 'f', jobIds: [jobId] })).body.flow;
+  const skill = await data.saveLlmSkill('leaver', { name: 's', content: 'c' });
   await data.deleteUser('leaver');
+  expect(await db.queryOne('SELECT id FROM llm_skills WHERE id = ?', [skill.id])).toBeNull();
   expect(await data.getBot(created.id)).toBeNull();
   expect(await data.getJobForUser(jobId, 'bob')).toBeNull();
   expect(await data.getFlowForUser(flow.id, 'bob')).toBeNull();
+});
+
+it('预设资源库不能当作用户删除', async () => {
+  expect(await data.deleteUser('__preset__')).toBe(false);
+  expect((await data.listJobsForUser('alice')).some((j) => j.ownerId === '__preset__')).toBe(true);
 });

@@ -144,8 +144,10 @@ export function evaluateTemplatedExpression(source: string, context: JobContext)
     if (end >= 0) {
       const value = resolvePlaceholder(source.slice(i + 2, end).trim(), context);
       i = end + 1;
-      // 后面紧跟着取属性或调用方法时保留文本，如 ${ids}.split(',')
-      out += ` ${bind(/^\s*(\?\.|\.|\[)/.test(source.slice(i)) ? value : literalFromText(value))} `;
+      // 后面紧跟着取属性或调用方法时保留文本，如 ${ids}.split(',')；数字方法除外，如 ${price}.toFixed(2)
+      const rest = source.slice(i);
+      const asText = /^\s*(\?\.|\.|\[)/.test(rest) && !/^\s*\??\.\s*(toFixed|toPrecision)\b/.test(rest);
+      out += ` ${bind(asText ? value : literalFromText(value))} `;
       continue;
     }
     out += source[i++];
