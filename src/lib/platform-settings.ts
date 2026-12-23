@@ -27,6 +27,8 @@ export const platformSettingsSchema = z.object({
   maxJobsPerUser: z.number().int().min(0).max(100_000),
   maxScheduledTasksPerUser: z.number().int().min(0).max(100_000),
   callApiPerMinutePerUser: z.number().int().min(0).max(100_000),
+  aiRequestsPerMinutePerUser: z.number().int().min(0).max(100_000),
+  botActionsPerMinutePerUser: z.number().int().min(0).max(100_000),
 });
 
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
@@ -55,6 +57,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   maxJobsPerUser: 30,
   maxScheduledTasksPerUser: 10,
   callApiPerMinutePerUser: 60,
+  aiRequestsPerMinutePerUser: 60,
+  botActionsPerMinutePerUser: 120,
 };
 
 function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>): T {

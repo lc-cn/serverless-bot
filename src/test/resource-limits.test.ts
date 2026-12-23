@@ -17,6 +17,8 @@ vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefi
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 const safeFetch = vi.hoisted(() => vi.fn(async () => new Response('ok')));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
+const invokeMcpTool = vi.hoisted(() => vi.fn(async () => 'ok'));
+vi.mock('@/lib/mcp/client-runtime', () => ({ invokeMcpTool }));
 
 let data: typeof import('@/lib/persistence/data');
 let create: (kind: string, body?: object) => Promise<{ status: number; body: any }>;
@@ -45,6 +47,8 @@ beforeAll(async () => {
     maxJobsPerUser: 2,
     maxScheduledTasksPerUser: 2,
     callApiPerMinutePerUser: 3,
+    botActionsPerMinutePerUser: 3,
+    aiRequestsPerMinutePerUser: 3,
   });
   const routes: Record<string, { POST: unknown }> = {
     bots: await import('@/app/api/adapters/[platform]/bots/route'),
@@ -120,13 +124,51 @@ it('call_api 按机器人归属的用户限制频率，超过后不发请求', a
     const results = await Promise.all(Array.from({ length: 5 }, () => run('alice')));
     expect(results.filter((r) => r.success)).toHaveLength(3);
     expect(safeFetch).toHaveBeenCalledTimes(3);
-    expect((await run('alice')).error).toContain('每分钟最多调用 3 次');
+    expect((await run('alice')).error).toContain('call_api每分钟最多 3 次');
     expect((await run('bob')).success).toBe(true);
     vi.setSystemTime(61_000);
     expect((await run('alice')).success).toBe(true);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('机器人操作按用户限制频率，只写变量的步骤不计数', async () => {
+  const { flowProcessor } = await import('@/core');
+  const sendMessage = vi.fn(async () => ({ success: true }));
+  const run = async (type: string, config: object) => {
+    const step = { id: 's', type, name: 's', order: 0, config };
+    const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
+    const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
+    const bot = { id: 'b', ownerId: 'dave', sendMessage } as unknown as Bot;
+    return (await flowProcessor.runStandaloneJob(job, bot, event)).steps[0].success;
+  };
+  const send = () => run('send_message', { content: 'x', target: { type: 'private', id: '1' } });
+  for (let i = 0; i < 5; i++) expect(await run('template_message', { content: 'x', saveAs: 'v' })).toBe(true);
+  const results = await Promise.all(Array.from({ length: 5 }, send));
+  expect(results.filter(Boolean)).toHaveLength(3);
+  expect(sendMessage).toHaveBeenCalledTimes(3);
+});
+
+it('大模型的每一轮和每次 MCP 调用都计数', async () => {
+  const { storage } = await import('@/lib/persistence');
+  const registry = await import('@/llm/registry');
+  const toolCall = { id: 'c', function: { name: 'f', arguments: '{}' } };
+  const chat = vi.fn(async () => ({ content: '', raw: { choices: [{ message: { tool_calls: [toolCall] } }] } }));
+  vi.spyOn(registry, 'getLlmAdapter').mockReturnValue({ chat } as never);
+  vi.spyOn(storage, 'getLlmAgentRuntime').mockResolvedValue({
+    vendorKind: 'x', extra: {}, toolsJson: '[{}]', mcpToolRouter: { f: { serverId: 'm', toolName: 'f' } },
+  } as never);
+  vi.spyOn(storage, 'getLlmMcpServerRuntimeForOwner').mockResolvedValue({} as never);
+
+  const { flowProcessor } = await import('@/core');
+  const step = { id: 's', type: 'llm_agent', name: 's', order: 0, config: { agentId: 'a' } };
+  const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
+  const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
+  const result = await flowProcessor.runStandaloneJob(job, { id: 'b', ownerId: 'erin' } as unknown as Bot, event);
+  expect(result.steps[0].error).toContain('每分钟最多 3 次');
+  expect([chat.mock.calls.length, invokeMcpTool.mock.calls.length]).toEqual([2, 1]);
+  vi.restoreAllMocks();
 });
 
 it('保存中途失败不留下数据', async () => {
@@ -183,6 +225,7 @@ it('平台设置页的上限文案齐全', () => {
       expect.arrayContaining([
         'limitsTitle', 'limitsDesc', 'maxBotsPerUser', 'maxFlowsPerUser', 'maxTriggersPerUser',
         'maxJobsPerUser', 'maxScheduledTasksPerUser', 'callApiPerMinutePerUser',
+        'aiRequestsPerMinutePerUser', 'botActionsPerMinutePerUser',
       ])
     );
   }

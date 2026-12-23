@@ -141,7 +141,9 @@ async function handleOAuthAccountSignIn(
 
   const cookieStore = await cookies();
   const linkCookie = oauthLinkCookieName(provider);
-  const linkUid = verifyOAuthLink(provider, cookieStore.get(linkCookie)?.value);
+  let linkUid = verifyOAuthLink(provider, cookieStore.get(linkCookie)?.value);
+  // 上次绑定没做完、又换了人登录时，不能绑到之前那个账号上
+  if (linkUid && (await auth())?.user?.id !== linkUid) linkUid = null;
   cookieStore.delete(linkCookie);
 
   let existingUser = await lookupUserByOAuthId(provider, p.externalId);
@@ -214,6 +216,8 @@ async function handleOAuthAccountSignIn(
   ext.id = existingUser.id;
   ext.roleIds = existingUser.roleIds;
   ext.permissions = await getUserPermissions(existingUser.id);
+  // 会话里只放本站保存的邮箱，没验证过的不带进来
+  args.user.email = existingUser.email ?? null;
 
   return true;
 }

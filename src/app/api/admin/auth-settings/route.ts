@@ -34,6 +34,11 @@ const emailTemplatePatchSchema = z.object({
   text: z.string().optional(),
 });
 
+const baseUrlSchema = z
+  .union([z.literal(''), z.url({ protocol: /^https?$/ })])
+  .nullable()
+  .optional();
+
 const patchSchema = z
   .object({
     registrationEnabled: z.boolean().optional(),
@@ -64,7 +69,7 @@ const patchSchema = z
             allowSignup: z.boolean().optional(),
             clientId: z.string().nullable().optional(),
             clientSecret: z.string().nullable().optional(),
-            baseUrl: z.string().nullable().optional(),
+            baseUrl: baseUrlSchema,
           })
           .optional(),
         profilehub: z
@@ -74,7 +79,7 @@ const patchSchema = z
             allowSignup: z.boolean().optional(),
             clientId: z.string().nullable().optional(),
             clientSecret: z.string().nullable().optional(),
-            baseUrl: z.string().nullable().optional(),
+            baseUrl: baseUrlSchema,
           })
           .optional(),
         passkey: z

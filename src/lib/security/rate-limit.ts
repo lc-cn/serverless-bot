@@ -55,7 +55,13 @@ export async function allowRegistration(headers: Headers): Promise<boolean> {
   ]);
 }
 
-/** 流程里的 call_api，按机器人归属的用户计数 */
-export async function allowCallApi(ownerId: string, perMinute: number): Promise<boolean> {
-  return hit([{ name: 'call-api', subject: ownerId, limit: perMinute, windowSec: 60 }]);
+export type FlowRequestKind = 'api' | 'ai' | 'bot';
+
+/** 流程向外发的请求，按机器人归属的用户计数 */
+export async function allowFlowRequest(
+  kind: FlowRequestKind,
+  ownerId: string,
+  perMinute: number
+): Promise<boolean> {
+  return hit([{ name: `flow-${kind}`, subject: ownerId, limit: perMinute, windowSec: 60 }]);
 }

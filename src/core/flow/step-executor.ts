@@ -22,6 +22,7 @@ import {
   executeUrlDecode,
 } from './step-handlers/codec';
 import { executeLlmAgent } from './step-handlers/llm-agent';
+import { takeStepRequest } from './flow-rate';
 
 /**
  * Step 执行器（分发到 step-handlers/*）
@@ -43,6 +44,7 @@ export class StepExecutor {
     });
 
     try {
+      await takeStepRequest(step, context);
       let data: unknown;
 
       switch (step.type) {

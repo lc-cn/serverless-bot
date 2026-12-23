@@ -17,6 +17,8 @@ const LIMIT_KEYS = [
   'maxJobsPerUser',
   'maxScheduledTasksPerUser',
   'callApiPerMinutePerUser',
+  'aiRequestsPerMinutePerUser',
+  'botActionsPerMinutePerUser',
 ] as const;
 
 export function PlatformSettingsClient() {
@@ -74,6 +76,8 @@ export function PlatformSettingsClient() {
           maxJobsPerUser: draft.maxJobsPerUser,
           maxScheduledTasksPerUser: draft.maxScheduledTasksPerUser,
           callApiPerMinutePerUser: draft.callApiPerMinutePerUser,
+          aiRequestsPerMinutePerUser: draft.aiRequestsPerMinutePerUser,
+          botActionsPerMinutePerUser: draft.botActionsPerMinutePerUser,
         }),
       });
       const d = await r.json();

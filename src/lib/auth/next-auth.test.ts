@@ -5,17 +5,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 /** 用真实数据库：User 对象不带密码哈希，模拟的账号测不出真实判断 */
 
-const h = vi.hoisted(() => ({ config: undefined as any, gitlabUrl: '' }));
+const h = vi.hoisted(() => ({ config: undefined as any, gitlabUrl: '', link: '', sessionUser: '' }));
 
 vi.mock('next-auth', () => ({
   CredentialsSignin: class extends Error {},
   default: (build: unknown) => {
     h.config = build;
-    return { handlers: {}, auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() };
+    return { handlers: {}, auth: async () => ({ user: { id: h.sessionUser } }), signIn: vi.fn(), signOut: vi.fn() };
   },
 }));
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ get: () => undefined, delete: () => undefined }),
+  cookies: async () => ({ get: () => (h.link ? { value: h.link } : undefined), delete: () => undefined }),
 }));
 vi.mock('./auth-settings', () => {
   const p = { enabled: true, clientId: 'id', clientSecret: 's', allowSignup: true, allowBind: true };
@@ -48,11 +48,12 @@ afterAll(() => {
 
 let n = 0;
 let email = '';
+let lastUser: { email?: string | null } = {};
 const createAccount = (extra: object = {}) =>
   storage.createUser({ name: 'u', email, roleIds: ['admin'], isActive: true, ...extra });
 
 const signIn = async (verified = true, provider = 'google') => {
-  const user: { id?: string } = {};
+  const user: { id?: string; email?: string } = { email };
   const ok = await (await h.config()).callbacks.signIn({
     user,
     account: { provider },
@@ -64,6 +65,7 @@ const signIn = async (verified = true, provider = 'google') => {
       confirmed_at: verified ? '2026-01-01' : null,
     },
   });
+  lastUser = user;
   return ok ? user.id : false;
 };
 
@@ -150,5 +152,17 @@ describe('ProfileHub 登录', () => {
     expect(created).toBeTruthy();
     expect(created).not.toBe(id);
     expect((await storage.getUser(created as string))?.email).toBeFalsy();
+    expect(lastUser.email).toBeNull();
+  });
+
+  it('只绑定到当前登录的账号', async () => {
+    const { signOAuthLink } = await import('./oauth-link-cookie');
+    const { id } = await createAccount({ passwordHash: 'hash' });
+    h.link = signOAuthLink('profilehub', id);
+    h.sessionUser = 'someone-else';
+    expect(await signIn(true, 'profilehub')).toBe(false);
+    h.sessionUser = id;
+    expect(await signIn(true, 'profilehub')).toBe(id);
+    h.link = h.sessionUser = '';
   });
 });

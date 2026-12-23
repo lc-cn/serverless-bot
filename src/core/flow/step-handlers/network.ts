@@ -1,7 +1,6 @@
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
 import { safeFetch } from '@/lib/net/safe-fetch';
-import { allowCallApi } from '@/lib/security/rate-limit';
 import { interpolate } from '../step-template';
 
 /** call_bot 可调用的方法；其余内部方法和属性不对流程开放 */
@@ -98,13 +97,6 @@ export async function executeCallApi(
         headerRecord['Content-Type'] = 'text/plain; charset=utf-8';
       }
     }
-  }
-
-  const perMinute = context.platform?.callApiPerMinutePerUser ?? 0;
-  // 没有归属的机器人按流程的归属计数，全局流程共用一份
-  const payer = context.bot.ownerId || context.flow.ownerId || 'global';
-  if (perMinute > 0 && !(await allowCallApi(payer, perMinute))) {
-    throw new Error(`call_api: 每分钟最多调用 ${perMinute} 次，请稍后再试`);
   }
 
   const timeoutMs = resolveCallApiTimeoutMs(context, config.timeoutMs);

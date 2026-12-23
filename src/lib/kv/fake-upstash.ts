@@ -12,7 +12,7 @@ export class FakeUpstash {
 
   fetch = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const body = JSON.parse(String(init?.body)) as unknown[];
-    const pipeline = String(url).endsWith('/pipeline');
+    const pipeline = /\/(pipeline|multi-exec)$/.test(String(url));
     const commands = (pipeline ? body : [body]) as unknown[][];
     const results = commands.map((c) => ({ result: this.run(c.map(String)) }));
     if (this.dropCommand && commands.some((c) => String(c[0]).toLowerCase() === this.dropCommand)) {
@@ -55,6 +55,17 @@ export class FakeUpstash {
         const ex = opts.indexOf('ex');
         this.data.set(key, { value: args[0], exp: ex >= 0 ? Date.now() + Number(opts[ex + 1]) * 1000 : undefined });
         return 'OK';
+      }
+      case 'incr': {
+        const next = Number(this.entry(key)?.value ?? 0) + 1;
+        this.data.set(key, { value: String(next), exp: this.entry(key)?.exp });
+        return next;
+      }
+      case 'expire': {
+        const e = this.entry(key);
+        if (!e) return 0;
+        e.exp = Date.now() + Number(args[0]) * 1000;
+        return 1;
       }
       case 'del':
         return this.data.delete(key) ? 1 : 0;

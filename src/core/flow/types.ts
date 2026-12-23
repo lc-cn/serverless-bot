@@ -1,12 +1,14 @@
 import type { BotEvent, Flow, Job } from '@/types';
 import type { Bot } from '../bot';
+import type { FlowRequestKind } from '@/lib/security/rate-limit';
 
 /** 来自 platform_settings，注入 Job 供步骤读取（call_api、llm_agent 等） */
 export interface FlowPlatformRuntimeOptions {
   stopAfterFirstMatchGlobal: boolean;
   callApiDefaultTimeoutMs: number;
   callApiMaxTimeoutMs: number | null;
-  callApiPerMinutePerUser: number;
+  /** 每个用户每分钟的请求上限，0 表示不限 */
+  perMinute: Record<FlowRequestKind, number>;
   llmAgentMaxToolRounds: number;
 }
 

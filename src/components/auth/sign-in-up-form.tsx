@@ -75,8 +75,9 @@ export function SignInForm() {
   const cfg = usePublicAuthConfig();
 
   const [loading, setLoading] = useState<string | null>(null);
+  const oauthError = searchParams.get('error');
   const [error, setError] = useState<string | null>(
-    searchParams.get('error') === 'AccessDenied' ? tForm('errAccessDenied') : null,
+    oauthError && tForm(oauthError === 'AccessDenied' ? 'errAccessDenied' : 'errOAuthFailed'),
   );
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');

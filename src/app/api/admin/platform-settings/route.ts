@@ -33,6 +33,8 @@ const patchSchema = z
     maxJobsPerUser: z.number().int().min(0).max(100_000).optional(),
     maxScheduledTasksPerUser: z.number().int().min(0).max(100_000).optional(),
     callApiPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
+    aiRequestsPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
+    botActionsPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
   })
   .optional();
 
