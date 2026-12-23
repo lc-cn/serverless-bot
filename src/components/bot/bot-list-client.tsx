@@ -61,7 +61,6 @@ export function BotListClient({
   const [selectedBot, setSelectedBot] = useState<BotConfig | null>(null);
   const [newBot, setNewBot] = useState({
     name: '',
-    id: '',
     config: getInitialConfig(),
   });
 
@@ -77,7 +76,6 @@ export function BotListClient({
         setShowCreateOverlay(false);
         setNewBot({
           name: '',
-          id: '',
           config: getInitialConfig(),
         });
         router.refresh();
@@ -218,15 +216,6 @@ export function BotListClient({
               onChange={(e) => setNewBot({ ...newBot, name: e.target.value })}
               placeholder={t('botNamePlaceholder')}
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">{t('botIdOptional')}</label>
-            <Input
-              value={newBot.id}
-              onChange={(e) => setNewBot({ ...newBot, id: e.target.value })}
-              placeholder={t('botIdAuto')}
-            />
-            <p className="text-sm text-muted-foreground mt-1">{t('botIdHint')}</p>
           </div>
           {botConfigSchema?.fields?.map((field: FormField) => (
             <div key={field.name}>

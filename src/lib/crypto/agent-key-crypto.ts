@@ -3,6 +3,23 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
 const PREFIX = 'agk1:'; // versioned payload
 const LEGACY_PLAIN = 'plain1:';
 
+/** 派生密钥很慢，按原始密钥缓存 */
+const derivedKeys = new Map<string, Buffer>();
+
+function deriveKey(raw: string, salt: string): Buffer {
+  const id = `${salt}\0${raw}`;
+  let key = derivedKeys.get(id);
+  if (!key) {
+    key = scryptSync(raw, salt, 32);
+    derivedKeys.set(id, key);
+  }
+  return key;
+}
+
+export function isEncryptedValue(stored: string): boolean {
+  return stored.startsWith(PREFIX) || stored.startsWith(LEGACY_PLAIN);
+}
+
 function getKeyBytes(): Buffer | null {
   const raw = process.env.AGENTS_ENCRYPTION_KEY?.trim();
   if (raw) {
@@ -15,11 +32,11 @@ function getKeyBytes(): Buffer | null {
     } catch {
       /* ignore */
     }
-    return scryptSync(raw, 'llm-agents-salt', 32);
+    return deriveKey(raw, 'llm-agents-salt');
   }
   const secret = process.env.NEXTAUTH_SECRET?.trim();
   if (secret) {
-    return scryptSync(secret, 'llm-agents-fallback', 32);
+    return deriveKey(secret, 'llm-agents-fallback');
   }
   return null;
 }

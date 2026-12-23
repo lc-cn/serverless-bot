@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import type { ScheduledTask } from '@/types';
@@ -49,8 +49,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
     const bot = await storage.getBot(botId);
     if (!bot?.enabled) return NextResponse.json({ error: 'bot_not_found' }, { status: 404 });
-    const bOwner = bot.ownerId ?? null;
-    if (bOwner != null && bOwner !== userId) {
+    if (!userCanAccessBot(session!, bot)) {
       return NextResponse.json({ error: 'bot_forbidden' }, { status: 403 });
     }
 

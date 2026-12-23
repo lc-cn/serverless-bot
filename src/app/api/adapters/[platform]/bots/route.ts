@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getBotsByPlatform, saveBot, getBot } from '@/lib/persistence';
+import { getBotsByPlatform, saveBot } from '@/lib/persistence';
 import { generateId } from '@/lib/shared/utils';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const now = Date.now();
     const botConfig = {
-      id: body.id || generateId(),
+      id: generateId(),
       platform,
       name: body.name || 'Unnamed Bot',
       enabled: body.enabled ?? true,

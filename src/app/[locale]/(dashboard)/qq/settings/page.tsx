@@ -1,8 +1,8 @@
-import { getBotsByPlatform } from '@/lib/persistence';
+import { listAccessibleBots } from '@/lib/auth/permissions';
 import { QQSettingsClient } from '@/components/qq/settings-client';
 
 export default async function QQSettingsPage() {
-  const bots = await getBotsByPlatform('qq');
+  const bots = await listAccessibleBots('qq');
   const simpleBots = bots.map((b) => ({ id: b.id, name: b.name, config: b.config }));
 
   return (

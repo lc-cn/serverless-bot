@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { storage } from '@/lib/persistence';
+import { hasAnyPermission, storage } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAnyPermission, apiRequireAuth } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
 import '@/adapters';
@@ -11,8 +11,12 @@ import '@/adapters';
  */
 export async function GET() {
   try {
-    const { error } = await apiRequireAuth();
+    const { error, session } = await apiRequireAuth();
     if (error) return error;
+    const canManage = hasAnyPermission(session!.user.permissions || [], [
+      'adapters:update',
+      'adapters:manage',
+    ]);
 
     // 获取注册的适配器信息
     const registeredAdapters = adapterRegistry.getAll().map((adapter) => ({
@@ -33,7 +37,8 @@ export async function GET() {
         ...adapter,
         configured: !!config,
         enabled: config?.enabled ?? false,
-        config: config?.config ?? {},
+        // 平台级配置可能含密钥，只给能修改它的人
+        config: canManage ? (config?.config ?? {}) : {},
       };
     });
 
@@ -52,7 +57,10 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireAnyPermission([
+      'adapters:create',
+      'adapters:manage',
+    ]);
     if (error) return error;
 
     const body = await request.json();

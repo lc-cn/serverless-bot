@@ -1,4 +1,5 @@
 import type { LlmVendorAdapter, LlmChatRequest, LlmChatResult } from '../types';
+import { safeFetch } from '@/lib/net/safe-fetch';
 import type { LlmVendorHttpOptions } from '../vendor-http-options';
 
 function normalizeBaseUrl(url: string): string {
@@ -87,7 +88,7 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
     const t = setTimeout(() => controller.abort(), req.timeoutMs);
 
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),

@@ -48,13 +48,14 @@
 
 | 变量 | 说明 |
 |------|------|
-| `AGENTS_ENCRYPTION_KEY` | LLM Agent 等 API Key 加密；可选，可回落 `NEXTAUTH_SECRET` |
+| `AGENTS_ENCRYPTION_KEY` | 加密数据库里的机器人 token、MCP 请求头和 LLM Agent API Key；可选，可回落 `NEXTAUTH_SECRET`。生产建议单独设置并备份：密钥变更后，已加密的内容须重新填写 |
 
 ### 出站网络（基础设施）
 
 | 变量 | 说明 |
 |------|------|
 | `HTTP_PROXY` / `HTTPS_PROXY` | 适配器出站代理（如 Telegram） |
+| `ALLOW_PRIVATE_NETWORK` | 可选；设为 `true` 才允许流程、MCP、LLM 和 OneBot / Milky / Satori 访问内网或本机地址。多人共用的服务不要开启 |
 
 ### 前端公示（可选）
 

@@ -8,6 +8,7 @@ import GitLab from 'next-auth/providers/gitlab';
 import Credentials from 'next-auth/providers/credentials';
 import { getUserPermissions, initializeRBAC, storage } from '@/lib/persistence';
 import { getAuthSettings } from './auth-settings';
+import { LINK_OAUTH_COOKIES, verifyLinkCookie, type LinkableProvider } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { verifyPasskeyAssertionPayload, type AssertionInput } from '@/lib/webauthn/verify-login';
 import type { User as AppUser } from '@/types/auth';
@@ -36,13 +37,7 @@ export async function userToAuthUser(user: AppUser) {
   };
 }
 
-const LINK_OAUTH_COOKIES = {
-  github: 'oauth_link_github_uid',
-  google: 'oauth_link_google_uid',
-  gitlab: 'oauth_link_gitlab_uid',
-} as const;
-
-type OauthProviderId = keyof typeof LINK_OAUTH_COOKIES;
+type OauthProviderId = LinkableProvider;
 
 function normalizeGitlabBaseUrl(raw?: string): string {
   const fallback = 'https://gitlab.com';
@@ -68,6 +63,7 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         'Google User',
       image: (profile.picture as string | undefined) || (profile.image as string | undefined),
       email,
+      emailVerified: profile.email_verified === true,
     };
   }
 
@@ -79,6 +75,8 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         (profile.name as string) || (profile.login as string) || 'GitHub User',
       image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
       email: profile.email as string | undefined,
+      // GitHub 登录取到的主邮箱可能还没验证，这里无法区分
+      emailVerified: false,
     };
   }
   return {
@@ -90,6 +88,7 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
       'GitLab User',
     image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
     email: profile.email as string | undefined,
+    emailVerified: profile.confirmed_at != null,
   };
 }
 
@@ -115,7 +114,7 @@ async function handleOAuthAccountSignIn(
 
   const cookieStore = await cookies();
   const linkCookie = LINK_OAUTH_COOKIES[provider];
-  const linkUid = cookieStore.get(linkCookie)?.value;
+  const linkUid = verifyLinkCookie(provider, cookieStore.get(linkCookie)?.value);
   cookieStore.delete(linkCookie);
 
   let existingUser = await lookupUserByOAuthId(provider, p.externalId);
@@ -144,6 +143,9 @@ async function handleOAuthAccountSignIn(
     const byEmail = await storage.getUserByEmail(p.email);
     if (byEmail) {
       if (!byEmail.isActive) return false;
+      // 注册时不验证邮箱，任何人都能先用别人的邮箱注册。两边都验证过才自动合并，
+      // 否则请用户用原来的方式登录，再到个人资料页绑定。
+      if (!p.emailVerified || !byEmail.emailVerified) return false;
       const dupOAuth = await storage.getOAuthAccount(provider, p.externalId);
       if (dupOAuth && dupOAuth.userId !== byEmail.id) return false;
       if (!dupOAuth) {
@@ -166,6 +168,7 @@ async function handleOAuthAccountSignIn(
     existingUser = await storage.createUser({
       name: p.displayName,
       email: p.email,
+      emailVerified: p.email && p.emailVerified ? new Date().toISOString() : undefined,
       image: p.image,
       oauthLinks: [{ provider, providerAccountId: p.externalId, email: p.email }],
       roleIds: isFirst ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.VIEWER.id],

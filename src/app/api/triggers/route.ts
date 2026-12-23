@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { generateId } from '@/lib/shared/utils';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const trigger = {
-      id: `trigger_${Date.now()}`,
+      id: `trigger_${generateId()}`,
       name: body.name || 'Untitled Trigger',
       description: body.description || '',
       enabled: body.enabled !== false,

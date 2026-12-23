@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanEditOwned } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { isPresetLibraryOwner } from '@/lib/preset-library';
 
@@ -45,6 +45,9 @@ export async function PUT(
         { status: 403 }
       );
     }
+    if (!userCanEditOwned(session!, existingJob.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员修改' }, { status: 403 });
+    }
 
     const {
       id: _bid,
@@ -58,7 +61,7 @@ export async function PUT(
       ...existingJob,
       ...bodyPatch,
       id,
-      ownerId: existingJob.ownerId ?? session!.user.id,
+      ownerId: existingJob.ownerId,
       updatedAt: Date.now(),
     };
 

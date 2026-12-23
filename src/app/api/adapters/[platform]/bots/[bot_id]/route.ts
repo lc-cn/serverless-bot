@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
 interface RouteParams {
@@ -22,8 +22,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
     }
 
-    // 检查是否是机器人的所有者
-    if (bot.ownerId && bot.ownerId !== session!.user.id) {
+    // 只允许所有者访问；没有归属的旧数据只给管理员
+    if (!userCanAccessBot(session!, bot)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -53,8 +53,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
     }
 
-    // 检查是否是机器人的所有者
-    if (existing.ownerId && existing.ownerId !== session!.user.id) {
+    // 只允许所有者访问；没有归属的旧数据只给管理员
+    if (!userCanAccessBot(session!, existing)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -102,8 +102,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
     }
 
-    // 检查是否是机器人的所有者
-    if (existing.ownerId && existing.ownerId !== session!.user.id) {
+    // 只允许所有者访问；没有归属的旧数据只给管理员
+    if (!userCanAccessBot(session!, existing)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

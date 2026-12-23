@@ -1,5 +1,5 @@
 import { Bot } from '@/core/bot';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { safeFetch } from '@/lib/net/safe-fetch';
 import type { BotConfig, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
 
 /**
@@ -25,18 +25,19 @@ export class MilkyBot extends Bot {
     }
     const path = apiMethod.startsWith('/') ? apiMethod : `/api/${apiMethod}`;
     const url = `${this.apiBase}${path}`;
-    const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-    const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.accessToken) {
       headers.Authorization = `Bearer ${this.accessToken}`;
     }
-    const response = await undiciFetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      dispatcher,
-    });
+    const response = await safeFetch(
+      url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      },
+      { useEnvProxy: true }
+    );
     const text = await response.text();
     let data: {
       status?: string;

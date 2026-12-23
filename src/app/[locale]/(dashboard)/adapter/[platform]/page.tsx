@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { AdapterPlatformView } from '@/components/adapter/adapter-platform-view';
 import { adapterRegistry } from '@/core';
-import { getBotsByPlatform } from '@/lib/persistence';
+import { listAccessibleBots } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
 import '@/adapters';
@@ -19,7 +19,7 @@ export default async function AdapterPlatformPage({ params }: PageProps) {
   }
 
   const adapterInfo = adapter.getInfo();
-  const bots = await getBotsByPlatform(platform);
+  const bots = await listAccessibleBots(platform);
   const botConfigUISchema = adapter.getBotConfigUISchema();
   const guide = adapter.getSetupGuide();
 
