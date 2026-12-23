@@ -30,7 +30,7 @@ export class MysqlDbClient implements DbClient {
 
   async query<T = any>(sql: string, args: any[] = []): Promise<T[]> {
     try {
-      const [rows] = await this.pool.execute(sql, args);
+      const [rows] = await this.pool.execute(sql, args.map((a) => a ?? null));
       return rows as T[];
     } catch (error) {
       console.error('[DB mysql] Query failed:', { sql, argCount: args.length, error });
@@ -45,7 +45,7 @@ export class MysqlDbClient implements DbClient {
 
   async execute(sql: string, args: any[] = []): Promise<{ changes: number }> {
     try {
-      const [res] = await this.pool.execute(sql, args);
+      const [res] = await this.pool.execute(sql, args.map((a) => a ?? null));
       const header = res as mysql.ResultSetHeader;
       return { changes: header.affectedRows ?? 0 };
     } catch (error) {

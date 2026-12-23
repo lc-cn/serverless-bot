@@ -1,5 +1,5 @@
 import { Bot } from '@/core/bot';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { safeFetch } from '@/lib/net/safe-fetch';
 import type { BotConfig, BotEvent, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
 
 /**
@@ -43,14 +43,15 @@ export class SatoriBot extends Bot {
       throw new Error('satoriPlatform and satoriUserId are required for Satori API');
     }
     const url = `${this.apiBase}/v1/${methodPath}`;
-    const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-    const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
-    const response = await undiciFetch(url, {
-      method: 'POST',
-      headers: this.headers(),
-      body: JSON.stringify(body),
-      dispatcher,
-    });
+    const response = await safeFetch(
+      url,
+      {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify(body),
+      },
+      { useEnvProxy: true }
+    );
     const text = await response.text();
     let json: unknown;
     try {

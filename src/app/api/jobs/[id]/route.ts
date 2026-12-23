@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanEditOwned } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { isPresetLibraryOwner } from '@/lib/preset-library';
 
@@ -45,6 +45,9 @@ export async function PUT(
         { status: 403 }
       );
     }
+    if (!userCanEditOwned(session!, existingJob.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员修改' }, { status: 403 });
+    }
 
     const {
       id: _bid,
@@ -58,12 +61,12 @@ export async function PUT(
       ...existingJob,
       ...bodyPatch,
       id,
-      ownerId: existingJob.ownerId ?? session!.user.id,
+      ownerId: existingJob.ownerId,
       updatedAt: Date.now(),
     };
 
     await storage.saveJob(job);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.update',
       entityType: 'job',
@@ -89,7 +92,7 @@ export async function DELETE(
     const { id } = await params;
     // 删除 job（flow_jobs 关联会通过数据库外键级联删除，steps 也会级联删除）
     await storage.deleteJobForUser(id, session!.user.id);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.delete',
       entityType: 'job',

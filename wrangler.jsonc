@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "serverless-bot",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // 保留函数名会往页面内联脚本（主题切换）里插入浏览器没有的 __name
+  "keep_names": false,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    // 名称必须与上面的 name 一致
+    { "binding": "WORKER_SELF_REFERENCE", "service": "serverless-bot" }
+  ],
+  // 每分钟执行一次：到期的定时任务、异步流程队列
+  "triggers": { "crons": ["* * * * *"] },
+  "workers_dev": true,
+  // 预览版本会带着生产密钥和数据公开运行未合并的代码
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // 只列出名称，值用 `wrangler secret put` 写入，不进仓库
+  "secrets": {
+    "required": [
+      "NEXTAUTH_URL",
+      "NEXTAUTH_SECRET",
+      "CREDENTIALS_ENCRYPTION_KEY",
+      "INSTALL_SECRET",
+      "CRON_TICK_SECRET",
+      "FLOW_WORKER_SECRET",
+      "TURSO_DATABASE_URL",
+      "TURSO_AUTH_TOKEN",
+      "KV_REST_API_URL",
+      "KV_REST_API_TOKEN"
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { generateId } from '@/lib/shared/utils';
 
 export async function GET() {
   try {
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const job = {
-      id: `job_${Date.now()}`,
+      id: `job_${generateId()}`,
       name: body.name || 'Untitled Job',
       description: body.description || '',
       enabled: body.enabled !== false,
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
     };
 
     await storage.saveJob(job);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.create',
       entityType: 'job',

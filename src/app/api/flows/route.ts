@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
           : [];
 
     const flowData = {
-      id: body.id || generateId(),
+      id: generateId(),
       name: body.name || 'Unnamed Flow',
       description: body.description,
       enabled: body.enabled ?? true,
@@ -88,7 +88,11 @@ export async function POST(request: NextRequest) {
     }
 
     const flow = { ...parseResult.data, ownerId: session!.user.id };
-    const rel = await storage.validateFlowRelationIds(flow.triggerIds, flow.jobIds);
+    const rel = await storage.validateFlowRelationIds(
+      flow.triggerIds,
+      flow.jobIds,
+      flow.ownerId,
+    );
     if (rel.missingTriggerIds.length > 0 || rel.missingJobIds.length > 0) {
       return NextResponse.json(
         {
@@ -101,7 +105,7 @@ export async function POST(request: NextRequest) {
     }
     await storage.saveFlow(flow);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'flow.create',
       entityType: 'flow',

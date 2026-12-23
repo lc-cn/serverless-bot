@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import type { NextAuthConfig, User as NextAuthUser } from 'next-auth';
 import { cookies } from 'next/headers';
 import { routing } from '@/i18n/routing';
@@ -7,7 +7,9 @@ import Google from 'next-auth/providers/google';
 import GitLab from 'next-auth/providers/gitlab';
 import Credentials from 'next-auth/providers/credentials';
 import { getUserPermissions, initializeRBAC, storage } from '@/lib/persistence';
+import { allowPasskeyAttempt, allowPasswordLogin } from '@/lib/security/rate-limit';
 import { getAuthSettings } from './auth-settings';
+import { oauthLinkCookieName, verifyOAuthLink, type OauthProviderId } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { verifyPasskeyAssertionPayload, type AssertionInput } from '@/lib/webauthn/verify-login';
 import type { User as AppUser } from '@/types/auth';
@@ -20,7 +22,7 @@ if (
   process.env.NEXT_PHASE !== 'phase-production-build'
 ) {
   console.warn(
-    '[auth] 生产环境未设置 NEXTAUTH_SECRET，会话与安装 Cookie 签名将不安全。请在环境变量中配置。',
+    '[auth] 生产环境未设置 NEXTAUTH_SECRET，会话签名将不安全。请在环境变量中配置。',
   );
 }
 
@@ -35,14 +37,6 @@ export async function userToAuthUser(user: AppUser) {
     permissions,
   };
 }
-
-const LINK_OAUTH_COOKIES = {
-  github: 'oauth_link_github_uid',
-  google: 'oauth_link_google_uid',
-  gitlab: 'oauth_link_gitlab_uid',
-} as const;
-
-type OauthProviderId = keyof typeof LINK_OAUTH_COOKIES;
 
 function normalizeGitlabBaseUrl(raw?: string): string {
   const fallback = 'https://gitlab.com';
@@ -68,6 +62,7 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         'Google User',
       image: (profile.picture as string | undefined) || (profile.image as string | undefined),
       email,
+      emailVerified: profile.email_verified === true,
     };
   }
 
@@ -79,6 +74,8 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         (profile.name as string) || (profile.login as string) || 'GitHub User',
       image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
       email: profile.email as string | undefined,
+      // GitHub 登录取到的主邮箱可能还没验证，这里无法区分
+      emailVerified: false,
     };
   }
   return {
@@ -90,6 +87,7 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
       'GitLab User',
     image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
     email: profile.email as string | undefined,
+    emailVerified: profile.confirmed_at != null,
   };
 }
 
@@ -114,8 +112,8 @@ async function handleOAuthAccountSignIn(
   if (!p.externalId) return false;
 
   const cookieStore = await cookies();
-  const linkCookie = LINK_OAUTH_COOKIES[provider];
-  const linkUid = cookieStore.get(linkCookie)?.value;
+  const linkCookie = oauthLinkCookieName(provider);
+  const linkUid = verifyOAuthLink(provider, cookieStore.get(linkCookie)?.value);
   cookieStore.delete(linkCookie);
 
   let existingUser = await lookupUserByOAuthId(provider, p.externalId);
@@ -140,35 +138,17 @@ async function handleOAuthAccountSignIn(
     }
   }
 
-  if (!existingUser && p.email) {
-    const byEmail = await storage.getUserByEmail(p.email);
-    if (byEmail) {
-      if (!byEmail.isActive) return false;
-      const dupOAuth = await storage.getOAuthAccount(provider, p.externalId);
-      if (dupOAuth && dupOAuth.userId !== byEmail.id) return false;
-      if (!dupOAuth) {
-        await storage.linkOAuthAccount({
-          userId: byEmail.id,
-          provider,
-          providerAccountId: p.externalId,
-          email: p.email,
-        });
-      }
-      existingUser = await storage.getUser(byEmail.id);
-    }
-  }
-
   if (!existingUser) {
-    if (!cfg.allowSignup) {
-      return false;
-    }
-    const isFirst = (await storage.countUsers()) === 0;
+    if (!settings.registrationEnabled || !cfg.allowSignup) return false;
+    // 邮箱已有账号时不自动合并：先用原方式登录，再到个人资料里绑定
+    if (p.email && (await storage.getUserByEmail(p.email))) return false;
     existingUser = await storage.createUser({
       name: p.displayName,
       email: p.email,
+      emailVerified: p.email && p.emailVerified ? new Date().toISOString() : undefined,
       image: p.image,
       oauthLinks: [{ provider, providerAccountId: p.externalId, email: p.email }],
-      roleIds: isFirst ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.VIEWER.id],
+      roleIds: [SYSTEM_ROLES.VIEWER.id],
       isActive: true,
     });
   }
@@ -189,6 +169,10 @@ async function handleOAuthAccountSignIn(
   return true;
 }
 
+class RateLimitedSignin extends CredentialsSignin {
+  code = 'rate_limited';
+}
+
 /** 密码 / Passkey（不依赖 OAuth 应用配置） */
 const coreProviders: NextAuthConfig['providers'] = [
   Credentials({
@@ -198,9 +182,10 @@ const coreProviders: NextAuthConfig['providers'] = [
       identifier: { label: 'Email or username', type: 'text' },
       password: { label: 'Password', type: 'password' },
     },
-    async authorize(credentials) {
-      await initializeRBAC();
+    async authorize(credentials, request) {
       const idf = String(credentials?.identifier || '').trim();
+      if (!(await allowPasswordLogin(request.headers, idf))) throw new RateLimitedSignin();
+      await initializeRBAC();
       const pw = String(credentials?.password || '');
       const u = await storage.authenticateLocalCredentials(idf, pw);
       if (!u) return null;
@@ -214,7 +199,8 @@ const coreProviders: NextAuthConfig['providers'] = [
     credentials: {
       payload: { label: 'Payload', type: 'text' },
     },
-    async authorize(credentials) {
+    async authorize(credentials, request) {
+      if (!(await allowPasskeyAttempt(request.headers))) throw new RateLimitedSignin();
       await initializeRBAC();
       const settings = await getAuthSettings();
       if (!settings.providers.passkey.enabled) return null;
@@ -330,6 +316,10 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
 export const { handlers, auth, signIn, signOut } = NextAuth(async () => ({
   providers: await buildProviders(),
   secret: process.env.NEXTAUTH_SECRET,
+  // Auth.js 只会自动信任 Vercel 的域名；其他平台配置了 NEXTAUTH_URL 时以它为准
+  trustHost: Boolean(
+    process.env.NEXTAUTH_URL || process.env.AUTH_TRUST_HOST || process.env.VERCEL,
+  ) || process.env.NODE_ENV !== 'production',
   basePath: '/api/auth',
   pages: {
     signIn: `/${routing.defaultLocale}/sign-in`,

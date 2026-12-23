@@ -1,6 +1,7 @@
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
-import { evaluateExpression, interpolate } from '../step-template';
+import { SafeRegex } from '@/lib/shared/safe-regex';
+import { evaluateTemplatedExpression, interpolate } from '../step-template';
 
 export async function executeSetVariable(
   action: FlowAction,
@@ -15,11 +16,11 @@ export async function executeSetVariable(
   let value: unknown;
 
   if (config.expression) {
-    const expr = interpolate(config.expression, context);
     try {
-      value = evaluateExpression(expr, context);
+      value = evaluateTemplatedExpression(config.expression, context);
     } catch {
-      value = expr;
+      // 不是合法表达式时按普通文本处理，如 `你好 ${name}`
+      value = interpolate(config.expression, context);
     }
   } else if (typeof config.value === 'string') {
     value = interpolate(config.value, context);
@@ -73,13 +74,12 @@ export async function executeConditional(
         conditionMet = left.includes(right);
         break;
       case 'regex':
-        conditionMet = new RegExp(right).test(left);
+        conditionMet = new SafeRegex(right).test(left);
         break;
     }
   } else {
-    const expr = interpolate(config.condition, context);
     try {
-      conditionMet = Boolean(evaluateExpression(expr, context));
+      conditionMet = Boolean(evaluateTemplatedExpression(config.condition, context));
     } catch {
       conditionMet = false;
     }

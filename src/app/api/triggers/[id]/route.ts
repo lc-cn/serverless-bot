@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanEditOwned } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
 export async function GET(
@@ -38,6 +38,9 @@ export async function PUT(
     if (!existingTrigger) {
       return NextResponse.json({ error: 'Trigger not found' }, { status: 404 });
     }
+    if (!userCanEditOwned(session!, existingTrigger.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员修改' }, { status: 403 });
+    }
 
     const {
       id: _bid,
@@ -52,7 +55,7 @@ export async function PUT(
       ...existingTrigger,
       ...bodyPatch,
       id,
-      ownerId: existingTrigger.ownerId ?? session!.user.id,
+      ownerId: existingTrigger.ownerId,
       updatedAt: Date.now(),
     };
 
@@ -62,7 +65,7 @@ export async function PUT(
     }
 
     await storage.saveTrigger(trigger);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.update',
       entityType: 'trigger',
@@ -88,7 +91,7 @@ export async function DELETE(
     const { id } = await params;
     // 删除 trigger（flow_triggers 关联会通过数据库外键级联删除）
     await storage.deleteTriggerForUser(id, session!.user.id);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.delete',
       entityType: 'trigger',

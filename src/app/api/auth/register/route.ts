@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { storage } from '@/lib/persistence';
 import { getAuthSettings } from '@/lib/auth';
 import { hashPassword } from '@/lib/auth';
+import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
+import { allowRegistration } from '@/lib/security/rate-limit';
 import { SYSTEM_ROLES } from '@/types/auth';
 import { isRelationalDatabaseConfigured } from '@/lib/data-layer';
 
@@ -34,13 +36,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'validation_error', details: parsed.error.flatten() }, { status: 400 });
   }
 
+  if (!(await allowRegistration(req.headers))) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+  }
+
   const { username, email, password, name } = parsed.data;
   const usernameNorm = username.trim().toLowerCase();
   const emailNorm = email.trim().toLowerCase();
 
   await storage.initializeRBAC();
   const settings = await getAuthSettings();
-  if (!settings.registrationEnabled) {
+  const needsFirstAdmin = !(await storage.hasActiveSuperAdmin());
+  if (needsFirstAdmin) {
+    if (assertInstallMutationAllowed(req)) {
+      return NextResponse.json({ error: 'install_secret_required' }, { status: 403 });
+    }
+  } else if (!settings.registrationEnabled) {
     return NextResponse.json({ error: 'registration_disabled' }, { status: 403 });
   }
 
@@ -51,8 +62,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'email_taken' }, { status: 409 });
   }
 
-  const count = await storage.countUsers();
-  const roleIds = count === 0 ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.VIEWER.id];
+  const roleIds = needsFirstAdmin ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.VIEWER.id];
   const passwordHash = await hashPassword(password);
 
   try {

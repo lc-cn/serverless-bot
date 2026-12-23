@@ -313,9 +313,6 @@ export async function HomeLanding({
               { k: 'tg', label: t('platformTelegram') },
               { k: 'dc', label: t('platformDiscord') },
               { k: 'qq', label: t('platformQq') },
-              { k: 'ob', label: t('platformOnebot11') },
-              { k: 'sat', label: t('platformSatori') },
-              { k: 'milk', label: t('platformMilky') },
               { k: 'wx', label: t('platformWechatMp') },
             ].map((p) => (
               <span

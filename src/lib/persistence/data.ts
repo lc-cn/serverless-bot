@@ -35,69 +35,98 @@ import { parseVendorProfileExtraJson, type LlmVendorHttpOptions } from '@/llm/ve
 import { normalizeTriggerScope } from '@/lib/trigger/trigger-scope';
 import type { TriggerScope } from '@/types';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
+import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 import { PRESET_LIBRARY_OWNER_ID } from '@/lib/preset-library';
 import { parseAgentMemoryFromExtra } from '@/lib/llm/agent-memory-config';
 
-// ==================== Bot 操作 ====================
-export async function getBots(ownerId?: string): Promise<BotConfig[]> {
-  const sql = ownerId 
-    ? 'SELECT * FROM bots WHERE owner_id = ? ORDER BY created_at DESC'
-    : 'SELECT * FROM bots ORDER BY created_at DESC';
-  const args = ownerId ? [ownerId] : [];
-  const rows = await db.query<any>(sql, args);
-  return rows.map(row => ({
-    id: row.id,
-    platform: row.platform,
-    name: row.name,
-    enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
-    ownerId: row.owner_id || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+// ==================== 归属校验 ====================
+export class OwnershipError extends Error {
+  constructor(entity: string) {
+    super(`${entity} 已属于其他用户`);
+    this.name = 'OwnershipError';
+  }
 }
 
-export async function getBot(id: string): Promise<BotConfig | null> {
-  const row = await db.queryOne<any>('SELECT * FROM bots WHERE id = ?', [id]);
-  if (!row) return null;
+function normalizeOwner(value: unknown): string | null {
+  const owner = value == null ? '' : String(value).trim();
+  return owner || null;
+}
+
+/** 写入会按编号覆盖已有行，所以先确认归属没有变化；全局数据也不能被某个用户认领 */
+async function assertSameOwner(
+  table: 'bots' | 'flows' | 'triggers' | 'jobs',
+  id: string,
+  ownerId: string | null | undefined
+): Promise<void> {
+  const row = await db.queryOne<{ owner_id: string | null }>(
+    `SELECT owner_id FROM ${table} WHERE id = ?`,
+    [id]
+  );
+  if (row && normalizeOwner(row.owner_id) !== normalizeOwner(ownerId)) {
+    throw new OwnershipError(`${table}/${id}`);
+  }
+}
+
+// ==================== Bot 操作 ====================
+function mapBotRow(row: any): BotConfig {
   return {
     id: row.id,
     platform: row.platform,
     name: row.name,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `bots:${row.id}`),
     ownerId: row.owner_id || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
+/** 不传 ownerId 会返回所有用户的机器人（含 token），只能用于平台内部任务 */
+export async function getBots(ownerId?: string): Promise<BotConfig[]> {
+  const sql = ownerId
+    ? 'SELECT * FROM bots WHERE owner_id = ? ORDER BY created_at DESC'
+    : 'SELECT * FROM bots ORDER BY created_at DESC';
+  const rows = await db.query<any>(sql, ownerId ? [ownerId] : []);
+  return rows.map(mapBotRow);
+}
+
+export async function getBot(id: string): Promise<BotConfig | null> {
+  const row = await db.queryOne<any>('SELECT * FROM bots WHERE id = ?', [id]);
+  return row ? mapBotRow(row) : null;
+}
+
+/** 不传 ownerId 会返回所有用户的机器人（含 token），只能用于平台内部任务 */
 export async function getBotsByPlatform(platform: string, ownerId?: string): Promise<BotConfig[]> {
   const sql = ownerId
     ? 'SELECT * FROM bots WHERE platform = ? AND owner_id = ? ORDER BY created_at DESC'
     : 'SELECT * FROM bots WHERE platform = ? ORDER BY created_at DESC';
-  const args = ownerId ? [platform, ownerId] : [platform];
-  const rows = await db.query<any>(sql, args);
-  return rows.map(row => ({
-    id: row.id,
-    platform: row.platform,
-    name: row.name,
-    enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
-    ownerId: row.owner_id || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+  const rows = await db.query<any>(sql, ownerId ? [platform, ownerId] : [platform]);
+  return rows.map(mapBotRow);
+}
+
+/** 控制台页面用：自己的机器人；没有归属的旧数据只给管理员 */
+export async function listBotsForConsole(
+  userId: string,
+  includeUnowned: boolean,
+  platform?: string
+): Promise<BotConfig[]> {
+  const owner = includeUnowned ? "(owner_id = ? OR owner_id IS NULL OR owner_id = '')" : 'owner_id = ?';
+  const rows = await db.query<any>(
+    `SELECT * FROM bots WHERE ${owner}${platform ? ' AND platform = ?' : ''} ORDER BY created_at DESC`,
+    platform ? [userId, platform] : [userId]
+  );
+  return rows.map(mapBotRow);
 }
 
 export async function saveBot(bot: BotConfig): Promise<void> {
+  await assertSameOwner('bots', bot.id, bot.ownerId);
   const now = new Date().toISOString();
   await db.execute(sqlUpsertBot(), [
     bot.id,
     bot.platform,
     bot.name,
     bot.enabled ? 1 : 0,
-    JSON.stringify(bot.config),
+    sealJson(bot.config, `bots:${bot.id}`),
     bot.ownerId || null,
     now,
     now,
@@ -116,7 +145,7 @@ export async function getAdapters(): Promise<AdapterConfig[]> {
     name: row.name,
     description: row.description,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `adapters:${row.platform}`),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
@@ -130,7 +159,7 @@ export async function getAdapter(platform: string): Promise<AdapterConfig | null
     name: row.name,
     description: row.description,
     enabled: row.enabled === 1,
-    config: JSON.parse(row.config || '{}'),
+    config: openJson(row.config, `adapters:${row.platform}`),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -143,7 +172,7 @@ export async function saveAdapter(adapter: AdapterConfig): Promise<void> {
     adapter.name,
     adapter.description,
     adapter.enabled ? 1 : 0,
-    JSON.stringify(adapter.config),
+    sealJson(adapter.config, `adapters:${adapter.platform}`),
     now,
     now,
   ]);
@@ -183,7 +212,7 @@ async function assembleFlow(row: Record<string, unknown>): Promise<Flow> {
   return {
     id,
     name: row.name as string,
-    description: row.description as string | undefined,
+    description: (row.description as string | null) ?? undefined,
     enabled: row.enabled === 1,
     eventType: row.event_type as Flow['eventType'],
     priority: (row.priority as number) || 0,
@@ -199,14 +228,14 @@ async function assembleFlow(row: Record<string, unknown>): Promise<Flow> {
   };
 }
 
-/** Webhook / 直发通道：Bot 有 ownerId 时只加载「全局 + 该用户」的流程 */
+/** Webhook / 直发通道：加载全局流程，以及 Bot 归属用户自己的流程 */
 export async function getFlowsForWebhookBot(botOwnerId?: string | null): Promise<Flow[]> {
   const rows = botOwnerId
     ? await db.query<any>(
         'SELECT * FROM flows WHERE owner_id IS NULL OR owner_id = ? ORDER BY created_at DESC',
         [botOwnerId]
       )
-    : await db.query<any>('SELECT * FROM flows ORDER BY created_at DESC');
+    : await db.query<any>('SELECT * FROM flows WHERE owner_id IS NULL ORDER BY created_at DESC');
   const flows: Flow[] = [];
   for (const row of rows) {
     flows.push(await assembleFlow(row));
@@ -242,6 +271,7 @@ export async function getFlowForUser(id: string, userId: string): Promise<Flow |
 }
 
 export async function saveFlow(flow: Flow): Promise<void> {
+  await assertSameOwner('flows', flow.id, flow.ownerId);
   const now = new Date().toISOString();
   const targetKind = flow.targetKind === 'agent' ? 'agent' : 'job';
   const llmAgentId =
@@ -287,20 +317,28 @@ export async function saveFlow(flow: Flow): Promise<void> {
 }
 
 /**
- * 校验即将写入 flow_triggers / flow_jobs 的 id 在主表中存在（否则 SQLite/MySQL 外键会失败）。
+ * 校验流程引用的触发器和作业存在，并且流程归属者可以使用：自己的、全局的，或预设作业。
+ * 全局流程（ownerId 为空）只能引用全局数据和预设。不可用的按不存在处理，不透露别人的数据。
  */
 export async function validateFlowRelationIds(
   triggerIds: string[],
   jobIds: string[],
+  ownerId: string | null,
 ): Promise<{ missingTriggerIds: string[]; missingJobIds: string[] }> {
   const missingTriggerIds: string[] = [];
   for (const id of triggerIds) {
-    const row = await db.queryOne<{ id: string }>('SELECT id FROM triggers WHERE id = ?', [id]);
+    const row = await db.queryOne<{ id: string }>(
+      'SELECT id FROM triggers WHERE id = ? AND (owner_id IS NULL OR owner_id = ?)',
+      [id, ownerId]
+    );
     if (!row) missingTriggerIds.push(id);
   }
   const missingJobIds: string[] = [];
   for (const id of jobIds) {
-    const row = await db.queryOne<{ id: string }>('SELECT id FROM jobs WHERE id = ?', [id]);
+    const row = await db.queryOne<{ id: string }>(
+      'SELECT id FROM jobs WHERE id = ? AND (owner_id IS NULL OR owner_id = ? OR owner_id = ?)',
+      [id, ownerId, PRESET_LIBRARY_OWNER_ID]
+    );
     if (!row) missingJobIds.push(id);
   }
   return { missingTriggerIds, missingJobIds };
@@ -352,7 +390,7 @@ export async function getTriggersForWebhookBot(botOwnerId?: string | null): Prom
         'SELECT * FROM triggers WHERE owner_id IS NULL OR owner_id = ? ORDER BY created_at DESC',
         [botOwnerId]
       )
-    : await db.query<any>('SELECT * FROM triggers ORDER BY created_at DESC');
+    : await db.query<any>('SELECT * FROM triggers WHERE owner_id IS NULL ORDER BY created_at DESC');
   return rows.map(mapTriggerRow);
 }
 
@@ -379,6 +417,7 @@ export async function getTriggerForUser(id: string, userId: string): Promise<Tri
 }
 
 export async function saveTrigger(trigger: Trigger): Promise<void> {
+  await assertSameOwner('triggers', trigger.id, trigger.ownerId);
   const now = new Date().toISOString();
   const ownerId =
     trigger.ownerId != null && String(trigger.ownerId).trim()
@@ -442,7 +481,10 @@ export async function getJobsForWebhookBot(botOwnerId?: string | null): Promise<
         'SELECT * FROM jobs WHERE owner_id IS NULL OR owner_id = ? OR owner_id = ? ORDER BY created_at DESC',
         [botOwnerId, PRESET_LIBRARY_OWNER_ID]
       )
-    : await db.query<any>('SELECT * FROM jobs ORDER BY created_at DESC');
+    : await db.query<any>(
+        'SELECT * FROM jobs WHERE owner_id IS NULL OR owner_id = ? ORDER BY created_at DESC',
+        [PRESET_LIBRARY_OWNER_ID]
+      );
   const jobs: Job[] = [];
   for (const row of rows) {
     jobs.push(await assembleJob(row));
@@ -486,6 +528,7 @@ export async function getJobForUser(id: string, userId: string): Promise<Job | n
 }
 
 export async function saveJob(job: Job): Promise<void> {
+  await assertSameOwner('jobs', job.id, job.ownerId);
   const now = new Date().toISOString();
   const ownerId =
     job.ownerId != null && String(job.ownerId).trim() ? String(job.ownerId).trim() : null;
@@ -495,21 +538,22 @@ export async function saveJob(job: Job): Promise<void> {
   // 删除旧 steps
   await db.execute('DELETE FROM steps WHERE job_id = ?', [job.id]);
   
-  // 插入新 steps
+  // 插入新 steps；编号由客户端给出，和其他作业重复时换一个
   for (const step of job.steps) {
+    const taken = await db.queryOne<{ id: string }>('SELECT id FROM steps WHERE id = ?', [
+      step.id ?? '',
+    ]);
+    const stepId = !step.id || taken ? generateId() : step.id;
     await db.execute(
       `INSERT INTO steps (id, job_id, type, name, description, config, step_order, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [step.id, job.id, step.type, step.name, step.description, JSON.stringify(step.config), step.order, now, now]
+      [stepId, job.id, step.type, step.name, step.description, JSON.stringify(step.config), step.order, now, now]
     );
   }
 }
 
 export async function deleteJobForUser(id: string, userId: string): Promise<void> {
-  await db.execute(
-    'DELETE FROM jobs WHERE id = ? AND (owner_id = ? OR owner_id = ?)',
-    [id, userId, PRESET_LIBRARY_OWNER_ID]
-  );
+  await db.execute('DELETE FROM jobs WHERE id = ? AND owner_id = ?', [id, userId]);
 }
 
 // ==================== 定时任务（绑定 Job + Bot + Cron）====================
@@ -619,9 +663,20 @@ export async function deleteScheduledTaskForUser(id: string, userId: string): Pr
   await db.execute('DELETE FROM scheduled_tasks WHERE id = ? AND owner_id = ?', [id, userId]);
 }
 
-/** tick 成功执行后更新；不校验 owner（仅内部路由调用） */
-export async function touchScheduledTaskLastRun(id: string, at: number): Promise<void> {
-  await db.execute('UPDATE scheduled_tasks SET last_run_at = ?, updated_at = ? WHERE id = ?', [at, at, id]);
+/**
+ * tick 执行前先占用本次触发：同一任务被两次 tick 同时读到时，只有一次能执行。
+ * 不校验 owner（仅内部路由调用）。
+ */
+export async function claimScheduledTaskRun(
+  id: string,
+  previousRunAt: number | null,
+  at: number,
+): Promise<boolean> {
+  const r = await db.execute(
+    'UPDATE scheduled_tasks SET last_run_at = ? WHERE id = ? AND COALESCE(last_run_at, 0) = ?',
+    [at, id, previousRunAt ?? 0],
+  );
+  return r.changes > 0;
 }
 
 const SCHED_TASK_RUN_ERR_MAX = 2000;
@@ -703,12 +758,14 @@ function mapUserRow(row: Record<string, unknown>, roleIds: string[]): User {
   };
 }
 
-export async function countUsers(): Promise<number> {
-  const row = await db.queryOne<{ c: number | bigint }>(
-    'SELECT COUNT(*) as c FROM users',
-    [],
+/** 没有可用的超级管理员时，允许凭安装密钥创建一个（首次安装，或管理员账号丢失） */
+export async function hasActiveSuperAdmin(): Promise<boolean> {
+  const row = await db.queryOne(
+    `SELECT 1 AS v FROM users u JOIN user_roles r ON r.user_id = u.id
+     WHERE r.role_id = 'super_admin' AND u.is_active = 1 AND u.id <> ? LIMIT 1`,
+    [PRESET_LIBRARY_OWNER_ID],
   );
-  return Number(row?.c ?? 0);
+  return row != null;
 }
 
 export async function getUsers(): Promise<User[]> {
@@ -1519,7 +1576,7 @@ export async function getLlmAgentRuntime(
             id: String(srv.id),
             url: String(srv.url),
             transport: String(srv.transport ?? 'streamable_http'),
-            headersJson: srv.headers_json != null ? String(srv.headers_json) : null,
+            headersJson: openMcpHeaders(srv.headers_json, String(srv.id)),
           });
           for (const t of tools) {
             const fn = (t as { function?: { name?: string } })?.function?.name;
@@ -1591,7 +1648,7 @@ export interface SaveLlmAgentInput {
 export async function saveLlmAgent(ownerId: string, input: SaveLlmAgentInput): Promise<LlmAgent> {
   const id =
     input.id ||
-    `llm_agent_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    `llm_agent_${generateId()}`;
   const existing = await db.queryOne<{
     api_key_encrypted: string;
     configured_model_id: string | null;
@@ -1699,6 +1756,10 @@ export async function deleteLlmAgent(id: string, ownerId: string): Promise<boole
 
 // ==================== LLM MCP 服务 ====================
 
+function openMcpHeaders(stored: unknown, id: string): string | null {
+  return stored != null ? openString(String(stored), `llm_mcp_servers:${id}`) : null;
+}
+
 function mapMcpServerRow(row: Record<string, unknown>): LlmMcpServer {
   const hj = row.headers_json as string | null;
   return {
@@ -1754,7 +1815,7 @@ export async function getLlmMcpServerWithHeadersForOwner(
     );
     return {
       ...base,
-      headersJson: row?.headers_json != null ? String(row.headers_json) : null,
+      headersJson: openMcpHeaders(row?.headers_json, id),
     };
   } catch {
     return { ...base, headersJson: null };
@@ -1781,7 +1842,7 @@ export async function getLlmMcpServerRuntimeForOwner(
       id: String(row.id),
       url: String(row.url),
       transport: String(row.transport ?? 'streamable_http'),
-      headersJson: row.headers_json != null ? String(row.headers_json) : null,
+      headersJson: openMcpHeaders(row.headers_json, id),
     };
   } catch {
     return null;
@@ -1799,7 +1860,7 @@ export interface SaveLlmMcpServerInput {
 export async function saveLlmMcpServer(ownerId: string, input: SaveLlmMcpServerInput): Promise<LlmMcpServer> {
   const id =
     input.id ||
-    `llm_mcp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    `llm_mcp_${generateId()}`;
   const existing = await db.queryOne<{ id: string }>(
     'SELECT id FROM llm_mcp_servers WHERE id = ? AND owner_id = ?',
     [id, ownerId]
@@ -1815,7 +1876,7 @@ export async function saveLlmMcpServer(ownerId: string, input: SaveLlmMcpServerI
     );
     headersOut = h?.headers_json ?? null;
   } else {
-    headersOut = input.headersJson ?? null;
+    headersOut = input.headersJson ? sealString(input.headersJson, `llm_mcp_servers:${id}`) : null;
   }
   const now = new Date().toISOString();
   const transport = input.transport?.trim() || 'streamable_http';
@@ -1930,7 +1991,7 @@ export async function saveLlmVendorProfile(
 ): Promise<LlmVendorProfile> {
   const id =
     input.id ||
-    `llm_vprof_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    `llm_vprof_${generateId()}`;
   const existing = await db.queryOne<{ api_key_encrypted: string; extra_json: string | null }>(
     'SELECT api_key_encrypted, extra_json FROM llm_vendor_profiles WHERE id = ? AND owner_id = ?',
     [id, ownerId]
@@ -2071,7 +2132,7 @@ export async function saveLlmVendorModel(
   if (!prof) throw new Error('Vendor profile not found or access denied');
   const id =
     input.id ||
-    `llm_vmodel_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    `llm_vmodel_${generateId()}`;
   const existing = await db.queryOne<{ id: string }>(
     'SELECT id FROM llm_vendor_models WHERE id = ? AND owner_id = ?',
     [id, ownerId]
@@ -2205,7 +2266,7 @@ export interface SaveLlmSkillInput {
 export async function saveLlmSkill(ownerId: string, input: SaveLlmSkillInput): Promise<LlmSkill> {
   const id =
     input.id ||
-    `llm_skill_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    `llm_skill_${generateId()}`;
   const existing = await db.queryOne<{ id: string }>(
     'SELECT id FROM llm_skills WHERE id = ? AND owner_id = ?',
     [id, ownerId]
@@ -2273,7 +2334,7 @@ export async function saveLlmTool(ownerId: string, input: SaveLlmToolInput): Pro
   const isNew = !input.id;
   const id =
     input.id ||
-    `llm_tool_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    `llm_tool_${generateId()}`;
   const existing = await db.queryOne<{ id: string }>(
     'SELECT id FROM llm_tools WHERE id = ? AND owner_id = ?',
     [id, ownerId]
@@ -2321,8 +2382,8 @@ export async function saveLlmTool(ownerId: string, input: SaveLlmToolInput): Pro
 
 export async function deleteLlmTool(id: string, ownerId: string): Promise<boolean> {
   const r = await db.execute(
-    'DELETE FROM llm_tools WHERE id = ? AND (owner_id = ? OR owner_id = ?)',
-    [id, ownerId, PRESET_LIBRARY_OWNER_ID]
+    'DELETE FROM llm_tools WHERE id = ? AND owner_id = ?',
+    [id, ownerId]
   );
   return (r.changes ?? 0) > 0;
 }

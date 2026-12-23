@@ -12,6 +12,8 @@ import { Github, Gitlab, Chrome, Loader2, Fingerprint } from 'lucide-react';
 
 export type PublicAuthConfig = {
   registrationEnabled: boolean;
+  /** 还没有超级管理员：注册的账号会成为管理员，需要安装密钥 */
+  needsFirstAdmin: boolean;
   passwordLoginEnabled: boolean;
   github: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   google: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
@@ -27,6 +29,7 @@ export type PublicAuthConfig = {
 
 const FALLBACK_CFG: PublicAuthConfig = {
   registrationEnabled: false,
+  needsFirstAdmin: false,
   passwordLoginEnabled: true,
   github: { enabled: false, allowBind: true, allowSignup: true },
   google: { enabled: false, allowBind: true, allowSignup: true },
@@ -70,7 +73,9 @@ export function SignInForm() {
   const cfg = usePublicAuthConfig();
 
   const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    searchParams.get('error') === 'AccessDenied' ? tForm('errAccessDenied') : null,
+  );
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
@@ -123,7 +128,7 @@ export function SignInForm() {
         redirect: false,
       });
       if (res?.error) {
-        setError(tForm('errPasswordInvalid'));
+        setError(tForm(res.code === 'rate_limited' ? 'errRateLimited' : 'errPasswordInvalid'));
         setLoading(null);
         return;
       }
@@ -151,6 +156,8 @@ export function SignInForm() {
           const j = (await optRes.json()) as { error?: string };
           if (optRes.status === 403 && j?.error === 'passkey_disabled') {
             msg = tForm('errPasskeyDisabled');
+          } else if (optRes.status === 429) {
+            msg = tForm('errRateLimited');
           }
         } catch {
           /* 非 JSON 等忽略 */
@@ -334,9 +341,9 @@ export function SignInForm() {
           ) : null}
         </div>
       </CardContent>
-      {cfg.registrationEnabled || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled ? (
+      {cfg.registrationEnabled || cfg.needsFirstAdmin || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled ? (
         <CardFooter className="flex flex-col gap-3 border-t border-border/50 px-5 pb-6 pt-4 sm:px-6">
-          {cfg.registrationEnabled ? (
+          {cfg.registrationEnabled || cfg.needsFirstAdmin ? (
             <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-1 sm:text-sm">
               <span className="shrink-0">{tForm('noAccountPrefix')}</span>
               <Link
@@ -373,6 +380,7 @@ export function SignUpForm() {
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regName, setRegName] = useState('');
+  const [installSecret, setInstallSecret] = useState('');
 
   const handleSignUp = async (e: FormEvent) => {
     e.preventDefault();
@@ -381,7 +389,12 @@ export function SignUpForm() {
     try {
       const r = await fetch('/api/auth/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(cfg?.needsFirstAdmin && installSecret.trim()
+            ? { 'x-install-secret': installSecret.trim() }
+            : {}),
+        },
         body: JSON.stringify({
           username: regUsername.trim(),
           email: regEmail.trim(),
@@ -393,6 +406,8 @@ export function SignUpForm() {
       if (!r.ok) {
         const code = d.error as string;
         if (code === 'registration_disabled') setError(tForm('errSignUpDisabled'));
+        else if (code === 'install_secret_required') setError(tForm('errInstallSecret'));
+        else if (code === 'rate_limited') setError(tForm('errRateLimited'));
         else if (code === 'username_taken') setError(tForm('errUsernameTaken'));
         else if (code === 'email_taken') setError(tForm('errEmailTaken'));
         else if (code === 'validation_error') setError(tForm('errSignUpValidation'));
@@ -407,7 +422,7 @@ export function SignUpForm() {
         redirect: false,
       });
       if (res?.error) {
-        setError(tForm('errPasswordInvalid'));
+        setError(tForm(res.code === 'rate_limited' ? 'errRateLimited' : 'errPasswordInvalid'));
         setLoading(null);
         return;
       }
@@ -433,7 +448,7 @@ export function SignUpForm() {
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-2 p-5 text-center sm:space-y-1.5 sm:p-6">
         <CardTitle className="text-xl sm:text-2xl">{tPage('title')}</CardTitle>
-        <CardDescription className="text-xs sm:text-sm">{tPage('subtitle')}</CardDescription>
+        <CardDescription className="text-xs sm:text-sm">{cfg.needsFirstAdmin ? tForm('firstAdminHint') : tPage('subtitle')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 px-5 pb-2 sm:px-6">
         {error && (
@@ -498,6 +513,21 @@ export function SignUpForm() {
               minLength={8}
             />
           </div>
+          {cfg.needsFirstAdmin && (
+            <div className="space-y-2">
+              <label htmlFor="signup-install-secret" className="text-xs font-medium sm:text-sm">
+                {tForm('installSecretLabel')}
+              </label>
+              <Input
+                id="signup-install-secret"
+                type="password"
+                autoComplete="off"
+                value={installSecret}
+                onChange={(e) => setInstallSecret(e.target.value)}
+                disabled={loading !== null}
+              />
+            </div>
+          )}
           <Button type="submit" className="w-full" disabled={loading !== null || !cfg.databaseConfigured}>
             {loading === 'signUp' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {tForm('signUpSubmit')}

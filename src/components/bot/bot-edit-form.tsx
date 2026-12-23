@@ -8,12 +8,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Save, Copy } from 'lucide-react';
-import { BotConfig } from '@/types';
+import type { PublicBot } from '@/lib/bots/bot-secrets';
 import { FormUISchema, FormField } from '@/core';
 
 interface BotEditFormProps {
   platform: string;
-  bot: BotConfig;
+  bot: PublicBot;
   botConfigSchema?: FormUISchema;
 }
 
@@ -36,6 +36,8 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
       });
 
       if (res.ok) {
+        const saved = ((await res.json()) as { bot: PublicBot }).bot;
+        setConfig(saved.config);
         router.refresh();
       }
     } catch (error) {
@@ -111,12 +113,31 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
               </label>
               <Input
                 type={field.type || 'text'}
+                autoComplete={field.type === 'password' ? 'new-password' : undefined}
                 value={(config[field.name] as string) || ''}
                 onChange={(e) =>
                   setConfig({ ...config, [field.name]: e.target.value })
                 }
-                placeholder={field.placeholder || ''}
+                placeholder={
+                  config[field.name] === null
+                    ? tb('secretCleared')
+                    : bot.configuredSecrets.includes(field.name)
+                      ? tb('secretSaved')
+                      : field.placeholder || ''
+                }
               />
+              {!field.required &&
+                config[field.name] !== null &&
+                bot.configuredSecrets.includes(field.name) && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto px-0"
+                    onClick={() => setConfig({ ...config, [field.name]: null })}
+                  >
+                    {tb('secretClear')}
+                  </Button>
+                )}
             </div>
           ))}
         </CardContent>

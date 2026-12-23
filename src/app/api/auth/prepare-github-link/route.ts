@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { OAUTH_LINK_MAX_AGE, oauthLinkCookieName, signOAuthLink } from '@/lib/auth/oauth-link-cookie';
 import { auth } from '@/lib/auth';
 import { getAuthSettings } from '@/lib/auth';
 
-const COOKIE = 'oauth_link_github_uid';
-const MAX_AGE = 600;
 
 export async function POST() {
   const session = await auth();
@@ -18,9 +17,9 @@ export async function POST() {
   }
 
   const jar = await cookies();
-  jar.set(COOKIE, session.user.id, {
+  jar.set(oauthLinkCookieName('github'), signOAuthLink('github', session.user.id), {
     httpOnly: true,
-    maxAge: MAX_AGE,
+    maxAge: OAUTH_LINK_MAX_AGE,
     path: '/',
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',

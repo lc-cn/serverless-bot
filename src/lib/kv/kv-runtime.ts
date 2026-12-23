@@ -30,6 +30,8 @@ export interface KvRedisLike {
   /** `nx: true` 时键已存在则返回 null（与 Upstash 一致） */
   set(key: string, value: unknown, opts?: { ex?: number; nx?: boolean }): Promise<unknown>;
   del(key: string): Promise<unknown>;
+  /** 加一并返回新值，同时设置过期秒数 */
+  incr(key: string, ex: number): Promise<number>;
 }
 
 function encodeListMember(v: unknown): string {
@@ -141,6 +143,11 @@ class UpstashKvAdapter implements KvRedisLike {
 
   async del(key: string): Promise<unknown> {
     return this.redis.del(key);
+  }
+
+  async incr(key: string, ex: number): Promise<number> {
+    const [count] = await this.redis.multi().incr(key).expire(key, ex).exec<[number, number]>();
+    return Number(count);
   }
 }
 
@@ -337,6 +344,15 @@ class MemoryKvRedis implements KvRedisLike {
 
   async del(key: string): Promise<unknown> {
     return this.kv.delete(key) ? 1 : 0;
+  }
+
+  async incr(key: string, ex: number): Promise<number> {
+    // 读写之间不能有 await，否则并发时会漏计
+    const row = this.kv.get(key);
+    const live = row && (row.exp == null || row.exp >= Date.now());
+    const next = (live ? Number(row.value) : 0) + 1;
+    this.kv.set(key, { value: next, exp: Date.now() + ex * 1000 });
+    return next;
   }
 }
 

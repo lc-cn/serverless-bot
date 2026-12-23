@@ -51,7 +51,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const { id } = await params;
   const ok = await storage.deleteLlmSkill(id, session!.user.id);
   if (!ok) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  void writeAuditLog({
+  await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'llm_skill.delete',
     entityType: 'llm_skill',

@@ -128,9 +128,6 @@
     "emptyTriggersInline": "暂无触发器",
     "emptyPipelinesInline": "暂无关联流水线",
     "newTriggerShortcut": "新建触发器",
-    "botIdOptional": "机器人 ID（可选）",
-    "botIdAuto": "留空将自动生成",
-    "botIdHint": "用于 Webhook URL 的标识符",
     "botNameLabel": "机器人名称 *",
     "bindPipelineRequired": "绑定步骤流水线时须至少选择一条流水线",
     "bindAgentRequired": "绑定 Agent 时须选择一个 Agent",
@@ -340,14 +337,14 @@
     "title": "Serverless Bot",
     "heroBadge": "Next.js · 多平台 · Flow 与 LLM",
     "heroTitle": "把机器人消息变成可编排的自动化",
-    "heroSubtitle": "统一管理 Telegram、Discord、QQ、OneBot 11、Satori、Milky、微信公众号等机器人：触发器、流程、定时任务与 LLM Agent 可串联运行。专为想快速上线、又需要可控编排的团队打造。",
+    "heroSubtitle": "统一管理 Telegram、Discord、QQ、微信公众号机器人：触发器、流程、定时任务与 LLM Agent 可串联运行。专为想快速上线、又需要可控编排的团队打造。",
     "heroHighlight": "几分钟创建账号，先在对话里试跑消息流再接到真实平台也可以。",
     "heroTrust": "注册后可保存配置、协作管理权限，并在生产 Webhook 与控制台之间无缝切换。",
     "ctaSignIn": "登录",
     "ctaSignUp": "注册",
     "ctaDashboard": "进入控制台",
     "ctaDocs": "文档",
-    "stat1Value": "7+",
+    "stat1Value": "4",
     "stat1Label": "内置适配器",
     "stat2Value": "Flow",
     "stat2Label": "可视化编排",
@@ -356,7 +353,7 @@
     "capabilitiesTitle": "能力全景",
     "capabilitiesDesc": "从消息进线到调用外部 API、跑 Agent、定时巡检——模块可独立启用，也可串成一条链路。",
     "cardAdapterTitle": "适配器与机器人",
-    "cardAdapterDesc": "官方 Bot API、微信公众号与 OneBot 11、Satori、Milky 等桥接协议，集中管理凭据与 Webhook。",
+    "cardAdapterDesc": "接入各平台的官方接口，集中管理凭据与 Webhook。",
     "cardFlowTitle": "流程编排",
     "cardFlowDesc": "用 Flow 组合步骤：条件分支、HTTP、消息发送与更多。",
     "cardTriggerTitle": "触发器",
@@ -386,15 +383,12 @@
     "platformTelegram": "Telegram",
     "platformDiscord": "Discord",
     "platformQq": "QQ 开放平台",
-    "platformOnebot11": "OneBot 11",
-    "platformSatori": "Satori",
-    "platformMilky": "Milky",
     "platformWechatMp": "微信公众号",
     "quickStart": "Webhook 速览",
     "quickStartDesc": "事件以 HTTP POST 进入协议化路由，适配器负责验签与解析。",
     "webhookFormatTitle": "# Webhook URL 格式",
     "webhookExampleTitle": "# 示例",
-    "webhookExamplePosts": "POST /api/webhook/telegram/my-bot\nPOST /api/webhook/onebot11/napcat-bot\nPOST /api/webhook/satori/bridge-bot\nPOST /api/webhook/milky/my-bot\nPOST /api/webhook/wechat_mp/mp-bot",
+    "webhookExamplePosts": "POST /api/webhook/telegram/my-bot\nPOST /api/webhook/discord/my-bot\nPOST /api/webhook/qq/my-bot\nPOST /api/webhook/wechat_mp/mp-bot",
     "ctaBandEyebrow": "准备动手？",
     "ctaBandTitle": "今天注册，今天就跑通第一条 Flow",
     "ctaBandSubtitle": "自助注册开通后即可保存机器人与流程配置；需要 SSO 时可由管理员接入 GitHub 或 Passkey。",
@@ -624,6 +618,7 @@
     "signUpSubmit": "注册",
     "noDatabase": "数据库未就绪，请先在安装向导完成配置。",
     "errPasswordFields": "请填写邮箱/用户名与密码",
+    "errRateLimited": "尝试次数过多，请 15 分钟后再试",
     "errPasswordInvalid": "登录失败，请检查账号与密码",
     "errPasswordFailed": "登录请求失败",
     "errSignUpDisabled": "管理员已关闭自助注册",
@@ -642,7 +637,11 @@
     "google": "使用 Google 登录",
     "errGoogle": "Google 登录失败",
     "gitlab": "使用 GitLab 登录",
-    "errGitlab": "GitLab 登录失败"
+    "errGitlab": "GitLab 登录失败",
+    "installSecretLabel": "安装密钥（INSTALL_SECRET）",
+    "firstAdminHint": "还没有管理员。填写部署时设置的安装密钥，创建第一个管理员账号。",
+    "errInstallSecret": "安装密钥不正确，或服务器还没有设置 INSTALL_SECRET",
+    "errAccessDenied": "第三方登录被拒绝：账号未开放注册，或邮箱已有账号。请用原方式登录后，在个人资料里绑定。"
   },
   "LogoutPage": {
     "signingOut": "正在退出登录…"
@@ -1048,15 +1047,27 @@
       "botNamePlaceholder": "机器人名称",
       "enabledTitle": "启用机器人",
       "enabledHint": "禁用后将不再处理该机器人的事件",
-      "configTitle": "机器人配置"
+      "configTitle": "机器人配置",
+      "secretSaved": "已保存，留空表示不修改",
+      "secretCleared": "保存后清除",
+      "secretClear": "清除已保存的内容"
     },
     "triggerHub": {
       "title": "触发器管理",
       "description": "配置触发条件，包括事件类型、匹配规则和权限控制。触发器可以在多个流程中复用。",
       "viewConfig": "查看配置 →",
-      "message": { "name": "消息触发器", "description": "处理私聊和群聊消息事件" },
-      "request": { "name": "请求触发器", "description": "处理好友请求和群组邀请事件" },
-      "notice": { "name": "通知触发器", "description": "处理群成员变动、禁言等通知事件" }
+      "message": {
+        "name": "消息触发器",
+        "description": "处理私聊和群聊消息事件"
+      },
+      "request": {
+        "name": "请求触发器",
+        "description": "处理好友请求和群组邀请事件"
+      },
+      "notice": {
+        "name": "通知触发器",
+        "description": "处理群成员变动、禁言等通知事件"
+      }
     },
     "triggerPages": {
       "message": {

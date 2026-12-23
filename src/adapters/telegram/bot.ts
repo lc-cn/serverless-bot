@@ -1,5 +1,5 @@
 import { Bot } from '@/core/bot';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { outboundFetch } from '@/lib/http/outbound-fetch';
 import {
   Message,
   SendResult,
@@ -29,15 +29,12 @@ export class TelegramBot extends Bot {
    */
   private async callApi<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     const url = `${this.apiBase}/${method}`;
-    const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-    const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
 
     try {
-      const response = await undiciFetch(url, {
+      const response = await outboundFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: params ? JSON.stringify(params) : undefined,
-        dispatcher,
       });
 
       const text = await response.text();
@@ -55,7 +52,7 @@ export class TelegramBot extends Bot {
       return data.result as T;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error('[Telegram] callApi failed', { method, useProxy: !!dispatcher, error: msg });
+      console.error('[Telegram] callApi failed', { method, error: msg });
       throw err;
     }
   }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { FlowSchema } from '@/types';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, userCanEditOwned } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
 interface RouteParams {
@@ -48,6 +48,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     if (!existing) {
       return NextResponse.json({ error: 'Flow not found' }, { status: 404 });
     }
+    if (!userCanEditOwned(session!, existing.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员修改' }, { status: 403 });
+    }
 
     const targetKind =
       body.targetKind === 'agent' || body.targetKind === 'job'
@@ -85,7 +88,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         body.haltLowerPriorityAfterMatch !== undefined
           ? body.haltLowerPriorityAfterMatch === true
           : existing.haltLowerPriorityAfterMatch,
-      ownerId: existing.ownerId ?? session!.user.id,
+      ownerId: existing.ownerId,
       updatedAt: Date.now(),
     };
 
@@ -99,7 +102,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
 
     const flow = parseResult.data;
-    const rel = await storage.validateFlowRelationIds(flow.triggerIds, flow.jobIds);
+    const rel = await storage.validateFlowRelationIds(
+      flow.triggerIds,
+      flow.jobIds,
+      flow.ownerId ?? null,
+    );
     if (rel.missingTriggerIds.length > 0 || rel.missingJobIds.length > 0) {
       return NextResponse.json(
         {
@@ -112,7 +119,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
     await storage.saveFlow(flow);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'flow.update',
       entityType: 'flow',
@@ -143,7 +150,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     await storage.deleteFlowForUser(id, session!.user.id);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'flow.delete',
       entityType: 'flow',

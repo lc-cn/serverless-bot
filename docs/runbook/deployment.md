@@ -5,6 +5,7 @@
 | 场景 | 建议 |
 |------|------|
 | **Vercel / Serverless 生产** | **Turso**：`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`；**Vercel KV**：`KV_REST_API_URL` + `KV_REST_API_TOKEN`；可选 `WEBHOOK_FLOW_ASYNC` + Cron 调 worker |
+| **Cloudflare Workers** | 同样用 Turso 和 Redis REST，步骤见 [cloudflare.md](./cloudflare.md) |
 | **本机 / Docker** | **Node 22.5+** + `DATABASE_ENGINE=nodejs-sqlite` 与 `SQLITE_PATH`；或 `file:` libSQL |
 
 **MySQL**（`DATABASE_ENGINE=mysql`）保留为次要路径，需单独维护 `migrations/mysql/`，与默认 `migrations/*.sql` 链路等价物需自建对照。
@@ -13,6 +14,7 @@
 
 - [ ] **`NEXTAUTH_SECRET`**：强随机，生产必填。  
 - [ ] **`INSTALL_SECRET`**：生产下安装变更 API 必填（头 `x-install-secret`）。  
+- [ ] **`CREDENTIALS_ENCRYPTION_KEY`**：平台凭据的加密密钥（`openssl rand -hex 32`），另存一份；不设时用 `NEXTAUTH_SECRET` 派生。  
 - [ ] **`FLOW_WORKER_SECRET`**：若启用 `WEBHOOK_FLOW_ASYNC`，生产必填；`POST /api/internal/flow-queue/worker` 须带 `x-flow-worker-secret`。  
 - [ ] **`CRON_TICK_SECRET`**：若使用控制台「定时任务」，生产必填；由 **Cron / QStash** 定期 `POST /api/internal/cron/tick`，请求头 **`x-cron-tick-secret`** 与之相同。未配置时生产环境该路由会拒绝执行（开发环境可不配 secret）。  
 - [ ] **`/api/dev/*`**：生产已由路由挡板禁止危险接口；开发环境若设 **`DEV_DANGEROUS_API_SECRET`**，访问 `/api/dev/init-rbac` 等须带头 **`x-dev-dangerous-secret`**。
@@ -47,7 +49,7 @@
 
 ## 首次安装（`/install`）与版本升级（`/upgrade`）
 
-1. **门禁**：`src/proxy.ts` 根据 **`GET /api/install/status`** 的 **`phase`** 分流（旧名 `middleware` 已弃用）：
+1. **门禁**：页面入口调用 `requireInstalled()`（`src/lib/install/install-phase.ts`），按安装阶段分流：
    - **`no_database` / `needs_install`** → 重定向到 **`/install`**（首次：配库、可选同步 Vercel、一键建表 + RBAC）。
    - **`needs_upgrade`** → 重定向到 **`/upgrade`**（实例已在跑，仅磁盘上 **`migrations/*.sql`** 有未应用版本时）。
    - **`installed`** → 正常应用；Webhook、Auth、安装 API 等白名单路径不受挡。
@@ -55,7 +57,7 @@
 3. **Vercel**：可填写 Personal Token + Project ID，使用「同步环境变量到 Vercel」后 **必须重新部署**，再执行「数据库一键安装」。  
 4. **`/install` 与 `/upgrade`** 均通过 **`POST /api/install/complete`** 执行迁移 + RBAC 校验；会对 **`migrations/*.sql`**（不含 `mysql/`）按文件名顺序应用：**已记录在表 `schema_migrations` 的版本会跳过**；遇非预期错误则中止。`GET /api/install/status` 返回 **`phase`** 与 **`lastAppliedMigration`**。  
 5. **`INSTALL_SECRET`（生产必填）**：`POST /api/install/complete`、`POST /api/install/vercel-env` 在生产环境**必须**配置，且请求头 **`x-install-secret`** 与之相同；开发环境可不配。  
-6. **`NEXTAUTH_SECRET`（生产必填）**：用于会话加密；并作为 **安装完成 Cookie（`sb_install_ok`）** 的 HMAC 签名密钥（也可单独设 **`INSTALL_COOKIE_SECRET`**）。勿使用可猜值。  
+6. **`NEXTAUTH_SECRET`（生产必填）**：用于会话加密。勿使用可猜值。  
 7. **GitHub 注册**：默认 **`GITHUB_SIGNUP` 未设或 `open`** 时允许新用户通过 GitHub 入库；若设 **`GITHUB_SIGNUP=existing_only`** 则仅允许已在 `users` 表内的账号。  
 8. **账号即时停用**：JWT 会按 **`SESSION_USER_CHECK_INTERVAL_MS`**（默认 120s）复查 `is_active` 与角色；停用后短时内会话失效。  
 9. **新手引导（枢纽 + 分板块）**（结构见 **`migrations/001_initial.sql`** / **`migrations/mysql/001_initial.sql`**）  
@@ -167,7 +169,7 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 
 - **环境变量**：**`CRON_TICK_SECRET`**（生产必填）；请求头 **`x-cron-tick-secret`**。  
 - **`maxDuration`**：tick 路由与 flow worker 类似建议使用较长上限（仓库内已设 `300`）。  
-- **幂等与重试**：仅当 Job **整链成功** 后更新 `last_run_at`；失败则下次 tick 可再次尝试。  
+- **幂等与重试**：执行前先更新 `last_run_at` 占用本次触发，多个 tick 同时到达也只执行一次；失败不会在同一次触发内重试，等下一个 Cron 时间。  
 - **执行记录**：完整初始化脚本已包含表 **`scheduled_task_runs`**；每次 tick 会写入开始/结束时间与 **`ok` / `error`** 及错误摘要，详情页可拉取 **`GET /api/scheduled-tasks/:id/runs`**。若库里 **缺少该表**（极旧库），接口会返回 **`200`**、**`runs: []`**、**`degraded: true`**（**`reason: scheduled_task_runs_missing`**），便于与真实 500 区分。  
 - **Vercel Cron 示例**：在 `vercel.json` 增加对 `https://<部署域名>/api/internal/cron/tick` 的定时 `POST`，并在 **Environment Variables** 中配置 `CRON_TICK_SECRET`，Cron 请求的 Headers 需附带 `x-cron-tick-secret`（若平台不支持自定义 Header，需改用 **QStash** 等可带头部的调度）。
 

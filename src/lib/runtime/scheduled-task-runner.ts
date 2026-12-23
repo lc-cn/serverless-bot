@@ -1,6 +1,7 @@
 import { adapterRegistry, flowProcessor } from '@/core';
 import type { NoticeEvent, ScheduledTask } from '@/types';
-import { storage } from '@/lib/persistence';
+import { userCanAccessBot } from '@/lib/auth/permissions';
+import { getUserPermissions, storage } from '@/lib/persistence';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import '@/adapters';
 
@@ -27,8 +28,11 @@ export async function runScheduledTaskExecution(
   const botConfig = await storage.getBot(task.botId);
   if (!botConfig?.enabled) return { ok: false, error: 'bot_missing_or_disabled' };
 
-  const bOwner = botConfig.ownerId ?? null;
-  if (bOwner != null && bOwner !== task.ownerId) return { ok: false, error: 'bot_owner_mismatch' };
+  // 与控制台同一套规则：没有归属的机器人只有管理员的任务能用
+  const owner = { id: task.ownerId, permissions: await getUserPermissions(task.ownerId) };
+  if (!userCanAccessBot({ user: owner }, botConfig)) {
+    return { ok: false, error: 'bot_owner_mismatch' };
+  }
 
   const adapter = adapterRegistry.get(botConfig.platform);
   if (!adapter) return { ok: false, error: 'no_adapter' };

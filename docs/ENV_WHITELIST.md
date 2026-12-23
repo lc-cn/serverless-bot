@@ -12,7 +12,7 @@
 | `NEXT_RUNTIME` | Next 内部 |
 | `NEXT_PHASE` | Next 构建阶段 |
 | `NEXTAUTH_URL` / `AUTH_URL` | 应用对外 URL（OAuth 回调、WebAuthn origin） |
-| `NEXTAUTH_SECRET` | 会话与安装 Cookie 签名（生产必填） |
+| `NEXTAUTH_SECRET` | 会话签名（生产必填） |
 
 ### 主数据库
 
@@ -39,7 +39,6 @@
 | 变量 | 说明 |
 |------|------|
 | `INSTALL_SECRET` | 生产安装变更 API |
-| `INSTALL_COOKIE_SECRET` | 可选；默认复用 `NEXTAUTH_SECRET` |
 | `FLOW_WORKER_SECRET` | 异步 Flow Worker 请求头 |
 | `CRON_TICK_SECRET` | 定时任务 tick 请求头 |
 | `DEV_DANGEROUS_API_SECRET` | 开发危险 API（可选） |
@@ -48,13 +47,23 @@
 
 | 变量 | 说明 |
 |------|------|
-| `AGENTS_ENCRYPTION_KEY` | LLM Agent 等 API Key 加密；可选，可回落 `NEXTAUTH_SECRET` |
+| `CREDENTIALS_ENCRYPTION_KEY` | 机器人、适配器、LLM、MCP、第三方登录与 SMTP 凭据的加密密钥；32 字节 hex 或 base64，生产建议设置 |
+| `CREDENTIALS_ENCRYPTION_KEY_PREVIOUS` | 更换密钥期间保留的旧值，只用于解密 |
+| `NEXTAUTH_SECRET_PREVIOUS` | 更换 `NEXTAUTH_SECRET` 期间保留的旧值，只用于解密旧数据 |
+| `AGENTS_ENCRYPTION_KEY` | 旧名，只用于 LLM API Key；未设上面的密钥时继续使用，最后回落 `NEXTAUTH_SECRET` |
+
+### 平台范围
+
+| 变量 | 说明 |
+|------|------|
+| `ENABLE_BRIDGE_ADAPTERS` | 设为 `true` 时启用 OneBot 11、Satori、Milky 桥接协议；默认只启用走平台官方接口的适配器 |
 
 ### 出站网络（基础设施）
 
 | 变量 | 说明 |
 |------|------|
 | `HTTP_PROXY` / `HTTPS_PROXY` | 适配器出站代理（如 Telegram） |
+| `ALLOW_PRIVATE_NETWORK` | 可选；设为 `true` 才允许流程、MCP、LLM 和 OneBot / Milky / Satori 访问内网或本机地址。多人共用的服务不要开启 |
 
 ### 前端公示（可选）
 

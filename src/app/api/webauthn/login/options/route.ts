@@ -3,9 +3,13 @@ import { generateAuthenticationOptions } from '@simplewebauthn/server';
 import { getAuthSettings } from '@/lib/auth';
 import { resolveRpId } from '@/lib/webauthn/rp';
 import * as repo from '@/lib/webauthn/repo';
+import { allowPasskeyAttempt } from '@/lib/security/rate-limit';
 import { storage } from '@/lib/persistence';
 
 export async function POST(req: NextRequest) {
+  if (!(await allowPasskeyAttempt(req.headers))) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+  }
   const settings = await getAuthSettings();
   if (!settings.providers.passkey.enabled) {
     return NextResponse.json({ error: 'passkey_disabled' }, { status: 403 });

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
-import { apiRequireAuth, apiRequirePermission } from '@/lib/auth/permissions';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
+import { apiRequireAnyPermission, apiRequireAuth, canReadAdapterConfig } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
 import '@/adapters';
@@ -38,8 +39,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       botConfigSchema: adapter.getBotConfigUISchema(),
       configured: !!config,
       enabled: config?.enabled ?? false,
-      config: config?.config ?? {},
-      bots,
+      config: canReadAdapterConfig(session) ? (config?.config ?? {}) : {},
+      bots: bots.map(toPublicBot),
     });
   } catch (error) {
     console.error('Failed to get adapter:', error);
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequirePermission('adapters:update');
+    const { error, session } = await apiRequireAnyPermission(['adapters:update', 'adapters:manage']);
     if (error) return error;
 
     const { platform } = await params;
@@ -77,7 +78,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     await storage.saveAdapter(adapterConfig);
 
     const { writeAuditLog } = await import('@/lib/audit');
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'adapter.update',
       entityType: 'adapter',
@@ -101,7 +102,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireAnyPermission(['adapters:delete', 'adapters:manage']);
     if (error) return error;
 
     const { platform } = await params;
@@ -115,7 +116,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     }
 
     const { writeAuditLog } = await import('@/lib/audit');
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'adapter.delete',
       entityType: 'adapter',

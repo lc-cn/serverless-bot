@@ -1,0 +1,56 @@
+import { createHash } from 'node:crypto';
+import { trustedClientIp } from '@/lib/http/client-ip';
+import { getKvRedis } from '@/lib/kv/kv-runtime';
+
+interface Bucket {
+  name: string;
+  /** 限流对象，如账号或 IP；为空时跳过 */
+  subject: string | null;
+  limit: number;
+  windowSec: number;
+}
+
+/** 键里只放摘要，不把账号和 IP 明文写进 Redis */
+function bucketKey({ name, subject, windowSec }: Bucket): string {
+  const digest = createHash('sha256').update(subject ?? '').digest('base64url').slice(0, 24);
+  return `rate:${name}:${digest}:${Math.floor(Date.now() / 1000 / windowSec)}`;
+}
+
+/** 先计数再判断，并发请求也不会超过上限。Redis 出错时放行，避免所有人都无法登录 */
+async function hit(buckets: Bucket[]): Promise<boolean> {
+  try {
+    const kv = getKvRedis();
+    const active = buckets.filter((b) => b.subject);
+    const counts = await Promise.all(active.map((b) => kv.incr(bucketKey(b), b.windowSec)));
+    return counts.every((count, i) => count <= active[i].limit);
+  } catch (error) {
+    console.error('[rate-limit] 计数失败，本次放行', error);
+    return true;
+  }
+}
+
+const QUARTER = 15 * 60;
+
+/** 密码登录。同一账号的总上限较高，避免别人故意输错就把账号锁住 */
+export async function allowPasswordLogin(headers: Headers, identifier: string): Promise<boolean> {
+  const ip = trustedClientIp(headers);
+  const account = identifier.trim().toLowerCase();
+  return hit([
+    { name: 'login', subject: `${account}\n${ip ?? ''}`, limit: 10, windowSec: QUARTER },
+    { name: 'login-account', subject: account, limit: 100, windowSec: QUARTER },
+    { name: 'login-ip', subject: ip, limit: 60, windowSec: QUARTER },
+  ]);
+}
+
+export async function allowPasskeyAttempt(headers: Headers): Promise<boolean> {
+  const ip = trustedClientIp(headers);
+  return hit([{ name: 'passkey-ip', subject: ip, limit: 60, windowSec: QUARTER }]);
+}
+
+export async function allowRegistration(headers: Headers): Promise<boolean> {
+  const ip = trustedClientIp(headers);
+  return hit([
+    { name: 'register-ip', subject: ip, limit: 10, windowSec: 3600 },
+    { name: 'register', subject: 'all', limit: 200, windowSec: 3600 },
+  ]);
+}

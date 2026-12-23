@@ -1,9 +1,8 @@
 import type { ComponentType } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
-import { auth } from '@/lib/auth';
+import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
-import type { ExtendedSession } from '@/types/auth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -81,9 +80,8 @@ function HealthRow({ label, active, total, href }: { label: string; active: numb
 }
 
 export default async function DashboardPage() {
-  const session = (await auth()) as ExtendedSession | null;
-  const userId = session?.user?.id;
-  if (!userId) return null;
+  const session = await requireAuth();
+  const userId = session.user.id;
 
   const t = await getTranslations('DashboardPage');
 

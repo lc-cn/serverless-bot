@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAnyPermission, apiRequireAuth, canReadAdapterConfig } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
 import '@/adapters';
@@ -11,7 +11,7 @@ import '@/adapters';
  */
 export async function GET() {
   try {
-    const { error } = await apiRequireAuth();
+    const { error, session } = await apiRequireAuth();
     if (error) return error;
 
     // 获取注册的适配器信息
@@ -33,7 +33,7 @@ export async function GET() {
         ...adapter,
         configured: !!config,
         enabled: config?.enabled ?? false,
-        config: config?.config ?? {},
+        config: canReadAdapterConfig(session) ? (config?.config ?? {}) : {},
       };
     });
 
@@ -52,13 +52,13 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireAnyPermission(['adapters:create', 'adapters:update', 'adapters:manage']);
     if (error) return error;
 
     const body = await request.json();
     const { platform, name, description, enabled, config } = body;
 
-    if (!platform) {
+    if (!platform || !adapterRegistry.get(platform)) {
       return NextResponse.json(
         { error: 'Platform is required' },
         { status: 400 }
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     await storage.saveAdapter(adapterConfig);
 
     const { writeAuditLog } = await import('@/lib/audit');
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: existing ? 'adapter.update' : 'adapter.create',
       entityType: 'adapter',

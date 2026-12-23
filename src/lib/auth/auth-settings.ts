@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
+import { openString, sealString } from '@/lib/crypto/secret-box';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 
 const providerGithubSchema = z.object({
@@ -85,7 +86,7 @@ const emptyTemplate = (): z.infer<typeof emailTemplateSchema> => ({
 
 export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   version: 2,
-  registrationEnabled: true,
+  registrationEnabled: false,
   providers: {
     github: {
       enabled: true,
@@ -126,6 +127,16 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   },
 };
 
+/** 旧数据里的 null 表示没填 */
+function dropNulls(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value ?? {};
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, v]) => v !== null)
+      .map(([k, v]) => [k, dropNulls(v)]),
+  );
+}
+
 function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>): T {
   const out = { ...base } as Record<string, unknown>;
   for (const k of Object.keys(patch)) {
@@ -148,13 +159,13 @@ function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>
   return out as T;
 }
 
-export function mergeAuthSettings(raw: unknown): AuthSettings {
+/** 补上缺少的字段并校验；不合格时抛错 */
+export function parseAuthSettings(raw: unknown): AuthSettings {
   const merged = deepMerge(
     DEFAULT_AUTH_SETTINGS as unknown as Record<string, unknown>,
-    (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>,
+    dropNulls(raw) as Record<string, unknown>,
   );
-  const parsed = authSettingsSchema.safeParse(merged);
-  return parsed.success ? parsed.data : DEFAULT_AUTH_SETTINGS;
+  return authSettingsSchema.parse(merged);
 }
 
 export async function getAuthSettingsRow(): Promise<{ settingsJson: string; updatedAt: string } | null> {
@@ -166,20 +177,38 @@ export async function getAuthSettingsRow(): Promise<{ settingsJson: string; upda
   return { settingsJson: row.settings_json, updatedAt: row.updated_at };
 }
 
+/**
+ * 读出已保存的设置。内容不合格或解不开时抛错，不能退回默认值：
+ * 否则下一次保存或加密会用默认值覆盖掉原来的配置。
+ */
 export async function getAuthSettings(): Promise<AuthSettings> {
   const row = await getAuthSettingsRow();
   if (!row) return DEFAULT_AUTH_SETTINGS;
-  try {
-    const j = JSON.parse(row.settingsJson) as unknown;
-    return mergeAuthSettings(j);
-  } catch {
-    return DEFAULT_AUTH_SETTINGS;
+  const stored = JSON.parse(row.settingsJson) as Record<string, unknown>;
+  // 只有建表时写入的初始行带这个字段，说明管理员还没保存过设置，按当前默认值处理（注册关闭）
+  if ('loginTokenEnabled' in stored) return DEFAULT_AUTH_SETTINGS;
+  return mapSecrets(parseAuthSettings(stored), openString);
+}
+
+/** 只加密密钥字段，其余配置保持可读 */
+export function mapSecrets(
+  settings: AuthSettings,
+  fn: (value: string, context: string) => string,
+): AuthSettings {
+  const out = structuredClone(settings);
+  for (const p of ['github', 'google', 'gitlab'] as const) {
+    const secret = out.providers[p].clientSecret;
+    if (secret) out.providers[p].clientSecret = fn(secret, `auth_settings:${p}`);
   }
+  if (out.email.smtp.password) {
+    out.email.smtp.password = fn(out.email.smtp.password, 'auth_settings:smtp');
+  }
+  return out;
 }
 
 export async function saveAuthSettings(settings: AuthSettings): Promise<void> {
   const now = new Date().toISOString();
-  const json = JSON.stringify(settings);
+  const json = JSON.stringify(mapSecrets(settings, sealString));
   if (getSqlDialect() === 'mysql') {
     await db.execute(
       `INSERT INTO auth_settings (id, settings_json, updated_at) VALUES (?, ?, ?)
@@ -193,12 +222,4 @@ export async function saveAuthSettings(settings: AuthSettings): Promise<void> {
      ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at`,
     ['default', json, now],
   );
-}
-
-export async function patchAuthSettings(patch: Partial<AuthSettings>): Promise<AuthSettings> {
-  const current = await getAuthSettings();
-  const merged = deepMerge(current as unknown as Record<string, unknown>, patch as Record<string, unknown>);
-  const next = mergeAuthSettings(merged);
-  await saveAuthSettings(next);
-  return next;
 }

@@ -1,7 +1,8 @@
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import { storage } from '@/lib/persistence';
+import { getAccessibleBot } from '@/lib/auth/permissions';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { BotEditForm } from '@/components/bot/bot-edit-form';
 import { adapterRegistry } from '@/core';
 import '@/adapters';
@@ -13,7 +14,7 @@ interface BotEditPageProps {
 export default async function BotEditPage({ params }: BotEditPageProps) {
   const { platform, bot_id } = await params;
 
-  const bot = await storage.getBot(bot_id);
+  const bot = await getAccessibleBot(bot_id);
   const adapter = adapterRegistry.get(platform);
   const botConfigUISchema = adapter?.getBotConfigUISchema();
 
@@ -45,7 +46,7 @@ export default async function BotEditPage({ params }: BotEditPageProps) {
         </div>
       </div>
 
-      <BotEditForm platform={platform} bot={bot} botConfigSchema={botConfigUISchema} />
+      <BotEditForm platform={platform} bot={toPublicBot(bot)} botConfigSchema={botConfigUISchema} />
     </div>
   );
 }

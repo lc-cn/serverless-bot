@@ -1,95 +1,135 @@
 import type { JobContext } from './types';
+import { evaluateSafeExpression, readOwnProperty } from './safe-expression';
 
 /**
- * 模板表达式（evaluateExpression / interpolate）使用受限 `Function` 沙箱，仍等价于用户可控流程内执行代码。
- * 生产环境应限制流程编辑权限，勿将编排能力开放给不可信租户。
+ * 表达式能看到的数据：流程变量，加上 event / message / flow / job / bot。
+ * flow / job / bot 只给出编号和名称，不包含 token、步骤里的请求头等配置。
  */
-
-/**
- * 通过路径获取值
- * 支持从 context.variables 中获取变量
- */
-export function getValueByPath(obj: unknown, path: string): unknown {
-  if (obj && typeof obj === 'object' && 'variables' in obj) {
-    const context = obj as JobContext;
-    const keys = path.split('.');
-
-    if (keys[0] in context.variables) {
-      let current = context.variables[keys[0]];
-      for (let i = 1; i < keys.length; i++) {
-        if (current === null || current === undefined) {
-          return undefined;
-        }
-        current = (current as Record<string, unknown>)[keys[i]];
-      }
-      return current;
-    }
-  }
-
-  const keys = path.split('.');
-  let current: unknown = obj;
-
-  for (const key of keys) {
-    if (current === null || current === undefined) {
-      return undefined;
-    }
-    current = (current as Record<string, unknown>)[key];
-  }
-
-  return current;
-}
-
-/**
- * 安全执行 JS 表达式
- */
-export function evaluateExpression(expr: string, context: JobContext): unknown {
-  const safeGlobals = {
-    JSON,
-    Date,
-    Math,
-    Number,
-    String,
-    Boolean,
-    Array,
-    Object,
-    parseInt,
-    parseFloat,
-    isNaN,
-    isFinite,
-    encodeURIComponent,
-    decodeURIComponent,
-    encodeURI,
-    decodeURI,
-  };
-  /** null / true / false / undefined 不可作为 Function 形参名；表达式内可直接写字面量 */
-
-  const variables: Record<string, unknown> = { ...context.variables };
-
+function expressionScope(context: JobContext): Record<string, unknown> {
+  const scope: Record<string, unknown> = { ...context.variables };
   if (context.event) {
-    variables.event = context.event;
-    variables.message = context.event;
+    scope.event = context.event;
+    scope.message = context.event;
   }
-  if (context.flow) {
-    variables.flow = context.flow;
-  }
-  if (context.job) {
-    variables.job = context.job;
-  }
+  if (context.flow) scope.flow = { id: context.flow.id, name: context.flow.name };
+  if (context.job) scope.job = { id: context.job.id, name: context.job.name };
   if (context.bot) {
-    variables.bot = {
+    scope.bot = {
       id: context.bot.id,
       name: context.bot.name,
       platform: context.bot.platform,
     };
   }
+  return scope;
+}
 
-  const paramNames = [...Object.keys(safeGlobals), ...Object.keys(variables)];
-  const paramValues = [...Object.values(safeGlobals), ...Object.values(variables)];
+function isJobContext(obj: unknown): obj is JobContext {
+  return !!obj && typeof obj === 'object' && 'variables' in obj && 'stepResults' in obj;
+}
 
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const fn = new Function(...paramNames, `"use strict"; return (${expr});`);
+/**
+ * 通过路径获取值，只读取数据自身的属性。
+ * 传入 JobContext 时，流程变量优先，其次是 event / message / flow / job / bot。
+ */
+export function getValueByPath(obj: unknown, path: string): unknown {
+  const keys = path.split('.');
+  let current: unknown = obj;
+  if (isJobContext(obj)) {
+    current = Object.prototype.hasOwnProperty.call(obj.variables, keys[0])
+      ? obj.variables
+      : { ...expressionScope(obj), variables: obj.variables, stepResults: obj.stepResults };
+  }
+  for (const key of keys) {
+    if (current === null || current === undefined) return undefined;
+    current = readOwnProperty(current, key);
+  }
+  return current;
+}
 
-  return fn(...paramValues);
+/**
+ * 计算表达式。由解释器执行，只支持白名单内的语法和方法，不会运行任意 JavaScript。
+ */
+export function evaluateExpression(expr: string, context: JobContext): unknown {
+  return evaluateSafeExpression(expr, expressionScope(context));
+}
+
+/** 取 `${...}` 里的值：先按路径，再按表达式 */
+function resolvePlaceholder(expr: string, context: JobContext): unknown {
+  const byPath = getValueByPath(context, expr);
+  return byPath !== undefined ? byPath : evaluateExpression(expr, context);
+}
+
+/** 直接写在表达式里的数字、布尔值按字面量理解，如 `${count} > 3` */
+function literalFromText(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(text)) {
+    const n = Number(text);
+    // 超出安全范围的长数字多半是 ID，保留原文以免丢精度
+    return Math.abs(n) <= Number.MAX_SAFE_INTEGER ? n : value;
+  }
+  if (text === 'true') return true;
+  if (text === 'false') return false;
+  if (text === 'null') return null;
+  return value;
+}
+
+/**
+ * 计算允许内嵌 `${...}` 的表达式（条件、set_variable）。
+ *
+ * `${...}` 的值作为数据绑定进表达式，不会拼进表达式源码，
+ * 因此聊天内容里的引号、运算符或代码都只是普通文本。
+ */
+export function evaluateTemplatedExpression(source: string, context: JobContext): unknown {
+  if (!source.includes('${')) return evaluateExpression(source, context);
+
+  const scope = expressionScope(context);
+  let prefix = '__slot';
+  while (source.includes(prefix) || Object.keys(scope).some((k) => k.startsWith(prefix))) {
+    prefix += '_';
+  }
+  let count = 0;
+  const bind = (value: unknown): string => {
+    const name = `${prefix}${count++}`;
+    scope[name] = value;
+    return name;
+  };
+
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const quote = source[i];
+    if (quote === '"' || quote === "'" || quote === '`') {
+      let end = i + 1;
+      while (end < source.length && source[end] !== quote) end += source[end] === '\\' ? 2 : 1;
+      const literal = source.slice(i, end + 1);
+      // 反引号模板由解释器自己求值；普通引号里的 ${...} 改写成拼接
+      out +=
+        quote === '`'
+          ? literal
+          : !literal.includes('${')
+            ? literal
+            : `(${literal.replace(/\$\{([^}]+)\}/g, (_m, expr: string) => {
+                const slot = bind(toTemplateText(resolvePlaceholder(expr.trim(), context)));
+                return `${quote}+${slot}+${quote}`;
+              })})`;
+      i = end + 1;
+      continue;
+    }
+    const m = source[i] === '$' ? /^\$\{([^}]+)\}/.exec(source.slice(i)) : null;
+    if (m) {
+      out += ` ${bind(literalFromText(resolvePlaceholder(m[1].trim(), context)))} `;
+      i += m[0].length;
+      continue;
+    }
+    out += source[i++];
+  }
+  return evaluateSafeExpression(out, scope);
+}
+
+function toTemplateText(value: unknown): string {
+  if (value === undefined) return '';
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 /**
@@ -103,25 +143,8 @@ export function interpolate(template: string, context: JobContext): string {
   const result = template.replace(/\$\{([^}]+)\}/g, (match, expr) => {
     const trimmedExpr = expr.trim();
 
-    const simpleValue = getValueByPath(context, trimmedExpr);
-    if (simpleValue !== undefined) {
-      const replacement =
-        typeof simpleValue === 'object' ? JSON.stringify(simpleValue) : String(simpleValue);
-      console.debug('[Interpolate] Variable replacement', {
-        variable: trimmedExpr,
-        found: true,
-      });
-      return replacement;
-    }
-
     try {
-      const ev = evaluateExpression(trimmedExpr, context);
-      const replacement =
-        ev !== undefined ? (typeof ev === 'object' ? JSON.stringify(ev) : String(ev)) : '';
-      console.debug('[Interpolate] Expression evaluated', {
-        expression: trimmedExpr.substring(0, 50),
-      });
-      return replacement;
+      return toTemplateText(resolvePlaceholder(trimmedExpr, context));
     } catch (error) {
       console.warn('[Interpolate] Expression evaluation failed', {
         expression: trimmedExpr,

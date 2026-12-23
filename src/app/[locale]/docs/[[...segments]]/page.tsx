@@ -1,6 +1,5 @@
 import { Link } from '@/i18n/navigation';
-import { readFile } from 'fs/promises';
-import { join } from 'path';
+import { EMBEDDED_DOCS } from '@/generated/embedded-files';
 import { notFound } from 'next/navigation';
 import { BookOpen, ArrowLeft, FileText } from 'lucide-react';
 import { DocsMarkdown } from '../docs-markdown';
@@ -84,30 +83,16 @@ function DocsHub() {
   );
 }
 
-async function loadDoc(segments: string[]): Promise<{ content: string; slug: string } | null> {
+function loadDoc(segments: string[]): { content: string; slug: string } | null {
   if (!segments.length || !segments.every((s) => SEGMENT_RE.test(s))) {
     return null;
   }
-  const docsRoot = join(process.cwd(), 'docs');
-  const rel = join(...segments);
-  const mdPath = join(docsRoot, `${rel}.md`);
-  const readmePath = join(docsRoot, rel, 'README.md');
-
-  const tryRead = async (abs: string): Promise<string | null> => {
-    try {
-      return await readFile(abs, 'utf8');
-    } catch {
-      return null;
+  const slug = segments.join('/');
+  for (const candidate of [slug, `${slug}/README`]) {
+    const file = `${candidate}.md`;
+    if (Object.hasOwn(EMBEDDED_DOCS, file)) {
+      return { content: EMBEDDED_DOCS[file], slug: candidate };
     }
-  };
-
-  const fromMd = await tryRead(mdPath);
-  if (fromMd !== null) {
-    return { content: fromMd, slug: segments.join('/') };
-  }
-  const fromReadme = await tryRead(readmePath);
-  if (fromReadme !== null) {
-    return { content: fromReadme, slug: `${segments.join('/')}/README` };
   }
   return null;
 }
@@ -120,7 +105,7 @@ export default async function DocsPage({ params }: Props) {
     return <DocsHub />;
   }
 
-  const doc = await loadDoc(segments);
+  const doc = loadDoc(segments);
   if (!doc) {
     notFound();
   }

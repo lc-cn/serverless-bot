@@ -1,5 +1,4 @@
-import { readdir, readFile } from 'fs/promises';
-import { join } from 'path';
+import { EMBEDDED_SQLITE_MIGRATIONS } from '@/generated/embedded-files';
 import type { DbClient } from './db-types';
 import { isBenignMigrationError } from './migration-errors';
 import { getSqlDialect } from './sql-dialect';
@@ -95,12 +94,12 @@ export async function getLatestAppliedMigration(db: DbClient): Promise<string | 
 }
 
 /**
- * 按文件名顺序执行 `migrations/` 下除 `mysql/` 外的 *.sql。
+ * 按文件名顺序执行 `migrations/` 下除 `mysql/` 外的 *.sql（构建时已嵌入，见 scripts/embed-files.mjs）。
  * 已写入 `schema_migrations` 的版本跳过；未记录版本整文件执行，遇非「良性」错误则中止后续文件。
  */
-export async function runSqliteMigrationsFromDisk(
+export async function runSqliteMigrations(
   db: DbClient,
-  migrationsDir: string,
+  migrations: Record<string, string> = EMBEDDED_SQLITE_MIGRATIONS,
 ): Promise<{
   files: string[];
   statements: number;
@@ -109,12 +108,7 @@ export async function runSqliteMigrationsFromDisk(
 }> {
   await ensureSchemaMigrationsTable(db);
 
-  const entries = await readdir(migrationsDir, { withFileTypes: true });
-  const files = entries
-    .filter((e) => e.isFile() && e.name.endsWith('.sql'))
-    .map((e) => e.name)
-    .filter((n) => !n.startsWith('.'))
-    .sort((a, b) => a.localeCompare(b));
+  const files = Object.keys(migrations).sort((a, b) => a.localeCompare(b));
 
   const errors: string[] = [];
   let statements = 0;
@@ -127,9 +121,7 @@ export async function runSqliteMigrationsFromDisk(
     );
     if (already) continue;
 
-    const full = join(migrationsDir, name);
-    const raw = await readFile(full, 'utf-8');
-    const stmts = splitSqlStatements(raw);
+    const stmts = splitSqlStatements(migrations[name]);
     let fileFailed = false;
 
     for (const stmt of stmts) {

@@ -1,3 +1,4 @@
+import { SafeRegex } from '@/lib/shared/safe-regex';
 import type {
   BotEvent,
   MessageEvent,
@@ -50,7 +51,7 @@ export class Matcher {
       case 'regex':
         try {
           const flags = rule.ignoreCase ? 'i' : '';
-          const regex = new RegExp(rule.pattern, flags);
+          const regex = new SafeRegex(rule.pattern, flags);
           const match = regex.exec(content);
           if (match && variables) {
             // 提取捕获组

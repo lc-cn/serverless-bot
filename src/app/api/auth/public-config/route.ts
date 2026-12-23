@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthSettings } from '@/lib/auth';
 import { isRelationalDatabaseConfigured } from '@/lib/data-layer';
+import { storage } from '@/lib/persistence';
 import { getSponsorPublicPayload } from '@/lib/sponsor-config';
 
 /**
@@ -21,6 +22,7 @@ export async function GET() {
 
   return NextResponse.json({
     registrationEnabled: settings.registrationEnabled,
+    needsFirstAdmin: isRelationalDatabaseConfigured() && !(await storage.hasActiveSuperAdmin()),
     passwordLoginEnabled: true,
     github: {
       enabled: gh.enabled && githubConfigured,

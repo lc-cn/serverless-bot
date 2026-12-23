@@ -3,7 +3,7 @@
  */
 export function validateEnvironmentOrWarn(): void {
   if (process.env.NODE_ENV === 'production' && !process.env.NEXTAUTH_SECRET?.trim()) {
-    console.warn('[env] 生产环境请配置 NEXTAUTH_SECRET（会话与安装 Cookie 签名）。');
+    console.warn('[env] 生产环境请配置 NEXTAUTH_SECRET（会话签名）。');
   }
   const asyncFlow = process.env.WEBHOOK_FLOW_ASYNC?.trim().toLowerCase();
   if (

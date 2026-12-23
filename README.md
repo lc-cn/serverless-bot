@@ -5,7 +5,7 @@
 ## 特性
 
 - 🚀 **多形态部署** - Vercel Serverless、Docker（standalone）、`pnpm start` 自建
-- 🔌 **多平台支持** - 可扩展的适配器架构，支持 Telegram、Discord、Slack 等
+- 🔌 **多平台支持** - 可扩展的适配器架构，支持 Telegram、Discord、QQ、微信公众号
 - 🔄 **事件路由** - 将消息/请求/通知事件交给 Agent 或步骤流水线处理
 - 💾 **可插拔缓存** - Redis REST / 内存 KV；主库 Turso
 - 🎨 **可视化管理** - 内置 Web 管理界面
@@ -37,7 +37,7 @@ pnpm dev
 
 应用 **NextAuth**；迁移 `auth_upgrade` 后主策略在数据库表 `auth_settings`（超级管理员在控制台 **设置 → 认证** 修改）：开放/关闭注册、GitHub 与 Passkey 开关、是否允许绑定与 OAuth 自助注册、**SMTP 与邮件模板**（用于后续邮箱验证/重置密码等）等。
 
-- **邮箱/用户名 + 密码**：自助注册（若未关闭）与登录；首个成功创建的用户主体自动为 **super_admin**。
+- **邮箱/用户名 + 密码**：自助注册（若未关闭）与登录；注册默认关闭；还没有管理员时，在注册页填写 `INSTALL_SECRET` 创建第一个 **super_admin**。
 - **GitHub**：在控制台 **设置 → 认证** 填写 OAuth 应用的 Client ID / Secret（写入 `auth_settings`）；是否允许新用户或绑定仍由同页开关控制。回调地址为 `{NEXTAUTH_URL}/api/auth/callback/github`。
 - **Passkey**：依赖 `WEBAUTHN_RP_ID`（生产通常为站点域名，无端口）与 `NEXTAUTH_URL`（须与实际访问 URL 一致）。
 
@@ -45,6 +45,7 @@ pnpm dev
 
 ### 部署方式
 
+- **Cloudflare Workers**：`pnpm cf:deploy`，步骤见 [docs/runbook/cloudflare.md](./docs/runbook/cloudflare.md)。
 - **Vercel 等 Serverless**：`vercel` 或等价平台，配置 libSQL + Redis REST（或仅内存调试）。
 - **Docker**：`docker build -t serverless-bot .`，详见 [docs/runbook/deployment.md](./docs/runbook/deployment.md)（[文档索引](./docs/README.md)）。
 - **自建 Node**：`pnpm build && pnpm start`（或运行 `.next/standalone` 内的 `node server.js`），并配置 `NEXTAUTH_URL` 等环境变量。

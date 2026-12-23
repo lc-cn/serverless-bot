@@ -79,7 +79,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Failed to delete role' }, { status: 500 });
     }
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'role.delete',
       entityType: 'role',

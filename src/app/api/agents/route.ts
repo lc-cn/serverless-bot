@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
       mcpServerIds,
     });
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_agent.create',
       entityType: 'llm_agent',

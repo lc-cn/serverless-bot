@@ -1,5 +1,6 @@
 import type { FlowAction, MessageEvent, NoticeEvent, RequestEvent } from '@/types';
 import type { JobContext } from '../types';
+import { SafeRegex } from '@/lib/shared/safe-regex';
 import { getValueByPath, interpolate } from '../step-template';
 
 function extractEventTextForData(context: JobContext): string {
@@ -56,9 +57,9 @@ export async function executeExtractData(
   }
 
   if (mode === 'regex') {
-    const regex = new RegExp(config.pattern, config.multiple ? 'g' : '');
+    const regex = new SafeRegex(config.pattern);
     if (config.multiple) {
-      const matches = [...sourceText.matchAll(regex as RegExp)];
+      const matches = [...regex.matchAll(sourceText)];
       const extracted = matches.map((m) => m[1] || m[0]);
       context.variables[config.saveAs] = extracted;
       return { extracted, count: extracted.length };

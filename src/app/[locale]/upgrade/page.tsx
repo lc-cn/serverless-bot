@@ -4,6 +4,9 @@ import { getLatestAppliedMigration } from '@/lib/database/sql-migrate';
 import { getInstallPhase } from '@/lib/install/install-state';
 import { UpgradeWizard } from './upgrade-wizard';
 
+/** 安装状态要在请求时判断，不能在构建时预渲染 */
+export const dynamic = 'force-dynamic';
+
 export default async function UpgradePage() {
   const phase = await getInstallPhase();
   if (phase === 'installed') {

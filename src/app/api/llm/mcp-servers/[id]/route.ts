@@ -52,7 +52,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       transport: body.transport !== undefined ? String(body.transport) : existing.transport,
       headersJson: headersMerged,
     });
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_mcp_server.update',
       entityType: 'llm_mcp_server',
@@ -76,7 +76,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const { id } = await params;
   const ok = await storage.deleteLlmMcpServer(id, session!.user.id);
   if (!ok) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  void writeAuditLog({
+  await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'llm_mcp_server.delete',
     entityType: 'llm_mcp_server',

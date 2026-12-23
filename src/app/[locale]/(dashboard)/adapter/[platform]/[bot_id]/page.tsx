@@ -2,7 +2,8 @@ import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft } from 'lucide-react';
-import { getBot } from '@/lib/persistence';
+import { getAccessibleBot } from '@/lib/auth/permissions';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
 import '@/adapters';
 
@@ -13,7 +14,7 @@ interface BotPageProps {
 export default async function BotPage({ params }: BotPageProps) {
   const { platform, bot_id } = await params;
 
-  const bot = await getBot(bot_id);
+  const bot = await getAccessibleBot(bot_id);
 
   if (!bot) {
     return (
@@ -48,7 +49,7 @@ export default async function BotPage({ params }: BotPageProps) {
         </Badge>
       </div>
 
-      <BotHomeClient platform={platform} bot={bot} />
+      <BotHomeClient platform={platform} bot={toPublicBot(bot)} />
     </div>
   );
 }

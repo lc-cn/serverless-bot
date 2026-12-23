@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { secretEquals } from '@/lib/webhook/verify-secret';
 
 /**
  * 变更类安装接口（执行迁移、写 Vercel 环境变量）：
@@ -17,12 +18,12 @@ export function assertInstallMutationAllowed(request: Request): NextResponse | n
         { status: 503 }
       );
     }
-    if (request.headers.get('x-install-secret') !== secret) {
+    if (!secretEquals(request.headers.get('x-install-secret'), secret)) {
       return NextResponse.json({ error: '安装密钥无效' }, { status: 403 });
     }
     return null;
   }
-  if (secret && request.headers.get('x-install-secret') !== secret) {
+  if (secret && !secretEquals(request.headers.get('x-install-secret'), secret)) {
     return NextResponse.json({ error: '安装密钥无效（与 INSTALL_SECRET 不一致）' }, { status: 403 });
   }
   return null;

@@ -9,7 +9,8 @@ export default function RootLayout({
   return (
     <>
     {children}
-    <Analytics />
+    {/* 只有 Vercel 提供这个统计脚本 */}
+    {process.env.VERCEL ? <Analytics /> : null}
     </>
   );
 }

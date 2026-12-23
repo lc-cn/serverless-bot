@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Copy, Check, ExternalLink } from 'lucide-react';
 
-type BotItem = { id: string; name: string; config: Record<string, unknown> };
+type BotItem = { id: string; name: string };
 
 type Props = {
   bots: BotItem[];

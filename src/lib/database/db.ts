@@ -154,7 +154,7 @@ class LibsqlDbClient implements DbClient {
     try {
       const result = await client.execute({
         sql,
-        args: args as any,
+        args: args.map((a) => a ?? null),
       });
       return (result.rows || []) as T[];
     } catch (error) {
@@ -176,9 +176,9 @@ class LibsqlDbClient implements DbClient {
     try {
       const result = await client.execute({
         sql,
-        args: args as any,
+        args: args.map((a) => a ?? null),
       });
-      return { changes: (result as any).changes || (result.rows?.length ?? 0) || 0 };
+      return { changes: result.rowsAffected };
     } catch (error) {
       if (!isBenignMigrationError(error)) {
         console.error('[DB] Execute failed:', { sql, argCount: args.length, error });
