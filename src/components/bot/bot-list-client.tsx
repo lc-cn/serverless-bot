@@ -79,6 +79,9 @@ export function BotListClient({
           config: getInitialConfig(),
         });
         router.refresh();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || t('createFailed'));
       }
     } catch (error) {
       console.error('Failed to create bot:', error);

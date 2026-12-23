@@ -8,6 +8,13 @@
     "forbidden": "权限不足",
     "wireUnauthorized": "未授权",
     "botInaccessible": "无权访问该机器人或机器人不存在",
+    "limitReached": {
+      "bots": "机器人数量已达上限（{limit} 个）",
+      "flows": "流程数量已达上限（{limit} 个）",
+      "triggers": "触发器数量已达上限（{limit} 个）",
+      "jobs": "步骤流水线数量已达上限（{limit} 个）",
+      "scheduled_tasks": "定时任务数量已达上限（{limit} 个）"
+    },
     "sandbox": {
       "INVALID_JSON": "请求体不是合法 JSON",
       "INVALID_BODY": "请求体须为 JSON 对象",
@@ -553,6 +560,14 @@
     "callApiMaxTimeoutMs": "call_api 全局上限（毫秒）",
     "callApiMaxPlaceholder": "留空表示不设全局上限",
     "llmAgentMaxToolRounds": "LLM Agent 最大工具轮次（全局默认）",
+    "limitsTitle": "每个用户的上限",
+    "limitsDesc": "填 0 表示不限。能修改平台设置的管理员不受数量上限限制，call_api 的频率对所有人生效。",
+    "maxBotsPerUser": "机器人",
+    "maxFlowsPerUser": "流程",
+    "maxTriggersPerUser": "触发器",
+    "maxJobsPerUser": "步骤流水线",
+    "maxScheduledTasksPerUser": "定时任务",
+    "callApiPerMinutePerUser": "call_api 每分钟调用次数",
     "sessionTitle": "会话与聊天",
     "sessionDesc": "JWT 中用户信息刷新间隔；混合聊天是否要求 SQL 写入成功。",
     "sessionUserCheckIntervalMs": "会话用户信息刷新间隔（毫秒）",

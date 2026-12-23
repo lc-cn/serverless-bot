@@ -65,7 +65,9 @@ export async function PUT(
       updatedAt: Date.now(),
     };
 
-    await storage.saveJob(job);
+    if (!(await storage.updateJob(job))) {
+      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    }
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.update',

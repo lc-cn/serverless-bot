@@ -180,6 +180,18 @@ class MemoryKvRedis implements KvRedisLike {
   private zsets = new Map<string, Map<string, number>>();
   private kv = new Map<string, { value: unknown; exp?: number }>();
 
+  private lastSweep = 0;
+
+  /** 计数键带时间段，过期后不会再被读到，需要主动清掉 */
+  private sweepExpired(): void {
+    const now = Date.now();
+    if (now - this.lastSweep < 60_000) return;
+    this.lastSweep = now;
+    for (const [key, row] of this.kv) {
+      if (row.exp != null && row.exp < now) this.kv.delete(key);
+    }
+  }
+
   private getList(key: string): unknown[] {
     let list = this.lists.get(key);
     if (!list) {
@@ -351,6 +363,7 @@ class MemoryKvRedis implements KvRedisLike {
     const row = this.kv.get(key);
     const live = row && (row.exp == null || row.exp >= Date.now());
     const next = (live ? Number(row.value) : 0) + 1;
+    if (next === 1) this.sweepExpired();
     this.kv.set(key, { value: next, exp: Date.now() + ex * 1000 });
     return next;
   }

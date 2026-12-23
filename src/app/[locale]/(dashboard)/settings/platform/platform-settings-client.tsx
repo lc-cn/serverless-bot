@@ -10,6 +10,15 @@ import { Switch } from '@/components/ui/switch';
 import { Loader2 } from 'lucide-react';
 import type { PlatformSettings } from '@/lib/platform-settings';
 
+const LIMIT_KEYS = [
+  'maxBotsPerUser',
+  'maxFlowsPerUser',
+  'maxTriggersPerUser',
+  'maxJobsPerUser',
+  'maxScheduledTasksPerUser',
+  'callApiPerMinutePerUser',
+] as const;
+
 export function PlatformSettingsClient() {
   const t = useTranslations('PlatformSettingsPage');
   const [draft, setDraft] = useState<PlatformSettings | null>(null);
@@ -59,6 +68,12 @@ export function PlatformSettingsClient() {
           llmAgentMaxToolRounds: draft.llmAgentMaxToolRounds,
           chatSqlRequired: draft.chatSqlRequired,
           sessionUserCheckIntervalMs: draft.sessionUserCheckIntervalMs,
+          maxBotsPerUser: draft.maxBotsPerUser,
+          maxFlowsPerUser: draft.maxFlowsPerUser,
+          maxTriggersPerUser: draft.maxTriggersPerUser,
+          maxJobsPerUser: draft.maxJobsPerUser,
+          maxScheduledTasksPerUser: draft.maxScheduledTasksPerUser,
+          callApiPerMinutePerUser: draft.callApiPerMinutePerUser,
         }),
       });
       const d = await r.json();
@@ -83,7 +98,8 @@ export function PlatformSettingsClient() {
 
   const n = (key: keyof PlatformSettings, v: string, min: number, max: number) => {
     const x = Number(v);
-    if (!Number.isFinite(x)) return;
+    // 清空输入框不等于填 0，0 在部分设置里表示不限
+    if (v.trim() === '' || !Number.isFinite(x)) return;
     setDraft((d) => (d ? { ...d, [key]: Math.min(max, Math.max(min, Math.floor(x))) } : d));
   };
 
@@ -254,6 +270,27 @@ export function PlatformSettingsClient() {
               onChange={(e) => n('llmAgentMaxToolRounds', e.target.value, 1, 100)}
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('limitsTitle')}</CardTitle>
+          <CardDescription>{t('limitsDesc')}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          {LIMIT_KEYS.map((key) => (
+            <div key={key} className="space-y-2">
+              <Label htmlFor={key}>{t(key)}</Label>
+              <Input
+                id={key}
+                type="number"
+                min={0}
+                value={draft[key]}
+                onChange={(e) => n(key, e.target.value, 0, 100_000)}
+              />
+            </div>
+          ))}
         </CardContent>
       </Card>
 

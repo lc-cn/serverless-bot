@@ -53,6 +53,8 @@ beforeAll(async () => {
   const result = await runSqliteMigrations(db);
   expect(result.errors).toEqual([]);
   data = await import('@/lib/persistence/data');
+  const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
+  await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxBotsPerUser: 0 });
   permissions = await import('@/lib/auth/permissions');
   for (const { id } of [alice, bob, admin]) {
     await db.execute('INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)', [
@@ -138,7 +140,7 @@ describe('机器人', () => {
     await db.execute('UPDATE bots SET config = ? WHERE id = ?', ['{"accessToken":"old"}', created.id]);
     const old = await data.getBot(created.id);
     expect(old?.config).toEqual({ accessToken: 'old' });
-    await data.saveBot(old!);
+    await data.updateBot(old!);
     expect((await read())?.config).toContain('sb1:');
   });
 

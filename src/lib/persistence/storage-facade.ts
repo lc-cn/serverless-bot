@@ -12,7 +12,9 @@ export const storage = {
   getBot: data.getBot,
   getBotsByPlatform: data.getBotsByPlatform,
   saveBot: data.saveBot,
+  updateBot: data.updateBot,
   claimUnownedBot: data.claimUnownedBot,
+  countOwned: data.countOwned,
   deleteBot: data.deleteBot,
 
   // Adapter 配置
@@ -27,6 +29,7 @@ export const storage = {
   listFlowsForUser: data.listFlowsForUser,
   getFlowForUser: data.getFlowForUser,
   saveFlow: data.saveFlow,
+  updateFlow: data.updateFlow,
   validateFlowRelationIds: data.validateFlowRelationIds,
   deleteFlow: data.deleteFlow,
 
@@ -35,6 +38,7 @@ export const storage = {
   listTriggersForUser: data.listTriggersForUser,
   getTriggerForUser: data.getTriggerForUser,
   saveTrigger: data.saveTrigger,
+  updateTrigger: data.updateTrigger,
   deleteTrigger: data.deleteTrigger,
 
   // Job 配置
@@ -42,6 +46,7 @@ export const storage = {
   listJobsForUser: data.listJobsForUser,
   getJobForUser: data.getJobForUser,
   saveJob: data.saveJob,
+  updateJob: data.updateJob,
   deleteJob: data.deleteJob,
 
   listScheduledTasksForUser: data.listScheduledTasksForUser,

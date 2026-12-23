@@ -8,6 +8,13 @@
     "forbidden": "Insufficient permissions",
     "wireUnauthorized": "Unauthorized",
     "botInaccessible": "Bot not found or you do not have access",
+    "limitReached": {
+      "bots": "You have reached the limit of {limit} bots",
+      "flows": "You have reached the limit of {limit} flows",
+      "triggers": "You have reached the limit of {limit} triggers",
+      "jobs": "You have reached the limit of {limit} step pipelines",
+      "scheduled_tasks": "You have reached the limit of {limit} scheduled tasks"
+    },
     "sandbox": {
       "INVALID_JSON": "Request body is not valid JSON",
       "INVALID_BODY": "Request body must be a JSON object",
@@ -553,6 +560,14 @@
     "callApiMaxTimeoutMs": "call_api global max timeout (ms)",
     "callApiMaxPlaceholder": "Empty = no global cap",
     "llmAgentMaxToolRounds": "LLM agent max tool rounds (global default)",
+    "limitsTitle": "Limits per user",
+    "limitsDesc": "0 means no limit. Admins who can change platform settings are exempt from the count limits. The call_api rate applies to everyone.",
+    "maxBotsPerUser": "Bots",
+    "maxFlowsPerUser": "Flows",
+    "maxTriggersPerUser": "Triggers",
+    "maxJobsPerUser": "Step pipelines",
+    "maxScheduledTasksPerUser": "Scheduled tasks",
+    "callApiPerMinutePerUser": "call_api requests per minute",
     "sessionTitle": "Session & chat",
     "sessionDesc": "How often JWT user data is refreshed; hybrid chat SQL strictness.",
     "sessionUserCheckIntervalMs": "Session user refresh interval (ms)",

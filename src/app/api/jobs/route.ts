@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
+import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { generateId } from '@/lib/shared/utils';
@@ -34,7 +35,13 @@ export async function POST(req: NextRequest) {
       updatedAt: Date.now(),
     };
 
-    await storage.saveJob(job);
+    const limited = await createWithinLimit({
+      user: session!.user,
+      resource: 'jobs',
+      save: () => storage.saveJob(job),
+      undo: () => storage.deleteJob(job.id, job.ownerId),
+    });
+    if (limited) return limited;
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.create',

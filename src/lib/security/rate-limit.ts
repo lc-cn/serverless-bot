@@ -16,7 +16,7 @@ function bucketKey({ name, subject, windowSec }: Bucket): string {
   return `rate:${name}:${digest}:${Math.floor(Date.now() / 1000 / windowSec)}`;
 }
 
-/** 先计数再判断，并发请求也不会超过上限。Redis 出错时放行，避免所有人都无法登录 */
+/** 先计数再判断，并发请求也不会超过上限。Redis 出错时放行，避免所有人都无法使用 */
 async function hit(buckets: Bucket[]): Promise<boolean> {
   try {
     const kv = getKvRedis();
@@ -53,4 +53,9 @@ export async function allowRegistration(headers: Headers): Promise<boolean> {
     { name: 'register-ip', subject: ip, limit: 10, windowSec: 3600 },
     { name: 'register', subject: 'all', limit: 200, windowSec: 3600 },
   ]);
+}
+
+/** 流程里的 call_api，按机器人归属的用户计数 */
+export async function allowCallApi(ownerId: string, perMinute: number): Promise<boolean> {
+  return hit([{ name: 'call-api', subject: ownerId, limit: perMinute, windowSec: 60 }]);
 }

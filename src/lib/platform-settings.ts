@@ -20,6 +20,13 @@ export const platformSettingsSchema = z.object({
   llmAgentMaxToolRounds: z.number().int().min(1).max(100),
   chatSqlRequired: z.boolean(),
   sessionUserCheckIntervalMs: z.number().int().min(10_000).max(86_400_000),
+  /** 每个用户的上限，0 表示不限 */
+  maxBotsPerUser: z.number().int().min(0).max(100_000),
+  maxFlowsPerUser: z.number().int().min(0).max(100_000),
+  maxTriggersPerUser: z.number().int().min(0).max(100_000),
+  maxJobsPerUser: z.number().int().min(0).max(100_000),
+  maxScheduledTasksPerUser: z.number().int().min(0).max(100_000),
+  callApiPerMinutePerUser: z.number().int().min(0).max(100_000),
 });
 
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
@@ -42,6 +49,12 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   llmAgentMaxToolRounds: 8,
   chatSqlRequired: false,
   sessionUserCheckIntervalMs: 120_000,
+  maxBotsPerUser: 5,
+  maxFlowsPerUser: 30,
+  maxTriggersPerUser: 30,
+  maxJobsPerUser: 30,
+  maxScheduledTasksPerUser: 10,
+  callApiPerMinutePerUser: 60,
 };
 
 function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>): T {

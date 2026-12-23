@@ -231,6 +231,9 @@ export function TriggerListClient({
         setExtraPlatformsRaw('');
         refreshTriggers();
         router.refresh();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || ui('createFailed'));
       }
     } catch (error) {
       console.error('Failed to create trigger:', error);

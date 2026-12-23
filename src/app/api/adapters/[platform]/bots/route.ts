@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getBotsByPlatform, saveBot } from '@/lib/persistence';
+import { deleteBot, getBotsByPlatform, saveBot } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { generateId } from '@/lib/shared/utils';
+import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 
 interface RouteParams {
@@ -57,7 +58,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       updatedAt: now,
     };
 
-    await saveBot(botConfig);
+    const limited = await createWithinLimit({
+      user: session!.user,
+      resource: 'bots',
+      save: () => saveBot(botConfig),
+      undo: () => deleteBot(botConfig.id),
+    });
+    if (limited) return limited;
 
     return NextResponse.json({ success: true, bot: toPublicBot(botConfig) });
   } catch (error) {
