@@ -26,7 +26,25 @@ vi.mock('@/lib/persistence', () => ({
 
 import { POST as webhook } from '@/app/api/webhook/[platform]/[bot_id]/route';
 import { POST as worker } from '@/app/api/internal/flow-queue/worker/route';
+import * as kvRuntime from '@/lib/kv/kv-runtime';
+import { FakeUpstash } from '@/lib/kv/fake-upstash';
 import { getFlowQueueMetrics } from './webhook-flow-queue';
+
+let upstash: FakeUpstash;
+
+/** 每个用例使用全新的 KV；upstash 走真实客户端，只替换网络层 */
+function useBackend(backend: string) {
+  kvRuntime.resetKvForTests();
+  if (backend === 'memory') {
+    vi.stubEnv('KV_BACKEND', 'memory');
+    return;
+  }
+  vi.stubEnv('KV_BACKEND', '');
+  vi.stubEnv('KV_REST_API_URL', 'http://upstash.test');
+  vi.stubEnv('KV_REST_API_TOKEN', 't');
+  upstash = new FakeUpstash();
+  vi.stubGlobal('fetch', upstash.fetch);
+}
 
 let updateId = 0;
 const deliver = (id: number) =>
@@ -57,7 +75,8 @@ let failing: Set<string>;
 
 beforeEach(async () => {
   vi.restoreAllMocks();
-  process.env.KV_BACKEND = 'memory';
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   for (const m of ['log', 'info', 'debug', 'warn', 'error'] as const) vi.spyOn(console, m).mockImplementation(() => {});
   sent = [];
   failing = new Set();
@@ -76,7 +95,9 @@ beforeEach(async () => {
   updateId += 10;
 });
 
-describe('同步模式', () => {
+describe.each(['memory', 'upstash'])('同步模式（%s）', (backend) => {
+  beforeEach(() => useBackend(backend));
+
   it('同一事件重发只处理一次', async () => {
     expect((await deliver(updateId)).status).toBe(200);
     expect((await deliver(updateId)).status).toBe(200);
@@ -94,6 +115,33 @@ describe('同步模式', () => {
     expect(sent).toEqual(['ok', 'bad', 'after']);
   });
 
+  it('处理期间的重发返回 503，处理完后按重复跳过', async () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((r) => (finish = r));
+    vi.mocked(TelegramBot.prototype.sendMessage).mockImplementationOnce(async () => {
+      await gate;
+      sent.push('ok');
+      return { success: true };
+    });
+    const first = deliver(updateId);
+    await vi.waitFor(() => expect(TelegramBot.prototype.sendMessage).toHaveBeenCalled());
+    expect((await deliver(updateId)).status).toBe(503);
+    finish();
+    expect((await first).status).toBe(200);
+    expect((await deliver(updateId)).status).toBe(200);
+    expect(sent).toEqual(['ok', 'bad', 'after']);
+  });
+
+  it('进程被强杀后，占用过期即可重新处理', async () => {
+    vi.mocked(TelegramBot.prototype.sendMessage).mockImplementationOnce(() => new Promise(() => {}));
+    void deliver(updateId);
+    await vi.waitFor(() => expect(TelegramBot.prototype.sendMessage).toHaveBeenCalled());
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 331_000);
+    expect((await deliver(updateId)).status).toBe(200);
+    expect(sent).toEqual(['ok', 'bad', 'after']);
+  });
+
   it('「成功后才去重」：失败可重发，成功后跳过', async () => {
     h.settings = { webhookFlowDedupeOnSuccessOnly: true };
     failing.add('bad');
@@ -107,7 +155,9 @@ describe('同步模式', () => {
   });
 });
 
-describe('异步模式', () => {
+describe.each(['memory', 'upstash'])('异步模式（%s）', (backend) => {
+  beforeEach(() => useBackend(backend));
+
   it('步骤失败会重试，且只重试失败的流程', async () => {
     h.settings = { webhookFlowAsync: true, flowWorkerBatch: 1 };
     failing.add('bad');
@@ -119,6 +169,28 @@ describe('异步模式', () => {
     expect(await runWorker()).toMatchObject({ processed: 1, retried: 0 });
     expect(sent).toEqual(['ok', 'bad', 'after']);
     expect((await getFlowQueueMetrics()).queueLen).toBe(0);
+  });
+
+  it('流程引用已停用的 Job 时不重试', async () => {
+    h.settings = { webhookFlowAsync: true };
+    h.snapshot = { ...h.snapshot, flows: [flow('f1', ['ok', 'off'])] };
+    await deliver(updateId);
+    expect(await runWorker()).toMatchObject({ processed: 1, retried: 0, dlqPushed: 0 });
+    expect(sent).toEqual(['ok']);
+  });
+
+  it('延时重试到期后只执行一次', async () => {
+    h.settings = { webhookFlowAsync: true, flowWorkerRetryDelayMs: 1000 };
+    failing.add('bad');
+    await deliver(updateId);
+    expect(await runWorker()).toMatchObject({ processed: 1, retried: 1 });
+    failing.clear();
+    expect(await runWorker()).toMatchObject({ processed: 0 });
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 2000);
+    expect(await runWorker()).toMatchObject({ promotedRetries: 1, processed: 1, retried: 0 });
+    expect(await runWorker()).toMatchObject({ promotedRetries: 0, processed: 0 });
+    expect(sent).toEqual(['ok', 'bad', 'after']);
   });
 
   it('一直失败时进入死信', async () => {
@@ -136,6 +208,15 @@ describe('异步模式', () => {
     await deliver(updateId);
     await deliver(updateId);
     expect(await runWorker()).toMatchObject({ processed: 2, retried: 0 });
+    expect(sent).toEqual(['ok', 'bad', 'after']);
+  });
+});
+
+describe('Upstash', () => {
+  it('占用已写入但响应丢失时，首次投递仍会处理', async () => {
+    useBackend('upstash');
+    upstash.dropNextResponseTo('set');
+    expect((await deliver(updateId)).status).toBe(200);
     expect(sent).toEqual(['ok', 'bad', 'after']);
   });
 });

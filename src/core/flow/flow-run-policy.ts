@@ -3,12 +3,12 @@ import type { FlowExecutionResult } from './types';
 
 /**
  * 流程是否需要重试：已匹配但出错，或因预算用完没能开始。
- * 未匹配、未关联触发器属于正常结果或配置问题，不算失败。
+ * 未匹配属于正常结果；配置问题（未关联触发器或流水线、Job 已停用等）重试也不会成功，都不算失败。
  */
 export function isFailedFlowResult(result: FlowExecutionResult): boolean {
   if (result.budgetExceeded) return true;
-  if (!result.matched) return false;
-  return Boolean(result.error) || result.jobs.some((j) => Boolean(j.error));
+  if (!result.matched || result.configError) return false;
+  return Boolean(result.error) || result.jobs.some((j) => Boolean(j.error) && !j.configError);
 }
 
 /**

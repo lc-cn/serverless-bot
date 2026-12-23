@@ -33,7 +33,7 @@ export class MysqlDbClient implements DbClient {
       const [rows] = await this.pool.execute(sql, args.map((a) => a ?? null));
       return rows as T[];
     } catch (error) {
-      console.error('[DB mysql] Query failed:', { sql, error });
+      console.error('[DB mysql] Query failed:', { sql, argCount: args.length, error });
       throw error;
     }
   }
@@ -50,7 +50,7 @@ export class MysqlDbClient implements DbClient {
       return { changes: header.affectedRows ?? 0 };
     } catch (error) {
       if (!isBenignMigrationError(error)) {
-        console.error('[DB mysql] Execute failed:', { sql, error });
+        console.error('[DB mysql] Execute failed:', { sql, argCount: args.length, error });
       }
       throw error;
     }

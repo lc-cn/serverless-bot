@@ -158,7 +158,8 @@ class LibsqlDbClient implements DbClient {
       });
       return (result.rows || []) as T[];
     } catch (error) {
-      console.error('[DB] Query failed:', { sql, error });
+      // 不记录参数值：保存机器人等操作的参数里含 token 和密钥
+      console.error('[DB] Query failed:', { sql, argCount: args.length, error });
       throw error;
     }
   }
@@ -180,7 +181,7 @@ class LibsqlDbClient implements DbClient {
       return { changes: result.rowsAffected };
     } catch (error) {
       if (!isBenignMigrationError(error)) {
-        console.error('[DB] Execute failed:', { sql, error });
+        console.error('[DB] Execute failed:', { sql, argCount: args.length, error });
       }
       throw error;
     }

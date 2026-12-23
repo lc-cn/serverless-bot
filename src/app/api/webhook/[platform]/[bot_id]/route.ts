@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry, type WebhookResponse } from '@/core';
 import { processWechatMpWebhook } from '@/adapters/wechat-mp/inbound';
@@ -9,10 +10,11 @@ import {
   runWebhookFlowPipeline,
 } from '@/lib/webhook/process-webhook-flows';
 import {
+  claimWebhookEvent,
   enqueueWebhookFlowJob,
   isWebhookEventProcessed,
-  releaseWebhookEventDedupe,
-  tryMarkWebhookEventDedupe,
+  releaseWebhookEvent,
+  settleWebhookEvent,
 } from '@/lib/webhook/webhook-flow-queue';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
@@ -188,10 +190,23 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const dedupeAfterSuccess = await isWebhookFlowDedupeOnSuccessOnly();
     let claimed = false;
     try {
-      const duplicate = dedupeAfterSuccess
-        ? await isWebhookEventProcessed(platform, botId, event.id)
-        : !(claimed = await tryMarkWebhookEventDedupe(platform, botId, event.id));
-      if (duplicate) {
+      let state: 'claimed' | 'running' | 'duplicate';
+      if (dedupeAfterSuccess) {
+        state = (await isWebhookEventProcessed(platform, botId, event.id)) ? 'duplicate' : 'claimed';
+      } else {
+        state = await claimWebhookEvent(platform, botId, event.id, randomUUID());
+        claimed = state === 'claimed';
+      }
+      // 另一次投递还在处理：返回 503 让平台稍后再发，避免它中途失败后消息丢失。
+      // 微信例外：收到非 success 响应会向用户提示「服务故障」。
+      if (state === 'running' && platform !== 'wechat_mp') {
+        console.info(`[trace:${traceId}] [Webhook] Event still processing`, { eventId: event.id });
+        return NextResponse.json(
+          { error: 'Event is still being processed' },
+          { status: 503, headers: { 'Retry-After': '10' } },
+        );
+      }
+      if (state !== 'claimed') {
         console.info(`[trace:${traceId}] [Webhook] Duplicate event skipped`, { eventId: event.id });
         return nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
       }
@@ -260,6 +275,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       });
     }
 
+    if (claimed) {
+      await settleWebhookEvent(platform, botId, event.id).catch((e) =>
+        console.warn(`[trace:${traceId}] [Webhook] settle dedupe failed`, e),
+      );
+    }
+
     // 12. 记录执行结果（可选：存储到日志）
     console.log(`[trace:${traceId}] Event processed for bot ${botId}:`, {
       eventId: event.id,
@@ -277,7 +298,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return nextResponseFromWebhook(webhookResponse);
     } catch (processErr) {
       if (claimed) {
-        await releaseWebhookEventDedupe(platform, botId, event.id).catch((e) =>
+        await releaseWebhookEvent(platform, botId, event.id).catch((e) =>
           console.warn(`[trace:${traceId}] [Webhook] release dedupe failed`, e),
         );
       }
