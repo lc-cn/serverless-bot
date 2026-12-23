@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { bootstrapDatabaseSchema, getInstallPhase } from '@/lib/install/install-state';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
-import { setSignedInstallCookie } from '@/lib/install/install-cookie';
 
 /**
  * 执行 SQL 迁移 + RBAC 校验：`/install`（首次）与 `/upgrade`（仅增量迁移）共用。
@@ -31,11 +30,5 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { status: 500 });
   }
 
-  const res = NextResponse.json(result);
-  try {
-    await setSignedInstallCookie(res);
-  } catch (e) {
-    console.warn('[install/complete] 无法设置已安装 Cookie（缺少 NEXTAUTH_SECRET / INSTALL_COOKIE_SECRET）:', e);
-  }
-  return res;
+  return NextResponse.json(result);
 }

@@ -112,7 +112,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
     await storage.saveFlow(flow);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'flow.update',
       entityType: 'flow',
@@ -143,7 +143,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     await storage.deleteFlowForUser(id, session!.user.id);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'flow.delete',
       entityType: 'flow',

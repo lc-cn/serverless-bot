@@ -114,7 +114,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'user.delete',
       entityType: 'user',

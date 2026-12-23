@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
 
     await storage.insertScheduledTask(task);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: userId,
       action: 'scheduled_task.create',
       entityType: 'scheduled_task',

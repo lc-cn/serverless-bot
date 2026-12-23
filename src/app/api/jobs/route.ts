@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     };
 
     await storage.saveJob(job);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.create',
       entityType: 'job',

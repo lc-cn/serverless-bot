@@ -619,9 +619,20 @@ export async function deleteScheduledTaskForUser(id: string, userId: string): Pr
   await db.execute('DELETE FROM scheduled_tasks WHERE id = ? AND owner_id = ?', [id, userId]);
 }
 
-/** tick 成功执行后更新；不校验 owner（仅内部路由调用） */
-export async function touchScheduledTaskLastRun(id: string, at: number): Promise<void> {
-  await db.execute('UPDATE scheduled_tasks SET last_run_at = ?, updated_at = ? WHERE id = ?', [at, at, id]);
+/**
+ * tick 执行前先占用本次触发：同一任务被两次 tick 同时读到时，只有一次能执行。
+ * 不校验 owner（仅内部路由调用）。
+ */
+export async function claimScheduledTaskRun(
+  id: string,
+  previousRunAt: number | null,
+  at: number,
+): Promise<boolean> {
+  const r = await db.execute(
+    'UPDATE scheduled_tasks SET last_run_at = ? WHERE id = ? AND COALESCE(last_run_at, 0) = ?',
+    [at, id, previousRunAt ?? 0],
+  );
+  return r.changes > 0;
 }
 
 const SCHED_TASK_RUN_ERR_MAX = 2000;

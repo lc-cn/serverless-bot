@@ -37,3 +37,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# OpenNext（Cloudflare 构建产物）
+.open-next/
+.dev.vars*
+!.dev.vars.example

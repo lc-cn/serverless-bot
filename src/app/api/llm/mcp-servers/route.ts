@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       transport: transport != null ? String(transport) : undefined,
       headersJson,
     });
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_mcp_server.create',
       entityType: 'llm_mcp_server',

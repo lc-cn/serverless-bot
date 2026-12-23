@@ -1,3 +1,4 @@
+import { requireInstalled } from '@/lib/install/install-phase';
 import { setRequestLocale } from 'next-intl/server';
 import { localizedRedirect } from '@/i18n/server-redirect';
 import { auth, getAuthSettings } from '@/lib/auth';
@@ -10,6 +11,7 @@ export default async function Home({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  await requireInstalled();
 
   const [session, authSettings] = await Promise.all([auth(), getAuthSettings()]);
   if (session?.user) {

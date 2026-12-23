@@ -47,7 +47,7 @@
 
 ## 首次安装（`/install`）与版本升级（`/upgrade`）
 
-1. **门禁**：`src/proxy.ts` 根据 **`GET /api/install/status`** 的 **`phase`** 分流（旧名 `middleware` 已弃用）：
+1. **门禁**：页面入口调用 `requireInstalled()`（`src/lib/install/install-phase.ts`），按安装阶段分流：
    - **`no_database` / `needs_install`** → 重定向到 **`/install`**（首次：配库、可选同步 Vercel、一键建表 + RBAC）。
    - **`needs_upgrade`** → 重定向到 **`/upgrade`**（实例已在跑，仅磁盘上 **`migrations/*.sql`** 有未应用版本时）。
    - **`installed`** → 正常应用；Webhook、Auth、安装 API 等白名单路径不受挡。
@@ -55,7 +55,7 @@
 3. **Vercel**：可填写 Personal Token + Project ID，使用「同步环境变量到 Vercel」后 **必须重新部署**，再执行「数据库一键安装」。  
 4. **`/install` 与 `/upgrade`** 均通过 **`POST /api/install/complete`** 执行迁移 + RBAC 校验；会对 **`migrations/*.sql`**（不含 `mysql/`）按文件名顺序应用：**已记录在表 `schema_migrations` 的版本会跳过**；遇非预期错误则中止。`GET /api/install/status` 返回 **`phase`** 与 **`lastAppliedMigration`**。  
 5. **`INSTALL_SECRET`（生产必填）**：`POST /api/install/complete`、`POST /api/install/vercel-env` 在生产环境**必须**配置，且请求头 **`x-install-secret`** 与之相同；开发环境可不配。  
-6. **`NEXTAUTH_SECRET`（生产必填）**：用于会话加密；并作为 **安装完成 Cookie（`sb_install_ok`）** 的 HMAC 签名密钥（也可单独设 **`INSTALL_COOKIE_SECRET`**）。勿使用可猜值。  
+6. **`NEXTAUTH_SECRET`（生产必填）**：用于会话加密。勿使用可猜值。  
 7. **GitHub 注册**：默认 **`GITHUB_SIGNUP` 未设或 `open`** 时允许新用户通过 GitHub 入库；若设 **`GITHUB_SIGNUP=existing_only`** 则仅允许已在 `users` 表内的账号。  
 8. **账号即时停用**：JWT 会按 **`SESSION_USER_CHECK_INTERVAL_MS`**（默认 120s）复查 `is_active` 与角色；停用后短时内会话失效。  
 9. **新手引导（枢纽 + 分板块）**（结构见 **`migrations/001_initial.sql`** / **`migrations/mysql/001_initial.sql`**）  

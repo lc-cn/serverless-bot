@@ -17,11 +17,12 @@ function clientMeta(request?: NextRequest | Request | null): { sourceIp: string 
   }
   const h = request.headers;
   const fwd = h.get('x-forwarded-for');
-  const sourceIp = fwd?.split(',')[0]?.trim() || h.get('x-real-ip') || null;
+  const sourceIp =
+    h.get('cf-connecting-ip')?.trim() || fwd?.split(',')[0]?.trim() || h.get('x-real-ip') || null;
   return { sourceIp, userAgent: h.get('user-agent') };
 }
 
-/** 异步最佳努力；失败只打 warn，不影响主事务 */
+/** 失败只打 warn，不影响主事务。调用方要 await：Serverless 在响应发出后会中断未完成的写入 */
 export async function writeAuditLog(p: AuditWriteParams): Promise<void> {
   try {
     const id = generateId();

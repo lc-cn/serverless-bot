@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
           ? String(ex).trim()
           : undefined,
     });
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_vendor_profile.create',
       entityType: 'llm_vendor_profile',

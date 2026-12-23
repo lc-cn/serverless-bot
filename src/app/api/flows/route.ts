@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     }
     await storage.saveFlow(flow);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'flow.create',
       entityType: 'flow',

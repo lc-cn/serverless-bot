@@ -49,7 +49,7 @@ export const storage = {
   insertScheduledTask: data.insertScheduledTask,
   updateScheduledTaskForUser: data.updateScheduledTaskForUser,
   deleteScheduledTaskForUser: data.deleteScheduledTaskForUser,
-  touchScheduledTaskLastRun: data.touchScheduledTaskLastRun,
+  claimScheduledTaskRun: data.claimScheduledTaskRun,
   insertScheduledTaskRun: data.insertScheduledTaskRun,
   finishScheduledTaskRun: data.finishScheduledTaskRun,
   listScheduledTaskRunsForTask: data.listScheduledTaskRunsForTask,

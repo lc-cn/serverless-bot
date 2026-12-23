@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
       isSystem: false,
     });
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'role.create',
       entityType: 'role',

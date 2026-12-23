@@ -63,7 +63,7 @@ export async function PUT(
     };
 
     await storage.saveJob(job);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.update',
       entityType: 'job',
@@ -89,7 +89,7 @@ export async function DELETE(
     const { id } = await params;
     // 删除 job（flow_jobs 关联会通过数据库外键级联删除，steps 也会级联删除）
     await storage.deleteJobForUser(id, session!.user.id);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.delete',
       entityType: 'job',

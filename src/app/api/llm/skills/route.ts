@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
       content: String(content),
       description: description != null ? String(description) : undefined,
     });
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_skill.create',
       entityType: 'llm_skill',

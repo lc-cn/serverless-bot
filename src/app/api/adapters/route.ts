@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     await storage.saveAdapter(adapterConfig);
 
     const { writeAuditLog } = await import('@/lib/audit');
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: existing ? 'adapter.update' : 'adapter.create',
       entityType: 'adapter',

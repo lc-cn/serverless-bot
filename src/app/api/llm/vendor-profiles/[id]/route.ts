@@ -43,7 +43,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
             : String(ex)
           : undefined,
     });
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_vendor_profile.update',
       entityType: 'llm_vendor_profile',
@@ -73,7 +73,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const { id } = await params;
   const ok = await storage.deleteLlmVendorProfile(id, session!.user.id);
   if (!ok) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  void writeAuditLog({
+  await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'llm_vendor_profile.delete',
     entityType: 'llm_vendor_profile',

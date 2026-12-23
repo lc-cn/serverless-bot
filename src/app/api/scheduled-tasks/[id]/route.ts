@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const ok = await storage.updateScheduledTaskForUser(updated, userId);
     if (!ok) return NextResponse.json({ error: 'Update failed' }, { status: 500 });
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: userId,
       action: 'scheduled_task.update',
       entityType: 'scheduled_task',
@@ -94,7 +94,7 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
 
     await storage.deleteScheduledTaskForUser(id, userId);
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: userId,
       action: 'scheduled_task.delete',
       entityType: 'scheduled_task',

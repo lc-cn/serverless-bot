@@ -1,5 +1,5 @@
 import { Bot } from '@/core/bot';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail, BotConfig } from '@/types';
 
 /**
@@ -22,17 +22,14 @@ export class OneBot11Bot extends Bot {
       throw new Error('apiBaseUrl is empty');
     }
     const url = `${this.apiBase}${path.startsWith('/') ? path : `/${path}`}`;
-    const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-    const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.accessToken) {
       headers.Authorization = `Bearer ${this.accessToken}`;
     }
-    const response = await undiciFetch(url, {
+    const response = await outboundFetch(url, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      dispatcher,
     });
     const text = await response.text();
     let data: { data?: unknown; retcode?: number; status?: string };

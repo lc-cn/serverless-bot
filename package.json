@@ -8,14 +8,19 @@
   },
   "scripts": {
     "dev": "next dev --port 3001",
-    "build": "next build",
+    "embed": "node scripts/embed-files.mjs",
+    "build": "pnpm embed && next build",
     "start": "next start",
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "pnpm cf:build && wrangler dev",
+    "cf:deploy": "pnpm cf:build && wrangler deploy",
     "docker:build": "docker build -t serverless-bot ."
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.9",
     "@libsql/client": "^0.14.0",
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@noble/curves": "^2.0.1",
@@ -31,13 +36,14 @@
     "@simplewebauthn/server": "^13.3.0",
     "@upstash/redis": "^1.36.1",
     "@vercel/analytics": "^2.0.1",
+    "acorn": "8.19.2",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cron-parser": "^5.5.0",
     "lucide-react": "^0.562.0",
     "mysql2": "^3.15.3",
-    "next": "16.1.2",
+    "next": "16.5.3",
     "next-auth": "^5.0.0-beta.25",
     "next-intl": "^4.8.3",
     "next-themes": "^0.4.6",
@@ -52,6 +58,7 @@
     "zustand": "^5.0.10"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
     "@tailwindcss/postcss": "^4.1.18",
     "@types/bcryptjs": "^3.0.0",
     "@types/node": "^25.0.8",
@@ -63,6 +70,7 @@
     "shadcn": "^4.1.0",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "4.177.0"
   }
 }

@@ -26,6 +26,8 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
+    if (!(await storage.claimScheduledTaskRun(task.id, task.lastRunAt, Date.now()))) continue;
+
     const traceId = randomUUID();
     const runId = generateId();
     const startedAt = Date.now();
@@ -70,7 +72,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (outcome.ok) {
-      await storage.touchScheduledTaskLastRun(task.id, Date.now());
       ran.push(task.id);
       console.info(
         JSON.stringify({

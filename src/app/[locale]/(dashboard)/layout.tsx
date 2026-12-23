@@ -1,3 +1,4 @@
+import { requireInstalled } from '@/lib/install/install-phase';
 import { localizedRedirect } from '@/i18n/server-redirect';
 import { auth } from '@/lib/auth';
 import { storage } from '@/lib/persistence';
@@ -11,6 +12,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  await requireInstalled();
   const session = (await auth()) as ExtendedSession | null;
   if (!session?.user) {
     await localizedRedirect('/sign-in');

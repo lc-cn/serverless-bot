@@ -20,7 +20,7 @@ if (
   process.env.NEXT_PHASE !== 'phase-production-build'
 ) {
   console.warn(
-    '[auth] 生产环境未设置 NEXTAUTH_SECRET，会话与安装 Cookie 签名将不安全。请在环境变量中配置。',
+    '[auth] 生产环境未设置 NEXTAUTH_SECRET，会话签名将不安全。请在环境变量中配置。',
   );
 }
 
@@ -330,6 +330,10 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
 export const { handlers, auth, signIn, signOut } = NextAuth(async () => ({
   providers: await buildProviders(),
   secret: process.env.NEXTAUTH_SECRET,
+  // Auth.js 只会自动信任 Vercel 的域名；其他平台配置了 NEXTAUTH_URL 时以它为准
+  trustHost: Boolean(
+    process.env.NEXTAUTH_URL || process.env.AUTH_TRUST_HOST || process.env.VERCEL,
+  ) || process.env.NODE_ENV !== 'production',
   basePath: '/api/auth',
   pages: {
     signIn: `/${routing.defaultLocale}/sign-in`,

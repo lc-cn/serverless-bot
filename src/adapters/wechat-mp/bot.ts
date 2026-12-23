@@ -1,6 +1,6 @@
 import { Bot } from '@/core/bot';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { outboundFetch } from '@/lib/http/outbound-fetch';
 import type { BotConfig, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
 import { buildWechatMpPassiveTextXml } from './passive-reply';
 
@@ -30,10 +30,8 @@ export class WechatMpBot extends Bot {
     if (hit && hit.expiresAt > now + 60_000) {
       return hit.token;
     }
-    const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-    const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
     const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(this.appId)}&secret=${encodeURIComponent(this.appSecret)}`;
-    const res = await undiciFetch(url, { dispatcher });
+    const res = await outboundFetch(url);
     const j = (await res.json()) as { access_token?: string; expires_in?: number; errmsg?: string; errcode?: number };
     if (!j.access_token) {
       throw new Error(j.errmsg || `WeChat token error ${j.errcode}`);
@@ -76,10 +74,8 @@ export class WechatMpBot extends Bot {
       }
 
       const accessToken = await this.getAccessToken();
-      const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
-      const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
       const url = `https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=${encodeURIComponent(accessToken)}`;
-      const res = await undiciFetch(url, {
+      const res = await outboundFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
@@ -87,7 +83,6 @@ export class WechatMpBot extends Bot {
           msgtype: 'text',
           text: { content },
         }),
-        dispatcher,
       });
       const j = (await res.json()) as { errcode?: number; errmsg?: string };
       if (j.errcode != null && j.errcode !== 0) {

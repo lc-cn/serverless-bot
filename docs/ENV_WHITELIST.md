@@ -12,7 +12,7 @@
 | `NEXT_RUNTIME` | Next 内部 |
 | `NEXT_PHASE` | Next 构建阶段 |
 | `NEXTAUTH_URL` / `AUTH_URL` | 应用对外 URL（OAuth 回调、WebAuthn origin） |
-| `NEXTAUTH_SECRET` | 会话与安装 Cookie 签名（生产必填） |
+| `NEXTAUTH_SECRET` | 会话签名（生产必填） |
 
 ### 主数据库
 
@@ -39,7 +39,6 @@
 | 变量 | 说明 |
 |------|------|
 | `INSTALL_SECRET` | 生产安装变更 API |
-| `INSTALL_COOKIE_SECRET` | 可选；默认复用 `NEXTAUTH_SECRET` |
 | `FLOW_WORKER_SECRET` | 异步 Flow Worker 请求头 |
 | `CRON_TICK_SECRET` | 定时任务 tick 请求头 |
 | `DEV_DANGEROUS_API_SECRET` | 开发危险 API（可选） |

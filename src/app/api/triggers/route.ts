@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     };
 
     await storage.saveTrigger(trigger);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.create',
       entityType: 'trigger',

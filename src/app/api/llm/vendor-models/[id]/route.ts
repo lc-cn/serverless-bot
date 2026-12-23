@@ -54,7 +54,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
           : existing.displayName,
       extraJson: extraMerged,
     });
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_vendor_model.update',
       entityType: 'llm_vendor_model',
@@ -78,7 +78,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const { id } = await params;
   const ok = await storage.deleteLlmVendorModel(id, session!.user.id);
   if (!ok) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  void writeAuditLog({
+  await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'llm_vendor_model.delete',
     entityType: 'llm_vendor_model',

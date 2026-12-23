@@ -177,7 +177,7 @@ class LibsqlDbClient implements DbClient {
         sql,
         args: args as any,
       });
-      return { changes: (result as any).changes || (result.rows?.length ?? 0) || 0 };
+      return { changes: result.rowsAffected };
     } catch (error) {
       if (!isBenignMigrationError(error)) {
         console.error('[DB] Execute failed:', { sql, args, error });

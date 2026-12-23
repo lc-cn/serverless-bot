@@ -90,7 +90,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
         : {}),
     });
 
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'llm_agent.update',
       entityType: 'llm_agent',
@@ -121,7 +121,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   if (!ok) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
-  void writeAuditLog({
+  await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'llm_agent.delete',
     entityType: 'llm_agent',

@@ -62,7 +62,7 @@ export async function PUT(
     }
 
     await storage.saveTrigger(trigger);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.update',
       entityType: 'trigger',
@@ -88,7 +88,7 @@ export async function DELETE(
     const { id } = await params;
     // 删除 trigger（flow_triggers 关联会通过数据库外键级联删除）
     await storage.deleteTriggerForUser(id, session!.user.id);
-    void writeAuditLog({
+    await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.delete',
       entityType: 'trigger',

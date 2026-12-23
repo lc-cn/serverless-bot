@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
 
 export type McpServerRuntimeConfig = {
   id: string;
@@ -46,7 +47,11 @@ export async function withMcpClient<T>(
       headers: extraHeaders,
     },
   });
-  const client = new Client({ name: 'serverless-bot', version: '0.1.0' });
+  // 默认的 Ajv 会用 new Function 生成校验代码，Workers 不允许
+  const client = new Client(
+    { name: 'serverless-bot', version: '0.1.0' },
+    { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
+  );
   await client.connect(transport);
   try {
     return await run(client);

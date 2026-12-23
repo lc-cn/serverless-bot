@@ -1,9 +1,5 @@
 import type { JobContext } from './types';
-
-/**
- * 模板表达式（evaluateExpression / interpolate）使用受限 `Function` 沙箱，仍等价于用户可控流程内执行代码。
- * 生产环境应限制流程编辑权限，勿将编排能力开放给不可信租户。
- */
+import { evaluateSafeExpression } from './expression';
 
 /**
  * 通过路径获取值
@@ -40,29 +36,9 @@ export function getValueByPath(obj: unknown, path: string): unknown {
 }
 
 /**
- * 安全执行 JS 表达式
+ * 计算 JS 表达式（支持的语法见 `expression.ts`）
  */
 export function evaluateExpression(expr: string, context: JobContext): unknown {
-  const safeGlobals = {
-    JSON,
-    Date,
-    Math,
-    Number,
-    String,
-    Boolean,
-    Array,
-    Object,
-    parseInt,
-    parseFloat,
-    isNaN,
-    isFinite,
-    encodeURIComponent,
-    decodeURIComponent,
-    encodeURI,
-    decodeURI,
-  };
-  /** null / true / false / undefined 不可作为 Function 形参名；表达式内可直接写字面量 */
-
   const variables: Record<string, unknown> = { ...context.variables };
 
   if (context.event) {
@@ -83,13 +59,7 @@ export function evaluateExpression(expr: string, context: JobContext): unknown {
     };
   }
 
-  const paramNames = [...Object.keys(safeGlobals), ...Object.keys(variables)];
-  const paramValues = [...Object.values(safeGlobals), ...Object.values(variables)];
-
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const fn = new Function(...paramNames, `"use strict"; return (${expr});`);
-
-  return fn(...paramValues);
+  return evaluateSafeExpression(expr, variables);
 }
 
 /**
