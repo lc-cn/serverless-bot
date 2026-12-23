@@ -1,3 +1,5 @@
+import { NextRequest } from 'next/server';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +24,7 @@ vi.mock('./auth-settings', () => {
   return {
     getAuthSettings: async () => ({
       registrationEnabled: true,
-      providers: { github: p, google: p, gitlab: { ...p, baseUrl: h.gitlabUrl }, profilehub: { ...p, baseUrl: 'https://id.example.com' }, passkey: p },
+      providers: { github: p, google: p, gitlab: { ...p, baseUrl: h.gitlabUrl }, profilehub: { ...p, clientId: 'cid', baseUrl: 'https://id.example.com' }, passkey: p },
     }),
   };
 });
@@ -164,5 +166,96 @@ describe('ProfileHub 登录', () => {
     h.sessionUser = id;
     expect(await signIn(true, 'profilehub')).toBe(id);
     h.link = h.sessionUser = '';
+  });
+});
+
+describe('ProfileHub 停用通知', () => {
+  const issuer = 'https://id.example.com';
+  const EVENTS = { 'http://schemas.openid.net/event/backchannel-logout': {} };
+  let keys: Awaited<ReturnType<typeof generateKeyPair>>;
+  let online = true;
+
+  beforeAll(async () => {
+    keys = await generateKeyPair('RS256');
+    const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'k', alg: 'RS256', use: 'sig' };
+    vi.stubGlobal('fetch', async (url: string | URL) => {
+      if (!online) throw new TypeError('fetch failed');
+      return Response.json(
+        String(url).endsWith('/jwks.json')
+          ? { keys: [jwk] }
+          : { issuer, jwks_uri: `${issuer}/.well-known/jwks.json` }
+      );
+    });
+  });
+  afterAll(() => vi.unstubAllGlobals());
+
+  const now = () => Math.floor(Date.now() / 1000);
+  const sign = (sub: string, claims: object = {}, typ = 'logout+jwt', key = keys.privateKey) =>
+    new SignJWT({ iss: issuer, aud: 'cid', jti: 'j', toe: now(), events: EVENTS, ...claims })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k', typ })
+      .setSubject(sub)
+      .setIssuedAt()
+      .setExpirationTime('2m')
+      .sign(key);
+  const notify = async (token: string) => {
+    const { POST } = await import('@/app/api/auth/oauth/profilehub/logout/route');
+    const body = new URLSearchParams({ logout_token: token });
+    return (await POST(new NextRequest('http://x/', { method: 'POST', body }))).status;
+  };
+  /** 过了检查间隔后，会话是否还有效 */
+  const isAlive = async (id: string, signedInAt?: number) => {
+    const { callbacks } = await h.config();
+    const token = await callbacks.jwt({ token: { id, signedInAt, userCheckedAt: 0 } });
+    return !token.revoked;
+  };
+
+  it('暂时取不到公钥时返回 503，让对方重试', async () => {
+    online = false;
+    expect(await notify(await sign('nobody'))).toBe(503);
+    online = true;
+    expect(await notify(await sign('nobody'))).toBe(200);
+  });
+
+  it('停用前的会话失效，之后重新登录的有效，重复和晚到的通知不影响', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true, 'profilehub')) as string;
+    const toe = now();
+    expect(await isAlive(id)).toBe(true);
+    expect(await notify(await sign(`ext-${n}`, { toe }))).toBe(200);
+    expect(await notify(await sign(`ext-${n}`, { toe: toe - 100 }))).toBe(200);
+    expect(await isAlive(id)).toBe(false);
+    expect(await isAlive(id, toe)).toBe(false);
+    expect(await isAlive(id, toe + 1)).toBe(true);
+  });
+
+  it('登录时记下时间', async () => {
+    const { callbacks } = await h.config();
+    const token = await callbacks.jwt({ token: {}, user: { id: 'x' } });
+    expect(token.signedInAt).toBeGreaterThanOrEqual(now() - 1);
+  });
+
+  it('不合格的令牌返回 400，不影响会话', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true, 'profilehub')) as string;
+    const sub = `ext-${n}`;
+    const other = await generateKeyPair('RS256');
+    const bad = [
+      'x',
+      await sign(sub, { iss: 'https://other.example.com' }),
+      await sign(sub, { aud: 'other' }),
+      await sign(sub, { nonce: 'n' }),
+      await sign(sub, { events: {} }),
+      await sign(sub, {}, 'JWT'),
+      await sign(sub, {}, 'logout+jwt', other.privateKey),
+    ];
+    for (const token of bad) expect(await notify(token)).toBe(400);
+    expect(await isAlive(id)).toBe(true);
+  });
+
+  it('事件时间写成将来时，不影响之后的登录', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true, 'profilehub')) as string;
+    expect(await notify(await sign(`ext-${n}`, { toe: now() + 9999 }))).toBe(200);
+    expect(await isAlive(id, now() + 2)).toBe(true);
   });
 });

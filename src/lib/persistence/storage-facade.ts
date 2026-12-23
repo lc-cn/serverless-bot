@@ -76,6 +76,8 @@ export const storage = {
   listOAuthAccountsForUser: data.listOAuthAccountsForUser,
   linkOAuthAccount: data.linkOAuthAccount,
   unlinkOAuthAccount: data.unlinkOAuthAccount,
+  revokeOAuthSessions: data.revokeOAuthSessions,
+  getSessionsRevokedAt: data.getSessionsRevokedAt,
   createUser: data.createUser,
   updateUser: data.updateUser,
   deleteUser: data.deleteUser,
