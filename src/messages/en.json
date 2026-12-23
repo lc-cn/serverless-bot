@@ -502,7 +502,7 @@
     "gitlabClientSecretHint": "Secrets are masked after save; only a new value updates the secret.",
     "saveGitlabOAuth": "Save GitLab OAuth app",
     "profilehubTitle": "ProfileHub",
-    "profilehubDesc": "Create an application with a confidential client in ProfileHub and allow openid, profile and email. The callback URL must be https://your-domain/api/auth/callback/profilehub. Users are matched by their ProfileHub account, never by email. Existing users can sign in and link ProfileHub from their profile.",
+    "profilehubDesc": "Create an application with a confidential client in ProfileHub and allow openid, profile and email. The callback URL must be https://your-domain/api/auth/callback/profilehub, and the back-channel logout URL is https://your-domain/api/auth/oauth/profilehub/logout. Users are matched by their ProfileHub account, never by email. Existing users can sign in and link ProfileHub from their profile.",
     "profilehubBaseUrl": "ProfileHub URL",
     "profilehubBaseUrlPlaceholder": "https://profilehub.example.com",
     "profilehubBaseUrlHint": "Must match the ProfileHub issuer exactly, without a trailing slash.",

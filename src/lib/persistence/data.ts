@@ -1104,6 +1104,31 @@ export async function linkOAuthAccount(params: {
   return acc;
 }
 
+/** 记录第三方账号被停用的时间（Unix 秒）；没有绑定过这个账号时返回 false */
+export async function revokeOAuthSessions(
+  provider: string,
+  providerAccountId: string,
+  revokedAt: number
+): Promise<boolean> {
+  const account = await getOAuthAccount(provider, providerAccountId);
+  if (!account) return false;
+  const previous = Number(account.metadata?.sessionsRevokedAt ?? 0);
+  // 通知可能重复或晚到，只保留最晚的时间
+  if (revokedAt > previous) {
+    await db.execute('UPDATE oauth_accounts SET metadata = ? WHERE id = ?', [
+      JSON.stringify({ ...account.metadata, sessionsRevokedAt: revokedAt }),
+      account.id,
+    ]);
+  }
+  return true;
+}
+
+/** 该时间（Unix 秒）及之前登录的会话已失效；0 表示没有 */
+export async function getSessionsRevokedAt(userId: string): Promise<number> {
+  const accounts = await listOAuthAccountsForUser(userId);
+  return Math.max(0, ...accounts.map((a) => Number(a.metadata?.sessionsRevokedAt ?? 0)));
+}
+
 export async function unlinkOAuthAccount(accountId: string, userId: string): Promise<boolean> {
   const row = await db.queryOne<{ provider: string }>(
     'SELECT provider FROM oauth_accounts WHERE id = ? AND user_id = ?',

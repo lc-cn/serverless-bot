@@ -343,7 +343,7 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
   },
 
   async jwt({ token, user, trigger, session }) {
-    type J = ExtendedJWT & { userCheckedAt?: number; revoked?: boolean };
+    type J = ExtendedJWT & { userCheckedAt?: number; signedInAt?: number; revoked?: boolean };
     const extToken = token as unknown as J;
     if (user) {
       const extUser = user as unknown as ExtendedJWT;
@@ -352,6 +352,7 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
       extToken.permissions = extUser.permissions;
       extToken.revoked = false;
       extToken.userCheckedAt = Date.now();
+      extToken.signedInAt = Math.floor(Date.now() / 1000);
     }
 
     const pl = await getPlatformSettings();
@@ -366,7 +367,12 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
     if (shouldRefresh && uid) {
       const freshUser = await storage.getUser(uid);
       extToken.userCheckedAt = Date.now();
-      if (!freshUser || !freshUser.isActive) {
+      const revokedAt = await storage.getSessionsRevokedAt(uid);
+      if (
+        !freshUser?.isActive ||
+        // 升级前的会话没有登录时间，收到过停用通知就当作失效
+        (revokedAt > 0 && (extToken.signedInAt ?? 0) <= revokedAt)
+      ) {
         extToken.revoked = true;
       } else {
         extToken.roleIds = freshUser.roleIds;
