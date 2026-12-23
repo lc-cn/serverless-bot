@@ -180,7 +180,7 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 | 环境 | 说明 |
 |------|------|
 | **任意 Serverless / Edge** | 只要支持 Node 或 Edge + 出站 HTTPS，能连主库与可选 Redis REST 即可。 |
-| **Docker / VPS** | 使用仓库 `Dockerfile`（`output: 'standalone'`）；配齐 SQL + 可选 Redis REST。 |
+| **Docker / VPS** | 步骤见 [server.md](./server.md)。 |
 | **Railway / Fly.io / Render** | 与 Docker 类似，注入环境变量；`PORT`、`HOSTNAME=0.0.0.0` 已在 Dockerfile 中示例。 |
 
 ---
@@ -193,18 +193,6 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 
 ---
 
-## Docker 示例
+## 自己的服务器
 
-```bash
-docker build -t serverless-bot .
-docker run --rm -p 3000:3000 \
-  -e NEXTAUTH_URL=https://your.domain \
-  -e NEXTAUTH_SECRET=... \
-  -e LIBSQL_URL=file:/data/app.db \
-  -e UPSTASH_REDIS_REST_URL=... \
-  -e UPSTASH_REDIS_REST_TOKEN=... \
-  serverless-bot
-```
-
-本地 **node:sqlite** 示例：挂载数据目录并设置 `DATABASE_ENGINE=nodejs-sqlite`、`SQLITE_PATH=/data/app.db`。  
-远端 **MySQL**：设置 `DATABASE_ENGINE=mysql` 与 `MYSQL_*`，且不在该容器内依赖 `LIBSQL_URL`。
+用镜像和 `deploy/deploy.sh` 部署，步骤见 [server.md](./server.md)。健康检查地址是 `GET /api/health`，能查询主库时返回 200。

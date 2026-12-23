@@ -35,6 +35,13 @@ it('自建部署不相信请求头里的 IP', async () => {
   expect(await tries(20, () => from(`1.1.1.${i++}`), () => 'admin')).toBe(10);
 });
 
+it('自建部署可以指定由反向代理写入的请求头', async () => {
+  vi.stubEnv('VERCEL', '');
+  vi.stubEnv('TRUSTED_CLIENT_IP_HEADER', 'X-Real-IP');
+  expect(await tries(80, () => from('1.1.1.1'), (i) => `user${i}`)).toBe(60);
+  expect(await allowPasswordLogin(from('2.2.2.2'), 'user1')).toBe(true);
+});
+
 it('计数出错时放行', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(getKvRedis(), 'incr').mockRejectedValue(new Error('down'));

@@ -47,8 +47,8 @@ pnpm dev
 
 - **Cloudflare Workers**：`pnpm cf:deploy`，步骤见 [docs/runbook/cloudflare.md](./docs/runbook/cloudflare.md)。
 - **Vercel 等 Serverless**：`vercel` 或等价平台，配置 libSQL + Redis REST（或仅内存调试）。
-- **Docker**：`docker build -t serverless-bot .`，详见 [docs/runbook/deployment.md](./docs/runbook/deployment.md)（[文档索引](./docs/README.md)）。
-- **自建 Node**：`pnpm build && pnpm start`（或运行 `.next/standalone` 内的 `node server.js`），并配置 `NEXTAUTH_URL` 等环境变量。
+- **自己的服务器**：用 Docker 镜像运行，步骤见 [docs/runbook/server.md](./docs/runbook/server.md)。
+- **自建 Node**：`pnpm build && pnpm start`（或运行 `.next/standalone` 内的 `node server.js`），并配置 `NEXTAUTH_URL` 等环境变量。这种方式要自己定时触发定时任务和队列。
 
 ## 项目结构
 

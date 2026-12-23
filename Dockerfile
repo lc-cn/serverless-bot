@@ -1,30 +1,26 @@
 # syntax=docker/dockerfile:1
-# 自建/容器编排（Docker Compose、K8s、Railway 等）
-FROM node:22-alpine AS deps
-WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@9 --activate
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
-
-FROM node:22-alpine AS builder
+# 自建部署用的镜像，步骤见 docs/runbook/server.md
+FROM node:22-slim AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable && corepack prepare pnpm@9 --activate
-COPY --from=deps /app/node_modules ./node_modules
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-FROM node:22-alpine AS runner
+FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
-COPY --from=builder --chown=nextjs:nodejs /app/migrations ./migrations
-COPY --from=builder --chown=nextjs:nodejs /app/docs ./docs
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-USER nextjs
+# 为小内存服务器设置：限制 JS 堆，减少 glibc 内存碎片
+ENV NODE_OPTIONS=--max-old-space-size=160
+ENV MALLOC_ARENA_MAX=2
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/scripts/start-server.mjs ./
+USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "start-server.mjs"]

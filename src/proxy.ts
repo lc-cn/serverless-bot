@@ -42,6 +42,7 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/install',
     '/upgrade',
     '/api/install',
+    '/api/health',
     '/api/auth',
     '/api/webauthn',
     '/api/webhook',

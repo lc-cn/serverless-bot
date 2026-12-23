@@ -65,6 +65,12 @@
 | `HTTP_PROXY` / `HTTPS_PROXY` | 适配器出站代理（如 Telegram） |
 | `ALLOW_PRIVATE_NETWORK` | 可选；设为 `true` 才允许流程、MCP、LLM 和 OneBot / Milky / Satori 访问内网或本机地址。多人共用的服务不要开启 |
 
+### 自建部署
+
+| 变量 | 说明 |
+|------|------|
+| `TRUSTED_CLIENT_IP_HEADER` | 可选；反向代理写入来源 IP 的请求头，如 `x-real-ip`，用于登录限流。代理必须覆盖客户端自带的同名请求头，否则可以伪造 |
+
 ### 前端公示（可选）
 
 | 变量 | 说明 |
