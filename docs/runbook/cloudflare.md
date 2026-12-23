@@ -49,8 +49,18 @@ npx wrangler deploy --secrets-file <密钥文件>   # 首次部署连同密钥�
 两边连同一个数据库，旧版本读不懂加密后的凭据，所以**先暂停 Vercel 项目，之后也不要恢复旧版本**。
 
 1. 在 Vercel 暂停项目，停掉调用它的外部定时服务。
-2. 除了上面的密钥，再设置 `NEXTAUTH_SECRET_PREVIOUS`，值是 Vercel 上原来的 `NEXTAUTH_SECRET`，用来读取旧版本加密的模型 API Key。旧站设置过 `AGENTS_ENCRYPTION_KEY` 时也要带上。
-3. 把 Worker 部署到 `*.workers.dev` 地址，用原账号重新登录，核对机器人、流程和定时任务。
+2. 准备密钥文件。导出的文件和输出的文件都放在仓库目录之外：
+
+   ```bash
+   npx vercel link
+   npx vercel env pull ../serverless-bot-vercel.env --environment=production
+   pnpm cf:secrets ../serverless-bot-vercel.env https://serverless-bot.<子域>.workers.dev ../serverless-bot-secrets.json
+   ```
+
+   脚本沿用数据库和 Redis 的地址，其余密钥重新生成，只显示变量名。标记为 Sensitive 的变量导出时没有值，脚本会列出来，到 Turso 或 Upstash 控制台查到后补进导出的文件。
+
+   文件里还有 `NEXTAUTH_SECRET_PREVIOUS`，值是 Vercel 上原来的 `NEXTAUTH_SECRET`，用来读取旧版本加密的模型 API Key。旧站设置过 `AGENTS_ENCRYPTION_KEY` 时也要带上。
+3. 按「首次部署」用这个密钥文件部署到 `*.workers.dev` 地址，然后删除两个文件。用原账号重新登录，核对机器人、流程和定时任务。
 4. 检查「设置 → 认证」的注册开关。以前保存过认证设置的站点会保留原来的值；正式开放前先保持关闭。
 5. 加密以前的明文凭据（可重复执行）：
 
