@@ -38,7 +38,13 @@ export async function createWithinLimit({
   }
 
   if ((await storage.countOwned(resource, user.id)) < limit) {
-    await save();
+    try {
+      await save();
+    } catch (error) {
+      // 主表和关联表分开写，中途失败会留下半成品，也占数量
+      await undo();
+      throw error;
+    }
     if ((await storage.countOwned(resource, user.id)) <= limit) return null;
     await undo();
   }

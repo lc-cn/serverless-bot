@@ -81,7 +81,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       updatedAt: Date.now(),
     };
 
-    await storage.saveBot(botConfig);
+    if (!(await storage.updateBot(botConfig))) {
+      return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
+    }
 
     await writeAuditLog({
       actorUserId: session!.user.id,

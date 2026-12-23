@@ -64,7 +64,9 @@ export async function PUT(
         scopeFromBody == null ? undefined : (scopeFromBody as (typeof existingTrigger)['scope']);
     }
 
-    await storage.saveTrigger(trigger);
+    if (!(await storage.updateTrigger(trigger))) {
+      return NextResponse.json({ error: 'Trigger not found' }, { status: 404 });
+    }
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'trigger.update',

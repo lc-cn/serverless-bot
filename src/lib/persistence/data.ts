@@ -67,6 +67,26 @@ async function assertSameOwner(
   }
 }
 
+/**
+ * 只更新已有的行，归属必须一致；行已被删除时返回 false。
+ * 修改接口用它而不用 save*：后者会把刚删除的行重新建出来，绕过数量上限。
+ */
+async function updateOwned(
+  table: 'bots' | 'flows' | 'triggers' | 'jobs',
+  id: string,
+  ownerId: string | null | undefined,
+  values: Record<string, unknown>
+): Promise<boolean> {
+  const owner = normalizeOwner(ownerId);
+  const columns = { ...values, updated_at: new Date().toISOString() };
+  const r = await db.execute(
+    `UPDATE ${table} SET ${Object.keys(columns).map((c) => `${c} = ?`).join(', ')}
+     WHERE id = ? AND ${owner ? 'owner_id = ?' : "(owner_id IS NULL OR owner_id = '')"}`,
+    [...Object.values(columns), id, ...(owner ? [owner] : [])]
+  );
+  return r.changes > 0;
+}
+
 // ==================== Bot 操作 ====================
 function mapBotRow(row: any): BotConfig {
   let config: Record<string, unknown> = {};
@@ -131,16 +151,6 @@ export async function listBotsForConsole(
 export async function saveBot(bot: BotConfig): Promise<void> {
   await assertSameOwner('bots', bot.id, bot.ownerId);
   const now = new Date().toISOString();
-  if (bot.configUnreadable) {
-    // 配置还没重新填写，保留存库的密文，换回原来的密钥后仍能读取
-    await db.execute('UPDATE bots SET name = ?, enabled = ?, updated_at = ? WHERE id = ?', [
-      bot.name,
-      bot.enabled ? 1 : 0,
-      now,
-      bot.id,
-    ]);
-    return;
-  }
   await db.execute(sqlUpsertBot(), [
     bot.id,
     bot.platform,
@@ -151,6 +161,15 @@ export async function saveBot(bot: BotConfig): Promise<void> {
     now,
     now,
   ]);
+}
+
+export async function updateBot(bot: BotConfig): Promise<boolean> {
+  return updateOwned('bots', bot.id, bot.ownerId, {
+    name: bot.name,
+    enabled: bot.enabled ? 1 : 0,
+    // 配置还没重新填写时保留存库的密文，换回原来的密钥后仍能读取
+    ...(bot.configUnreadable ? {} : { config: sealJson(bot.config, `bots:${bot.id}`) }),
+  });
 }
 
 /** 把没有归属的机器人交给某个用户，之后它会执行该用户的流程；已有归属时返回 false */
@@ -309,50 +328,67 @@ export async function getFlowForUser(id: string, userId: string): Promise<Flow |
   return assembleFlow(row);
 }
 
+/** 流程表里可以修改的列 */
+function flowColumns(flow: Flow): Record<string, unknown> {
+  const isAgent = flow.targetKind === 'agent';
+  return {
+    name: flow.name,
+    description: flow.description,
+    enabled: flow.enabled ? 1 : 0,
+    event_type: flow.eventType,
+    priority: flow.priority,
+    target_kind: isAgent ? 'agent' : 'job',
+    llm_agent_id: (isAgent && String(flow.llmAgentId ?? '').trim()) || null,
+    halt_lower_priority: flow.haltLowerPriorityAfterMatch ? 1 : 0,
+  };
+}
+
+async function replaceFlowRelations(flow: Flow): Promise<void> {
+  await db.execute('DELETE FROM flow_triggers WHERE flow_id = ?', [flow.id]);
+  for (const triggerId of flow.triggerIds) {
+    await db.execute('INSERT INTO flow_triggers (flow_id, trigger_id) VALUES (?, ?)', [
+      flow.id,
+      triggerId,
+    ]);
+  }
+
+  await db.execute('DELETE FROM flow_jobs WHERE flow_id = ?', [flow.id]);
+  const jobIds = flow.targetKind === 'agent' ? [] : flow.jobIds;
+  for (let i = 0; i < jobIds.length; i++) {
+    await db.execute('INSERT INTO flow_jobs (flow_id, job_id, job_order) VALUES (?, ?, ?)', [
+      flow.id,
+      jobIds[i],
+      i,
+    ]);
+  }
+}
+
 export async function saveFlow(flow: Flow): Promise<void> {
   await assertSameOwner('flows', flow.id, flow.ownerId);
   const now = new Date().toISOString();
-  const targetKind = flow.targetKind === 'agent' ? 'agent' : 'job';
-  const llmAgentId =
-    targetKind === 'agent' && flow.llmAgentId != null && String(flow.llmAgentId).trim()
-      ? String(flow.llmAgentId).trim()
-      : null;
-  const jobIdsToPersist = targetKind === 'agent' ? [] : flow.jobIds;
-  const ownerId =
-    flow.ownerId != null && String(flow.ownerId).trim() ? String(flow.ownerId).trim() : null;
+  const c = flowColumns(flow);
 
   await db.execute(sqlUpsertFlow(), [
     flow.id,
-    flow.name,
-    flow.description,
-    flow.enabled ? 1 : 0,
-    flow.eventType,
-    flow.priority,
-    targetKind,
-    llmAgentId,
-    ownerId,
-    flow.haltLowerPriorityAfterMatch ? 1 : 0,
+    c.name,
+    c.description,
+    c.enabled,
+    c.event_type,
+    c.priority,
+    c.target_kind,
+    c.llm_agent_id,
+    normalizeOwner(flow.ownerId),
+    c.halt_lower_priority,
     now,
     now,
   ]);
-  
-  // 更新 triggers
-  await db.execute('DELETE FROM flow_triggers WHERE flow_id = ?', [flow.id]);
-  for (const triggerId of flow.triggerIds) {
-    await db.execute(
-      'INSERT INTO flow_triggers (flow_id, trigger_id) VALUES (?, ?)',
-      [flow.id, triggerId]
-    );
-  }
-  
-  // 更新 jobs
-  await db.execute('DELETE FROM flow_jobs WHERE flow_id = ?', [flow.id]);
-  for (let i = 0; i < jobIdsToPersist.length; i++) {
-    await db.execute(
-      'INSERT INTO flow_jobs (flow_id, job_id, job_order) VALUES (?, ?, ?)',
-      [flow.id, jobIdsToPersist[i], i]
-    );
-  }
+  await replaceFlowRelations(flow);
+}
+
+export async function updateFlow(flow: Flow): Promise<boolean> {
+  if (!(await updateOwned('flows', flow.id, flow.ownerId, flowColumns(flow)))) return false;
+  await replaceFlowRelations(flow);
+  return true;
 }
 
 /**
@@ -466,36 +502,41 @@ export async function getTriggerForUser(id: string, userId: string): Promise<Tri
   return mapTriggerRow(row);
 }
 
+/** 触发器表里可以修改的列，顺序与 sqlUpsertTrigger 的参数一致 */
+function triggerColumns(trigger: Trigger): Record<string, unknown> {
+  const json = (value: unknown) => (value ? JSON.stringify(value) : null);
+  return {
+    name: trigger.name,
+    description: trigger.description,
+    enabled: trigger.enabled ? 1 : 0,
+    event_type: trigger.eventType,
+    match_type: trigger.match.type,
+    match_pattern: trigger.match.pattern,
+    match_ignore_case: trigger.match.ignoreCase ? 1 : 0,
+    permission_allow_roles: JSON.stringify(trigger.permission.allowRoles),
+    permission_allow_environments: JSON.stringify(trigger.permission.allowEnvironments),
+    permission_allow_groups: json(trigger.permission.allowGroups),
+    permission_allow_users: json(trigger.permission.allowUsers),
+    permission_deny_groups: json(trigger.permission.denyGroups),
+    permission_deny_users: json(trigger.permission.denyUsers),
+    scope_json: json(normalizeTriggerScope(trigger.scope)),
+  };
+}
+
 export async function saveTrigger(trigger: Trigger): Promise<void> {
   await assertSameOwner('triggers', trigger.id, trigger.ownerId);
   const now = new Date().toISOString();
-  const ownerId =
-    trigger.ownerId != null && String(trigger.ownerId).trim()
-      ? String(trigger.ownerId).trim()
-      : null;
-  const scopeJsonRaw = normalizeTriggerScope(trigger.scope);
-  const scopeJson = scopeJsonRaw ? JSON.stringify(scopeJsonRaw) : null;
   await db.execute(sqlUpsertTrigger(), [
-      trigger.id,
-      trigger.name,
-      trigger.description,
-      trigger.enabled ? 1 : 0,
-      trigger.eventType,
-      trigger.match.type,
-      trigger.match.pattern,
-      trigger.match.ignoreCase ? 1 : 0,
-      JSON.stringify(trigger.permission.allowRoles),
-      JSON.stringify(trigger.permission.allowEnvironments),
-      trigger.permission.allowGroups ? JSON.stringify(trigger.permission.allowGroups) : null,
-      trigger.permission.allowUsers ? JSON.stringify(trigger.permission.allowUsers) : null,
-      trigger.permission.denyGroups ? JSON.stringify(trigger.permission.denyGroups) : null,
-      trigger.permission.denyUsers ? JSON.stringify(trigger.permission.denyUsers) : null,
-      scopeJson,
-      ownerId,
-      now,
-      now,
-    ]
-  );
+    trigger.id,
+    ...Object.values(triggerColumns(trigger)),
+    normalizeOwner(trigger.ownerId),
+    now,
+    now,
+  ]);
+}
+
+export async function updateTrigger(trigger: Trigger): Promise<boolean> {
+  return updateOwned('triggers', trigger.id, trigger.ownerId, triggerColumns(trigger));
 }
 
 export async function deleteTrigger(id: string, ownerId: string | null | undefined): Promise<void> {
@@ -580,12 +621,30 @@ export async function getJobForUser(id: string, userId: string): Promise<Job | n
 export async function saveJob(job: Job): Promise<void> {
   await assertSameOwner('jobs', job.id, job.ownerId);
   const now = new Date().toISOString();
-  const ownerId =
-    job.ownerId != null && String(job.ownerId).trim() ? String(job.ownerId).trim() : null;
+  await db.execute(sqlUpsertJob(), [
+    job.id,
+    job.name,
+    job.description,
+    job.enabled ? 1 : 0,
+    normalizeOwner(job.ownerId),
+    now,
+    now,
+  ]);
+  await replaceJobSteps(job);
+}
 
-  await db.execute(sqlUpsertJob(), [job.id, job.name, job.description, job.enabled ? 1 : 0, ownerId, now, now]);
-  
-  // 删除旧 steps
+export async function updateJob(job: Job): Promise<boolean> {
+  const updated = await updateOwned('jobs', job.id, job.ownerId, {
+    name: job.name,
+    description: job.description,
+    enabled: job.enabled ? 1 : 0,
+  });
+  if (updated) await replaceJobSteps(job);
+  return updated;
+}
+
+async function replaceJobSteps(job: Job): Promise<void> {
+  const now = new Date().toISOString();
   await db.execute('DELETE FROM steps WHERE job_id = ?', [job.id]);
   
   // 插入新 steps；编号由客户端给出，和其他作业重复时换一个

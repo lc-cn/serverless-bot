@@ -120,7 +120,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         { status: 400 },
       );
     }
-    await storage.saveFlow(flow);
+    if (!(await storage.updateFlow(flow))) {
+      return NextResponse.json({ error: 'Flow not found' }, { status: 404 });
+    }
 
     await writeAuditLog({
       actorUserId: session!.user.id,

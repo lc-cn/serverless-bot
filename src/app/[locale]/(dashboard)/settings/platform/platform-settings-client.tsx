@@ -98,7 +98,8 @@ export function PlatformSettingsClient() {
 
   const n = (key: keyof PlatformSettings, v: string, min: number, max: number) => {
     const x = Number(v);
-    if (!Number.isFinite(x)) return;
+    // 清空输入框不等于填 0，0 在部分设置里表示不限
+    if (v.trim() === '' || !Number.isFinite(x)) return;
     setDraft((d) => (d ? { ...d, [key]: Math.min(max, Math.max(min, Math.floor(x))) } : d));
   };
 

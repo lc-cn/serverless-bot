@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import type { FlowAction } from '@/types';
-import type { JobContext } from '@/core/flow/types';
+import type { Bot } from '@/core/bot';
+import en from '@/messages/en.json';
+import zh from '@/messages/zh-CN.json';
+import type { BotEvent, Job } from '@/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-limits-'));
 const state = vi.hoisted(() => ({ user: { id: 'alice', permissions: [] as string[] } }));
@@ -28,7 +30,7 @@ beforeAll(async () => {
   const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
   expect((await runSqliteMigrations(db)).errors).toEqual([]);
   data = await import('@/lib/persistence/data');
-  for (const id of ['alice', 'bob', 'admin']) {
+  for (const id of ['alice', 'bob', 'carol', 'admin']) {
     await db.execute(
       'INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
       [id, `${id}@test.local`, id, '2026-01-01', '2026-01-01']
@@ -42,6 +44,7 @@ beforeAll(async () => {
     maxTriggersPerUser: 2,
     maxJobsPerUser: 2,
     maxScheduledTasksPerUser: 2,
+    callApiPerMinutePerUser: 3,
   });
   const routes: Record<string, { POST: unknown }> = {
     bots: await import('@/app/api/adapters/[platform]/bots/route'),
@@ -106,25 +109,81 @@ it('能修改平台设置的管理员不受数量限制', async () => {
 it('call_api 按机器人归属的用户限制频率，超过后不发请求', async () => {
   vi.useFakeTimers({ now: 0, toFake: ['Date'] });
   try {
-    const { executeCallApi } = await import('@/core/flow/step-handlers/network');
-    const run = (ownerId: string) =>
-      executeCallApi(
-        { config: { url: 'https://example.com/' } } as unknown as FlowAction,
-        {
-          bot: { ownerId },
-          flow: {},
-          variables: {},
-          platform: { callApiPerMinutePerUser: 3 },
-        } as unknown as JobContext
-      );
-    const results = await Promise.allSettled(Array.from({ length: 5 }, () => run('alice')));
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+    const { flowProcessor } = await import('@/core');
+    const step = { id: 's', type: 'call_api', name: 's', order: 0, config: { url: 'https://example.com/' } };
+    const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
+    const run = async (ownerId: string) => {
+      const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
+      const result = await flowProcessor.runStandaloneJob(job, { id: 'b', ownerId } as unknown as Bot, event);
+      return result.steps[0];
+    };
+    const results = await Promise.all(Array.from({ length: 5 }, () => run('alice')));
+    expect(results.filter((r) => r.success)).toHaveLength(3);
     expect(safeFetch).toHaveBeenCalledTimes(3);
-    await expect(run('alice')).rejects.toThrow('每分钟最多调用 3 次');
-    await expect(run('bob')).resolves.toMatchObject({ ok: true });
+    expect((await run('alice')).error).toContain('每分钟最多调用 3 次');
+    expect((await run('bob')).success).toBe(true);
     vi.setSystemTime(61_000);
-    await expect(run('alice')).resolves.toMatchObject({ ok: true });
+    expect((await run('alice')).success).toBe(true);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it('保存中途失败不留下数据', async () => {
+  state.user = { id: 'carol', permissions: [] };
+  const bad = { name: 'x', steps: [{ type: 'log', config: {} }] };
+  const twice = { name: 'x', jobIds: ['shared', 'shared'] };
+  const results = await Promise.all(
+    Array.from({ length: 6 }, (_, i) => (i % 2 ? create('jobs', bad) : create('flows', twice)))
+  );
+  expect(results.every((r) => r.status === 500)).toBe(true);
+  expect(await data.countOwned('jobs', 'carol')).toBe(0);
+  expect(await data.countOwned('flows', 'carol')).toBe(0);
+});
+
+it('修改已被删除的数据不会把它重新建出来', async () => {
+  const base = { id: 'gone', name: 'g', enabled: true, ownerId: 'alice', createdAt: 0, updatedAt: 0 };
+  const flow = { ...base, eventType: 'message', priority: 1, triggerIds: [], jobIds: ['shared'] };
+  const trigger = {
+    ...base,
+    eventType: 'message',
+    match: { type: 'always', pattern: '' },
+    permission: { allowRoles: [], allowEnvironments: [] },
+  };
+  expect(await data.updateBot({ ...base, platform: 'telegram', config: {} })).toBe(false);
+  expect(await data.updateFlow(flow as never)).toBe(false);
+  expect(await data.updateTrigger(trigger as never)).toBe(false);
+  expect(await data.updateJob({ ...base, steps: [] })).toBe(false);
+  expect(await data.getBot('gone')).toBeNull();
+  expect(await data.getJobForUser('gone', 'alice')).toBeNull();
+});
+
+it('更新能改到每一列，归属不一致时不生效', async () => {
+  const [flow] = (await data.listFlowsForUser('alice', null)).filter((f) => f.ownerId === 'alice');
+  const next = { ...flow, name: 'n2', priority: 7, enabled: false, haltLowerPriorityAfterMatch: true };
+  expect(await data.updateFlow(next)).toBe(true);
+  expect(await data.getFlowForUser(flow.id, 'alice')).toMatchObject({
+    name: 'n2', priority: 7, enabled: false, haltLowerPriorityAfterMatch: true, jobIds: ['shared'],
+  });
+  expect(await data.updateFlow({ ...next, ownerId: 'bob' })).toBe(false);
+
+  const [trigger] = (await data.listTriggersForUser('alice', null)).filter((t) => t.ownerId === 'alice');
+  const permission = {
+    allowRoles: ['admin'], allowEnvironments: ['group'], allowGroups: ['g1'], allowUsers: ['u1'],
+    denyGroups: ['g2'], denyUsers: ['u2'],
+  };
+  const match = { type: 'exact', pattern: 'hi', ignoreCase: true };
+  expect(await data.updateTrigger({ ...trigger, match, permission } as never)).toBe(true);
+  expect(await data.getTriggerForUser(trigger.id, 'alice')).toMatchObject({ match, permission });
+});
+
+it('平台设置页的上限文案齐全', () => {
+  for (const messages of [zh, en]) {
+    expect(Object.keys(messages.PlatformSettingsPage)).toEqual(
+      expect.arrayContaining([
+        'limitsTitle', 'limitsDesc', 'maxBotsPerUser', 'maxFlowsPerUser', 'maxTriggersPerUser',
+        'maxJobsPerUser', 'maxScheduledTasksPerUser', 'callApiPerMinutePerUser',
+      ])
+    );
   }
 });

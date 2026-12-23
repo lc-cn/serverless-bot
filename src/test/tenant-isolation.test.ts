@@ -140,7 +140,7 @@ describe('机器人', () => {
     await db.execute('UPDATE bots SET config = ? WHERE id = ?', ['{"accessToken":"old"}', created.id]);
     const old = await data.getBot(created.id);
     expect(old?.config).toEqual({ accessToken: 'old' });
-    await data.saveBot(old!);
+    await data.updateBot(old!);
     expect((await read())?.config).toContain('sb1:');
   });
 
