@@ -21,7 +21,7 @@ export abstract class Adapter {
   public readonly icon?: string;
 
   /** 已创建的 Bot 实例缓存 */
-  protected bots: Map<string, Bot> = new Map();
+  protected bots: Map<string, { bot: Bot; fingerprint: string }> = new Map();
 
   constructor(
     platform: string,
@@ -82,16 +82,18 @@ export abstract class Adapter {
   abstract createBot(config: BotConfig): Bot;
 
   /**
-   * 获取或创建 Bot 实例
+   * 获取或创建 Bot 实例。
+   * 配置变化后重建：控制台保存只影响处理该请求的进程，其他常驻实例只能靠这里的比对发现变更。
    */
   getOrCreateBot(config: BotConfig): Bot {
-    const existingBot = this.bots.get(config.id);
-    if (existingBot) {
-      return existingBot;
+    const fingerprint = JSON.stringify([config.name, config.ownerId ?? null, config.config]);
+    const cached = this.bots.get(config.id);
+    if (cached?.fingerprint === fingerprint) {
+      return cached.bot;
     }
 
     const bot = this.createBot(config);
-    this.bots.set(config.id, bot);
+    this.bots.set(config.id, { bot, fingerprint });
     return bot;
   }
 
@@ -99,7 +101,7 @@ export abstract class Adapter {
    * 获取 Bot 实例
    */
   getBot(botId: string): Bot | undefined {
-    return this.bots.get(botId);
+    return this.bots.get(botId)?.bot;
   }
 
   /**

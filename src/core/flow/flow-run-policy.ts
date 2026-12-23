@@ -2,6 +2,16 @@ import type { Flow } from '@/types';
 import type { FlowExecutionResult } from './types';
 
 /**
+ * 流程是否需要重试：已匹配但出错，或因预算用完没能开始。
+ * 未匹配属于正常结果；配置问题（未关联触发器或流水线、Job 已停用等）重试也不会成功，都不算失败。
+ */
+export function isFailedFlowResult(result: FlowExecutionResult): boolean {
+  if (result.budgetExceeded) return true;
+  if (!result.matched || result.configError) return false;
+  return Boolean(result.error) || result.jobs.some((j) => Boolean(j.error) && !j.configError);
+}
+
+/**
  * 当前 flow 执行完后是否停止处理同事件中其余 flows（按 priority 已排序的列表中「更低的」项）。
  * - globalStopAfterFirstMatch：来自 platform_settings.flowStopAfterFirstMatch，任意 flow 一旦 matched 即停止
  * - 否则仅当该 flow 配置 haltLowerPriorityAfterMatch 为 true 且本轮 matched 时停止

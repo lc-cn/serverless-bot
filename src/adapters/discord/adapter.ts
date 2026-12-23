@@ -4,6 +4,7 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { DiscordBot } from './bot';
 import { BotConfig, BotEvent, MessageEvent, UserRole } from '@/types';
 import { generateId } from '@/lib/shared/utils';
+import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { DiscordEd25519 } from '@/lib/crypto/ed25519';
 
 const DISCORD_SETUP_WEBHOOK_EXAMPLE = 'https://yourserver.com/api/webhooks/discord';
@@ -151,7 +152,7 @@ export class DiscordAdapter extends Adapter {
     const rawContent = (`/${cmdName} ${optParts.join(' ')}`).trim();
 
     return {
-      id: generateId(),
+      id: interaction.id ? String(interaction.id) : generateId(),
       type: 'message',
       subType: isGroup ? 'group' : 'private',
       platform: 'discord',
@@ -180,7 +181,7 @@ export class DiscordAdapter extends Adapter {
     const rawContent = fieldStr ? `modal:${modalId}|${fieldStr}` : `modal:${modalId}`;
 
     return {
-      id: generateId(),
+      id: interaction.id ? String(interaction.id) : generateId(),
       type: 'message',
       subType: isGroup ? 'group' : 'private',
       platform: 'discord',
@@ -203,7 +204,7 @@ export class DiscordAdapter extends Adapter {
     const isGroup = !!interaction.guild_id;
 
     return {
-      id: generateId(),
+      id: interaction.id ? String(interaction.id) : generateId(),
       type: 'message',
       subType: isGroup ? 'group' : 'private',
       platform: 'discord',
@@ -228,79 +229,32 @@ export class DiscordAdapter extends Adapter {
     config: Record<string, unknown>,
     _query?: Record<string, string>
   ): Promise<boolean> {
-    try {
-      console.log('[Discord] verifyWebhook called with config:', JSON.stringify(config, null, 2));
-      console.log('[Discord] config keys:', Object.keys(config));
-      console.log('[Discord] config.publicKey:', config.publicKey);
-      console.log('[Discord] config.token:', config.token);
-      
-      const publicKey = config.publicKey as string;
-      
-      // 如果没有配置 publicKey，允许通过（可能是初始设置）
-      if (!publicKey) {
-        console.warn('[Discord] Public Key not configured, allowing request');
-        console.warn('[Discord] Full config received:', config);
-        return true;
-      }
-      
-      // 实现 Ed25519 签名验证
-      // 参考: https://discord.com/developers/docs/interactions/receiving-and-responding#security-and-authorization
-      const signature = headers['x-signature-ed25519'] as string;
-      const timestamp = headers['x-signature-timestamp'] as string;
-      
-      if (!signature || !timestamp) {
-        console.error('[Discord] Missing signature or timestamp headers');
-        return false;
-      }
-      
-      // rawData 必须是原始的 JSON 字符串，不能是解析后的对象
-      const body = typeof rawData === 'string' ? rawData : JSON.stringify(rawData);
-      
-      console.log('[Discord] Verifying signature with:');
-      console.log('  timestamp:', timestamp);
-      console.log('  signature (first 20 chars):', signature.substring(0, 20) + '...');
-      console.log('  body length:', body.length);
-      
-      // 使用 @noble/curves 的 Ed25519 验证签名
-      const isValid = DiscordEd25519.verify(publicKey, signature, timestamp, body);
-      
-      if (isValid) {
-        console.log('[Discord] ✓ Webhook signature verification PASSED');
-        return true;
-      } else {
-        console.error('[Discord] ✗ Webhook signature verification FAILED: signature mismatch');
-        return false;
-      }
-    } catch (error) {
-      console.error('[Discord] Webhook verification error:', error);
+    const publicKey = (config.publicKey as string | undefined)?.trim();
+    if (!publicKey) return rejectMissingSecret('Discord', 'Public Key');
+
+    // 参考: https://discord.com/developers/docs/interactions/receiving-and-responding#security-and-authorization
+    const signature = headers['x-signature-ed25519'];
+    const timestamp = headers['x-signature-timestamp'];
+    if (!signature || !timestamp) {
+      console.error('[Discord] Missing signature or timestamp headers');
       return false;
     }
+
+    // rawData 必须是原始的 JSON 字符串，不能是解析后的对象
+    const body = typeof rawData === 'string' ? rawData : JSON.stringify(rawData);
+    const isValid = DiscordEd25519.verify(publicKey, signature, timestamp, body);
+    if (!isValid) console.error('[Discord] Webhook signature mismatch');
+    return isValid;
   }
 
   getWebhookResponse(interaction?: any): WebhookResponse {
-    // Discord PING 事件需要返回特定格式
-    console.log('[Discord] getWebhookResponse called with interaction:', interaction);
-    console.log('[Discord] interaction.type:', interaction?.type);
-    
-    if (interaction?.type === 1) {
-      // 返回 PONG (type: 1) - 这是 Discord 文档中 PING 的标准响应
-      // 参考: https://discord.com/developers/docs/interactions/receiving-and-responding#responding-to-an-interaction
-      const response = {
-        status: 200,
-        body: { type: 1 },
-        headers: { 'Content-Type': 'application/json' },
-      };
-      console.log('[Discord] Returning PONG response to PING:', response);
-      return response;
-    }
-    // 其他交互返回 5 (ACK with defer - 延迟响应)
-    const response = {
+    // PING 返回 PONG (type: 1)；其他交互返回延迟响应 (type: 5)
+    // 参考: https://discord.com/developers/docs/interactions/receiving-and-responding#responding-to-an-interaction
+    return {
       status: 200,
-      body: { type: 5 },
+      body: { type: interaction?.type === 1 ? 1 : 5 },
       headers: { 'Content-Type': 'application/json' },
     };
-    console.log('[Discord] Returning default response:', response);
-    return response;
   }
 
   getSupportedFeatures(): AdapterFeature[] {

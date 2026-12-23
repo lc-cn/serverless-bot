@@ -9,7 +9,7 @@ import {
   Message,
   UserRole,
 } from '@/types';
-import { generateId } from '@/lib/shared/utils';
+import { rejectMissingSecret, secretEquals } from '@/lib/webhook/verify-secret';
 
 /**
  * Telegram 适配器
@@ -35,7 +35,7 @@ export class TelegramAdapter extends Adapter {
   getBotConfigSchema(): z.ZodSchema {
     return z.object({
       accessToken: z.string().min(1, 'Access Token 不能为空'),
-      secret: z.string().optional(),
+      secret: z.string().min(1, 'Webhook Secret 不能为空'),
     });
   }
 
@@ -82,9 +82,10 @@ export class TelegramAdapter extends Adapter {
           name: 'secret',
           label: 'Webhook Secret',
           type: 'password',
-          required: false,
-          placeholder: '用于验证 Webhook 请求',
-          description: '可选，设置后将验证 X-Telegram-Bot-Api-Secret-Token 头',
+          required: true,
+          placeholder: '自定义，只能用字母、数字、下划线和短横线',
+          description:
+            '调用 setWebhook 时把 secret_token 设为相同的值；不一致或未填写时，请求会被拒绝',
         },
       ],
     };
@@ -104,18 +105,19 @@ export class TelegramAdapter extends Adapter {
     headers: Record<string, string>
   ): Promise<BotEvent | null> {
     const update = rawData as TelegramUpdate;
+    const eventId = `update:${update.update_id}`;
 
     if (update.message) {
-      return this.parseMessageEvent(botId, update.message);
+      return this.parseMessageEvent(botId, eventId, update.message);
     }
     if (update.edited_message) {
-      return this.parseMessageEvent(botId, update.edited_message);
+      return this.parseMessageEvent(botId, eventId, update.edited_message);
     }
     if (update.channel_post) {
-      return this.parseMessageEvent(botId, update.channel_post);
+      return this.parseMessageEvent(botId, eventId, update.channel_post);
     }
     if (update.callback_query) {
-      return this.parseCallbackQueryAsMessage(botId, update.callback_query);
+      return this.parseCallbackQueryAsMessage(botId, eventId, update.callback_query);
     }
 
     // inline_query、chat_join_request 等暂不映射为 BotEvent；需要时可扩展为 notice/request
@@ -126,7 +128,11 @@ export class TelegramAdapter extends Adapter {
    * 内联键盘按钮：映射为 message 事件，rawContent / 文本为 callback `data`，便于触发器按关键词匹配。
    * 无 `message` 上下文（纯 inline_message_id）时不生成事件。
    */
-  private parseCallbackQueryAsMessage(botId: string, cq: TelegramCallbackQuery): MessageEvent | null {
+  private parseCallbackQueryAsMessage(
+    botId: string,
+    eventId: string,
+    cq: TelegramCallbackQuery,
+  ): MessageEvent | null {
     const msg = cq.message;
     if (!msg) return null;
 
@@ -138,7 +144,7 @@ export class TelegramAdapter extends Adapter {
     const role: UserRole = 'normal';
 
     return {
-      id: generateId(),
+      id: eventId,
       type: 'message',
       subType: isGroup ? 'group' : 'private',
       platform: 'telegram',
@@ -157,7 +163,7 @@ export class TelegramAdapter extends Adapter {
     };
   }
 
-  private parseMessageEvent(botId: string, message: TelegramMessage): MessageEvent {
+  private parseMessageEvent(botId: string, eventId: string, message: TelegramMessage): MessageEvent {
     const isGroup =
       message.chat.type === 'group' ||
       message.chat.type === 'supergroup' ||
@@ -267,7 +273,7 @@ export class TelegramAdapter extends Adapter {
     }
 
     return {
-      id: generateId(),
+      id: eventId,
       type: 'message',
       subType: isGroup ? 'group' : 'private',
       platform: 'telegram',
@@ -292,15 +298,9 @@ export class TelegramAdapter extends Adapter {
     config: Record<string, unknown>,
     _query?: Record<string, string>
   ): Promise<boolean> {
-    const secret = config.secret as string | undefined;
-    
-    if (!secret) {
-      // 未配置 secret，跳过验证
-      return true;
-    }
-
-    const providedSecret = headers['x-telegram-bot-api-secret-token'];
-    return providedSecret === secret;
+    const secret = (config.secret as string | undefined)?.trim();
+    if (!secret) return rejectMissingSecret('Telegram', 'Webhook Secret');
+    return secretEquals(headers['x-telegram-bot-api-secret-token'], secret);
   }
 
   getSupportedFeatures(): AdapterFeature[] {

@@ -36,16 +36,9 @@ export class StepExecutor {
       stepId: step.id,
       stepName: step.name,
       stepType: step.type,
-      config: step.config,
-      availableVariables:
-        Object.keys(context.variables).length > 0
-          ? Object.entries(context.variables).map(([k, v]) => {
-              if (typeof v === 'object' && v !== null) {
-                return `${k}: ${JSON.stringify(v).substring(0, 100)}...`;
-              }
-              return `${k}: ${String(v).substring(0, 100)}`;
-            })
-          : ['(no variables yet)'],
+      // 只记录键名：配置和变量里可能有 API Key、请求头等机密
+      configKeys: Object.keys(step.config ?? {}),
+      variableKeys: Object.keys(context.variables),
       stepResults: context.stepResults.length,
     });
 

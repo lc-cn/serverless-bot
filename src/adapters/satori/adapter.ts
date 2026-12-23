@@ -4,6 +4,8 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { SatoriBot } from './bot';
 import type { BotConfig, BotEvent, MessageEvent, UserRole } from '@/types';
 import { generateId } from '@/lib/shared/utils';
+import { contentEventId } from '@/lib/webhook/event-id';
+import { bearerToken, rejectMissingSecret, secretEquals } from '@/lib/webhook/verify-secret';
 
 function headerGet(headers: Record<string, string>, name: string): string | undefined {
   const lower = name.toLowerCase();
@@ -40,6 +42,15 @@ function channelIsDirect(ch: { type?: number | string } | undefined): boolean {
   return t === 1 || t === 'DIRECT';
 }
 
+/** 新消息用频道和消息 ID 组合；编辑、撤回和交互可能多次发生，按内容（含 sn 与时间）生成 */
+function satoriEventId(ev: SatoriWebhookEvent): string {
+  const channelId = ev.channel?.id ?? ev.message?.channel?.id;
+  if (ev.type === 'message-created' && ev.message?.id && channelId) {
+    return `message-created:${ev.login?.platform ?? ''}:${channelId}:${ev.message.id}`;
+  }
+  return contentEventId(ev, ev.timestamp);
+}
+
 /** Satori ChannelType: TEXT=0, DIRECT=1 */
 export class SatoriAdapter extends Adapter {
   constructor() {
@@ -61,7 +72,7 @@ export class SatoriAdapter extends Adapter {
       apiToken: z.string().optional(),
       satoriPlatform: z.string().min(1, 'Satori-Platform 不能为空'),
       satoriUserId: z.string().min(1, 'Satori-User-ID（机器人平台账号 ID）不能为空'),
-      webhookSecret: z.string().optional(),
+      webhookSecret: z.string().min(1, 'Webhook 密钥不能为空'),
     });
   }
 
@@ -102,12 +113,12 @@ export class SatoriAdapter extends Adapter {
         },
         {
           name: 'webhookSecret',
-          label: 'Webhook 密钥（可选）',
+          label: 'Webhook 密钥',
           type: 'password',
-          required: false,
+          required: true,
           placeholder: 'SDK 侧填写的 Bearer token',
           description:
-            '若配置：入站 Webhook 须带 Authorization: Bearer 且与本字段一致（Satori 反向鉴权）。',
+            '入站 Webhook 须带 Authorization: Bearer 且与本字段一致（Satori 反向鉴权）。未填写时，推送会被拒绝。',
         },
       ],
     };
@@ -191,7 +202,7 @@ export class SatoriAdapter extends Adapter {
     const nick = user.nick || user.name;
 
     return {
-      id: generateId(),
+      id: satoriEventId(ev),
       type: 'message',
       subType: isDm ? 'private' : 'group',
       platform: 'satori',
@@ -226,7 +237,7 @@ export class SatoriAdapter extends Adapter {
     const nick = user.nick || user.name;
 
     return {
-      id: generateId(),
+      id: satoriEventId(ev),
       type: 'message',
       subType: isDm ? 'private' : 'group',
       platform: 'satori',
@@ -270,7 +281,7 @@ export class SatoriAdapter extends Adapter {
     const rawContent = deleted ? '[message-deleted]' : text;
 
     return {
-      id: generateId(),
+      id: satoriEventId(ev),
       type: 'message',
       subType: isDm ? 'private' : 'group',
       platform: 'satori',
@@ -302,10 +313,8 @@ export class SatoriAdapter extends Adapter {
     _query?: Record<string, string>
   ): Promise<boolean> {
     const secret = (config.webhookSecret as string | undefined)?.trim();
-    if (!secret) return true;
-    const auth = headerGet(headers, 'authorization');
-    const token = auth?.replace(/^Bearer\s+/i, '').trim();
-    return token === secret;
+    if (!secret) return rejectMissingSecret('Satori', 'Webhook 密钥');
+    return secretEquals(bearerToken(headerGet(headers, 'authorization')), secret);
   }
 
   getSupportedFeatures(): AdapterFeature[] {

@@ -29,6 +29,7 @@ export interface KvRedisLike {
   get<T>(key: string): Promise<T | null>;
   /** `nx: true` 时键已存在则返回 null（与 Upstash 一致） */
   set(key: string, value: unknown, opts?: { ex?: number; nx?: boolean }): Promise<unknown>;
+  del(key: string): Promise<unknown>;
 }
 
 function encodeListMember(v: unknown): string {
@@ -136,6 +137,10 @@ class UpstashKvAdapter implements KvRedisLike {
       await this.redis.set(key, payload);
     }
     return 'OK';
+  }
+
+  async del(key: string): Promise<unknown> {
+    return this.redis.del(key);
   }
 }
 
@@ -329,6 +334,10 @@ class MemoryKvRedis implements KvRedisLike {
     this.kv.set(key, { value: clone(value), exp });
     return 'OK';
   }
+
+  async del(key: string): Promise<unknown> {
+    return this.kv.delete(key) ? 1 : 0;
+  }
 }
 
 let _kv: KvRedisLike | null = null;
@@ -347,7 +356,12 @@ export function getKvRedis(): KvRedisLike {
   const rest = resolveKvRestConfig();
 
   if (rest && !forceMemory) {
-    const redis = new Redis({ url: rest.url, token: rest.token });
+    // 关闭自动反序列化：否则 lpop 等会把 JSON 队列项变成对象，读出来成为 "[object Object]"；解码由适配器负责
+    const redis = new Redis({
+      url: rest.url,
+      token: rest.token,
+      automaticDeserialization: false,
+    });
     _kv = new UpstashKvAdapter(redis);
     _backend = 'redis-rest';
   } else {
@@ -361,6 +375,12 @@ export function getKvRedis(): KvRedisLike {
   }
 
   return _kv;
+}
+
+/** 仅供测试：丢弃单例，让下次调用按当前环境变量重建 */
+export function resetKvForTests(): void {
+  _kv = null;
+  _backend = null;
 }
 
 export function getKvBackendKind(): KvBackendKind {

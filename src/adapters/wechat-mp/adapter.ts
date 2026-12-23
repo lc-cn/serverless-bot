@@ -10,6 +10,7 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { WechatMpBot } from './bot';
 import type { BotConfig, BotEvent, Message, MessageEvent, NoticeEvent } from '@/types';
 import { generateId } from '@/lib/shared/utils';
+import { contentEventId } from '@/lib/webhook/event-id';
 import { wechatMpVerifySignature } from './xml';
 import { wechatMpDecrypt, wechatMpVerifyMsgSignature } from './crypto';
 import { processWechatMpWebhook } from './inbound';
@@ -175,7 +176,10 @@ export class WechatMpAdapter extends Adapter {
       const evName = fields.Event;
       if (!evName) return null;
       return {
-        id: generateId(),
+        // 微信建议事件用 FromUserName + CreateTime 排重；加上事件名、EventKey 和模板消息回执的 MsgID，避免同一秒的不同事件互相覆盖
+        id: fields.CreateTime
+          ? `event:${from}:${fields.CreateTime}:${evName}:${fields.EventKey ?? ''}:${fields.MsgID ?? ''}`
+          : generateId(),
         type: 'notice',
         subType: 'custom',
         platform: 'wechat_mp',
@@ -197,7 +201,7 @@ export class WechatMpAdapter extends Adapter {
       const msgId = fields.MsgId;
       if (!msgId) return null;
       return {
-        id: generateId(),
+        id: `message:${msgId}`,
         type: 'message',
         subType: 'private',
         platform: 'wechat_mp',
@@ -246,7 +250,7 @@ export class WechatMpAdapter extends Adapter {
     }
 
     return {
-      id: generateId(),
+      id: fields.MsgId ? `message:${fields.MsgId}` : contentEventId(fields, fields.CreateTime),
       type: 'message',
       subType: 'private',
       platform: 'wechat_mp',
