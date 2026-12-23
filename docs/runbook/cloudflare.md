@@ -19,7 +19,7 @@
 | `CREDENTIALS_ENCRYPTION_KEY` | 平台凭据的加密密钥，用 `openssl rand -hex 32` 生成。**另存一份**，丢失后凭据只能重新填写 |
 | `INSTALL_SECRET` | 安装、升级、创建第一个管理员时使用。必须用 `openssl rand -hex 32` 生成，不要用自己想的口令 |
 | `CRON_TICK_SECRET`、`FLOW_WORKER_SECRET` | 内部定时任务和队列使用 |
-| `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` | 主库 |
+| `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` | 主库。令牌在数据库自己的页面点 Create Token 生成，不要用账号设置里的 API Tokens |
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Redis REST，用可写令牌 |
 
 其他可选变量见 [ENV_WHITELIST](../ENV_WHITELIST.md)。

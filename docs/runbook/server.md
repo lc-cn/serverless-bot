@@ -12,7 +12,7 @@
 
 在自己的电脑上、仓库目录里运行。所需变量见 [cloudflare.md 的「密钥」](./cloudflare.md#密钥)，两种部署方式相同。
 
-1. 在仓库目录之外准备一个文件，写入 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`、`KV_REST_API_URL`、`KV_REST_API_TOKEN`，从 Turso 和 Upstash 控制台复制。从旧站迁移时，再写入旧的 `NEXTAUTH_SECRET`；旧站设置过 `AGENTS_ENCRYPTION_KEY` 时也写上。
+1. 在仓库目录之外准备一个文件，写入 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`、`KV_REST_API_URL`、`KV_REST_API_TOKEN`，从 Turso 和 Upstash 控制台复制。Turso 令牌要在数据库自己的页面点 Create Token 生成，不要用账号设置里的 API Tokens。从旧站迁移时，再写入旧的 `NEXTAUTH_SECRET`；旧站设置过 `AGENTS_ENCRYPTION_KEY` 时也写上。
 2. 生成服务器用的密钥文件：
 
    ```bash
@@ -60,7 +60,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 首次上线
 
-- 全新数据库：打开 `/install`，用 `INSTALL_SECRET` 建表，再到 `/sign-up` 用同一个密钥创建管理员。
+- 全新数据库：打开 `/install`，填 `INSTALL_SECRET` 开始安装，再用同一个密钥创建管理员。安装完成前，日志里每分钟会有一次定时任务报错，不用处理。
 - 从旧站迁移：先停掉旧站，再按 [cloudflare.md 的「从 Vercel 迁移」](./cloudflare.md#从-vercel-迁移)第 4 步起操作。删除旧密钥时改 `app.env`，再重新运行 `deploy.sh`；停着的 `serverless-bot-previous` 容器还保留着旧的环境变量，确认新版正常后用 `sudo docker rm serverless-bot-previous` 删除。
 
 ## 换到 Cloudflare

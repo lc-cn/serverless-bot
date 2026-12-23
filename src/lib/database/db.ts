@@ -85,29 +85,6 @@ export function resolvePrimarySqlConfig(): {
   return { url, authToken, isFile };
 }
 
-/** 供安装页判断数据库 URL 是否已由部署平台注入（不返回密钥）。 */
-export function getLibsqlEnvSnapshot(): {
-  binding: 'libsql' | 'turso' | null;
-  tokenPresent: boolean;
-  canConnect: boolean;
-} {
-  const binding = process.env.TURSO_DATABASE_URL?.trim()
-    ? ('turso' as const)
-    : process.env.LIBSQL_URL?.trim()
-      ? ('libsql' as const)
-      : null;
-  const tokenPresent = Boolean(libsqlTokenOrTursoToken());
-  return {
-    binding,
-    tokenPresent,
-    canConnect: resolvePrimarySqlConfig() != null,
-  };
-}
-
-function libsqlTokenOrTursoToken(): string | undefined {
-  return process.env.TURSO_AUTH_TOKEN?.trim() || process.env.LIBSQL_AUTH_TOKEN?.trim();
-}
-
 export function isRelationalDatabaseConfigured(): boolean {
   const engine = inferEngine();
   if (engine === 'mysql') {
