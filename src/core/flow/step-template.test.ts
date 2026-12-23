@@ -140,11 +140,13 @@ describe('聊天内容只作为数据', () => {
     ['${name} && ${replies.missing}', undefined],
     ['${name}[${five}]', undefined],
     ['${flag} & ${five}', 0],
+    ['${empty} & ${five}', 0],
+    ['${longId} - ${longId}', 0],
     ['"${name}".length | 0', 2],
   ])('set_variable 区分文本和算式: %s', async (expression, expected) => {
     const ctx = minimalContext({
       name: '张三', city: '北京', a: '1', b: '2', users: [{ id: '1' }], replies: { hi: 'x' }, items: [1, 2, 3],
-      zero: 0, five: 5, flag: 'false',
+      zero: 0, five: 5, flag: 'false', empty: '', longId: '123456789012345678',
     });
     await executeSetVariable(step({ name: 'out', expression }), ctx);
     expect(ctx.variables.out).toBe(expected);

@@ -185,7 +185,10 @@ export function isJoinedText(source: string, result: unknown, context: JobContex
   const values = placeholders.map((p) => resolvePlaceholder(p.slice(2, -1).trim(), context));
   return (
     values.every((v) => v === null || typeof v !== 'object') &&
-    values.some((v) => typeof v === 'string' && typeof literalFromText(v) === 'string')
+    values.some(
+      (v) =>
+        typeof v === 'string' && typeof literalFromText(v) === 'string' && Number.isNaN(Number(v))
+    )
   );
 }
 
