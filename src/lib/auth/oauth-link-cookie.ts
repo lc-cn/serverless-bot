@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { secretEquals } from '@/lib/webhook/verify-secret';
 
-export type OauthProviderId = 'github' | 'google' | 'gitlab';
+export type OauthProviderId = 'github' | 'google' | 'gitlab' | 'profilehub';
 
 export const OAUTH_LINK_MAX_AGE = 600;
 

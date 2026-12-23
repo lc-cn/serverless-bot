@@ -21,6 +21,16 @@ const providerGitlabSchema = z.object({
   baseUrl: z.string().optional(),
 });
 
+const providerProfilehubSchema = z.object({
+  enabled: z.boolean(),
+  allowBind: z.boolean(),
+  allowSignup: z.boolean(),
+  clientId: z.string().optional(),
+  clientSecret: z.string().optional(),
+  /** ProfileHub 的根地址，须与它的 issuer 完全一致（勿尾斜杠） */
+  baseUrl: z.string().optional(),
+});
+
 const providerGoogleSchema = z.object({
   enabled: z.boolean(),
   allowBind: z.boolean(),
@@ -71,6 +81,7 @@ export const authSettingsSchema = z.object({
     github: providerGithubSchema,
     google: providerGoogleSchema,
     gitlab: providerGitlabSchema,
+    profilehub: providerProfilehubSchema,
     passkey: providerPasskeySchema,
   }),
   email: emailSettingsSchema,
@@ -99,6 +110,11 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
       allowSignup: true,
     },
     gitlab: {
+      enabled: false,
+      allowBind: true,
+      allowSignup: true,
+    },
+    profilehub: {
       enabled: false,
       allowBind: true,
       allowSignup: true,
@@ -196,7 +212,7 @@ export function mapSecrets(
   fn: (value: string, context: string) => string,
 ): AuthSettings {
   const out = structuredClone(settings);
-  for (const p of ['github', 'google', 'gitlab'] as const) {
+  for (const p of ['github', 'google', 'gitlab', 'profilehub'] as const) {
     const secret = out.providers[p].clientSecret;
     if (secret) out.providers[p].clientSecret = fn(secret, `auth_settings:${p}`);
   }

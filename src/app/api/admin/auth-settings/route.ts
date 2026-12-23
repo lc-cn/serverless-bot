@@ -19,6 +19,9 @@ function redactSecrets(s: AuthSettings): AuthSettings {
   if (o.providers.gitlab.clientSecret) {
     o.providers.gitlab.clientSecret = '********';
   }
+  if (o.providers.profilehub.clientSecret) {
+    o.providers.profilehub.clientSecret = '********';
+  }
   if (o.email.smtp.password) {
     o.email.smtp.password = '********';
   }
@@ -55,6 +58,16 @@ const patchSchema = z
           })
           .optional(),
         gitlab: z
+          .object({
+            enabled: z.boolean().optional(),
+            allowBind: z.boolean().optional(),
+            allowSignup: z.boolean().optional(),
+            clientId: z.string().nullable().optional(),
+            clientSecret: z.string().nullable().optional(),
+            baseUrl: z.string().nullable().optional(),
+          })
+          .optional(),
+        profilehub: z
           .object({
             enabled: z.boolean().optional(),
             allowBind: z.boolean().optional(),
@@ -138,9 +151,18 @@ function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<
     if (s === '' || s === null) gitlabClientSecret = undefined;
   }
 
+  const phPatch = patch.providers?.profilehub;
+  let profilehubClientSecret = current.providers.profilehub.clientSecret;
+  if (phPatch && 'clientSecret' in phPatch) {
+    const s = phPatch.clientSecret;
+    if (s != null && s !== '' && s !== '********') profilehubClientSecret = s;
+    if (s === '' || s === null) profilehubClientSecret = undefined;
+  }
+
   const gh = { ...current.providers.github, ...patch.providers?.github };
   const go = { ...current.providers.google, ...patch.providers?.google };
   const gl = { ...current.providers.gitlab, ...patch.providers?.gitlab };
+  const ph = { ...current.providers.profilehub, ...patch.providers?.profilehub };
   const pk = { ...current.providers.passkey, ...patch.providers?.passkey };
 
   const em = patch.email;
@@ -190,6 +212,12 @@ function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<
         clientId: gl.clientId ?? undefined,
         clientSecret: gitlabClientSecret,
         baseUrl: gl.baseUrl?.trim() ? gl.baseUrl.trim().replace(/\/+$/, '') : undefined,
+      },
+      profilehub: {
+        ...ph,
+        clientId: ph.clientId ?? undefined,
+        clientSecret: profilehubClientSecret,
+        baseUrl: ph.baseUrl?.trim() ? ph.baseUrl.trim().replace(/\/+$/, '') : undefined,
       },
       passkey: {
         ...pk,

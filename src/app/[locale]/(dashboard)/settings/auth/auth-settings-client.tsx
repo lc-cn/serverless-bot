@@ -30,6 +30,9 @@ export function AuthSettingsClient() {
   const [glClientId, setGlClientId] = useState('');
   const [glClientSecret, setGlClientSecret] = useState('');
   const [glBaseUrl, setGlBaseUrl] = useState('');
+  const [phClientId, setPhClientId] = useState('');
+  const [phClientSecret, setPhClientSecret] = useState('');
+  const [phBaseUrl, setPhBaseUrl] = useState('');
   const [smtpPassword, setSmtpPassword] = useState('');
   const [testTo, setTestTo] = useState('');
   const [testSending, setTestSending] = useState(false);
@@ -50,6 +53,9 @@ export function AuthSettingsClient() {
         setGlClientId(d.settings?.providers?.gitlab?.clientId ?? '');
         setGlClientSecret('');
         setGlBaseUrl(d.settings?.providers?.gitlab?.baseUrl ?? '');
+        setPhClientId(d.settings?.providers?.profilehub?.clientId ?? '');
+        setPhClientSecret('');
+        setPhBaseUrl(d.settings?.providers?.profilehub?.baseUrl ?? '');
       }
     } finally {
       setLoading(false);
@@ -83,6 +89,9 @@ export function AuthSettingsClient() {
       setGlClientId(d.settings?.providers?.gitlab?.clientId ?? '');
       setGlClientSecret('');
       setGlBaseUrl(d.settings?.providers?.gitlab?.baseUrl ?? '');
+      setPhClientId(d.settings?.providers?.profilehub?.clientId ?? '');
+      setPhClientSecret('');
+      setPhBaseUrl(d.settings?.providers?.profilehub?.baseUrl ?? '');
       setMsg(t('saved'));
     } finally {
       setSaving(false);
@@ -145,6 +154,7 @@ export function AuthSettingsClient() {
   const gh = settings.providers.github;
   const goo = settings.providers.google;
   const gl = settings.providers.gitlab;
+  const ph = settings.providers.profilehub;
   const pk = settings.providers.passkey;
 
   const saveGithubOAuth = () => {
@@ -176,6 +186,18 @@ export function AuthSettingsClient() {
           clientId: glClientId.trim() || null,
           baseUrl: glBaseUrl.trim() || null,
           ...(glClientSecret.trim() ? { clientSecret: glClientSecret.trim() } : {}),
+        },
+      },
+    });
+  };
+
+  const saveProfilehubOAuth = () => {
+    void patch({
+      providers: {
+        profilehub: {
+          clientId: phClientId.trim() || null,
+          baseUrl: phBaseUrl.trim() || null,
+          ...(phClientSecret.trim() ? { clientSecret: phClientSecret.trim() } : {}),
         },
       },
     });
@@ -238,6 +260,9 @@ export function AuthSettingsClient() {
               </TabsTrigger>
               <TabsTrigger value="gitlab" className="shrink-0 text-xs sm:text-sm">
                 {t('gitlabTitle')}
+              </TabsTrigger>
+              <TabsTrigger value="profilehub" className="shrink-0 text-xs sm:text-sm">
+                {t('profilehubTitle')}
               </TabsTrigger>
               <TabsTrigger value="passkey" className="shrink-0 text-xs sm:text-sm">
                 {t('passkeyTitle')}
@@ -448,6 +473,83 @@ export function AuthSettingsClient() {
               <Button type="button" variant="secondary" onClick={saveGitlabOAuth} disabled={saving}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                 {t('saveGitlabOAuth')}
+              </Button>
+            </TabsContent>
+
+            <TabsContent value="profilehub" className="mt-4 space-y-4 focus-visible:outline-none">
+              <p className="text-sm text-muted-foreground">{t('profilehubDesc')}</p>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="phe">{t('providerEnabled')}</Label>
+                <Switch
+                  id="phe"
+                  checked={ph.enabled}
+                  onCheckedChange={(v) =>
+                    void patch({ providers: { profilehub: { enabled: v } } })
+                  }
+                  disabled={saving}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="phb">{t('allowBind')}</Label>
+                <Switch
+                  id="phb"
+                  checked={ph.allowBind}
+                  onCheckedChange={(v) =>
+                    void patch({ providers: { profilehub: { allowBind: v } } })
+                  }
+                  disabled={saving}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="phs">{t('allowSignup')}</Label>
+                <Switch
+                  id="phs"
+                  checked={ph.allowSignup}
+                  onCheckedChange={(v) =>
+                    void patch({ providers: { profilehub: { allowSignup: v } } })
+                  }
+                  disabled={saving}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ph-base-url">{t('profilehubBaseUrl')}</Label>
+                <Input
+                  id="ph-base-url"
+                  value={phBaseUrl}
+                  onChange={(e) => setPhBaseUrl(e.target.value)}
+                  placeholder={t('profilehubBaseUrlPlaceholder')}
+                  autoComplete="off"
+                  disabled={saving}
+                />
+                <p className="text-xs text-muted-foreground">{t('profilehubBaseUrlHint')}</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ph-client-id">{t('profilehubClientId')}</Label>
+                <Input
+                  id="ph-client-id"
+                  value={phClientId}
+                  onChange={(e) => setPhClientId(e.target.value)}
+                  placeholder={t('profilehubClientIdPlaceholder')}
+                  autoComplete="off"
+                  disabled={saving}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ph-client-secret">{t('profilehubClientSecret')}</Label>
+                <Input
+                  id="ph-client-secret"
+                  type="password"
+                  value={phClientSecret}
+                  onChange={(e) => setPhClientSecret(e.target.value)}
+                  placeholder={t('profilehubClientSecretPlaceholder')}
+                  autoComplete="new-password"
+                  disabled={saving}
+                />
+                <p className="text-xs text-muted-foreground">{t('profilehubClientSecretHint')}</p>
+              </div>
+              <Button type="button" variant="secondary" onClick={saveProfilehubOAuth} disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                {t('saveProfilehubOAuth')}
               </Button>
             </TabsContent>
 

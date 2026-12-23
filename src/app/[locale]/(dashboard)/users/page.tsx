@@ -28,6 +28,7 @@ export default async function UsersPage() {
       hasGithub: providers.has('github'),
       hasGoogle: providers.has('google'),
       hasGitlab: providers.has('gitlab'),
+      hasProfilehub: providers.has('profilehub'),
       createdAt: user.createdAt,
       lastLoginAt: user.lastLoginAt,
     };

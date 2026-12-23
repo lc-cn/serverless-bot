@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Trash2, Edit, Shield, Key, Github, Gitlab, Chrome } from 'lucide-react';
+import { Plus, Trash2, Edit, Shield, Key, Github, Gitlab, CircleUser, Chrome } from 'lucide-react';
 import { Role } from '@/types/auth';
 
 interface UserInfo {
@@ -23,6 +23,7 @@ interface UserInfo {
   hasGithub: boolean;
   hasGoogle: boolean;
   hasGitlab: boolean;
+  hasProfilehub: boolean;
   createdAt: string;
   lastLoginAt?: string;
 }
@@ -194,6 +195,9 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
                         )}
                         {user.hasGitlab && (
                           <Gitlab className="w-4 h-4 text-muted-foreground" aria-hidden />
+                        )}
+                        {user.hasProfilehub && (
+                          <CircleUser className="w-4 h-4 text-muted-foreground" aria-hidden />
                         )}
                       </div>
                       <div className="text-sm text-muted-foreground">

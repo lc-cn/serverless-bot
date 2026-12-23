@@ -22,7 +22,7 @@ vi.mock('./auth-settings', () => {
   return {
     getAuthSettings: async () => ({
       registrationEnabled: true,
-      providers: { github: p, google: p, gitlab: { ...p, baseUrl: h.gitlabUrl }, passkey: p },
+      providers: { github: p, google: p, gitlab: { ...p, baseUrl: h.gitlabUrl }, profilehub: { ...p, baseUrl: 'https://id.example.com' }, passkey: p },
     }),
   };
 });
@@ -114,5 +114,41 @@ describe('第三方登录按邮箱匹配已有账号', () => {
     await createAccount();
     h.gitlabUrl = 'https://git.example.com';
     expect(await signIn(true, 'gitlab')).toBe(false);
+  });
+});
+
+describe('ProfileHub 登录', () => {
+  beforeEach(() => {
+    email = `u${++n}@test.local`;
+  });
+
+  it('按 OIDC 配置，并校验 PKCE、state 和 nonce', async () => {
+    const providers = (await h.config()).providers as { id: string }[];
+    expect(providers.find((p) => p.id === 'profilehub')).toMatchObject({
+      type: 'oidc',
+      issuer: 'https://id.example.com',
+      checks: ['pkce', 'state', 'nonce'],
+    });
+  });
+
+  it('首次登录新建账号，之后按 sub 找到同一个账号', async () => {
+    const id = await signIn(true, 'profilehub');
+    expect(id).toBeTruthy();
+    email = `changed${n}@test.local`;
+    expect(await signIn(true, 'profilehub')).toBe(id);
+  });
+
+  it('不按邮箱匹配已有账号，也不新建重复账号', async () => {
+    const { id } = await createAccount();
+    expect(await signIn(true, 'profilehub')).toBe(false);
+    expect(await storage.listOAuthAccountsForUser(id)).toEqual([]);
+  });
+
+  it('没验证过的邮箱不保存，也不占用别人的邮箱', async () => {
+    const { id } = await createAccount();
+    const created = await signIn(false, 'profilehub');
+    expect(created).toBeTruthy();
+    expect(created).not.toBe(id);
+    expect((await storage.getUser(created as string))?.email).toBeFalsy();
   });
 });
