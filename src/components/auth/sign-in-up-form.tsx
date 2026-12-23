@@ -345,12 +345,12 @@ export function SignInForm() {
         <CardFooter className="flex flex-col gap-3 border-t border-border/50 px-5 pb-6 pt-4 sm:px-6">
           {cfg.registrationEnabled || cfg.needsFirstAdmin ? (
             <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-1 sm:text-sm">
-              <span className="shrink-0">{tForm('noAccountPrefix')}</span>
+              <span className="shrink-0">{tForm(cfg.needsFirstAdmin ? 'noAdminPrefix' : 'noAccountPrefix')}</span>
               <Link
                 href={authHref('/sign-up', callbackUrl)}
                 className="shrink-0 font-medium text-primary underline-offset-4 hover:underline"
               >
-                {tForm('noAccountLink')}
+                {tForm(cfg.needsFirstAdmin ? 'noAdminLink' : 'noAccountLink')}
               </Link>
             </div>
           ) : null}
@@ -447,7 +447,7 @@ export function SignUpForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-2 p-5 text-center sm:space-y-1.5 sm:p-6">
-        <CardTitle className="text-xl sm:text-2xl">{tPage('title')}</CardTitle>
+        <CardTitle className="text-xl sm:text-2xl">{cfg.needsFirstAdmin ? tForm('firstAdminTitle') : tPage('title')}</CardTitle>
         <CardDescription className="text-xs sm:text-sm">{cfg.needsFirstAdmin ? tForm('firstAdminHint') : tPage('subtitle')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 px-5 pb-2 sm:px-6">
@@ -530,7 +530,7 @@ export function SignUpForm() {
           )}
           <Button type="submit" className="w-full" disabled={loading !== null || !cfg.databaseConfigured}>
             {loading === 'signUp' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {tForm('signUpSubmit')}
+            {tForm(cfg.needsFirstAdmin ? 'firstAdminSubmit' : 'signUpSubmit')}
           </Button>
         </form>
       </CardContent>
