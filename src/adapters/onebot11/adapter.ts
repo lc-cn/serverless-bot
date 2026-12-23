@@ -14,6 +14,13 @@ import {
   UserRole,
 } from '@/types';
 import { generateId } from '@/lib/shared/utils';
+import { contentEventId } from '@/lib/webhook/event-id';
+import {
+  bearerToken,
+  rejectMissingSecret,
+  secretEquals,
+  verifyOneBotSignature,
+} from '@/lib/webhook/verify-secret';
 
 function headerGet(headers: Record<string, string>, name: string): string | undefined {
   const lower = name.toLowerCase();
@@ -49,6 +56,15 @@ interface OneBot11MessagePayload {
   raw_message?: string;
 }
 
+/** OneBot 11 没有事件 ID：消息用会话、消息 ID 和时间组合，其他事件按内容生成 */
+function oneBotEventId(p: OneBot11MessagePayload): string {
+  if (p.post_type === 'message' && p.message_id != null && p.time != null) {
+    const peer = p.message_type === 'group' ? p.group_id : p.user_id;
+    return `message:${p.message_type}:${peer}:${p.message_id}:${p.time}`;
+  }
+  return contentEventId(p, p.time);
+}
+
 export class OneBot11Adapter extends Adapter {
   constructor() {
     super(
@@ -67,7 +83,7 @@ export class OneBot11Adapter extends Adapter {
     return z.object({
       apiBaseUrl: z.string().min(1, 'HTTP API 根地址不能为空'),
       accessToken: z.string().optional(),
-      webhookSecret: z.string().optional(),
+      webhookSecret: z.string().min(1, 'Webhook 密钥不能为空'),
     });
   }
 
@@ -92,12 +108,12 @@ export class OneBot11Adapter extends Adapter {
         },
         {
           name: 'webhookSecret',
-          label: 'Webhook 密钥（可选）',
+          label: 'Webhook 密钥',
           type: 'password',
-          required: false,
-          placeholder: '与上报请求头一致',
+          required: true,
+          placeholder: '与上报端配置的密钥一致',
           description:
-            '若填写，则上报请求必须带请求头 X-OneBot-Secret，且值与此相同（可在 NapCat 等侧配置自定义上报头）。',
+            '与 NapCat、go-cqhttp 等 HTTP 上报里的 token / secret 相同（按标准 X-Signature 校验）；也支持请求头 X-OneBot-Secret 或 Authorization: Bearer。未填写时，上报会被拒绝。',
         },
       ],
     };
@@ -170,7 +186,7 @@ export class OneBot11Adapter extends Adapter {
     const messageId = p.message_id != null ? String(p.message_id) : generateId();
 
     return {
-      id: generateId(),
+      id: oneBotEventId(p),
       type: 'message',
       subType,
       platform: 'onebot11',
@@ -218,7 +234,7 @@ export class OneBot11Adapter extends Adapter {
     const ts = (p.time != null ? p.time * 1000 : Date.now()) as number;
     const subType = this.mapNoticeSubType(p.notice_type, p.sub_type);
     return {
-      id: generateId(),
+      id: oneBotEventId(p),
       type: 'notice',
       subType,
       platform: 'onebot11',
@@ -256,7 +272,7 @@ export class OneBot11Adapter extends Adapter {
     }
     const ts = (p.time != null ? p.time * 1000 : Date.now()) as number;
     return {
-      id: generateId(),
+      id: oneBotEventId(p),
       type: 'request',
       subType,
       platform: 'onebot11',
@@ -328,18 +344,22 @@ export class OneBot11Adapter extends Adapter {
   }
 
   async verifyWebhook(
-    _rawData: unknown,
+    rawData: unknown,
     headers: Record<string, string>,
     config: Record<string, unknown>,
     _query?: Record<string, string>
   ): Promise<boolean> {
-    const secret = config.webhookSecret as string | undefined;
-    if (!secret) return true;
+    const secret = (config.webhookSecret as string | undefined)?.trim();
+    if (!secret) return rejectMissingSecret('OneBot11', 'Webhook 密钥');
+    if (
+      typeof rawData === 'string' &&
+      verifyOneBotSignature(headerGet(headers, 'x-signature'), secret, rawData)
+    ) {
+      return true;
+    }
     const provided =
-      headerGet(headers, 'x-onebot-secret') ||
-      headerGet(headers, 'X-OneBot-Secret') ||
-      headerGet(headers, 'authorization')?.replace(/^Bearer\s+/i, '');
-    return provided === secret;
+      headerGet(headers, 'x-onebot-secret') || bearerToken(headerGet(headers, 'authorization'));
+    return secretEquals(provided, secret);
   }
 
   getSupportedFeatures(): AdapterFeature[] {

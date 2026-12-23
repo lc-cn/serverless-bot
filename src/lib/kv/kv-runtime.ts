@@ -29,6 +29,7 @@ export interface KvRedisLike {
   get<T>(key: string): Promise<T | null>;
   /** `nx: true` 时键已存在则返回 null（与 Upstash 一致） */
   set(key: string, value: unknown, opts?: { ex?: number; nx?: boolean }): Promise<unknown>;
+  del(key: string): Promise<unknown>;
 }
 
 function encodeListMember(v: unknown): string {
@@ -136,6 +137,10 @@ class UpstashKvAdapter implements KvRedisLike {
       await this.redis.set(key, payload);
     }
     return 'OK';
+  }
+
+  async del(key: string): Promise<unknown> {
+    return this.redis.del(key);
   }
 }
 
@@ -328,6 +333,10 @@ class MemoryKvRedis implements KvRedisLike {
     const exp = opts?.ex != null ? Date.now() + opts.ex * 1000 : undefined;
     this.kv.set(key, { value: clone(value), exp });
     return 'OK';
+  }
+
+  async del(key: string): Promise<unknown> {
+    return this.kv.delete(key) ? 1 : 0;
   }
 }
 

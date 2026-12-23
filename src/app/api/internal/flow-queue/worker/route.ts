@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
+import { isFailedFlowResult } from '@/core/flow/flow-run-policy';
 import { storage } from '@/lib/persistence';
 import { runWebhookFlowPipeline } from '@/lib/webhook/process-webhook-flows';
 import {
   dequeueWebhookFlowJob,
   flowWorkerMaxAttempts,
+  isWebhookEventProcessed,
   promoteDueRetryJobs,
   pushFailedDlq,
   scheduleWebhookFlowRetry,
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest) {
 
     const attempt = job.attempt ?? 1;
     const t0 = Date.now();
+    let failedFlowIds: string[] | undefined;
 
     const finishSkip = async (reason: string) => {
       errors.push(reason);
@@ -70,6 +73,23 @@ export async function POST(request: NextRequest) {
     };
 
     try {
+      if (
+        pl.webhookFlowDedupeOnSuccessOnly &&
+        (await isWebhookEventProcessed(job.platform, job.botId, job.event.id))
+      ) {
+        logWorkerJob({
+          traceId: job.traceId,
+          outcome: 'duplicate',
+          durationMs: Date.now() - t0,
+          attempt,
+          platform: job.platform,
+          botId: job.botId,
+          eventId: job.event.id,
+        });
+        processed++;
+        continue;
+      }
+
       const botConfig = await storage.getBot(job.botId);
       if (!botConfig || !botConfig.enabled) {
         console.warn('[FlowWorker] skip disabled or missing bot', job.botId);
@@ -90,13 +110,25 @@ export async function POST(request: NextRequest) {
       }
 
       const bot = adapter.getOrCreateBot(botConfig);
-      await runWebhookFlowPipeline({
+      const results = await runWebhookFlowPipeline({
         platform: job.platform,
         botId: job.botId,
         event: job.event,
         bot,
         traceId: job.traceId,
+        onlyFlowIds: job.onlyFlowIds,
       });
+
+      // 步骤出错只体现在返回结果里，不会抛异常；这里转成异常，才能进入重试和死信
+      const failed = results.filter(isFailedFlowResult);
+      if (failed.length > 0) {
+        failedFlowIds = failed.map((r) => r.flowId);
+        throw new Error(
+          failed
+            .map((r) => `flow ${r.flowId}: ${r.error ?? r.jobs.find((j) => j.error)?.error ?? 'failed'}`)
+            .join('; '),
+        );
+      }
 
       logWorkerJob({
         traceId: job.traceId,
@@ -131,6 +163,7 @@ export async function POST(request: NextRequest) {
           ...job,
           v: 2,
           attempt: attempt + 1,
+          onlyFlowIds: failedFlowIds ?? job.onlyFlowIds,
         };
         await scheduleWebhookFlowRetry(next);
         retried++;

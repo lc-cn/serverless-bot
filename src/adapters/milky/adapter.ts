@@ -3,7 +3,8 @@ import { Adapter, FormUISchema, AdapterFeature } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { MilkyBot } from './bot';
 import type { BotConfig, BotEvent, Message, MessageEvent, NoticeEvent, RequestEvent, UserRole } from '@/types';
-import { generateId } from '@/lib/shared/utils';
+import { contentEventId } from '@/lib/webhook/event-id';
+import { bearerToken, rejectMissingSecret, secretEquals } from '@/lib/webhook/verify-secret';
 
 function headerGet(headers: Record<string, string>, name: string): string | undefined {
   const lower = name.toLowerCase();
@@ -33,6 +34,15 @@ interface MilkyWebhookEnvelope {
   data?: MilkyMessageReceiveData & Record<string, unknown>;
 }
 
+/** Milky 没有事件 ID：消息用会话和 message_seq 组合，其他事件按内容生成 */
+function milkyEventId(ev: MilkyWebhookEnvelope): string {
+  const d = ev.data as Partial<MilkyMessageReceiveData> & { time?: number };
+  if (ev.event_type === 'message_receive' && d.message_seq != null) {
+    return `message:${d.message_scene}:${d.peer_id}:${d.message_seq}`;
+  }
+  return contentEventId(ev, ev.time ?? d.time);
+}
+
 export class MilkyAdapter extends Adapter {
   constructor() {
     super(
@@ -51,7 +61,7 @@ export class MilkyAdapter extends Adapter {
     return z.object({
       apiBaseUrl: z.string().min(1, '协议端 HTTP 根地址不能为空'),
       accessToken: z.string().optional(),
-      webhookSecret: z.string().optional(),
+      webhookSecret: z.string().min(1, 'Webhook 密钥不能为空'),
     });
   }
 
@@ -78,12 +88,12 @@ export class MilkyAdapter extends Adapter {
         },
         {
           name: 'webhookSecret',
-          label: 'Webhook 密钥（可选）',
+          label: 'Webhook 密钥',
           type: 'password',
-          required: false,
+          required: true,
           placeholder: '与协议端 WebHook 配置一致',
           description:
-            '若填写：协议端 POST WebHook 须带 Authorization: Bearer 且值相同（见 Milky 通信说明）。',
+            '协议端 POST WebHook 须带 Authorization: Bearer 且值相同（见 Milky 通信说明）。未填写时，推送会被拒绝。',
         },
       ],
     };
@@ -241,7 +251,7 @@ export class MilkyAdapter extends Adapter {
     const role = scene === 'group' ? this.mapMemberRole(d.group_member?.role) : 'normal';
 
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'message',
       subType,
       platform: 'milky',
@@ -270,7 +280,7 @@ export class MilkyAdapter extends Adapter {
     };
     const isGroup = d.message_scene === 'group';
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -292,7 +302,7 @@ export class MilkyAdapter extends Adapter {
     const d = ev.data as { initiator_id?: number; comment?: string; via?: string };
     const uid = d.initiator_id ?? 0;
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'request',
       subType: 'friend',
       platform: 'milky',
@@ -314,7 +324,7 @@ export class MilkyAdapter extends Adapter {
     };
     const uid = d.initiator_id ?? 0;
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'request',
       subType: 'group_join',
       platform: 'milky',
@@ -337,7 +347,7 @@ export class MilkyAdapter extends Adapter {
     };
     const uid = d.initiator_id ?? 0;
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'request',
       subType: 'group_invite',
       platform: 'milky',
@@ -354,7 +364,7 @@ export class MilkyAdapter extends Adapter {
     const d = ev.data as { group_id?: number; initiator_id?: number; invitation_seq?: number };
     const uid = d.initiator_id ?? 0;
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'request',
       subType: 'group_invite',
       platform: 'milky',
@@ -370,7 +380,7 @@ export class MilkyAdapter extends Adapter {
   private parseFriendNudge(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { user_id?: number };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'poke',
       platform: 'milky',
@@ -386,7 +396,7 @@ export class MilkyAdapter extends Adapter {
   private parseGroupNudge(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { group_id?: number; sender_id?: number; receiver_id?: number };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'poke',
       platform: 'milky',
@@ -404,7 +414,7 @@ export class MilkyAdapter extends Adapter {
   private parseGroupMemberIncrease(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { group_id?: number; user_id?: number; operator_id?: number; invitor_id?: number };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'group_member_increase',
       platform: 'milky',
@@ -426,7 +436,7 @@ export class MilkyAdapter extends Adapter {
   private parseGroupMemberDecrease(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { group_id?: number; user_id?: number; operator_id?: number };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'group_member_decrease',
       platform: 'milky',
@@ -444,7 +454,7 @@ export class MilkyAdapter extends Adapter {
   private parseGroupAdminChange(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { group_id?: number; user_id?: number; operator_id?: number; is_set?: boolean };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'group_admin_change',
       platform: 'milky',
@@ -469,7 +479,7 @@ export class MilkyAdapter extends Adapter {
     };
     const isWhole = ev.event_type === 'group_whole_mute';
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'group_ban',
       platform: 'milky',
@@ -493,7 +503,7 @@ export class MilkyAdapter extends Adapter {
   private parseBotOffline(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { reason?: string };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -513,7 +523,7 @@ export class MilkyAdapter extends Adapter {
       is_set?: boolean;
     };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -541,7 +551,7 @@ export class MilkyAdapter extends Adapter {
       is_add?: boolean;
     };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -563,7 +573,7 @@ export class MilkyAdapter extends Adapter {
   private parseGroupNameChange(botId: string, ev: MilkyWebhookEnvelope): NoticeEvent {
     const d = ev.data as { group_id?: number; new_group_name?: string; operator_id?: number };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -590,7 +600,7 @@ export class MilkyAdapter extends Adapter {
       file_size?: number;
     };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -618,7 +628,7 @@ export class MilkyAdapter extends Adapter {
       is_self?: boolean;
     };
     return {
-      id: generateId(),
+      id: milkyEventId(ev),
       type: 'notice',
       subType: 'custom',
       platform: 'milky',
@@ -644,10 +654,8 @@ export class MilkyAdapter extends Adapter {
     _query?: Record<string, string>
   ): Promise<boolean> {
     const secret = (config.webhookSecret as string | undefined)?.trim();
-    if (!secret) return true;
-    const auth = headerGet(headers, 'authorization');
-    const token = auth?.replace(/^Bearer\s+/i, '').trim();
-    return token === secret;
+    if (!secret) return rejectMissingSecret('Milky', 'Webhook 密钥');
+    return secretEquals(bearerToken(headerGet(headers, 'authorization')), secret);
   }
 
   getSupportedFeatures(): AdapterFeature[] {

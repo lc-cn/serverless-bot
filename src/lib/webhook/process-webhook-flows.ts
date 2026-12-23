@@ -1,4 +1,5 @@
 import { flowProcessor } from '@/core';
+import { isFailedFlowResult } from '@/core/flow/flow-run-policy';
 import { appendEventLog } from '@/lib/kv/kv-logs';
 import { getChatStore, storage } from '@/lib/persistence';
 import type { ChatMessage } from '@/lib/persistence/chat-store';
@@ -77,8 +78,10 @@ export async function runWebhookFlowPipeline(params: {
   event: BotEvent;
   bot: Bot;
   traceId: string;
+  /** 重试时只运行这些流程 */
+  onlyFlowIds?: string[];
 }): Promise<Awaited<ReturnType<typeof flowProcessor.process>>> {
-  const { platform, botId, event, bot, traceId } = params;
+  const { platform, botId, event, bot, traceId, onlyFlowIds } = params;
   const owner = bot.ownerId ?? null;
   const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(owner);
 
@@ -88,7 +91,7 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
   }
 
-  const results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId });
+  const results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
 
   try {
     await appendEventLog(platform, botId, {
@@ -113,7 +116,8 @@ export async function runWebhookFlowPipeline(params: {
     console.warn('[Webhook] appendEventLog failed', e);
   }
 
-  if ((await getPlatformSettings()).webhookFlowDedupeOnSuccessOnly) {
+  const succeeded = !results.some(isFailedFlowResult);
+  if (succeeded && (await getPlatformSettings()).webhookFlowDedupeOnSuccessOnly) {
     try {
       await markWebhookFlowDedupeAfterSuccess(platform, botId, event.id);
     } catch (e) {

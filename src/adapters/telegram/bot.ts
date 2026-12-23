@@ -22,12 +22,6 @@ export class TelegramBot extends Bot {
     super(config.id, 'telegram', config.name, config.config, config.ownerId);
     this.accessToken = (config.config.accessToken as string) || '';
     this.apiBase = `https://api.telegram.org/bot${this.accessToken}`;
-    console.log('[TelegramBot] Constructor', {
-      botId: config.id,
-      hasAccessToken: !!this.accessToken,
-      accessTokenLength: this.accessToken.length,
-      configKeys: Object.keys(config.config || {}),
-    });
   }
 
   /**
@@ -37,14 +31,6 @@ export class TelegramBot extends Bot {
     const url = `${this.apiBase}/${method}`;
     const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
     const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
-
-    console.debug('[Telegram] callApi environment', {
-      method,
-      HTTPS_PROXY: process.env.HTTPS_PROXY,
-      HTTP_PROXY: process.env.HTTP_PROXY,
-      proxyResolved: proxy,
-      dispatcherCreated: !!dispatcher,
-    });
 
     try {
       const response = await undiciFetch(url, {
@@ -69,7 +55,7 @@ export class TelegramBot extends Bot {
       return data.result as T;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error('[Telegram] callApi failed', { method, url, useProxy: !!dispatcher, error: msg });
+      console.error('[Telegram] callApi failed', { method, useProxy: !!dispatcher, error: msg });
       throw err;
     }
   }

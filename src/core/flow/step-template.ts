@@ -100,7 +100,6 @@ export function interpolate(template: string, context: JobContext): string {
     return template;
   }
 
-  const originalTemplate = template;
   const result = template.replace(/\$\{([^}]+)\}/g, (match, expr) => {
     const trimmedExpr = expr.trim();
 
@@ -111,7 +110,6 @@ export function interpolate(template: string, context: JobContext): string {
       console.debug('[Interpolate] Variable replacement', {
         variable: trimmedExpr,
         found: true,
-        value: replacement.substring(0, 100),
       });
       return replacement;
     }
@@ -122,7 +120,6 @@ export function interpolate(template: string, context: JobContext): string {
         ev !== undefined ? (typeof ev === 'object' ? JSON.stringify(ev) : String(ev)) : '';
       console.debug('[Interpolate] Expression evaluated', {
         expression: trimmedExpr.substring(0, 50),
-        result: replacement.substring(0, 100),
       });
       return replacement;
     } catch (error) {
@@ -133,13 +130,6 @@ export function interpolate(template: string, context: JobContext): string {
       return match;
     }
   });
-
-  if (originalTemplate !== result) {
-    console.debug('[Interpolate] Template changed', {
-      before: originalTemplate.substring(0, 100),
-      after: result.substring(0, 100),
-    });
-  }
 
   return result;
 }

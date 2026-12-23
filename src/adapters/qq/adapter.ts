@@ -12,7 +12,15 @@ import {
   UserRole,
 } from '@/types';
 import { generateId } from '@/lib/shared/utils';
+import { contentEventId } from '@/lib/webhook/event-id';
+import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { QQEd25519 } from '@/lib/crypto/qq-ed25519';
+
+/** 优先用回调自带的事件 ID；没有时按事件内容生成 */
+function qqEventId(payload: { id?: unknown; t?: unknown; d?: { timestamp?: unknown } }): string {
+  if (payload.id) return String(payload.id);
+  return contentEventId({ t: payload.t, d: payload.d }, payload.d?.timestamp);
+}
 
 /**
  * QQ 机器人适配器
@@ -276,7 +284,7 @@ export class QQAdapter extends Adapter {
         : Date.now();
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'notice',
       subType,
       platform: 'qq',
@@ -307,7 +315,7 @@ export class QQAdapter extends Adapter {
     const userId = author.id ?? author.user_openid ?? author.member_openid ?? '';
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'notice',
       subType: 'custom',
       platform: 'qq',
@@ -346,7 +354,7 @@ export class QQAdapter extends Adapter {
           : '';
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'notice',
       subType: 'custom',
       platform: 'qq',
@@ -372,7 +380,7 @@ export class QQAdapter extends Adapter {
       data.user?.id ?? data.member?.user?.id ?? data.member?.user?.member_openid ?? data.member_openid ?? '';
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'notice',
       subType: 'custom',
       platform: 'qq',
@@ -397,7 +405,7 @@ export class QQAdapter extends Adapter {
     const userId = author.id ?? author.user_openid ?? '';
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'notice',
       subType: 'custom',
       platform: 'qq',
@@ -428,7 +436,7 @@ export class QQAdapter extends Adapter {
     const ts = this.qqTimestampMs(data);
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'notice',
       subType,
       platform: 'qq',
@@ -464,7 +472,7 @@ export class QQAdapter extends Adapter {
     const nickname = data.member?.user?.username || data.user?.username || '';
 
     return {
-      id: generateId(),
+      id: qqEventId(payload),
       type: 'message',
       subType: isGroup ? 'group' : 'private',
       platform: 'qq',
@@ -517,7 +525,7 @@ export class QQAdapter extends Adapter {
     const member = data.member || {};
 
     return {
-      id: generateId(),
+      id: messageId ? `${eventType}:${messageId}` : qqEventId(payload),
       type: 'message',
       subType,
       platform: 'qq',
@@ -557,8 +565,7 @@ export class QQAdapter extends Adapter {
     try {
       const appSecret = config.appSecret as string;
       if (!appSecret) {
-        console.warn('[QQ] AppSecret not configured, allowing request');
-        return true;
+        return rejectMissingSecret('QQ', 'AppSecret');
       }
 
       // 检查 User-Agent（可选但推荐）
@@ -576,11 +583,6 @@ export class QQAdapter extends Adapter {
       }
 
       const body = typeof rawData === 'string' ? rawData : JSON.stringify(rawData);
-
-      console.log('[QQ] Verifying signature...');
-      console.log('[QQ]   Timestamp:', timestamp);
-      console.log('[QQ]   Signature:', signature.substring(0, 20) + '...');
-      console.log('[QQ]   Body preview:', body.substring(0, 100) + '...');
 
       const isValid = QQEd25519.verify(appSecret, signature, timestamp, body);
       const duration = Date.now() - startTime;

@@ -56,5 +56,7 @@ export interface FlowExecutionResult {
   executed: boolean;
   jobs: JobResult[];
   error?: string;
+  /** 执行预算在开始前就已用完，本流程没有机会运行 */
+  budgetExceeded?: boolean;
   duration: number;
 }

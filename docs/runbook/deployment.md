@@ -142,7 +142,7 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 
 1. **`WEBHOOK_MAX_DURATION_SEC`**（默认 `60`，上限 `300`）：[`/api/webhook/...`](../../src/app/api/webhook/[platform]/[bot_id]/route.ts) 与 [`/api/chat/send`](../../src/app/api/chat/send/route.ts) 的 **`maxDuration`**。
 2. **`FLOW_PROCESS_BUDGET_MS`**：非 0 时，`FlowProcessor` 在步骤前与 `delay` 步骤中 respect **软截止**（超时则停止后续步骤并记录原因）。
-3. **异步入队**：设置 **`WEBHOOK_FLOW_ASYNC=1`**（或 `true`）后，Webhook 在校验与解析成功后 **将事件 JSON 推入 Redis/内存列表**（键 `flow:webhook:queue`）。默认在入队前对 `event.id` 做 **NX 去重**（**`WEBHOOK_FLOW_DEDUPE_TTL_SEC`**，默认 86400s）。若设 **`WEBHOOK_FLOW_DEDUPE_ON_SUCCESS_ONLY=1`**，则**入队前不去重**，仅在 **Flow 成功结束后** 写入去重键，便于 IM 侧用同一 `event.id` 对失败投递重试（可能与并发重复入队并存，由业务权衡）。  
+3. **异步入队**：设置 **`WEBHOOK_FLOW_ASYNC=1`**（或 `true`）后，Webhook 在校验与解析成功后 **将事件 JSON 推入 Redis/内存列表**（键 `flow:webhook:queue`）。默认在入队前对 `event.id` 做 **NX 去重**（**`WEBHOOK_FLOW_DEDUPE_TTL_SEC`**，默认 86400s）。若设 **`WEBHOOK_FLOW_DEDUPE_ON_SUCCESS_ONLY=1`**，则仅在 **Flow 成功结束后** 写入去重键，入口与 worker 会跳过已成功的事件；失败的事件可由 IM 侧用同一 `event.id` 重新投递（并发重复入队仍可能同时执行，由业务权衡）。同步模式也按同样规则去重；多实例部署须配置 Redis，内存 KV 只在单个进程内有效。  
    需由 **Cron / QStash** 等定期请求：  
    - **`POST /api/internal/flow-queue/worker`**（处理主队列 + 将到期延时重试并入队）  
    - 请求头：**`x-flow-worker-secret: <FLOW_WORKER_SECRET>`**（生产 **必填**）。  
@@ -154,6 +154,7 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 ### Flow 异步队列运维
 
 - **Cron 频率**：建议 **≤ 主队列平均滞留时间**（例如每秒或每 5～15 秒一次，视流量调整）；延时重试依赖 worker 拉取到期项，频率过低会拉长重试延迟。  
+- **重试范围**：任一步骤失败即视为该流程失败，重试只运行失败的流程，但会**从该流程的第一步重新开始**，失败步骤之前已发出的消息会再次发送。  
 - **DLQ 处置**：在 Upstash Console 对 key **`flow:webhook:dlq`** 做 `LRANGE` 查看 JSON 条目（**`kind: corrupt`** 为无法解析的原始行；**`kind: failed`** 为处理失败）；确认后可 **`DEL`** 或按需写脚本回放（回放需自行防重）。  
 - **秘钥轮换**：更新 **`FLOW_WORKER_SECRET`** 后，同步修改 Cron/QStash 请求头；旧 secret 立即失效。  
 - **已知限制**：消费采用 **`lpop`**，若在 **取出后、执行完前** 进程被平台强杀，**极少数情况会丢单**。缓解：控制 **`FLOW_WORKER_BATCH`**、用 QStash 对 worker **HTTP 重试**、或后续自研 **RPOPLPUSH + lease 回收**（需扩展 Redis 命令与回收路由）。

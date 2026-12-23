@@ -6,6 +6,9 @@ export const FLOW_WEBHOOK_QUEUE_KEY = 'flow:webhook:queue';
 export const FLOW_WEBHOOK_DLQ_KEY = 'flow:webhook:dlq';
 export const FLOW_WEBHOOK_RETRY_ZKEY = 'flow:webhook:retry_z';
 
+/** 去重键的「已成功处理」标记；入队占用写的是 '1' */
+const DEDUPE_DONE = 'done';
+
 const DEFAULT_QUEUE_MAX = 5000;
 const DEFAULT_DLQ_MAX = 2000;
 
@@ -18,6 +21,8 @@ export type WebhookFlowQueuePayload = {
   enqueuedAt: number;
   /** 当前是第几次执行（从 1 开始） */
   attempt?: number;
+  /** 重试时只运行上次失败的流程 */
+  onlyFlowIds?: string[];
 };
 
 export type FlowWorkerDlqEntry =
@@ -71,6 +76,7 @@ function normalizePayload(p: WebhookFlowQueuePayload): WebhookFlowQueuePayload {
     event: p.event,
     enqueuedAt: p.enqueuedAt,
     attempt: p.attempt ?? 1,
+    ...(p.onlyFlowIds?.length ? { onlyFlowIds: p.onlyFlowIds } : {}),
   };
 }
 
@@ -203,6 +209,25 @@ export async function tryMarkWebhookEventDedupe(
   return r != null;
 }
 
+/** 处理中途抛错时释放占用，让平台的重发可以再次处理 */
+export async function releaseWebhookEventDedupe(
+  platform: string,
+  botId: string,
+  eventId: string,
+): Promise<void> {
+  await getKvRedis().del(webhookDedupeKey(platform, botId, eventId));
+}
+
+/** 「成功后才去重」模式：该事件是否已成功处理过。只认成功标记，不把入队占用当成已处理 */
+export async function isWebhookEventProcessed(
+  platform: string,
+  botId: string,
+  eventId: string,
+): Promise<boolean> {
+  const v = await getKvRedis().get<unknown>(webhookDedupeKey(platform, botId, eventId));
+  return v === DEDUPE_DONE;
+}
+
 /** 仅在 Flow 成功结束后写入去重键时使用 */
 export async function markWebhookFlowDedupeAfterSuccess(
   platform: string,
@@ -212,7 +237,7 @@ export async function markWebhookFlowDedupeAfterSuccess(
 ): Promise<void> {
   const sec = ttlSec ?? (await webhookFlowDedupeTtlSec());
   const key = webhookDedupeKey(platform, botId, eventId);
-  await getKvRedis().set(key, '1', { ex: sec });
+  await getKvRedis().set(key, DEDUPE_DONE, { ex: sec });
 }
 
 export async function getFlowQueueMetrics(): Promise<{

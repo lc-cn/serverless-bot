@@ -10,9 +10,13 @@ out
 # Environment
 .env*.local
 .env
+.env.development
 
 # node:sqlite 本地库（如 SQLITE_PATH=./data/xxx.sqlite）
 /data/
+
+# Wrangler 本地状态
+.wrangler/
 
 # Vercel
 .vercel

@@ -10,6 +10,8 @@ import {
 } from '@/lib/webhook/process-webhook-flows';
 import {
   enqueueWebhookFlowJob,
+  isWebhookEventProcessed,
+  releaseWebhookEventDedupe,
   tryMarkWebhookEventDedupe,
 } from '@/lib/webhook/webhook-flow-queue';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
@@ -166,7 +168,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
       if (appSecret && plainToken && eventTs) {
         const validationResponse = QQAdapter.generateValidationResponse(appSecret, plainToken, eventTs);
-        console.log('[Webhook] QQ callback validation response:', validationResponse);
         return NextResponse.json(validationResponse);
       }
     }
@@ -188,11 +189,31 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
     console.info('[Webhook] Event parsed', { type: event.type, subType: event.subType, sender: event.sender?.userId, groupId: (event as any).groupId });
 
-    // 7. 获取或创建 Bot 实例
+    // 7. 去重：平台在超时或网络抖动后会重发同一事件
+    const dedupeAfterSuccess = await isWebhookFlowDedupeOnSuccessOnly();
+    let claimed = false;
+    try {
+      const duplicate = dedupeAfterSuccess
+        ? await isWebhookEventProcessed(platform, botId, event.id)
+        : !(claimed = await tryMarkWebhookEventDedupe(platform, botId, event.id));
+      if (duplicate) {
+        console.info(`[trace:${traceId}] [Webhook] Duplicate event skipped`, { eventId: event.id });
+        return nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
+      }
+    } catch (dedupeErr) {
+      // KV 不可用时宁可重复处理，也不丢消息
+      console.warn(
+        `[trace:${traceId}] [Webhook] dedupe check failed${kvRestNetworkFailureHint(dedupeErr)}`,
+        dedupeErr,
+      );
+    }
+
+    try {
+    // 8. 获取或创建 Bot 实例
     const bot = adapter.getOrCreateBot(botConfig);
     console.debug('[Webhook] Bot instance ready', { platform: bot.platform, botId: bot.id });
 
-    // 8. 加载 Flow、Job 和 Trigger 配置（Bot 有 ownerId 时仅加载全局 + 该用户数据）
+    // 9. 加载 Flow、Job 和 Trigger 配置（Bot 有 ownerId 时仅加载全局 + 该用户数据）
     const botOwnerId = botConfig.ownerId ?? null;
     const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(botOwnerId);
     
@@ -206,7 +227,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       triggers: triggers.length,
     });
 
-    // 9. 预处理：缓存联系人/群组，便于聊天面板读取
+    // 10. 预处理：缓存联系人/群组，便于聊天面板读取
     try {
       await cacheWebhookChatDirectory({ platform, botId, event });
     } catch (cacheErr) {
@@ -216,42 +237,20 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // 10. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
-    const asyncFlow = webhookAsync;
-    const dedupeAfterSuccess = await isWebhookFlowDedupeOnSuccessOnly();
+    // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
     let results: Awaited<ReturnType<typeof runWebhookFlowPipeline>>;
-    if (asyncFlow) {
-      if (dedupeAfterSuccess) {
-        await enqueueWebhookFlowJob({
-          v: 2,
-          platform,
-          botId,
-          traceId,
-          event,
-          enqueuedAt: Date.now(),
-          attempt: 1,
-        });
-        console.info(`[trace:${traceId}] [Webhook] Event enqueued (dedupe after success)`, { eventId: event.id });
-        results = [];
-      } else {
-        const first = await tryMarkWebhookEventDedupe(platform, botId, event.id);
-        if (!first) {
-          console.info(`[trace:${traceId}] [Webhook] Duplicate event skipped (async)`, { eventId: event.id });
-          results = [];
-        } else {
-          await enqueueWebhookFlowJob({
-            v: 2,
-            platform,
-            botId,
-            traceId,
-            event,
-            enqueuedAt: Date.now(),
-            attempt: 1,
-          });
-          console.info(`[trace:${traceId}] [Webhook] Event enqueued for async flow`, { eventId: event.id });
-          results = [];
-        }
-      }
+    if (webhookAsync) {
+      await enqueueWebhookFlowJob({
+        v: 2,
+        platform,
+        botId,
+        traceId,
+        event,
+        enqueuedAt: Date.now(),
+        attempt: 1,
+      });
+      console.info(`[trace:${traceId}] [Webhook] Event enqueued for async flow`, { eventId: event.id });
+      results = [];
     } else {
       results = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId });
       console.info(`[trace:${traceId}] [Webhook] Event processed`, {
@@ -266,7 +265,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       });
     }
 
-    // 11. 记录执行结果（可选：存储到日志）
+    // 12. 记录执行结果（可选：存储到日志）
     console.log(`[trace:${traceId}] Event processed for bot ${botId}:`, {
       eventId: event.id,
       eventType: event.type,
@@ -278,15 +277,23 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       })),
     });
 
-    // 12. 返回响应
+    // 13. 返回响应
     const webhookResponse = adapter.getWebhookResponse(rawData as any);
     return nextResponseFromWebhook(webhookResponse);
+    } catch (processErr) {
+      if (claimed) {
+        await releaseWebhookEventDedupe(platform, botId, event.id).catch((e) =>
+          console.warn(`[trace:${traceId}] [Webhook] release dedupe failed`, e),
+        );
+      }
+      throw processErr;
+    }
     };
 
     if (platform === 'wechat_mp') {
       const cfg = botConfig.config || {};
       const aes = String(cfg.encodingAESKey || '').trim();
-      return wechatMpPassiveReplyStorage.run(
+      return await wechatMpPassiveReplyStorage.run(
         {
           inboundFields: rawData as Record<string, string>,
           token: String(cfg.token || ''),
@@ -298,7 +305,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    return continueWebhook();
+    return await continueWebhook();
   } catch (error) {
     console.error(`[trace:${traceId}] [Webhook] error`, { platform, botId, error });
     return NextResponse.json(

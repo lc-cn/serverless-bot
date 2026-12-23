@@ -52,13 +52,14 @@ function tr(traceId: string | undefined): string {
 export class FlowProcessor {
   /**
    * @param snapshot 当前请求/事件对应的流程配置（与 Webhook Bot owner 一致）
+   * @param options.onlyFlowIds 只运行这些流程（重试时跳过已成功的流程，避免重复回复）
    * @param options.traceId 全链路日志关联（如 x-request-id / 自生成 UUID）
    */
   async process(
     event: BotEvent,
     bot: Bot,
     snapshot: FlowRuntimeSnapshot,
-    options?: { traceId?: string; flowDeadlineAt?: number }
+    options?: { traceId?: string; flowDeadlineAt?: number; onlyFlowIds?: string[] }
   ): Promise<FlowExecutionResult[]> {
     const traceId = options?.traceId;
     const pl = await getPlatformSettings();
@@ -75,7 +76,10 @@ export class FlowProcessor {
     const { flows, triggerMap, jobMap } = buildFlowRuntimeMaps(snapshot);
     const results: FlowExecutionResult[] = [];
 
-    const matchingFlows = flows.filter((flow) => flow.enabled && flow.eventType === event.type);
+    const only = options?.onlyFlowIds ? new Set(options.onlyFlowIds) : null;
+    const matchingFlows = flows.filter(
+      (flow) => flow.enabled && flow.eventType === event.type && (!only || only.has(flow.id)),
+    );
     console.debug(`${tr(traceId)}[Flow] Matching flows`, { eventType: event.type, count: matchingFlows.length });
 
     const maps = { triggerMap, jobMap };
@@ -121,6 +125,7 @@ export class FlowProcessor {
         executed: false,
         jobs: [],
         error: 'Flow execution budget exceeded before start',
+        budgetExceeded: true,
         duration: Date.now() - startTime,
       };
     }
@@ -284,8 +289,8 @@ export class FlowProcessor {
       const jobResult = await this.executeJob(job, flow, event, bot, variables, traceId, flowDeadlineAt, platform);
       jobResults.push(jobResult);
 
-      // 如果 Job 执行失败且有错误，停止后续 Job（可选）
-      if (!jobResult.executed && jobResult.error) {
+      // Job 出错时停止后续 Job，并把错误带到流程结果
+      if (jobResult.error) {
         console.error(`${tr(traceId)}[Flow] Job failed, stopping flow`, {
           flowId: flow.id,
           jobId,
