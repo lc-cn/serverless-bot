@@ -49,6 +49,7 @@
 |------|------|
 | `CREDENTIALS_ENCRYPTION_KEY` | 机器人、适配器、LLM、MCP、第三方登录与 SMTP 凭据的加密密钥；32 字节 hex 或 base64，生产建议设置 |
 | `CREDENTIALS_ENCRYPTION_KEY_PREVIOUS` | 更换密钥期间保留的旧值，只用于解密 |
+| `NEXTAUTH_SECRET_PREVIOUS` | 更换 `NEXTAUTH_SECRET` 期间保留的旧值，只用于解密旧数据 |
 | `AGENTS_ENCRYPTION_KEY` | 旧名，只用于 LLM API Key；未设上面的密钥时继续使用，最后回落 `NEXTAUTH_SECRET` |
 
 ### 平台范围

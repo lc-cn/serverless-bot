@@ -92,6 +92,9 @@ importers:
       nodemailer:
         specifier: ^8.0.4
         version: 8.0.4
+      re2js:
+        specifier: ^2.12.0
+        version: 2.12.0
       react:
         specifier: ^19.2.3
         version: 19.2.3
@@ -4213,6 +4216,10 @@ packages:
   raw-body@3.0.2:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
     engines: {node: '>= 0.10'}
+
+  re2js@2.12.0:
+    resolution: {integrity: sha512-8S7gr9MkhrcdWTW90sQ/Qr9tpe2yljKXRyLznvrTAjxyz1oa3ZJ21el3Sjiyt9noQ7C9AZnvsKsvACW8WOyGEw==}
+    engines: {node: '>=20.0.0'}
 
   react-dom@19.2.3:
     resolution: {integrity: sha512-yELu4WmLPw5Mr/lmeEpox5rw3RETacE++JgHqQzd2dg+YbJuat3jH4ingc+WPZhxaoFzdv9y33G+F7Nl5O0GBg==}
@@ -9268,6 +9275,8 @@ snapshots:
       http-errors: 2.0.1
       iconv-lite: 0.7.2
       unpipe: 1.0.0
+
+  re2js@2.12.0: {}
 
   react-dom@19.2.3(react@19.2.3):
     dependencies:

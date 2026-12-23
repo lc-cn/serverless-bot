@@ -58,6 +58,15 @@ describe('流程自带的表达式写法', () => {
     expect(interpolate('${message.messageId}/${event.messageId}', ctx)).toBe('m1/m1');
   });
 
+  it('flow 和 job 只暴露编号和名称', () => {
+    const ctx = minimalContext({});
+    const steps = [{ config: { headers: { Authorization: 'token-value' } } }];
+    Object.assign(ctx, { flow: { id: 'f', name: 'F', steps }, job: { id: 'j', name: 'J', steps } });
+    expect(interpolate('${flow.name}/${job.id}', ctx)).toBe('F/j');
+    expect(interpolate('${JSON.stringify([flow, job])}', ctx)).not.toContain('token-value');
+    expect(getValueByPath(ctx, 'job.steps')).toBeUndefined();
+  });
+
   it('bot 只暴露公开字段', () => {
     const ctx = minimalContext({});
     Object.assign(ctx.bot, { config: { accessToken: 'token-value' } });

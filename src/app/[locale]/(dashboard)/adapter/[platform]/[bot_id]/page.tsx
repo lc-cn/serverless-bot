@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft } from 'lucide-react';
 import { getAccessibleBot } from '@/lib/auth/permissions';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
 import '@/adapters';
 
@@ -48,7 +49,7 @@ export default async function BotPage({ params }: BotPageProps) {
         </Badge>
       </div>
 
-      <BotHomeClient platform={platform} bot={{ ...bot, config: {} }} />
+      <BotHomeClient platform={platform} bot={toPublicBot(bot)} />
     </div>
   );
 }

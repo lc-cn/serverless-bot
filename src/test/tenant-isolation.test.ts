@@ -142,6 +142,18 @@ describe('机器人', () => {
     expect((await read())?.config).toContain('sb1:');
   });
 
+  it('接口不返回凭据；留空保留原值，null 清除', async () => {
+    const created = await createBot({ config: { accessToken: 'alice-token', secret: 'hook' } });
+    const params = { ...telegram, bot_id: created.id };
+    const seen = await call(bot.GET, 'GET', undefined, params);
+    expect(seen.body.bot).toMatchObject({ config: {}, configuredSecrets: ['accessToken', 'secret'] });
+    const put = await call(bot.PUT, 'PUT', { config: { accessToken: '', secret: null } }, params);
+    const list = await call(bots.GET, 'GET', undefined, telegram);
+    const detail = await call(adapter.GET, 'GET', undefined, telegram);
+    expect(JSON.stringify([created, seen, put, list, detail])).not.toContain('alice-token');
+    expect((await data.getBot(created.id))?.config).toEqual({ accessToken: 'alice-token' });
+  });
+
   it('没有归属的机器人只给管理员，也不执行用户的流程', async () => {
     await data.saveBot({
       id: 'legacy', platform: 'telegram', name: 'L', enabled: true, config: {}, createdAt: 0, updatedAt: 0,
@@ -163,6 +175,17 @@ describe('机器人', () => {
       name: 't', cronExpr: '0 * * * *', jobId: job.id, botId: created.id,
     });
     expect(res.status).toBe(403);
+
+    // 归属在任务创建之后变化时，执行前也会再检查一次
+    const { runScheduledTaskExecution } = await import('@/lib/runtime/scheduled-task-runner');
+    const task = {
+      id: 't', name: 't', enabled: true, ownerId: 'bob', jobId: job.id, botId: created.id,
+      cronExpr: '* * * * *', timezone: 'UTC', lastRunAt: null, createdAt: 0, updatedAt: 0,
+    };
+    const mismatch = { ok: false, error: 'bot_owner_mismatch' };
+    expect(await runScheduledTaskExecution(task, 'trace')).toEqual(mismatch);
+    await db.execute('UPDATE bots SET owner_id = NULL WHERE id = ?', [created.id]);
+    expect(await runScheduledTaskExecution(task, 'trace')).toEqual(mismatch);
   });
 });
 

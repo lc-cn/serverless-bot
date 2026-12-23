@@ -618,6 +618,7 @@
     "signUpSubmit": "注册",
     "noDatabase": "数据库未就绪，请先在安装向导完成配置。",
     "errPasswordFields": "请填写邮箱/用户名与密码",
+    "errRateLimited": "尝试次数过多，请 15 分钟后再试",
     "errPasswordInvalid": "登录失败，请检查账号与密码",
     "errPasswordFailed": "登录请求失败",
     "errSignUpDisabled": "管理员已关闭自助注册",
@@ -1046,7 +1047,10 @@
       "botNamePlaceholder": "机器人名称",
       "enabledTitle": "启用机器人",
       "enabledHint": "禁用后将不再处理该机器人的事件",
-      "configTitle": "机器人配置"
+      "configTitle": "机器人配置",
+      "secretSaved": "已保存，留空表示不修改",
+      "secretCleared": "保存后清除",
+      "secretClear": "清除已保存的内容"
     },
     "triggerHub": {
       "title": "触发器管理",

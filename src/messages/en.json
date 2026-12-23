@@ -618,6 +618,7 @@
     "signUpSubmit": "Sign up",
     "noDatabase": "Database is not ready. Complete the install wizard first.",
     "errPasswordFields": "Enter email/username and password",
+    "errRateLimited": "Too many attempts. Try again in 15 minutes.",
     "errPasswordInvalid": "Sign-in failed. Check your credentials.",
     "errPasswordFailed": "Sign-in request failed",
     "errSignUpDisabled": "Self-service sign-up is disabled by an administrator",
@@ -1046,7 +1047,10 @@
       "botNamePlaceholder": "Bot name",
       "enabledTitle": "Enable bot",
       "enabledHint": "When disabled, events for this bot are ignored.",
-      "configTitle": "Bot configuration"
+      "configTitle": "Bot configuration",
+      "secretSaved": "Saved. Leave blank to keep it",
+      "secretCleared": "Will be cleared when you save",
+      "secretClear": "Clear saved value"
     },
     "triggerHub": {
       "title": "Triggers",

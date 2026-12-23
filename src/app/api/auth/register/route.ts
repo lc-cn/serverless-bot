@@ -4,6 +4,7 @@ import { storage } from '@/lib/persistence';
 import { getAuthSettings } from '@/lib/auth';
 import { hashPassword } from '@/lib/auth';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
+import { allowRegistration } from '@/lib/security/rate-limit';
 import { SYSTEM_ROLES } from '@/types/auth';
 import { isRelationalDatabaseConfigured } from '@/lib/data-layer';
 
@@ -33,6 +34,10 @@ export async function POST(req: NextRequest) {
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: 'validation_error', details: parsed.error.flatten() }, { status: 400 });
+  }
+
+  if (!(await allowRegistration(req.headers))) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
   }
 
   const { username, email, password, name } = parsed.data;

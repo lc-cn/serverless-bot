@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getBotsByPlatform, saveBot } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { generateId } from '@/lib/shared/utils';
 import { apiRequireAuth } from '@/lib/auth/permissions';
-import '@/adapters';
 
 interface RouteParams {
   params: Promise<{ platform: string }>;
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { platform } = await params;
     // 只返回当前用户创建的机器人
     const bots = await getBotsByPlatform(platform, session!.user.id);
-    return NextResponse.json({ bots });
+    return NextResponse.json({ bots: bots.map(toPublicBot) });
   } catch (error) {
     console.error('Failed to get bots:', error);
     return NextResponse.json(
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await saveBot(botConfig);
 
-    return NextResponse.json({ success: true, bot: botConfig });
+    return NextResponse.json({ success: true, bot: toPublicBot(botConfig) });
   } catch (error) {
     console.error('Failed to create bot:', error);
     return NextResponse.json(

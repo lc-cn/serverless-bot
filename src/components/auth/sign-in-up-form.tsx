@@ -128,7 +128,7 @@ export function SignInForm() {
         redirect: false,
       });
       if (res?.error) {
-        setError(tForm('errPasswordInvalid'));
+        setError(tForm(res.code === 'rate_limited' ? 'errRateLimited' : 'errPasswordInvalid'));
         setLoading(null);
         return;
       }
@@ -156,6 +156,8 @@ export function SignInForm() {
           const j = (await optRes.json()) as { error?: string };
           if (optRes.status === 403 && j?.error === 'passkey_disabled') {
             msg = tForm('errPasskeyDisabled');
+          } else if (optRes.status === 429) {
+            msg = tForm('errRateLimited');
           }
         } catch {
           /* 非 JSON 等忽略 */
@@ -405,6 +407,7 @@ export function SignUpForm() {
         const code = d.error as string;
         if (code === 'registration_disabled') setError(tForm('errSignUpDisabled'));
         else if (code === 'install_secret_required') setError(tForm('errInstallSecret'));
+        else if (code === 'rate_limited') setError(tForm('errRateLimited'));
         else if (code === 'username_taken') setError(tForm('errUsernameTaken'));
         else if (code === 'email_taken') setError(tForm('errEmailTaken'));
         else if (code === 'validation_error') setError(tForm('errSignUpValidation'));
@@ -419,7 +422,7 @@ export function SignUpForm() {
         redirect: false,
       });
       if (res?.error) {
-        setError(tForm('errPasswordInvalid'));
+        setError(tForm(res.code === 'rate_limited' ? 'errRateLimited' : 'errPasswordInvalid'));
         setLoading(null);
         return;
       }

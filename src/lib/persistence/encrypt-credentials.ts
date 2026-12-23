@@ -1,5 +1,5 @@
 import { db } from '@/lib/data-layer';
-import { mapSecrets, mergeAuthSettings } from '@/lib/auth/auth-settings';
+import { mapSecrets, parseAuthSettings } from '@/lib/auth/auth-settings';
 import { decryptAgentApiKey, encryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 
@@ -34,7 +34,7 @@ const COLUMNS: Column[] = [
       const settings = JSON.parse(stored) as Record<string, unknown>;
       // 初始行没有密钥，保持原样（见 getAuthSettings）
       if ('loginTokenEnabled' in settings) return stored;
-      return JSON.stringify(mapSecrets(mapSecrets(mergeAuthSettings(settings), openString), sealString));
+      return JSON.stringify(mapSecrets(mapSecrets(parseAuthSettings(settings), openString), sealString));
     },
   },
 ];

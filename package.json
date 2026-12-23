@@ -14,7 +14,7 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "cf:build": "opennextjs-cloudflare build",
+    "cf:build": "node scripts/check-no-env-files.mjs && opennextjs-cloudflare build",
     "cf:preview": "pnpm cf:build && wrangler dev",
     "cf:deploy": "pnpm cf:build && wrangler deploy",
     "docker:build": "docker build -t serverless-bot ."
@@ -48,6 +48,7 @@
     "next-intl": "^4.8.3",
     "next-themes": "^0.4.6",
     "nodemailer": "^8.0.4",
+    "re2js": "^2.12.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-markdown": "^10.1.0",

@@ -3,7 +3,7 @@ import { evaluateSafeExpression, readOwnProperty } from './safe-expression';
 
 /**
  * 表达式能看到的数据：流程变量，加上 event / message / flow / job / bot。
- * bot 只给出公开字段，不包含 token 等配置。
+ * flow / job / bot 只给出编号和名称，不包含 token、步骤里的请求头等配置。
  */
 function expressionScope(context: JobContext): Record<string, unknown> {
   const scope: Record<string, unknown> = { ...context.variables };
@@ -11,8 +11,8 @@ function expressionScope(context: JobContext): Record<string, unknown> {
     scope.event = context.event;
     scope.message = context.event;
   }
-  if (context.flow) scope.flow = context.flow;
-  if (context.job) scope.job = context.job;
+  if (context.flow) scope.flow = { id: context.flow.id, name: context.flow.name };
+  if (context.job) scope.job = { id: context.job.id, name: context.job.name };
   if (context.bot) {
     scope.bot = {
       id: context.bot.id,

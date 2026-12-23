@@ -12,6 +12,25 @@ const data = {
   holder: { method: () => 'called' },
 };
 
+it.each([
+  '/^(a+)+$/.test("a".repeat(30000) + "!")',
+  '("a".repeat(30000) + "!").match("^(a+)+$")',
+  '("a".repeat(30000) + "!").replace(/(a|a)*$/g, "")',
+  'big.map(x => big == 1)',
+  'big.map(x => -big)',
+  'big.map(x => `${big}`)',
+  'big.map(x => JSON.stringify(big).length)',
+  'big.map(x => big.indexOf("x"))',
+])('很快结束，不会占满 CPU：%s', (source) => {
+  const start = Date.now();
+  try {
+    run(source, { big: Array.from({ length: 5_000 }, (_, i) => `item ${i}`) });
+  } catch {
+    // 超出上限时报错也可以
+  }
+  expect(Date.now() - start).toBeLessThan(2_000);
+});
+
 describe('表达式：支持的写法', () => {
   it.each([
     ['1 + 2 * 3', 7],

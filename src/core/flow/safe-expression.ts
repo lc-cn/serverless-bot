@@ -1,4 +1,5 @@
 import { parse as parseProgram } from 'acorn';
+import { SafeRegex } from '@/lib/shared/safe-regex';
 
 /**
  * 流程表达式解释器：解析成 AST 后只执行白名单内的语法和方法。
@@ -6,9 +7,7 @@ import { parse as parseProgram } from 'acorn';
  * - 不使用 eval / Function，表达式拿不到宿主对象、进程或模块；
  * - 只能读取数据自身的属性，读不到原型链（constructor、__proto__ 等）；
  * - 只能调用下方列出的函数和方法，数据里自带的函数不可调用；
- * - 执行量、字符串和数组大小都有上限。
- *
- * 已知限制：正则由 JS 引擎执行，无法中途打断。
+ * - 执行量、字符串和数组大小都有上限；正则用线性时间的引擎执行。
  */
 
 const MAX_SOURCE_LENGTH = 8_000;
@@ -177,7 +176,8 @@ class Interpreter {
       if (Array.isArray(value) && value.length > MAX_ARRAY_LENGTH) {
         throw new ExpressionError('数组过长');
       }
-      this.weigh(value);
+      // 原生方法可能把整个值展开成文本，按展开后的大小计费
+      this.charge(this.weigh(value) / SIZE_PER_UNIT);
     }
     return value;
   }
@@ -219,7 +219,7 @@ class Interpreter {
     this.charge(1);
     switch (node.type) {
       case 'Literal':
-        if (node.regex) return new RegExp(node.regex.pattern, node.regex.flags);
+        if (node.regex) return new SafeRegex(node.regex.pattern, node.regex.flags);
         if (node.bigint) throw new ExpressionError('不支持 BigInt');
         return node.value;
       case 'Identifier': {
@@ -288,7 +288,7 @@ class Interpreter {
     if (value instanceof Builtin || value instanceof Closure) {
       throw new ExpressionError('函数不能转换为文本');
     }
-    return String(value);
+    return String(this.checkSize(value));
   }
 
   private spread(node: Node, scope?: Scope): unknown[] {
@@ -300,7 +300,7 @@ class Interpreter {
   }
 
   private propertyKey(node: Node, computed: boolean, scope?: Scope): string {
-    if (computed) return String(this.eval(node, scope));
+    if (computed) return this.toText(this.eval(node, scope));
     return node.type === 'Identifier' ? node.name : String(node.value);
   }
 
@@ -341,7 +341,7 @@ class Interpreter {
       if (value instanceof Builtin) return value.call ? 'function' : 'object';
       return typeof value;
     }
-    const value = this.eval(node.argument, scope) as any;
+    const value = this.checkSize(this.eval(node.argument, scope)) as any;
     switch (node.operator) {
       case '!':
         return !value;
@@ -359,8 +359,8 @@ class Interpreter {
   }
 
   private evalBinary(node: Node, scope?: Scope): unknown {
-    const l = this.eval(node.left, scope) as any;
-    const r = this.eval(node.right, scope) as any;
+    const l = this.checkSize(this.eval(node.left, scope)) as any;
+    const r = this.checkSize(this.eval(node.right, scope)) as any;
     switch (node.operator) {
       case '+':
         return this.checkSize(l + r);
@@ -497,6 +497,11 @@ class Interpreter {
 
     if (typeof target === 'string') {
       if (!STRING_METHODS.has(method)) throw deny();
+      if ((method === 'match' || method === 'search') && typeof args[0] === 'string') {
+        // 原生方法会把文本当成正则编译
+        args[0] = new SafeRegex(args[0]);
+      }
+      if (args[0] instanceof SafeRegex) this.chargeRegex(args[0], target);
       this.guardStringGrowth(target, method, args);
       return this.checkSize((target as any)[method](...args));
     }
@@ -523,14 +528,21 @@ class Interpreter {
       if (!DATE_METHOD.test(method)) throw deny();
       return (Date.prototype as any)[method].apply(target, args);
     }
-    if (target instanceof RegExp) {
+    if (target instanceof SafeRegex) {
       if (!REGEXP_METHODS.has(method)) throw deny();
-      return (RegExp.prototype as any)[method].apply(target, [String(args[0])]);
+      const text = String(args[0]);
+      this.chargeRegex(target, text);
+      return target[method as 'test' | 'exec'](text);
     }
     if (typeof target === 'object' && method === 'hasOwnProperty') {
       return Object.prototype.hasOwnProperty.call(target, String(args[0]));
     }
     throw deny();
+  }
+
+  /** 匹配耗时与正则长度和文本长度的乘积成正比 */
+  private chargeRegex(regex: SafeRegex, text: string): void {
+    this.charge(((regex.source.length + 10) * (text.length + 10)) / SIZE_PER_UNIT);
   }
 
   private countedCallback(value: Closure | Builtin): AnyFn {
@@ -548,7 +560,7 @@ class Interpreter {
     else if (method === 'padStart' || method === 'padEnd') size = Number(args[0]);
     else if ((method === 'replace' || method === 'replaceAll') && typeof args[1] !== 'function') {
       const replacement = String(args[1]);
-      const global = method === 'replaceAll' || (args[0] instanceof RegExp && args[0].global);
+      const global = method === 'replaceAll' || (args[0] instanceof SafeRegex && args[0].global);
       // $&、$`、$' 会把原文带进结果，按最坏情况估算
       const refs = (replacement.match(/\$/g) ?? []).length;
       size = (global ? target.length + 1 : 1) * (replacement.length + refs * target.length);

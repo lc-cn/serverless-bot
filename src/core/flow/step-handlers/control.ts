@@ -1,5 +1,6 @@
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
+import { SafeRegex } from '@/lib/shared/safe-regex';
 import { evaluateTemplatedExpression, interpolate } from '../step-template';
 
 export async function executeSetVariable(
@@ -73,7 +74,7 @@ export async function executeConditional(
         conditionMet = left.includes(right);
         break;
       case 'regex':
-        conditionMet = new RegExp(right).test(left);
+        conditionMet = new SafeRegex(right).test(left);
         break;
     }
   } else {

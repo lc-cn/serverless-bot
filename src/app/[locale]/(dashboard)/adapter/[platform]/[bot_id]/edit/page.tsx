@@ -2,6 +2,7 @@ import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { getAccessibleBot } from '@/lib/auth/permissions';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { BotEditForm } from '@/components/bot/bot-edit-form';
 import { adapterRegistry } from '@/core';
 import '@/adapters';
@@ -45,7 +46,7 @@ export default async function BotEditPage({ params }: BotEditPageProps) {
         </div>
       </div>
 
-      <BotEditForm platform={platform} bot={bot} botConfigSchema={botConfigUISchema} />
+      <BotEditForm platform={platform} bot={toPublicBot(bot)} botConfigSchema={botConfigUISchema} />
     </div>
   );
 }

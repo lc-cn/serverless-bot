@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { apiRequireAnyPermission, apiRequireAuth, canReadAdapterConfig } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       configured: !!config,
       enabled: config?.enabled ?? false,
       config: canReadAdapterConfig(session) ? (config?.config ?? {}) : {},
-      bots,
+      bots: bots.map(toPublicBot),
     });
   } catch (error) {
     console.error('Failed to get adapter:', error);

@@ -196,3 +196,18 @@ it('定时任务同一次触发只能被占用一次', async () => {
   expect(await storage.claimScheduledTaskRun('task', null, 101)).toBe(false);
   expect(await storage.claimScheduledTaskRun('task', 100, 200)).toBe(true);
 });
+
+it('保存过的认证设置不合格时报错并保留原样，不会被默认值覆盖', async () => {
+  const read = () => raw("SELECT settings_json AS v FROM auth_settings WHERE id = 'default'");
+  const good = await read();
+  const bad = JSON.stringify({ ...JSON.parse(good), registrationEnabled: 'yes' });
+  const write = (v: string) => db.execute("UPDATE auth_settings SET settings_json = ? WHERE id = 'default'", [v]);
+  await write(bad);
+  await expect(getAuthSettings()).rejects.toThrow();
+  expect((await encryptStoredCredentials()).failed).toContain('auth_settings/default');
+  expect(await read()).toBe(bad);
+  // null 表示没填，照常读取
+  await write(JSON.stringify({ providers: { github: { clientId: null } } }));
+  expect((await getAuthSettings()).registrationEnabled).toBe(false);
+  await write(good);
+});

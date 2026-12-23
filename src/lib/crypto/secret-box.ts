@@ -7,6 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
  * 1. CREDENTIALS_ENCRYPTION_KEY（推荐，32 字节的 hex 或 base64）
  * 2. CREDENTIALS_ENCRYPTION_KEY_PREVIOUS（更换密钥期间保留旧值）
  * 3. AGENTS_ENCRYPTION_KEY、NEXTAUTH_SECRET 派生的密钥（此前 LLM API Key 使用的方式）
+ * 4. NEXTAUTH_SECRET_PREVIOUS（更换 NEXTAUTH_SECRET 时保留旧值，只用来读旧数据）
  */
 
 const PREFIX = 'sb1:';
@@ -34,6 +35,7 @@ const KEY_SOURCES: [env: string, salt: string, allowRaw: boolean][] = [
   ['CREDENTIALS_ENCRYPTION_KEY_PREVIOUS', 'credentials-salt', true],
   ['AGENTS_ENCRYPTION_KEY', 'llm-agents-salt', true],
   ['NEXTAUTH_SECRET', 'llm-agents-fallback', false],
+  ['NEXTAUTH_SECRET_PREVIOUS', 'llm-agents-fallback', false],
 ];
 
 /** 逐个产出，避免用不到的密钥也去跑 scrypt */

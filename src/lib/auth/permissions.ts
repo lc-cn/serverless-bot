@@ -113,7 +113,10 @@ export async function apiRequireAnyPermission(permissions: string[]) {
 /**
  * Bot 多租户：归属于自己的 Bot 可操作；owner_id 为空的遗留数据仅允许具备 bots/adapters 管理类权限的用户。
  */
-export function userCanAccessBot(session: ExtendedSession, bot: Pick<BotConfig, 'ownerId'> | null): boolean {
+export function userCanAccessBot(
+  session: { user: { id: string; permissions?: string[] } },
+  bot: Pick<BotConfig, 'ownerId'> | null,
+): boolean {
   if (!bot) return false;
   const uid = session.user.id;
   const ownerRaw = bot.ownerId;

@@ -7,7 +7,7 @@ const K1 = '11'.repeat(32);
 const K2 = '22'.repeat(32);
 
 beforeEach(() => {
-  for (const k of ['CREDENTIALS_ENCRYPTION_KEY', 'CREDENTIALS_ENCRYPTION_KEY_PREVIOUS', 'AGENTS_ENCRYPTION_KEY', 'NEXTAUTH_SECRET']) {
+  for (const k of ['CREDENTIALS_ENCRYPTION_KEY', 'CREDENTIALS_ENCRYPTION_KEY_PREVIOUS', 'AGENTS_ENCRYPTION_KEY', 'NEXTAUTH_SECRET', 'NEXTAUTH_SECRET_PREVIOUS']) {
     vi.stubEnv(k, '');
   }
 });
@@ -34,6 +34,16 @@ describe('secret-box', () => {
     expect(() => openString(`${s.slice(0, -4)}AAAA`, 'bots:a')).toThrow('解密失败');
     vi.stubEnv('CREDENTIALS_ENCRYPTION_KEY', K2);
     expect(() => openString(s, 'bots:a')).toThrow('解密失败');
+  });
+
+  it('更换 NEXTAUTH_SECRET 后，凭旧值仍能读出旧的 API Key', () => {
+    vi.stubEnv('NEXTAUTH_SECRET', 'old-session-secret');
+    const stored = encryptAgentApiKey('KEY_VALUE');
+    vi.stubEnv('NEXTAUTH_SECRET', 'new-session-secret');
+    vi.stubEnv('CREDENTIALS_ENCRYPTION_KEY', K1);
+    expect(() => decryptAgentApiKey(stored)).toThrow('解密失败');
+    vi.stubEnv('NEXTAUTH_SECRET_PREVIOUS', 'old-session-secret');
+    expect(decryptAgentApiKey(stored)).toBe('KEY_VALUE');
   });
 
   it('更换密钥后旧数据仍可读', () => {

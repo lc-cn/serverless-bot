@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import type { NextAuthConfig, User as NextAuthUser } from 'next-auth';
 import { cookies } from 'next/headers';
 import { routing } from '@/i18n/routing';
@@ -7,6 +7,7 @@ import Google from 'next-auth/providers/google';
 import GitLab from 'next-auth/providers/gitlab';
 import Credentials from 'next-auth/providers/credentials';
 import { getUserPermissions, initializeRBAC, storage } from '@/lib/persistence';
+import { allowPasskeyAttempt, allowPasswordLogin } from '@/lib/security/rate-limit';
 import { getAuthSettings } from './auth-settings';
 import { oauthLinkCookieName, verifyOAuthLink, type OauthProviderId } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -168,6 +169,10 @@ async function handleOAuthAccountSignIn(
   return true;
 }
 
+class RateLimitedSignin extends CredentialsSignin {
+  code = 'rate_limited';
+}
+
 /** 密码 / Passkey（不依赖 OAuth 应用配置） */
 const coreProviders: NextAuthConfig['providers'] = [
   Credentials({
@@ -177,9 +182,10 @@ const coreProviders: NextAuthConfig['providers'] = [
       identifier: { label: 'Email or username', type: 'text' },
       password: { label: 'Password', type: 'password' },
     },
-    async authorize(credentials) {
-      await initializeRBAC();
+    async authorize(credentials, request) {
       const idf = String(credentials?.identifier || '').trim();
+      if (!(await allowPasswordLogin(request.headers, idf))) throw new RateLimitedSignin();
+      await initializeRBAC();
       const pw = String(credentials?.password || '');
       const u = await storage.authenticateLocalCredentials(idf, pw);
       if (!u) return null;
@@ -193,7 +199,8 @@ const coreProviders: NextAuthConfig['providers'] = [
     credentials: {
       payload: { label: 'Payload', type: 'text' },
     },
-    async authorize(credentials) {
+    async authorize(credentials, request) {
+      if (!(await allowPasskeyAttempt(request.headers))) throw new RateLimitedSignin();
       await initializeRBAC();
       const settings = await getAuthSettings();
       if (!settings.providers.passkey.enabled) return null;

@@ -15,14 +15,16 @@
 | 名称 | 说明 |
 |------|------|
 | `NEXTAUTH_URL` | 站点公网地址，不带末尾斜杠 |
-| `NEXTAUTH_SECRET` | 从现有站点迁移时**必须与原来相同**，否则旧的登录状态和已加密的 API Key 失效 |
+| `NEXTAUTH_SECRET` | 会话签名，用 `openssl rand -hex 32` 生成新的值。旧值的处理见「从 Vercel 迁移」 |
 | `CREDENTIALS_ENCRYPTION_KEY` | 平台凭据的加密密钥，用 `openssl rand -hex 32` 生成。**另存一份**，丢失后凭据只能重新填写 |
-| `INSTALL_SECRET` | 安装、升级、创建第一个管理员时使用 |
+| `INSTALL_SECRET` | 安装、升级、创建第一个管理员时使用。必须用 `openssl rand -hex 32` 生成，不要用自己想的口令 |
 | `CRON_TICK_SECRET`、`FLOW_WORKER_SECRET` | 内部定时任务和队列使用 |
 | `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` | 主库 |
 | `KV_REST_API_URL`、`KV_REST_API_TOKEN` | Redis REST，用可写令牌 |
 
 其他可选变量见 [ENV_WHITELIST](../ENV_WHITELIST.md)。
+
+构建目录里不能有 `.env*` 文件（`.env.example` 除外），否则内容会被写进构建产物；`pnpm cf:build` 会检查。
 
 本地预览时把同样的名称写进 `.dev.vars`（已忽略），然后运行 `pnpm cf:preview`。
 
@@ -44,28 +46,33 @@ npx wrangler deploy --secrets-file <密钥文件>   # 首次部署连同密钥�
 
 ## 从 Vercel 迁移
 
-1. **先更新 Vercel 上的程序到同一版本**，并在 Vercel 设置与 Cloudflare **相同**的 `NEXTAUTH_SECRET` 和 `CREDENTIALS_ENCRYPTION_KEY`。旧版本读不懂加密后的凭据，两边版本或密钥不同时，在一边保存的机器人会让另一边报错。
-2. 把 Worker 部署到 `*.workers.dev` 地址，登录后核对机器人、流程和定时任务。
-3. 检查「设置 → 认证」的注册开关。以前保存过认证设置的站点会保留原来的值。
-4. 确定正式域名后更新 `NEXTAUTH_URL`，第三方登录的回调地址也要加上新域名。Passkey 绑定域名，换域名后需要重新添加。
-5. 逐个平台把 Webhook 地址改到新域名，每改一个就发一条消息确认。**这一步才会切换线上流量**，改回旧地址即可退回。
-6. 停掉原来调用 Vercel 的外部定时服务。两边同时触发时，同一个定时任务也只会执行一次。
-7. 稳定后执行一次加密，把以前的明文凭据变成密文（可重复执行）：
+两边连同一个数据库，旧版本读不懂加密后的凭据，所以**先暂停 Vercel 项目，之后也不要恢复旧版本**。
+
+1. 在 Vercel 暂停项目，停掉调用它的外部定时服务。
+2. 除了上面的密钥，再设置 `NEXTAUTH_SECRET_PREVIOUS`，值是 Vercel 上原来的 `NEXTAUTH_SECRET`，用来读取旧版本加密的模型 API Key。旧站设置过 `AGENTS_ENCRYPTION_KEY` 时也要带上。
+3. 把 Worker 部署到 `*.workers.dev` 地址，用原账号重新登录，核对机器人、流程和定时任务。
+4. 检查「设置 → 认证」的注册开关。以前保存过认证设置的站点会保留原来的值。
+5. 加密以前的明文凭据（可重复执行）：
 
    ```bash
    curl -X POST https://<站点>/api/install/encrypt-credentials -H "x-install-secret: <INSTALL_SECRET>"
    ```
 
-   返回里的 `failed` 应为空；`skipped` 不为 0 时再执行一次。执行后不能再退回到不支持加密的旧版本。
+   `failed` 应为空，不为空的行会原样保留；`skipped` 不为 0 时再执行一次。
+6. `failed` 为空后删除 `NEXTAUTH_SECRET_PREVIOUS` 和 `AGENTS_ENCRYPTION_KEY`。
+7. 确定正式域名后更新 `NEXTAUTH_URL`，第三方登录的回调地址也要加上新域名。Passkey 绑定域名，换域名后需要重新添加。
+8. 逐个平台重置机器人的 token，填到新站，再把 Webhook 地址改到新域名，每改一个就发一条消息确认。**这一步才会切换线上流量。**
 
 ## 更换加密密钥
 
 把旧值放到 `CREDENTIALS_ENCRYPTION_KEY_PREVIOUS`，新值放到 `CREDENTIALS_ENCRYPTION_KEY`，部署后执行上面的加密接口，`failed` 为空后删除旧值。
 
-更换 `NEXTAUTH_SECRET` 会让所有人重新登录。更换前先设置 `CREDENTIALS_ENCRYPTION_KEY` 并执行一次加密接口，否则由它派生密钥加密的内容会读不出来。
+更换 `NEXTAUTH_SECRET` 会让所有人重新登录。还没有执行过加密接口时，把旧值放到 `NEXTAUTH_SECRET_PREVIOUS`，执行后再删除。
 
 ## 限制
 
+- 流程里的正则用 RE2 引擎执行，避免个别写法耗尽 CPU。不支持先行断言 `(?=…)` 和反向引用 `\1`：用了它们的触发器不会命中，提取步骤会报错，需要改写。
+- 登录限流依赖 Redis，出错时放行。同一账号从同一 IP 每 15 分钟最多尝试 10 次。
 - 平台必须能在几秒内收到响应；耗时长的流程请在平台参数里打开异步处理，每分钟处理一次。
 - `src/proxy.ts` 里不要引入数据库等外部依赖，OpenNext 目前不支持。
 - 修改 `migrations/*.sql` 或 `docs/` 后运行 `pnpm embed`，它们会被编译进程序。

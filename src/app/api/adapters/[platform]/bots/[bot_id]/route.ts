@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
+import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { writeAuditLog } from '@/lib/audit';
 
 interface RouteParams {
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    return NextResponse.json({ bot });
+    return NextResponse.json({ bot: toPublicBot(bot) });
   } catch (error) {
     console.error('Failed to get bot:', error);
     return NextResponse.json(
@@ -62,7 +63,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       ...existing,
       name: body.name ?? existing.name,
       enabled: body.enabled ?? existing.enabled,
-      config: body.config ?? existing.config,
+      config: mergeBotConfig(existing.platform, existing.config, body.config ?? {}),
       updatedAt: Date.now(),
     };
 
@@ -77,7 +78,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       request,
     });
 
-    return NextResponse.json({ success: true, bot: botConfig });
+    return NextResponse.json({ success: true, bot: toPublicBot(botConfig) });
   } catch (error) {
     console.error('Failed to update bot:', error);
     return NextResponse.json(
