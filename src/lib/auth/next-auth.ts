@@ -66,6 +66,18 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
     };
   }
 
+  if (provider === 'profilehub') {
+    // 组织管理员可以替成员填任意邮箱，没验证过的不保存
+    const email = profile.email_verified === true ? (profile.email as string) : undefined;
+    return {
+      externalId: profile.sub ? String(profile.sub) : undefined,
+      displayName: (profile.name as string) || email?.split('@')[0] || 'ProfileHub User',
+      image: profile.picture as string | undefined,
+      email,
+      emailVerified: !!email,
+    };
+  }
+
   const externalId = profile.id != null ? String(profile.id) : undefined;
   if (provider === 'github') {
     return {
@@ -155,10 +167,11 @@ async function handleOAuthAccountSignIn(
   }
 
   // 管理员在后台创建的账号没有任何登录方式，只能靠已验证的邮箱匹配首次登录
-  // 自建 GitLab 可以关闭邮箱验证，不作为依据
+  // 自建 GitLab 可以关闭邮箱验证，不作为依据；ProfileHub 约定只用 sub 识别用户
   const trusted =
-    provider !== 'gitlab' ||
-    normalizeGitlabBaseUrl(settings.providers.gitlab.baseUrl) === 'https://gitlab.com';
+    provider === 'gitlab'
+      ? normalizeGitlabBaseUrl(settings.providers.gitlab.baseUrl) === 'https://gitlab.com'
+      : provider !== 'profilehub';
   if (!existingUser && p.email && p.emailVerified && trusted) {
     const invited = await storage.getUserByEmail(p.email);
     // MySQL 的排序规则会把带重音的字符当成相同，这里再比一次
@@ -286,8 +299,22 @@ async function buildProviders(): Promise<NextAuthConfig['providers']> {
       const baseUrl = normalizeGitlabBaseUrl(settings.providers.gitlab.baseUrl);
       providers.push(GitLab({ clientId: glCid, clientSecret: glSec, baseUrl }));
     }
+
+    const ph = settings.providers.profilehub;
+    if (ph.clientId?.trim() && ph.clientSecret?.trim() && ph.baseUrl?.trim()) {
+      providers.push({
+        id: 'profilehub',
+        name: 'ProfileHub',
+        type: 'oidc',
+        issuer: ph.baseUrl.trim(),
+        clientId: ph.clientId.trim(),
+        clientSecret: ph.clientSecret.trim(),
+        authorization: { params: { scope: 'openid profile email' } },
+        checks: ['pkce', 'state', 'nonce'],
+      });
+    }
   } catch (e) {
-    console.warn('[auth] 无法从数据库加载 OAuth 配置，已跳过 GitHub/Google/GitLab 登录：', e);
+    console.warn('[auth] 无法从数据库加载 OAuth 配置，已跳过第三方登录：', e);
   }
   providers.push(...coreProviders);
   return providers;
@@ -303,6 +330,9 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
     }
     if (account?.provider === 'gitlab') {
       return handleOAuthAccountSignIn('gitlab', { user, profile });
+    }
+    if (account?.provider === 'profilehub') {
+      return handleOAuthAccountSignIn('profilehub', { user, profile });
     }
 
     return true;

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { LogOut, Github, Gitlab, Chrome, Shield, Fingerprint, Loader2 } from 'lucide-react';
+import { LogOut, Github, Gitlab, Chrome, CircleUser, Shield, Fingerprint, Loader2 } from 'lucide-react';
 
 interface ProfileClientProps {
   user: {
@@ -21,6 +21,7 @@ interface ProfileClientProps {
     hasGithub: boolean;
     hasGoogle: boolean;
     hasGitlab: boolean;
+    hasProfilehub: boolean;
   };
   passkeys: { id: string; deviceName: string | null; createdAt: string | null }[];
 }
@@ -37,6 +38,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
     github: { enabled: boolean; allowBind: boolean };
     google: { enabled: boolean; allowBind: boolean };
     gitlab: { enabled: boolean; allowBind: boolean };
+    profilehub: { enabled: boolean; allowBind: boolean };
     passkey: { enabled: boolean; allowBind: boolean };
   } | null>(null);
 
@@ -60,7 +62,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
       try {
         const r = await fetch('/api/auth/public-config', { cache: 'no-store' });
         const d = await r.json();
-        setCfg({ github: d.github, google: d.google, gitlab: d.gitlab, passkey: d.passkey });
+        setCfg({ github: d.github, google: d.google, gitlab: d.gitlab, profilehub: d.profilehub, passkey: d.passkey });
       } catch {
         setCfg(null);
       }
@@ -128,6 +130,27 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
     setBusy('glu');
     try {
       await fetch('/api/auth/oauth/gitlab', { method: 'DELETE' });
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const bindProfilehub = async () => {
+    setBusy('ph');
+    try {
+      const r = await fetch('/api/auth/prepare-profilehub-link', { method: 'POST' });
+      if (!r.ok) return;
+      await signIn('profilehub', { callbackUrl: `/${locale}/profile` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const unlinkProfilehub = async () => {
+    setBusy('phu');
+    try {
+      await fetch('/api/auth/oauth/profilehub', { method: 'DELETE' });
       router.refresh();
     } finally {
       setBusy(null);
@@ -288,6 +311,35 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
                 <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void unlinkGitlab()}>
                   {busy === 'glu' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   {tProfile('unlinkGitlab')}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 p-3 rounded-lg border sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <CircleUser className="w-5 h-5" />
+              <div>
+                <div className="font-medium">ProfileHub</div>
+                <div className="text-sm text-muted-foreground">
+                  {user.hasProfilehub ? tProfile('profilehubLinkedHint') : tProfile('profilehubNotLinkedHint')}
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Badge variant={user.hasProfilehub ? 'success' : 'secondary'}>
+                {user.hasProfilehub ? tProfile('profilehubLinked') : tProfile('profilehubNotLinked')}
+              </Badge>
+              {cfg?.profilehub.enabled && cfg.profilehub.allowBind && !user.hasProfilehub && (
+                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void bindProfilehub()}>
+                  {busy === 'ph' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {tProfile('bindProfilehub')}
+                </Button>
+              )}
+              {user.hasProfilehub && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void unlinkProfilehub()}>
+                  {busy === 'phu' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {tProfile('unlinkProfilehub')}
                 </Button>
               )}
             </div>

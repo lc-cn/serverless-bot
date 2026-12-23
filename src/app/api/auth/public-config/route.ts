@@ -12,11 +12,16 @@ export async function GET() {
   const gh = settings.providers.github;
   const go = settings.providers.google;
   const gl = settings.providers.gitlab;
+  const ph = settings.providers.profilehub;
   const pass = settings.providers.passkey;
 
   const githubConfigured = Boolean(gh.clientId?.trim() && gh.clientSecret?.trim());
   const googleConfigured = Boolean(go.clientId?.trim() && go.clientSecret?.trim());
   const gitlabConfigured = Boolean(gl.clientId?.trim() && gl.clientSecret?.trim());
+
+  const profilehubConfigured = Boolean(
+    ph.clientId?.trim() && ph.clientSecret?.trim() && ph.baseUrl?.trim()
+  );
 
   const sponsor = getSponsorPublicPayload();
 
@@ -38,6 +43,11 @@ export async function GET() {
       enabled: gl.enabled && gitlabConfigured,
       allowBind: gl.allowBind,
       allowSignup: gl.allowSignup,
+    },
+    profilehub: {
+      enabled: ph.enabled && profilehubConfigured,
+      allowBind: ph.allowBind,
+      allowSignup: ph.allowSignup,
     },
     passkey: {
       enabled: pass.enabled,

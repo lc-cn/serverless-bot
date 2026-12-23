@@ -21,6 +21,7 @@ export default async function ProfilePage() {
   const hasGithub = oauth.some((a) => a.provider === 'github');
   const hasGoogle = oauth.some((a) => a.provider === 'google');
   const hasGitlab = oauth.some((a) => a.provider === 'gitlab');
+  const hasProfilehub = oauth.some((a) => a.provider === 'profilehub');
   const creds = await listCredentialsForUser(userId);
 
   const userData = {
@@ -36,6 +37,7 @@ export default async function ProfilePage() {
     hasGithub,
     hasGoogle,
     hasGitlab,
+    hasProfilehub,
   };
 
   const passkeys = creds.map((c) => ({

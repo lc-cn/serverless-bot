@@ -37,6 +37,7 @@ export async function GET(request: NextRequest, { params }: Params) {
         hasGithub: providers.has('github'),
         hasGoogle: providers.has('google'),
         hasGitlab: providers.has('gitlab'),
+        hasProfilehub: providers.has('profilehub'),
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
         lastLoginAt: user.lastLoginAt,

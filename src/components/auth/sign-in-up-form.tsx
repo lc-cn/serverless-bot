@@ -18,6 +18,7 @@ export type PublicAuthConfig = {
   github: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   google: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   gitlab: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
+  profilehub: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   passkey: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   databaseConfigured: boolean;
   sponsor?: {
@@ -34,6 +35,7 @@ const FALLBACK_CFG: PublicAuthConfig = {
   github: { enabled: false, allowBind: true, allowSignup: true },
   google: { enabled: false, allowBind: true, allowSignup: true },
   gitlab: { enabled: false, allowBind: true, allowSignup: true },
+  profilehub: { enabled: false, allowBind: true, allowSignup: true },
   passkey: { enabled: false, allowBind: true, allowSignup: false },
   databaseConfigured: false,
 };
@@ -108,6 +110,17 @@ export function SignInForm() {
       await signIn('gitlab', { callbackUrl });
     } catch {
       setError(tForm('errGitlab'));
+      setLoading(null);
+    }
+  };
+
+  const handleProfilehubSignIn = async () => {
+    setLoading('profilehub');
+    setError(null);
+    try {
+      await signIn('profilehub', { callbackUrl });
+    } catch {
+      setError(tForm('errProfilehub'));
       setLoading(null);
     }
   };
@@ -249,7 +262,7 @@ export function SignInForm() {
 
           {cfg.passwordLoginEnabled &&
             cfg.databaseConfigured &&
-            (cfg.passkey.enabled || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled) && (
+            (cfg.passkey.enabled || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled || cfg.profilehub.enabled) && (
               <div className="relative py-2">
                 <div className="absolute inset-0 flex items-center">
                   <span className="w-full border-t" />
@@ -259,6 +272,21 @@ export function SignInForm() {
                 </div>
               </div>
             )}
+
+          {cfg.profilehub.enabled && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => void handleProfilehubSignIn()}
+              disabled={loading !== null}
+            >
+              {loading === 'profilehub' ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+              ) : null}
+              {tForm('profilehub')}
+            </Button>
+          )}
 
           {(cfg.passkey.enabled && cfg.databaseConfigured) ||
           cfg.github.enabled ||
@@ -341,7 +369,7 @@ export function SignInForm() {
           ) : null}
         </div>
       </CardContent>
-      {cfg.registrationEnabled || cfg.needsFirstAdmin || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled ? (
+      {cfg.registrationEnabled || cfg.needsFirstAdmin || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled || cfg.profilehub.enabled ? (
         <CardFooter className="flex flex-col gap-3 border-t border-border/50 px-5 pb-6 pt-4 sm:px-6">
           {cfg.registrationEnabled || cfg.needsFirstAdmin ? (
             <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-1 sm:text-sm">
@@ -354,7 +382,7 @@ export function SignInForm() {
               </Link>
             </div>
           ) : null}
-          {cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled ? (
+          {cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled || cfg.profilehub.enabled ? (
             <p className="max-w-sm text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
               {tForm('oauthFooterHint')}
             </p>
