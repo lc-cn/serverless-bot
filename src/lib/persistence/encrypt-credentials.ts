@@ -1,5 +1,10 @@
 import { db } from '@/lib/data-layer';
 import { mapSecrets, parseAuthSettings } from '@/lib/auth/auth-settings';
+import {
+  ACCESSHUB_SETTINGS_ID,
+  accessHubSettingsSchema,
+  mapAccessHubSecrets,
+} from '@/lib/billing/accesshub-settings';
 import { decryptAgentApiKey, encryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 
@@ -35,6 +40,16 @@ const COLUMNS: Column[] = [
       // 初始行没有密钥，保持原样（见 getAuthSettings）
       if ('loginTokenEnabled' in settings) return stored;
       return JSON.stringify(mapSecrets(mapSecrets(parseAuthSettings(settings), openString), sealString));
+    },
+  },
+  {
+    table: 'platform_settings',
+    key: 'id',
+    column: 'settings_json',
+    reseal: (stored, id) => {
+      if (id !== ACCESSHUB_SETTINGS_ID) return stored;
+      const settings = accessHubSettingsSchema.parse(JSON.parse(stored));
+      return JSON.stringify(mapAccessHubSecrets(mapAccessHubSecrets(settings, openString), sealString));
     },
   },
 ];

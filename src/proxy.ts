@@ -46,6 +46,7 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/auth',
     '/api/webauthn',
     '/api/webhook',
+    '/api/accesshub',
     '/api/internal/flow-queue',
     '/api/internal/cron',
     '/api/dev',

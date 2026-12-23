@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
+import { syncPurchasesIfDue } from '@/lib/billing/accesshub-events';
 import { storage } from '@/lib/persistence';
 import { runScheduledTaskExecution } from '@/lib/runtime/scheduled-task-runner';
 import { generateId } from '@/lib/shared/utils';
@@ -13,6 +14,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const purchases = syncPurchasesIfDue();
   const tasks = await storage.listEnabledScheduledTasks();
   const ran: string[] = [];
   const skippedNotDue: string[] = [];
@@ -96,6 +98,8 @@ export async function POST(request: NextRequest) {
       );
     }
   }
+
+  await purchases;
 
   return NextResponse.json({
     ok: true,

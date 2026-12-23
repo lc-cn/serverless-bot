@@ -1,6 +1,8 @@
+import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
+import { PlanCard } from '@/components/billing/plan-card';
 import { ProfileClient } from '@/components/auth/profile-client';
 import { listCredentialsForUser } from '@/lib/webauthn/repo';
 
@@ -53,6 +55,10 @@ export default async function ProfilePage() {
         <p className="text-muted-foreground">{t('description')}</p>
       </div>
 
+      {/* 购买页地址来自 AccessHub，不等它返回就先显示其他内容 */}
+      <Suspense>
+        <PlanCard userId={userId} linked={hasProfilehub} />
+      </Suspense>
       <ProfileClient user={userData} passkeys={passkeys} />
     </div>
   );

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { hasPermission, storage } from '@/lib/persistence';
 import type { OwnedResource } from '@/lib/persistence/data';
-import { getPlatformSettings, type PlatformSettings } from '@/lib/platform-settings';
+import { getPaidLimits } from '@/lib/billing/plan';
+import { getPlatformSettings } from '@/lib/platform-settings';
+import type { UserLimitKey } from '@/lib/security/user-limit-keys';
 import { pickMessage } from '@/lib/i18n/catalog';
 import { getServerApiLocale } from '@/lib/i18n/server-locale';
 
@@ -11,7 +13,7 @@ const LIMIT_SETTING = {
   triggers: 'maxTriggersPerUser',
   jobs: 'maxJobsPerUser',
   scheduled_tasks: 'maxScheduledTasksPerUser',
-} as const satisfies Record<OwnedResource, keyof PlatformSettings>;
+} as const satisfies Record<OwnedResource, UserLimitKey>;
 
 interface CreateInput {
   user: { id: string; permissions?: string[] };
@@ -22,7 +24,7 @@ interface CreateInput {
 }
 
 /**
- * 在每个用户的数量上限内创建，超过时返回 403 响应，成功时返回 null。
+ * 在用户当前套餐的数量上限内创建，超过时返回 403 响应，成功时返回 null。
  * 保存后再数一次，并发请求也不会超过上限。能改平台设置的管理员不受限。
  */
 export async function createWithinLimit({
@@ -31,7 +33,8 @@ export async function createWithinLimit({
   save,
   undo,
 }: CreateInput): Promise<NextResponse | null> {
-  const limit = (await getPlatformSettings())[LIMIT_SETTING[resource]];
+  const key = LIMIT_SETTING[resource];
+  const limit = ((await getPaidLimits(user.id)) ?? (await getPlatformSettings()))[key];
   if (limit === 0 || hasPermission(user.permissions ?? [], ['system:platform_settings'])) {
     await save();
     return null;

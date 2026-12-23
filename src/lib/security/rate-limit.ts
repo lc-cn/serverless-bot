@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getPaidLimits } from '@/lib/billing/plan';
 import { trustedClientIp } from '@/lib/http/client-ip';
 import { getKvRedis } from '@/lib/kv/kv-runtime';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -69,6 +70,7 @@ export async function allowFlowRequest(
 
 /** 控制台从平台读取联系人时，与流程里的机器人操作共用次数 */
 export async function allowBotAction(ownerId: string): Promise<boolean> {
-  const limit = (await getPlatformSettings()).botActionsPerMinutePerUser;
+  const limits = (await getPaidLimits(ownerId)) ?? (await getPlatformSettings());
+  const limit = limits.botActionsPerMinutePerUser;
   return limit === 0 || allowFlowRequest('bot', ownerId, limit);
 }

@@ -7,6 +7,7 @@
 | **[部署到自己的服务器](./runbook/server.md)** | Docker、Nginx、更新和退回、内存要求 |
 | **[环境变量白名单](./ENV_WHITELIST.md)** | 仅保留连库/密钥等；业务参数见控制台「平台参数」「认证设置」 |
 | **[运行手册：审计](./runbook/audit-internal.md)** | `audit_log` 迁移、`audit:read`、`GET /api/audit`、记录范围与运维注意 |
+| **[指南：用 AccessHub 销售付费版](./guides/accesshub.md)** | 连接 AccessHub、到期与撤销规则、对账 |
 | **[指南：链式 Flow](./guides/chained-flows.md)** | 链式触发概念与配置 |
 | **[指南：链式 Flow 更新说明](./guides/chained-flows-update.md)** | 功能变更与迁移笔记 |
 | **[参考：Discord Webhook](./reference/discord/README.md)** | Discord 相关排错与速查 |
