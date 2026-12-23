@@ -104,6 +104,25 @@ describe('聊天内容只作为数据', () => {
     }
   );
 
+  it.each([
+    ['"${missing}" !== "done"', true],
+    ['`${obj.absent}` === ""', true],
+    ['`你好 ${event.sender.card}`', '你好 '],
+    ['`${obj}`', '{"a":1}'],
+    ['"${event.type === "message" ? "a" : "b"}" === "a"', true],
+    ['list.map(x => `<${x}>`).join("")', '<1><2>'],
+    ["${ids}.split(',').length", 1],
+  ])('沿用原来的取值: %s', (source, expected) => {
+    const ctx = minimalContext({ obj: { a: 1 }, list: [1, 2], ids: '12345' });
+    expect(evaluateTemplatedExpression(source, ctx)).toBe(expected);
+  });
+
+  it('算不出数字的文本拼接按文本保存', async () => {
+    const ctx = minimalContext({ name: '张三', city: '北京' });
+    await executeSetVariable(step({ name: 'out', expression: '${name} - ${city}' }), ctx);
+    expect(ctx.variables.out).toBe('张三 - 北京');
+  });
+
   it('数字文本可以直接比较，长编号不丢精度', () => {
     expect(evaluateTemplatedExpression('${count} + 1', minimalContext({ count: '41' }))).toBe(42);
     const id = '12345678901234567890';

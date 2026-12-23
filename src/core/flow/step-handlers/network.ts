@@ -44,6 +44,19 @@ function resolveCallApiTimeoutMs(context: JobContext, configMs?: number): number
   return ms;
 }
 
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+async function readBodyText(response: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > MAX_RESPONSE_BYTES) throw new Error('call_api: 响应超过 10 MB');
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 export async function executeCallApi(
   action: FlowAction,
   context: JobContext
@@ -91,6 +104,7 @@ export async function executeCallApi(
   const timer = setTimeout(() => abort.abort(), timeoutMs);
 
   let response: Response;
+  let text: string;
   try {
     response = await safeFetch(url, {
       method,
@@ -98,34 +112,25 @@ export async function executeCallApi(
       body,
       signal: abort.signal,
     });
+    text = await readBodyText(response);
   } catch (e) {
-    clearTimeout(timer);
     if (e instanceof Error && e.name === 'AbortError') {
       throw new Error(`call_api: timeout after ${timeoutMs}ms`);
     }
     throw e;
+  } finally {
+    clearTimeout(timer);
   }
-  clearTimeout(timer);
 
-  const ct = response.headers.get('content-type') || '';
   const kind = config.responseKind || 'auto';
-  let data: unknown;
-  if (kind === 'text') {
-    data = await response.text();
-  } else if (kind === 'json') {
-    data = await response.json();
-  } else if (ct.includes('application/json')) {
-    try {
-      data = await response.json();
-    } catch {
-      data = await response.text();
-    }
-  } else {
-    const text = await response.text();
+  let data: unknown = text;
+  if (kind === 'json') {
+    data = JSON.parse(text);
+  } else if (kind === 'auto') {
     try {
       data = JSON.parse(text) as unknown;
     } catch {
-      data = text;
+      /* 不是 JSON，按文本处理 */
     }
   }
 

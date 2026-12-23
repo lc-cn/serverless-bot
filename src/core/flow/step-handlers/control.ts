@@ -18,6 +18,10 @@ export async function executeSetVariable(
   if (config.expression) {
     try {
       value = evaluateTemplatedExpression(config.expression, context);
+      // `${日期} - ${城市}` 这类文本会被当成减法，算不出数字就按文本处理
+      if (Number.isNaN(value) && config.expression.includes('${')) {
+        value = interpolate(config.expression, context);
+      }
     } catch {
       // 不是合法表达式时按普通文本处理，如 `你好 ${name}`
       value = interpolate(config.expression, context);

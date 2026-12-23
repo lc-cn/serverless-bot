@@ -12,6 +12,7 @@ import { getAuthSettings } from './auth-settings';
 import { oauthLinkCookieName, verifyOAuthLink, type OauthProviderId } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { verifyPasskeyAssertionPayload, type AssertionInput } from '@/lib/webauthn/verify-login';
+import { listCredentialsForUser } from '@/lib/webauthn/repo';
 import type { User as AppUser } from '@/types/auth';
 import { SYSTEM_ROLES, ExtendedSession, ExtendedJWT } from '@/types/auth';
 
@@ -74,8 +75,8 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
         (profile.name as string) || (profile.login as string) || 'GitHub User',
       image: (profile.avatar_url as string | undefined) || (profile.image as string | undefined),
       email: profile.email as string | undefined,
-      // GitHub 登录取到的主邮箱可能还没验证，这里无法区分
-      emailVerified: false,
+      // 由下方 fetchGithubProfile 补上
+      emailVerified: profile.email_verified === true,
     };
   }
   return {
@@ -93,6 +94,28 @@ function oauthProfileFields(provider: OauthProviderId, profile: Record<string, u
 
 async function lookupUserByOAuthId(provider: OauthProviderId, externalId: string) {
   return storage.getUserByOAuthProvider(provider, externalId);
+}
+
+async function hasLoginMethod(user: AppUser): Promise<boolean> {
+  if (user.passwordHash) return true;
+  if ((await storage.listOAuthAccountsForUser(user.id)).length > 0) return true;
+  return (await listCredentialsForUser(user.id)).length > 0;
+}
+
+/** 默认实现不返回邮箱是否验证过，这里从邮箱列表里补上 */
+async function fetchGithubProfile(accessToken: string | undefined) {
+  const headers = { Authorization: `Bearer ${accessToken}`, 'User-Agent': 'authjs' };
+  const profile = await fetch('https://api.github.com/user', { headers }).then((r) => r.json());
+  const res = await fetch('https://api.github.com/user/emails', { headers });
+  if (res.ok) {
+    const emails = (await res.json()) as { email: string; primary: boolean; verified: boolean }[];
+    const match = profile.email
+      ? emails.find((e) => e.email === profile.email)
+      : (emails.find((e) => e.primary) ?? emails[0]);
+    profile.email ??= match?.email;
+    profile.email_verified = match?.verified === true;
+  }
+  return profile;
 }
 
 async function handleOAuthAccountSignIn(
@@ -135,6 +158,20 @@ async function handleOAuthAccountSignIn(
         email: p.email,
       });
       existingUser = await storage.getUser(linkUid);
+    }
+  }
+
+  // 管理员在后台创建的账号没有任何登录方式，只能靠已验证的邮箱匹配首次登录
+  if (!existingUser && p.email && p.emailVerified) {
+    const invited = await storage.getUserByEmail(p.email);
+    if (invited?.isActive && !(await hasLoginMethod(invited))) {
+      await storage.linkOAuthAccount({
+        userId: invited.id,
+        provider,
+        providerAccountId: p.externalId,
+        email: p.email,
+      });
+      existingUser = invited;
     }
   }
 
@@ -225,7 +262,17 @@ async function buildProviders(): Promise<NextAuthConfig['providers']> {
     const ghCid = settings.providers.github.clientId?.trim();
     const ghSec = settings.providers.github.clientSecret?.trim();
     if (ghCid && ghSec) {
-      providers.push(GitHub({ clientId: ghCid, clientSecret: ghSec }));
+      providers.push(
+        GitHub({
+          clientId: ghCid,
+          clientSecret: ghSec,
+          userinfo: {
+            url: 'https://api.github.com/user',
+            request: ({ tokens }: { tokens: { access_token?: string } }) =>
+              fetchGithubProfile(tokens.access_token),
+          },
+        })
+      );
     }
 
     const goCid = settings.providers.google.clientId?.trim();

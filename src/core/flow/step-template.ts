@@ -1,5 +1,10 @@
 import type { JobContext } from './types';
-import { evaluateSafeExpression, readOwnProperty } from './safe-expression';
+import {
+  evaluateSafeExpression,
+  ExpressionError,
+  MAX_SOURCE_LENGTH,
+  readOwnProperty,
+} from './safe-expression';
 
 /**
  * 表达式能看到的数据：流程变量，加上 event / message / flow / job / bot。
@@ -83,6 +88,8 @@ function literalFromText(value: unknown): unknown {
 export function evaluateTemplatedExpression(source: string, context: JobContext): unknown {
   if (!source.includes('${')) return evaluateExpression(source, context);
 
+  if (source.length > MAX_SOURCE_LENGTH) throw new ExpressionError('表达式过长');
+
   const scope = expressionScope(context);
   let prefix = '__slot';
   while (source.includes(prefix) || Object.keys(scope).some((k) => k.startsWith(prefix))) {
@@ -100,31 +107,66 @@ export function evaluateTemplatedExpression(source: string, context: JobContext)
   while (i < source.length) {
     const quote = source[i];
     if (quote === '"' || quote === "'" || quote === '`') {
-      let end = i + 1;
-      while (end < source.length && source[end] !== quote) end += source[end] === '\\' ? 2 : 1;
-      const literal = source.slice(i, end + 1);
-      // 反引号模板由解释器自己求值；普通引号里的 ${...} 改写成拼接
-      out +=
-        quote === '`'
-          ? literal
-          : !literal.includes('${')
-            ? literal
-            : `(${literal.replace(/\$\{([^}]+)\}/g, (_m, expr: string) => {
-                const slot = bind(toTemplateText(resolvePlaceholder(expr.trim(), context)));
-                return `${quote}+${slot}+${quote}`;
-              })})`;
-      i = end + 1;
+      out += quote;
+      i++;
+      let slotted = false;
+      const start = out.length - 1;
+      while (i < source.length && source[i] !== quote) {
+        const end = source.startsWith('${', i) ? placeholderEnd(source, i) : -1;
+        if (end < 0) {
+          const step = source[i] === '\\' ? 2 : 1;
+          out += source.slice(i, i + step);
+          i += step;
+          continue;
+        }
+        const raw = source.slice(i, end + 1);
+        i = end + 1;
+        let text: string | undefined;
+        try {
+          text = toTemplateText(resolvePlaceholder(raw.slice(2, -1).trim(), context));
+        } catch {
+          // 取不到值：普通引号里保留原文；反引号里可能用到箭头函数的参数，交给解释器
+          if (quote !== '`') text = raw;
+        }
+        if (text === undefined) out += raw;
+        else if (quote === '`') out += `\${${bind(text)}}`;
+        else {
+          out += `${quote}+${bind(text)}+${quote}`;
+          slotted = true;
+        }
+      }
+      out += source[i] ?? '';
+      i++;
+      if (slotted) out = `${out.slice(0, start)}(${out.slice(start)})`;
       continue;
     }
-    const m = source[i] === '$' ? /^\$\{([^}]+)\}/.exec(source.slice(i)) : null;
-    if (m) {
-      out += ` ${bind(literalFromText(resolvePlaceholder(m[1].trim(), context)))} `;
-      i += m[0].length;
+    const end = source.startsWith('${', i) ? placeholderEnd(source, i) : -1;
+    if (end >= 0) {
+      const value = resolvePlaceholder(source.slice(i + 2, end).trim(), context);
+      i = end + 1;
+      // 后面紧跟着取属性或调用方法时保留文本，如 ${ids}.split(',')
+      out += ` ${bind(/^\s*(\?\.|\.|\[)/.test(source.slice(i)) ? value : literalFromText(value))} `;
       continue;
     }
     out += source[i++];
   }
   return evaluateSafeExpression(out, scope);
+}
+
+/** `${` 对应的 `}` 的位置，跳过其中的引号和成对的大括号；引号不成对时取第一个 `}` */
+function placeholderEnd(source: string, start: number): number {
+  let depth = 0;
+  let quote = '';
+  for (let i = start + 2; i < source.length; i++) {
+    const c = source[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}' && depth-- === 0) return i;
+  }
+  return source.indexOf('}', start);
 }
 
 function toTemplateText(value: unknown): string {
@@ -140,19 +182,25 @@ export function interpolate(template: string, context: JobContext): string {
     return template;
   }
 
-  const result = template.replace(/\$\{([^}]+)\}/g, (match, expr) => {
-    const trimmedExpr = expr.trim();
-
+  let out = '';
+  let i = 0;
+  while (i < template.length) {
+    const start = template.indexOf('${', i);
+    const end = start < 0 ? -1 : template.indexOf('}', start);
+    if (end < 0) break;
+    out += template.slice(i, start);
+    const raw = template.slice(start, end + 1);
+    const expr = raw.slice(2, -1).trim();
+    i = end + 1;
     try {
-      return toTemplateText(resolvePlaceholder(trimmedExpr, context));
+      out += expr ? toTemplateText(resolvePlaceholder(expr, context)) : raw;
     } catch (error) {
       console.warn('[Interpolate] Expression evaluation failed', {
-        expression: trimmedExpr,
+        expression: expr,
         error: String(error),
       });
-      return match;
+      out += raw;
     }
-  });
-
-  return result;
+  }
+  return out + template.slice(i);
 }

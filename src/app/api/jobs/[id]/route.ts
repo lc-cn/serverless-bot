@@ -91,7 +91,14 @@ export async function DELETE(
 
     const { id } = await params;
     // 删除 job（flow_jobs 关联会通过数据库外键级联删除，steps 也会级联删除）
-    await storage.deleteJobForUser(id, session!.user.id);
+    const existing = await storage.getJobForUser(id, session!.user.id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    }
+    if (!userCanEditOwned(session!, existing.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员删除' }, { status: 403 });
+    }
+    await storage.deleteJob(id, existing.ownerId);
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.delete',

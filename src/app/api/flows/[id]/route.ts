@@ -107,6 +107,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       flow.jobIds,
       flow.ownerId ?? null,
     );
+    // 旧数据里已有的引用可能已归别人，运行时不会执行；保留它们，否则连停用都保存不了
+    rel.missingTriggerIds = rel.missingTriggerIds.filter((x) => !existing.triggerIds.includes(x));
+    rel.missingJobIds = rel.missingJobIds.filter((x) => !existing.jobIds.includes(x));
     if (rel.missingTriggerIds.length > 0 || rel.missingJobIds.length > 0) {
       return NextResponse.json(
         {
@@ -148,7 +151,14 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
 
-    await storage.deleteFlowForUser(id, session!.user.id);
+    const existing = await storage.getFlowForUser(id, session!.user.id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Flow not found' }, { status: 404 });
+    }
+    if (!userCanEditOwned(session!, existing.ownerId)) {
+      return NextResponse.json({ error: '全局数据只能由管理员删除' }, { status: 403 });
+    }
+    await storage.deleteFlow(id, existing.ownerId);
 
     await writeAuditLog({
       actorUserId: session!.user.id,

@@ -26,26 +26,34 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
   const [name, setName] = useState(bot.name);
   const [enabled, setEnabled] = useState(bot.enabled);
 
-  const handleSave = async () => {
+  const [failed, setFailed] = useState(false);
+
+  const save = async (body: Record<string, unknown>) => {
     setSaving(true);
+    setFailed(false);
     try {
       const res = await fetch(`/api/adapters/${platform}/bots/${bot.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, enabled, config }),
+        body: JSON.stringify(body),
       });
 
       if (res.ok) {
         const saved = ((await res.json()) as { bot: PublicBot }).bot;
         setConfig(saved.config);
         router.refresh();
+      } else {
+        setFailed(true);
       }
     } catch (error) {
+      setFailed(true);
       console.error('Failed to save bot:', error);
     } finally {
       setSaving(false);
     }
   };
+
+  const handleSave = () => save({ name, enabled, config });
 
   const getWebhookUrl = () => {
     if (typeof window !== 'undefined') {
@@ -60,6 +68,20 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
 
   return (
     <div className="grid gap-6">
+      {!bot.ownerId && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{tb('unownedTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">{tb('unownedHint')}</p>
+            <Button variant="outline" onClick={() => save({ claim: true })} disabled={saving}>
+              {tb('claim')}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>{tb('webhookTitle')}</CardTitle>
@@ -105,6 +127,9 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
           <CardTitle>{tb('configTitle')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          {bot.configUnreadable && (
+            <p className="text-sm text-red-500">{tb('configUnreadable')}</p>
+          )}
           {botConfigSchema?.fields?.map((field: FormField) => (
             <div key={field.name}>
               <label className="block text-sm font-medium mb-1">
@@ -141,11 +166,12 @@ export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps
             </div>
           ))}
         </CardContent>
-        <CardFooter>
+        <CardFooter className="gap-4">
           <Button onClick={handleSave} disabled={saving}>
             <Save className="w-4 h-4 mr-2" />
             {saving ? ui('saving') : ui('saveBotConfig')}
           </Button>
+          {failed && <p className="text-sm text-red-500">{tb('saveFailed')}</p>}
         </CardFooter>
       </Card>
     </div>

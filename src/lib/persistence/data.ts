@@ -69,12 +69,22 @@ async function assertSameOwner(
 
 // ==================== Bot 操作 ====================
 function mapBotRow(row: any): BotConfig {
+  let config: Record<string, unknown> = {};
+  let configUnreadable = false;
+  try {
+    config = openJson(row.config, `bots:${row.id}`);
+  } catch {
+    // 一行读不出来不能让整个列表失败，也要允许重新填写或删除
+    configUnreadable = true;
+    console.error(`[Bots] 无法读取机器人 ${row.id} 的配置，加密密钥可能已更换，请重新填写`);
+  }
   return {
     id: row.id,
     platform: row.platform,
     name: row.name,
     enabled: row.enabled === 1,
-    config: openJson(row.config, `bots:${row.id}`),
+    config,
+    ...(configUnreadable ? { configUnreadable } : {}),
     ownerId: row.owner_id || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -121,6 +131,16 @@ export async function listBotsForConsole(
 export async function saveBot(bot: BotConfig): Promise<void> {
   await assertSameOwner('bots', bot.id, bot.ownerId);
   const now = new Date().toISOString();
+  if (bot.configUnreadable) {
+    // 配置还没重新填写，保留存库的密文，换回原来的密钥后仍能读取
+    await db.execute('UPDATE bots SET name = ?, enabled = ?, updated_at = ? WHERE id = ?', [
+      bot.name,
+      bot.enabled ? 1 : 0,
+      now,
+      bot.id,
+    ]);
+    return;
+  }
   await db.execute(sqlUpsertBot(), [
     bot.id,
     bot.platform,
@@ -131,6 +151,15 @@ export async function saveBot(bot: BotConfig): Promise<void> {
     now,
     now,
   ]);
+}
+
+/** 把没有归属的机器人交给某个用户，之后它会执行该用户的流程；已有归属时返回 false */
+export async function claimUnownedBot(id: string, userId: string): Promise<boolean> {
+  const r = await db.execute(
+    "UPDATE bots SET owner_id = ? WHERE id = ? AND (owner_id IS NULL OR owner_id = '')",
+    [userId, id]
+  );
+  return r.changes > 0;
 }
 
 export async function deleteBot(id: string): Promise<void> {
@@ -344,8 +373,19 @@ export async function validateFlowRelationIds(
   return { missingTriggerIds, missingJobIds };
 }
 
-export async function deleteFlowForUser(id: string, userId: string): Promise<void> {
-  await db.execute('DELETE FROM flows WHERE id = ? AND owner_id = ?', [id, userId]);
+/** 按归属删除；ownerId 为空时只删除全局数据，调用前须确认是管理员 */
+async function deleteOwned(
+  table: 'flows' | 'triggers' | 'jobs',
+  id: string,
+  ownerId: string | null | undefined
+): Promise<void> {
+  const owner = normalizeOwner(ownerId);
+  if (owner) await db.execute(`DELETE FROM ${table} WHERE id = ? AND owner_id = ?`, [id, owner]);
+  else await db.execute(`DELETE FROM ${table} WHERE id = ? AND owner_id IS NULL`, [id]);
+}
+
+export async function deleteFlow(id: string, ownerId: string | null | undefined): Promise<void> {
+  await deleteOwned('flows', id, ownerId);
 }
 
 // ==================== Trigger 操作 ====================
@@ -448,8 +488,8 @@ export async function saveTrigger(trigger: Trigger): Promise<void> {
   );
 }
 
-export async function deleteTriggerForUser(id: string, userId: string): Promise<void> {
-  await db.execute('DELETE FROM triggers WHERE id = ? AND owner_id = ?', [id, userId]);
+export async function deleteTrigger(id: string, ownerId: string | null | undefined): Promise<void> {
+  await deleteOwned('triggers', id, ownerId);
 }
 
 // ==================== Job 操作 ====================
@@ -552,8 +592,8 @@ export async function saveJob(job: Job): Promise<void> {
   }
 }
 
-export async function deleteJobForUser(id: string, userId: string): Promise<void> {
-  await db.execute('DELETE FROM jobs WHERE id = ? AND owner_id = ?', [id, userId]);
+export async function deleteJob(id: string, ownerId: string | null | undefined): Promise<void> {
+  await deleteOwned('jobs', id, ownerId);
 }
 
 // ==================== 定时任务（绑定 Job + Bot + Cron）====================
@@ -1089,6 +1129,10 @@ export async function updateUser(id: string, updates: Partial<User>): Promise<Us
 }
 
 export async function deleteUser(id: string): Promise<boolean> {
+  // 外键只会把归属清空，而没有归属等于全局可见，所以先删掉该用户的数据
+  for (const table of ['flows', 'triggers', 'jobs', 'bots']) {
+    await db.execute(`DELETE FROM ${table} WHERE owner_id = ?`, [id]);
+  }
   await db.execute('DELETE FROM users WHERE id = ?', [id]);
   return true;
 }
@@ -1743,6 +1787,7 @@ export async function saveLlmAgent(ownerId: string, input: SaveLlmAgentInput): P
 }
 
 export async function deleteLlmAgent(id: string, ownerId: string): Promise<boolean> {
+  if (!(await getLlmAgentForOwner(id, ownerId))) return false;
   await db.execute('DELETE FROM llm_agent_skills WHERE agent_id = ?', [id]);
   await db.execute('DELETE FROM llm_agent_tools WHERE agent_id = ?', [id]);
   try {
@@ -2180,9 +2225,11 @@ export async function saveLlmVendorModel(
 }
 
 export async function deleteLlmVendorModel(id: string, ownerId: string): Promise<boolean> {
-  await db.execute('UPDATE llm_agents SET configured_model_id = NULL WHERE configured_model_id = ?', [
-    id,
-  ]);
+  if (!(await getLlmVendorModelForOwner(id, ownerId))) return false;
+  await db.execute(
+    'UPDATE llm_agents SET configured_model_id = NULL WHERE configured_model_id = ? AND owner_id = ?',
+    [id, ownerId]
+  );
   const r = await db.execute(
     'DELETE FROM llm_vendor_models WHERE id = ? AND owner_id = ?',
     [id, ownerId]
@@ -2292,8 +2339,8 @@ export async function saveLlmSkill(ownerId: string, input: SaveLlmSkillInput): P
 
 export async function deleteLlmSkill(id: string, ownerId: string): Promise<boolean> {
   const r = await db.execute(
-    'DELETE FROM llm_skills WHERE id = ? AND (owner_id = ? OR owner_id = ?)',
-    [id, ownerId, PRESET_LIBRARY_OWNER_ID]
+    'DELETE FROM llm_skills WHERE id = ? AND owner_id = ?',
+    [id, ownerId]
   );
   return (r.changes ?? 0) > 0;
 }

@@ -426,6 +426,8 @@ export interface BotConfig {
   name: string;
   enabled: boolean;
   config: Record<string, unknown>;
+  /** 加密密钥已更换，存库的配置读不出来，需要重新填写；此时 config 为空 */
+  configUnreadable?: boolean;
   ownerId?: string; // 创建者用户ID，用于数据隔离
   createdAt: number;
   updatedAt: number;
