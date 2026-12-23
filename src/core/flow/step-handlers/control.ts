@@ -1,23 +1,7 @@
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
 import { SafeRegex } from '@/lib/shared/safe-regex';
-import { evaluateTemplatedExpression, interpolate } from '../step-template';
-
-/**
- * `${日期} - ${城市}`、`${标题} | ${作者}` 这类文本会被当成运算符计算。
- * 算不出值，或者对文字做位运算时，按普通文本处理。
- */
-function isTextNotFormula(expression: string, value: unknown, context: JobContext): boolean {
-  if (!expression.includes('${')) return false;
-  if (value === undefined || Number.isNaN(value)) return true;
-  if (typeof value !== 'number') return false;
-  const placeholders = /\$\{[^}]+\}/g;
-  const operators = expression.replace(placeholders, '').replace(/"[^"]*"|'[^']*'|`[^`]*`/g, '');
-  if (!/(^|[^|&])[|&^]([^|&]|$)/.test(operators)) return false;
-  return (expression.match(placeholders) ?? []).some((p) =>
-    Number.isNaN(Number(interpolate(p, context)))
-  );
-}
+import { evaluateTemplatedExpression, interpolate, isJoinedText } from '../step-template';
 
 export async function executeSetVariable(
   action: FlowAction,
@@ -34,7 +18,7 @@ export async function executeSetVariable(
   if (config.expression) {
     try {
       value = evaluateTemplatedExpression(config.expression, context);
-      if (isTextNotFormula(config.expression, value, context)) {
+      if (isJoinedText(config.expression, value, context)) {
         value = interpolate(config.expression, context);
       }
     } catch {

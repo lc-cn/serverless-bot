@@ -161,7 +161,9 @@ async function handleOAuthAccountSignIn(
     normalizeGitlabBaseUrl(settings.providers.gitlab.baseUrl) === 'https://gitlab.com';
   if (!existingUser && p.email && p.emailVerified && trusted) {
     const invited = await storage.getUserByEmail(p.email);
-    if (invited && (await storage.isUnclaimedAccount(invited.id))) {
+    // MySQL 的排序规则会把带重音的字符当成相同，这里再比一次
+    const sameEmail = invited?.email?.toLowerCase() === p.email.toLowerCase();
+    if (invited && sameEmail && (await storage.isUnclaimedAccount(invited.id))) {
       await storage.linkOAuthAccount({
         userId: invited.id,
         provider,

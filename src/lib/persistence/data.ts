@@ -808,8 +808,9 @@ export async function hasActiveSuperAdmin(): Promise<boolean> {
   return row != null;
 }
 
+/** 不含「预设资源库」，它是占位账号 */
 export async function getUsers(): Promise<User[]> {
-  const rows = await db.query<any>('SELECT * FROM users ORDER BY created_at DESC');
+  const rows = await db.query<any>("SELECT * FROM users WHERE id <> '__preset__' ORDER BY created_at DESC");
   const users: User[] = [];
 
   for (const row of rows) {

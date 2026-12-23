@@ -171,6 +171,22 @@ function placeholderEnd(source: string, start: number): number {
   return source.indexOf('}', start);
 }
 
+/**
+ * `${日期} - ${城市}`、`${标题} | ${作者}` 这类用符号隔开的文字会被当成运算符计算。
+ * 只有整段都是占位符和符号、并且其中有文字时才算；其他表达式算出空值或 NaN 是正常结果。
+ */
+export function isJoinedText(source: string, result: unknown, context: JobContext): boolean {
+  if (result !== undefined && typeof result !== 'number') return false;
+  const placeholders = source.match(/\$\{[^}]+\}/g) ?? [];
+  if (placeholders.length < 2) return false;
+  if (!/^[\s\-|/&^*%~.,:()[\]]*$/.test(source.replace(/\$\{[^}]+\}/g, ''))) return false;
+  const values = placeholders.map((p) => resolvePlaceholder(p.slice(2, -1).trim(), context));
+  return (
+    values.every((v) => v === null || typeof v !== 'object') &&
+    values.some((v) => typeof v === 'string' && Number.isNaN(Number(v)))
+  );
+}
+
 function toTemplateText(value: unknown): string {
   if (value === undefined) return '';
   return typeof value === 'object' ? JSON.stringify(value) : String(value);

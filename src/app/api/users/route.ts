@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
-import { PRESET_LIBRARY_OWNER_ID } from '@/lib/preset-library';
 
 // 获取所有用户
 export async function GET() {
@@ -9,8 +8,7 @@ export async function GET() {
   if (error) return error;
 
   try {
-    // 预设资源库是占位账号，不是真实用户
-    const users = (await storage.getUsers()).filter((u) => u.id !== PRESET_LIBRARY_OWNER_ID);
+    const users = await storage.getUsers();
     const roles = await storage.getRoles();
     const oauthByUser = await storage.listOAuthProvidersByUserIds(users.map((u) => u.id));
 

@@ -128,10 +128,32 @@ describe('聊天内容只作为数据', () => {
     ['${a} | ${b}', 3],
     ['${a} + ${b}', 3],
     ['${a} > 0 || ${b} > 5', true],
+    // 查不到、转不成数字都是正常结果，不能存成表达式原文
+    ['users.find(u => u.id === "${name}")', undefined],
+    ['replies["${name}"]', undefined],
+    ['${replies}[${name}]', undefined],
+    ['${replies}.missing', undefined],
+    ['${items}[5]', undefined],
+    ['parseInt("${name}")', NaN],
+    ['${items}.length | 0', 3],
+    ['"${name}".length | 0', 2],
   ])('set_variable 区分文本和算式: %s', async (expression, expected) => {
-    const ctx = minimalContext({ name: '张三', city: '北京', a: '1', b: '2' });
+    const ctx = minimalContext({
+      name: '张三', city: '北京', a: '1', b: '2', users: [{ id: '1' }], replies: { hi: 'x' }, items: [1, 2, 3],
+    });
     await executeSetVariable(step({ name: 'out', expression }), ctx);
     expect(ctx.variables.out).toBe(expected);
+  });
+
+  it('查不到的人不会通过后面的条件', async () => {
+    const ctx = minimalContext({ id: '9', users: [{ id: '1' }] });
+    await executeSetVariable(
+      step({ name: 'found', expression: 'users.find(u => u.id === "${id}")' }),
+      ctx
+    );
+    expect(await executeConditional(step({ condition: 'found' }), ctx)).toMatchObject({
+      conditionMet: false,
+    });
   });
 
   it('数字文本可以直接比较，长编号不丢精度', () => {
