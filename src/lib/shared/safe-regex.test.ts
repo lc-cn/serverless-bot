@@ -38,4 +38,14 @@ describe('SafeRegex', () => {
     expect(() => new SafeRegex('a', 'y')).toThrow('不支持的正则标志');
     expect(() => new SafeRegex('a'.repeat(1_001))).toThrow('过长');
   });
+
+  it('执行量有上限，常见写法处理长文本不受影响', () => {
+    expect(() => [...new SafeRegex('a*b|a').matchAll('a'.repeat(20_000))]).toThrow('执行量');
+    expect(() => new SafeRegex('(((a?){10}){10}){10}[bc]').test('a'.repeat(100_000))).toThrow('执行量');
+    expect(() => new SafeRegex('(a{1000})'.repeat(20))).toThrow('过大');
+    const lines = '第 1 行\n'.repeat(10_000);
+    expect(lines.split(new SafeRegex('\\n') as unknown as RegExp)).toHaveLength(10_001);
+    expect(lines.replace(new SafeRegex('\\s+', 'g') as unknown as RegExp, '')).toHaveLength(30_000);
+    expect(lines.match(new SafeRegex('[^\\n]+', 'g') as unknown as RegExp)).toHaveLength(10_000);
+  });
 });

@@ -283,3 +283,148 @@ it('MCP 请求头加密存库，修改其他字段时保留', async () => {
   expect((await data.getLlmMcpServerRuntimeForOwner(saved.id, 'alice'))?.headersJson).toBe(headersJson);
   expect(await data.getLlmMcpServerRuntimeForOwner(saved.id, 'bob')).toBeNull();
 });
+
+describe('模型、技能、工具、MCP 和 Agent', () => {
+  const manage = ['agents:read', 'agents:manage'];
+  const owner = { id: 'alice', permissions: manage };
+  const other = { id: 'bob', permissions: manage };
+  const apiKey = 'alice-model-key';
+
+  const kinds = {
+    'vendor-profiles': {
+      list: () => import('@/app/api/llm/vendor-profiles/route'),
+      item: () => import('@/app/api/llm/vendor-profiles/[id]/route'),
+      key: 'profile',
+      all: 'profiles',
+    },
+    'vendor-models': {
+      list: () => import('@/app/api/llm/vendor-models/route'),
+      item: () => import('@/app/api/llm/vendor-models/[id]/route'),
+      key: 'model',
+      all: 'models',
+    },
+    skills: {
+      list: () => import('@/app/api/llm/skills/route'),
+      item: () => import('@/app/api/llm/skills/[id]/route'),
+      key: 'skill',
+      all: 'skills',
+    },
+    tools: {
+      list: () => import('@/app/api/llm/tools/route'),
+      item: () => import('@/app/api/llm/tools/[id]/route'),
+      key: 'tool',
+      all: 'tools',
+    },
+    'mcp-servers': {
+      list: () => import('@/app/api/llm/mcp-servers/route'),
+      item: () => import('@/app/api/llm/mcp-servers/[id]/route'),
+      key: 'server',
+      all: 'servers',
+    },
+    agents: {
+      list: () => import('@/app/api/agents/route'),
+      item: () => import('@/app/api/agents/[id]/route'),
+      key: 'agent',
+      all: 'agents',
+    },
+  };
+  type Kind = keyof typeof kinds;
+
+  const create = async (kind: Kind, body: object) => {
+    const { list, key } = kinds[kind];
+    const res = await call((await list()).POST, 'POST', body);
+    expect(res).toMatchObject({ status: 200 });
+    return res.body[key] as { id: string };
+  };
+  const createProfile = () =>
+    create('vendor-profiles', { vendorKind: 'openai', name: 'mine', apiBaseUrl: 'https://example.com', apiKey });
+  const createModel = async () =>
+    create('vendor-models', { profileId: (await createProfile()).id, modelId: 'mine' });
+  const creators: Record<Kind, () => Promise<{ id: string }>> = {
+    'vendor-profiles': createProfile,
+    'vendor-models': createModel,
+    skills: () => create('skills', { name: 'mine', content: 'c' }),
+    tools: () => create('tools', { name: 'mine', definitionJson: {} }),
+    'mcp-servers': () =>
+      create('mcp-servers', { name: 'mine', url: 'https://example.com', headersJson: { key: 'alice-header' } }),
+    agents: async () => create('agents', { name: 'mine', configuredModelId: (await createModel()).id }),
+  };
+
+  beforeEach(() => {
+    state.user = owner;
+  });
+
+  it.each(Object.keys(kinds) as Kind[])('%s：对方读不到、改不了、删不掉', async (kind) => {
+    const { all, key } = kinds[kind];
+    const [list, item] = [await kinds[kind].list(), await kinds[kind].item()];
+    const { id } = await creators[kind]();
+
+    state.user = other;
+    expect((await call(item.GET, 'GET', undefined, { id })).status).toBe(404);
+    expect((await call(item.PUT, 'PUT', { name: 'x', displayName: 'x' }, { id })).status).toBe(404);
+    expect((await call(item.DELETE, 'DELETE', undefined, { id })).status).toBe(404);
+    const seen = (await call(list.GET, 'GET')).body[all] as Array<{ id: string }>;
+    expect(seen.map((x) => x.id)).not.toContain(id);
+
+    state.user = owner;
+    const mine = await call(item.GET, 'GET', undefined, { id });
+    expect(mine.status).toBe(200);
+    expect(JSON.stringify(mine.body[key])).toContain('mine');
+    expect(JSON.stringify(mine.body)).not.toContain(apiKey);
+  });
+
+  it('不能把对方的模型、技能、工具或 MCP 接到自己的 Agent', async () => {
+    const ids = {
+      profile: (await creators['vendor-profiles']()).id,
+      model: (await creators['vendor-models']()).id,
+      skillIds: [(await creators.skills()).id],
+      toolIds: [(await creators.tools()).id],
+      mcpServerIds: [(await creators['mcp-servers']()).id],
+    };
+    state.user = other;
+    const models = await kinds['vendor-models'].list();
+    expect((await call(models.POST, 'POST', { profileId: ids.profile, modelId: 'm' })).status).toBe(500);
+    const agents = await kinds.agents.list();
+    expect((await call(agents.POST, 'POST', { name: 'a', configuredModelId: ids.model })).status).toBe(500);
+    const configuredModelId = (await createModel()).id;
+    for (const link of ['skillIds', 'toolIds', 'mcpServerIds'] as const) {
+      const res = await call(agents.POST, 'POST', { name: link, configuredModelId, [link]: ids[link] });
+      expect(res.status).toBe(500);
+      expect(res.body.error).toContain('access denied');
+    }
+    for (const agent of await data.getLlmAgentsByOwner('bob')) {
+      expect(JSON.stringify(agent)).not.toContain(ids.skillIds[0]);
+      expect(JSON.stringify(agent)).not.toContain(ids.toolIds[0]);
+      expect(JSON.stringify(agent)).not.toContain(ids.mcpServerIds[0]);
+    }
+  });
+});
+
+it('定时任务：对方读不到、改不了、删不掉，列表不返回机器人凭据', async () => {
+  const item = await import('@/app/api/scheduled-tasks/[id]/route');
+  const runs = await import('@/app/api/scheduled-tasks/[id]/runs/route');
+  const created = await createBot();
+  const res = await call(tasks.POST, 'POST', {
+    name: 'mine', cronExpr: '0 * * * *', jobId: await createJob(), botId: created.id,
+  });
+  expect(res.status).toBe(200);
+  const id = res.body.task.id;
+  const list = await call(tasks.GET, 'GET');
+  expect(list.body.bots.map((b: { id: string }) => b.id)).toContain(created.id);
+  expect(JSON.stringify(list.body)).not.toContain('alice-token');
+
+  state.user = bob;
+  expect((await call(item.PATCH, 'PATCH', { name: 'x' }, { id })).status).toBe(404);
+  await call(item.DELETE, 'DELETE', undefined, { id });
+  expect((await call(runs.GET, 'GET', undefined, { id })).status).toBe(404);
+  expect(JSON.stringify((await call(tasks.GET, 'GET')).body)).not.toContain(id);
+  expect((await data.getScheduledTaskForUser(id, 'alice'))?.name).toBe('mine');
+});
+
+it('不能用对方的机器人发消息', async () => {
+  const send = await import('@/app/api/chat/send/route');
+  const created = await createBot();
+  state.user = bob;
+  const body = { platform: 'telegram', bot_id: created.id, text: 'hi', peer_id: '1', peer_type: 'private' };
+  expect((await call(send.POST, 'POST', body)).status).toBe(403);
+});

@@ -129,10 +129,24 @@ describe('表达式：资源上限', () => {
     // 同一个数组反复嵌套，展开后会指数增长
     '[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].reduce(a => [a, a], [1]).flat(Infinity)',
     '(f => f(f))(f => f(f))',
+    // 回调的返回值由原生方法在内部展开
+    '"a".repeat(14000).split("").flatMap((x, i, a) => a).length',
+    '"a".repeat(5000).replaceAll("a", () => "b".repeat(9e5)).length',
+    '"a".repeat(3000).split("").sort(() => "b".repeat(9e5)).length',
+    // 同一个表达式里的正则共用执行量
+    '"a".repeat(20000).replace(/a*b|a/g, "")',
+    '"a".repeat(3000).split("").map(() => /(((a?){10}){10}){10}[bc]/.test("a".repeat(9000)))',
     `${'('.repeat(9000)}1${')'.repeat(9000)}`,
   ])('第 %# 条在限额内失败', (source) => {
     const start = Date.now();
     expect(() => run(source, data)).toThrow();
     expect(Date.now() - start).toBeLessThan(2000);
+  });
+
+  it('常见的长文本处理不会触发上限', () => {
+    const lines = '第 1 行\n'.repeat(500);
+    expect(run('lines.split(/\\n/).filter(l => /\\d+/.test(l)).length', { lines })).toBe(500);
+    expect(run('lines.replace(/\\s+/g, " ").match(/\\d+/g).length', { lines })).toBe(500);
+    expect(run('lines.split("\\n").flatMap(l => l.split(" ")).length', { lines })).toBe(1501);
   });
 });

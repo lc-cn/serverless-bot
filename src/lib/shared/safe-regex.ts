@@ -1,7 +1,29 @@
 import { RE2JS } from 're2js';
 
 const MAX_PATTERN_LENGTH = 1_000;
-const MAX_INPUT_LENGTH = 200_000;
+const MAX_INPUT_LENGTH = 100_000;
+/** 编译后的指令数上限；`(a{100}){100}` 这类写法很短，展开后却很大 */
+const MAX_PROGRAM_SIZE = 10_000;
+/** 1 点约等于一条指令处理一个字符，用完大约需要 1 秒以内 */
+const MAX_WORK = 20_000_000;
+
+/**
+ * 正则的执行量。按工作量而不是时间限制，因为 Workers 里的时钟在计算期间不走。
+ * 同一个表达式里的所有正则共用一份，编译结果也只算一次。
+ */
+export class RegexBudget {
+  readonly compiled = new Map<string, RE2JS>();
+  #left = MAX_WORK;
+
+  spend(work: number): void {
+    this.#left -= work;
+    if (this.#left < 0) throw new Error('正则匹配的执行量超出上限，请简化写法或缩短文本');
+  }
+
+  refund(work: number): void {
+    this.#left += work;
+  }
+}
 
 const FLAGS: Record<string, number> = {
   i: RE2JS.CASE_INSENSITIVE,
@@ -11,6 +33,11 @@ const FLAGS: Record<string, number> = {
   g: 0,
   u: 0,
 };
+
+/** 没有 `*`、`+`、`{n,}` 时，找到一处匹配后最多再往后看固定的长度 */
+const UNBOUNDED = /[*+]|\{\d+,\}/;
+/** `\s+`、`[^,]+` 这类单个字符的重复，扫描到匹配末尾就停 */
+const SINGLE_REPEAT = /^(?:\\[dwsDWS]|\[(?:\\.|[^\]\\])+\]|[^\\()[\]{}|.*+?^$])[*+]$/;
 
 type Replacer = (...args: unknown[]) => unknown;
 
@@ -23,10 +50,12 @@ type Replacer = (...args: unknown[]) => unknown;
  */
 export class SafeRegex {
   readonly #compiled: RE2JS;
+  readonly #programSize: number;
 
   constructor(
     readonly source: string,
     readonly flags = '',
+    private readonly budget = new RegexBudget(),
   ) {
     if (source.length > MAX_PATTERN_LENGTH) throw new Error('正则表达式过长');
     let bits = 0;
@@ -34,7 +63,16 @@ export class SafeRegex {
       if (!Object.hasOwn(FLAGS, flag)) throw new Error(`不支持的正则标志: ${flag}`);
       bits |= FLAGS[flag];
     }
-    this.#compiled = RE2JS.compile(RE2JS.translateRegExp(source), bits);
+    const key = `${bits}:${source}`;
+    let compiled = budget.compiled.get(key);
+    if (!compiled) {
+      budget.spend(20_000 + source.length * 2_000);
+      compiled = RE2JS.compile(RE2JS.translateRegExp(source), bits);
+      if (compiled.programSize() > MAX_PROGRAM_SIZE) throw new Error('正则表达式展开后过大');
+      budget.compiled.set(key, compiled);
+    }
+    this.#compiled = compiled;
+    this.#programSize = compiled.programSize();
   }
 
   get global(): boolean {
@@ -45,7 +83,19 @@ export class SafeRegex {
     if (input.length > MAX_INPUT_LENGTH) throw new Error('要匹配的文本过长');
     const matcher = this.#compiled.matcher(input);
     const names = Object.entries(this.#compiled.namedGroups()) as [string, number][];
-    while (matcher.find()) {
+    const perChar = this.#programSize + 10;
+    const stopsEarly = !UNBOUNDED.test(this.source) || SINGLE_REPEAT.test(this.source);
+    let end = 0;
+    while (true) {
+      // 每找一处都可能扫到文本末尾，先按最坏情况扣除，能确定提前停下的再退回
+      const worst = perChar * (input.length - end + 1);
+      this.budget.spend(worst);
+      if (!matcher.find()) return;
+      if (stopsEarly) {
+        const scanned = matcher.end() - end + this.#programSize;
+        this.budget.refund(Math.max(0, worst - perChar * scanned));
+      }
+      end = matcher.end();
       const values = Array.from(
         { length: matcher.groupCount() + 1 },
         (_, i) => matcher.group(i) ?? undefined,

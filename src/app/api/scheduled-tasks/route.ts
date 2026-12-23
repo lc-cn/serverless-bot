@@ -4,6 +4,7 @@ import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import { generateId } from '@/lib/shared/utils';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
 import type { ScheduledTask } from '@/types';
 
 export async function GET() {
@@ -18,7 +19,7 @@ export async function GET() {
       storage.getBots(userId),
     ]);
 
-    return NextResponse.json({ tasks, jobs, bots });
+    return NextResponse.json({ tasks, jobs, bots: bots.map(toPublicBot) });
   } catch (e) {
     console.error('scheduled-tasks GET', e);
     return NextResponse.json({ error: 'Failed to list scheduled tasks' }, { status: 500 });
