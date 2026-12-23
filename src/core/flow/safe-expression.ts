@@ -1,5 +1,5 @@
 import { parse as parseProgram } from 'acorn';
-import { SafeRegex } from '@/lib/shared/safe-regex';
+import { RegexBudget, SafeRegex } from '@/lib/shared/safe-regex';
 
 /**
  * 流程表达式解释器：解析成 AST 后只执行白名单内的语法和方法。
@@ -125,6 +125,8 @@ const ARRAY_METHODS = new Set([
   'includes', 'indexOf', 'join', 'lastIndexOf', 'map', 'reduce', 'slice', 'some', 'toString',
 ]);
 const DATE_METHOD = /^(get[A-Z]\w*|toISOString|toJSON|toString|toDateString|toTimeString|toUTCString|toLocale(Date|Time)?String|valueOf)$/;
+/** 会展开或转换回调返回值的方法 */
+const EXPANDING_METHODS = new Set(['flatMap', 'replace', 'replaceAll', 'sort']);
 const REGEXP_METHODS = new Set(['test', 'exec']);
 
 /** 只读取数据自身的属性；原型链上的内容和函数一律视为不存在 */
@@ -151,6 +153,7 @@ const SHORT = Symbol('short-circuit');
 class Interpreter {
   private budget = MAX_BUDGET;
   private depth = 0;
+  private readonly regexBudget = new RegexBudget();
   private readonly weights = new WeakMap<object, number>();
 
   constructor(private readonly variables: Record<string, unknown>) {}
@@ -219,7 +222,7 @@ class Interpreter {
     this.charge(1);
     switch (node.type) {
       case 'Literal':
-        if (node.regex) return new SafeRegex(node.regex.pattern, node.regex.flags);
+        if (node.regex) return new SafeRegex(node.regex.pattern, node.regex.flags, this.regexBudget);
         if (node.bigint) throw new ExpressionError('不支持 BigInt');
         return node.value;
       case 'Identifier': {
@@ -491,7 +494,7 @@ class Interpreter {
     for (const a of rawArgs) this.checkSize(a);
     // 传给原生方法的回调只能是表达式里的函数
     const args = rawArgs.map((a) =>
-      a instanceof Closure || a instanceof Builtin ? this.countedCallback(a) : a
+      a instanceof Closure || a instanceof Builtin ? this.countedCallback(a, method) : a
     );
     const deny = () => new ExpressionError(`不支持的方法: ${method}`);
 
@@ -499,9 +502,8 @@ class Interpreter {
       if (!STRING_METHODS.has(method)) throw deny();
       if ((method === 'match' || method === 'search') && typeof args[0] === 'string') {
         // 原生方法会把文本当成正则编译
-        args[0] = new SafeRegex(args[0]);
+        args[0] = new SafeRegex(args[0], '', this.regexBudget);
       }
-      if (args[0] instanceof SafeRegex) this.chargeRegex(args[0], target);
       this.guardStringGrowth(target, method, args);
       return this.checkSize((target as any)[method](...args));
     }
@@ -530,9 +532,7 @@ class Interpreter {
     }
     if (target instanceof SafeRegex) {
       if (!REGEXP_METHODS.has(method)) throw deny();
-      const text = String(args[0]);
-      this.chargeRegex(target, text);
-      return target[method as 'test' | 'exec'](text);
+      return target[method as 'test' | 'exec'](String(args[0]));
     }
     if (typeof target === 'object' && method === 'hasOwnProperty') {
       return Object.prototype.hasOwnProperty.call(target, String(args[0]));
@@ -540,17 +540,24 @@ class Interpreter {
     throw deny();
   }
 
-  /** 匹配耗时与正则长度和文本长度的乘积成正比 */
-  private chargeRegex(regex: SafeRegex, text: string): void {
-    this.charge(((regex.source.length + 10) * (text.length + 10)) / SIZE_PER_UNIT);
-  }
-
-  private countedCallback(value: Closure | Builtin): AnyFn {
+  private countedCallback(value: Closure | Builtin, method: string): AnyFn {
     const fn = this.callable(value);
     if (!fn) throw new ExpressionError('参数不是函数');
+    // 这些方法会在内部展开或转换每次的返回值，等方法返回后再计费就晚了
+    const expands = EXPANDING_METHODS.has(method);
+    let total = 0;
     return (...args) => {
       this.charge(1);
-      return fn(...args);
+      const result = fn(...args);
+      if (!expands) return result;
+      this.checkSize(result);
+      if (method !== 'sort') {
+        total += typeof result === 'string' || Array.isArray(result) ? result.length : 1;
+        if (total > (method === 'flatMap' ? MAX_ARRAY_LENGTH : MAX_STRING_LENGTH)) {
+          throw new ExpressionError('回调返回的内容过多');
+        }
+      }
+      return result;
     };
   }
 
