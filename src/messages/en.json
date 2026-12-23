@@ -616,7 +616,7 @@
     "lastSyncFailed": "Last read failed: {datetime}",
     "skipped": "{count} purchase records could not be read and have not taken effect. Update this site, then read purchases again.",
     "neverSynced": "Not read yet",
-    "synced": "Done. New records processed: {count}",
+    "synced": "Done. Records processed: {count}",
     "limitsTitle": "Paid plan limits",
     "limitsDesc": "0 means unlimited. Limits below the free plan use the free value. After the plan expires, existing items stay and keep running, but users over the free limits cannot create more.",
     "save": "Save",

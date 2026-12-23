@@ -616,7 +616,7 @@
     "lastSyncFailed": "上次读取失败：{datetime}",
     "skipped": "有 {count} 条购买记录无法识别，没有生效。更新本站后再点“立即读取购买记录”重试。",
     "neverSynced": "还没有读取过",
-    "synced": "读取成功，处理了 {count} 条新记录",
+    "synced": "读取成功，处理了 {count} 条记录",
     "limitsTitle": "付费版的上限",
     "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期后已有的内容保留并继续运行，数量超过免费版上限时不能再新建。",
     "save": "保存",
