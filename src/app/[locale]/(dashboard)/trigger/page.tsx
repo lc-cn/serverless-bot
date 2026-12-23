@@ -1,9 +1,11 @@
 import { getTranslations } from 'next-intl/server';
+import { requireAuth } from '@/lib/auth/permissions';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { MessageSquare, UserPlus, Bell } from 'lucide-react';
 
 export default async function TriggerPage() {
+  await requireAuth();
   const t = await getTranslations('Dashboard.triggerHub');
 
   const triggerTypes = [

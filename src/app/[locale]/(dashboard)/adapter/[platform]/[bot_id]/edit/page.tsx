@@ -2,6 +2,7 @@ import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { storage } from '@/lib/persistence';
+import { requireAuth, userCanAccessBot } from '@/lib/auth/permissions';
 import { BotEditForm } from '@/components/bot/bot-edit-form';
 import { adapterRegistry } from '@/core';
 import '@/adapters';
@@ -11,13 +12,14 @@ interface BotEditPageProps {
 }
 
 export default async function BotEditPage({ params }: BotEditPageProps) {
+  const session = await requireAuth();
   const { platform, bot_id } = await params;
 
   const bot = await storage.getBot(bot_id);
   const adapter = adapterRegistry.get(platform);
   const botConfigUISchema = adapter?.getBotConfigUISchema();
 
-  if (!bot) {
+  if (!bot || !userCanAccessBot(session, bot)) {
     return (
       <div className="text-center py-8">
         <h1 className="text-2xl font-bold mb-4">机器人未找到</h1>
