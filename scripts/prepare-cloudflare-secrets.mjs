@@ -37,12 +37,12 @@ const copied = {
   KV_REST_API_TOKEN: first('KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_TOKEN'),
   NEXTAUTH_SECRET_PREVIOUS: first('NEXTAUTH_SECRET'),
 };
+// 可选，但设置过就必须带上，否则用它加密的模型 API Key 读不出来
+if ('AGENTS_ENCRYPTION_KEY' in old) copied.AGENTS_ENCRYPTION_KEY = first('AGENTS_ENCRYPTION_KEY');
 const missing = Object.keys(copied).filter((name) => !copied[name]);
 if (missing.length) {
   fail(`这些变量在导出的文件里没有值：${missing.join('、')}\n没有生成任何文件。把值补进导出的文件后再运行一次。`);
 }
-const legacyKey = first('AGENTS_ENCRYPTION_KEY');
-if (legacyKey) copied.AGENTS_ENCRYPTION_KEY = legacyKey;
 
 const generated = {
   NEXTAUTH_SECRET: generate(),
