@@ -223,6 +223,7 @@
     "navRoles": "角色管理",
     "navAuthSettings": "认证设置",
     "navPlatformSettings": "平台参数",
+    "navBillingSettings": "套餐与购买",
     "navProfile": "个人设置",
     "navDiscord": "Discord 命令",
     "navQq": "QQ 设置"
@@ -254,6 +255,7 @@
     "settings": "设置",
     "auth": "认证",
     "platform": "平台参数",
+    "billing": "套餐与购买",
     "dashboard": "仪表盘"
   },
   "UnauthorizedPage": {
@@ -590,6 +592,57 @@
     "saved": "已保存",
     "saveFailed": "保存失败",
     "linkToAuth": "→ 认证设置（注册、SMTP、GitHub、Google、GitLab、Passkey）"
+  },
+  "BillingSettingsPage": {
+    "title": "套餐与购买",
+    "description": "用户在 AccessHub 购买付费版，付款后这里自动提高他的上限，到期后回到免费版。",
+    "connectionTitle": "连接 AccessHub",
+    "connectionDesc": "在 AccessHub 的“项目”里新建项目并生成凭据，通知地址填 https://你的域名/api/accesshub/events，再新建一个由该项目开通的商品。",
+    "enabled": "启用付费版",
+    "baseUrl": "AccessHub 地址",
+    "baseUrlHint": "更换地址后需要重新填写令牌和密钥。",
+    "product": "商品标识",
+    "productHint": "与 AccessHub 商品里填写的项目商品标识完全一致，区分大小写。更换后，用旧标识购买的用户会回到免费版。",
+    "token": "接口令牌",
+    "tokenHint": "以 ahp_ 开头，用来读取购买记录和购买页地址。",
+    "signingSecret": "签名密钥",
+    "signingSecretHint": "以 ahs_ 开头，用来核对购买通知是否来自 AccessHub。",
+    "keepSecret": "已保存，留空表示不修改",
+    "needProfilehub": "购买记录按 ProfileHub 账号对应到用户，请先启用 ProfileHub 登录。",
+    "openAuthSettings": "打开认证设置",
+    "openPlatformSettings": "免费版的上限在平台参数里设置",
+    "sync": "立即读取购买记录",
+    "lastSync": "上次读取：{datetime}",
+    "lastSyncFailed": "上次读取失败：{datetime}",
+    "skipped": "有 {count} 条购买记录无法识别，没有生效。更新本站后再点“立即读取购买记录”重试。",
+    "neverSynced": "还没有读取过",
+    "synced": "读取成功，处理了 {count} 条记录",
+    "limitsTitle": "付费版的上限",
+    "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期后已有的内容保留并继续运行，数量超过免费版上限时不能再新建。",
+    "save": "保存",
+    "saved": "已保存",
+    "errors": {
+      "invalid": "请检查上限，须为 0 到 100000 的整数。",
+      "invalidUrl": "AccessHub 地址须以 https:// 开头。",
+      "incomplete": "启用前请填写地址、商品标识、接口令牌和签名密钥。",
+      "disabled": "请先启用并保存。",
+      "syncFailed": "读取失败，请检查 AccessHub 地址和接口令牌。",
+      "failed": "操作失败，请稍后再试。"
+    }
+  },
+  "PlanCard": {
+    "title": "我的套餐",
+    "free": "免费版",
+    "paid": "付费版",
+    "freeDesc": "升级到付费版可以提高下面的上限。",
+    "expiresAt": "{date} 到期，到期前续费会接在后面。",
+    "expiredAt": "付费版已于 {date} 到期。已有的内容会继续运行。",
+    "unlimited": "不限",
+    "buy": "购买付费版",
+    "renew": "续费",
+    "buyHint": "请用同一个 ProfileHub 账号购买。付款后通常几分钟内到账。",
+    "linkFirst": "请先在下方绑定 ProfileHub 账号，再购买付费版。",
+    "noPurchaseUrl": "暂时无法打开购买页，请稍后再试或联系管理员。"
   },
   "SignInUpForm": {
     "chooseMethod": "选择登录方式继续",

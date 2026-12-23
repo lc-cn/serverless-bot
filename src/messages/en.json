@@ -223,6 +223,7 @@
     "navRoles": "Roles",
     "navAuthSettings": "Authentication",
     "navPlatformSettings": "Platform",
+    "navBillingSettings": "Plans",
     "navProfile": "Profile",
     "navDiscord": "Discord commands",
     "navQq": "QQ settings"
@@ -254,6 +255,7 @@
     "settings": "Settings",
     "auth": "Auth",
     "platform": "Platform",
+    "billing": "Plans",
     "dashboard": "Dashboard"
   },
   "UnauthorizedPage": {
@@ -590,6 +592,57 @@
     "saved": "Saved",
     "saveFailed": "Save failed",
     "linkToAuth": "→ Authentication (sign-up, SMTP, GitHub, Google, GitLab, Passkeys)"
+  },
+  "BillingSettingsPage": {
+    "title": "Plans and purchases",
+    "description": "Users buy the paid plan in AccessHub. Their limits go up once payment is confirmed and return to the free plan when it expires.",
+    "connectionTitle": "Connect AccessHub",
+    "connectionDesc": "In AccessHub, create a project and generate its credentials, set the notification address to https://your-domain/api/accesshub/events, then create a product that the project provides.",
+    "enabled": "Enable the paid plan",
+    "baseUrl": "AccessHub address",
+    "baseUrlHint": "If you change the address, enter the token and secret again.",
+    "product": "Product identifier",
+    "productHint": "Must match the project product identifier in AccessHub exactly, including case. If you change it, users who bought under the old identifier return to the free plan.",
+    "token": "API token",
+    "tokenHint": "Starts with ahp_. Used to read purchases and the purchase page address.",
+    "signingSecret": "Signing secret",
+    "signingSecretHint": "Starts with ahs_. Used to check that purchase notices come from AccessHub.",
+    "keepSecret": "Saved. Leave empty to keep it",
+    "needProfilehub": "Purchases are matched to users by their ProfileHub account, so enable ProfileHub sign-in first.",
+    "openAuthSettings": "Open authentication settings",
+    "openPlatformSettings": "Free plan limits are in platform settings",
+    "sync": "Read purchases now",
+    "lastSync": "Last read: {datetime}",
+    "lastSyncFailed": "Last read failed: {datetime}",
+    "skipped": "{count} purchase records could not be read and have not taken effect. Update this site, then read purchases again.",
+    "neverSynced": "Not read yet",
+    "synced": "Done. Records processed: {count}",
+    "limitsTitle": "Paid plan limits",
+    "limitsDesc": "0 means unlimited. Limits below the free plan use the free value. After the plan expires, existing items stay and keep running, but users over the free limits cannot create more.",
+    "save": "Save",
+    "saved": "Saved",
+    "errors": {
+      "invalid": "Check the limits. Each must be a whole number from 0 to 100000.",
+      "invalidUrl": "The AccessHub address must start with https://.",
+      "incomplete": "Enter the address, product identifier, API token and signing secret before enabling.",
+      "disabled": "Enable and save first.",
+      "syncFailed": "Could not read purchases. Check the AccessHub address and API token.",
+      "failed": "Something went wrong. Try again later."
+    }
+  },
+  "PlanCard": {
+    "title": "My plan",
+    "free": "Free",
+    "paid": "Paid",
+    "freeDesc": "Upgrade to the paid plan to raise the limits below.",
+    "expiresAt": "Expires {date}. Renewing earlier adds to the end.",
+    "expiredAt": "The paid plan expired {date}. Your existing items keep running.",
+    "unlimited": "Unlimited",
+    "buy": "Buy the paid plan",
+    "renew": "Renew",
+    "buyHint": "Use the same ProfileHub account to buy. Your plan usually updates within a few minutes of payment.",
+    "linkFirst": "Link your ProfileHub account below before buying the paid plan.",
+    "noPurchaseUrl": "The purchase page is unavailable. Try again later or contact the administrator."
   },
   "SignInUpForm": {
     "chooseMethod": "Choose a sign-in method",

@@ -1,5 +1,7 @@
 import type { Step } from '@/types';
+import { getPaidLimits } from '@/lib/billing/plan';
 import { allowFlowRequest, type FlowRequestKind } from '@/lib/security/rate-limit';
+import type { UserLimitKey } from '@/lib/security/user-limit-keys';
 import type { JobContext } from './types';
 
 const LABEL: Record<FlowRequestKind, string> = {
@@ -8,14 +10,21 @@ const LABEL: Record<FlowRequestKind, string> = {
   bot: '机器人操作',
 };
 
+const PAID_KEY = {
+  api: 'callApiPerMinutePerUser',
+  ai: 'aiRequestsPerMinutePerUser',
+  bot: 'botActionsPerMinutePerUser',
+} as const satisfies Record<FlowRequestKind, UserLimitKey>;
+
 export class FlowRateError extends Error {}
 
 /** 流程向外发请求前调用；用户这一分钟的次数用完时抛错 */
 export async function takeFlowRequest(kind: FlowRequestKind, context: JobContext): Promise<void> {
-  const limit = context.platform?.perMinute[kind] ?? 0;
-  if (limit === 0) return;
+  if (!context.platform) return;
   // 没有归属的机器人按流程的归属计数，全局流程共用一份
   const payer = context.bot.ownerId || context.flow.ownerId || 'global';
+  const limit = (await getPaidLimits(payer))?.[PAID_KEY[kind]] ?? context.platform.perMinute[kind];
+  if (limit === 0) return;
   if (!(await allowFlowRequest(kind, payer, limit))) {
     throw new FlowRateError(`${LABEL[kind]}每分钟最多 ${limit} 次，请稍后再试`);
   }

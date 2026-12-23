@@ -9,17 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Loader2 } from 'lucide-react';
 import type { PlatformSettings } from '@/lib/platform-settings';
-
-const LIMIT_KEYS = [
-  'maxBotsPerUser',
-  'maxFlowsPerUser',
-  'maxTriggersPerUser',
-  'maxJobsPerUser',
-  'maxScheduledTasksPerUser',
-  'callApiPerMinutePerUser',
-  'aiRequestsPerMinutePerUser',
-  'botActionsPerMinutePerUser',
-] as const;
+import { USER_LIMIT_KEYS } from '@/lib/security/user-limit-keys';
 
 export function PlatformSettingsClient() {
   const t = useTranslations('PlatformSettingsPage');
@@ -283,7 +273,7 @@ export function PlatformSettingsClient() {
           <CardDescription>{t('limitsDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          {LIMIT_KEYS.map((key) => (
+          {USER_LIMIT_KEYS.map((key) => (
             <div key={key} className="space-y-2">
               <Label htmlFor={key}>{t(key)}</Label>
               <Input

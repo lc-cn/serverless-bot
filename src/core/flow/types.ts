@@ -7,7 +7,7 @@ export interface FlowPlatformRuntimeOptions {
   stopAfterFirstMatchGlobal: boolean;
   callApiDefaultTimeoutMs: number;
   callApiMaxTimeoutMs: number | null;
-  /** 每个用户每分钟的请求上限，0 表示不限 */
+  /** 免费版用户每分钟的请求上限，0 表示不限 */
   perMinute: Record<FlowRequestKind, number>;
   llmAgentMaxToolRounds: number;
 }

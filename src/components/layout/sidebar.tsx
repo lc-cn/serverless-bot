@@ -28,6 +28,7 @@ import {
   Rocket,
   KeyRound,
   SlidersHorizontal,
+  CreditCard,
 } from 'lucide-react';
 
 interface NavItem {
@@ -163,6 +164,12 @@ export function SidebarNav({
             icon: <SlidersHorizontal className="size-4 shrink-0" />,
             permission: 'system:platform_settings',
           },
+          {
+            href: '/settings/billing',
+            labelKey: 'navBillingSettings',
+            icon: <CreditCard className="size-4 shrink-0" />,
+            permission: 'system:platform_settings',
+          },
         ],
       },
       {
@@ -273,6 +280,7 @@ const segmentLabelKeys = [
   'settings',
   'auth',
   'platform',
+  'billing',
 ] as const;
 
 export function Breadcrumb({ className }: { className?: string }) {
