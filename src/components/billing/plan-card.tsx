@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getPurchaseUrl } from '@/lib/billing/accesshub-events';
 import { getAccessHubSettings } from '@/lib/billing/accesshub-settings';
-import { getPlanExpiresAt } from '@/lib/billing/plan';
+import { getPaidLimits, getPlanExpiresAt } from '@/lib/billing/plan';
 import { storage } from '@/lib/persistence';
 import type { OwnedResource } from '@/lib/persistence/data';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -28,17 +28,18 @@ export async function PlanCard({ userId, linked }: { userId: string; linked: boo
   const settings = await getAccessHubSettings();
   if (!settings.enabled) return null;
 
-  const [t, tp, locale, expiresAt, free, purchaseUrl, used] = await Promise.all([
+  const [t, tp, locale, expiresAt, paidLimits, free, purchaseUrl, used] = await Promise.all([
     getTranslations('PlanCard'),
     getTranslations('PlatformSettingsPage'),
     getLocale(),
     getPlanExpiresAt(userId),
+    getPaidLimits(userId),
     getPlatformSettings(),
     getPurchaseUrl(),
     Promise.all(COUNTS.map(([resource]) => storage.countOwned(resource, userId))),
   ]);
-  const paid = expiresAt !== null && expiresAt > Date.now();
-  const limits = paid ? settings.limits : free;
+  const paid = paidLimits !== null;
+  const limits = paidLimits ?? free;
   const max = (key: UserLimitKey) => (limits[key] === 0 ? t('unlimited') : String(limits[key]));
   const date =
     expiresAt !== null &&

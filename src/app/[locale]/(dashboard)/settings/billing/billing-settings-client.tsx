@@ -21,7 +21,7 @@ interface View {
     hasToken: boolean;
     hasSigningSecret: boolean;
   };
-  sync: { at: number; ok: boolean } | null;
+  sync: { at: number; ok: boolean; skipped: number } | null;
   profilehubReady: boolean;
 }
 
@@ -148,9 +148,14 @@ export function BillingSettingsClient() {
           </div>
           {field('baseUrl', { placeholder: 'https://accesshub.example.com' })}
           {field('product')}
-          {field('token', { type: 'password', placeholder: savedPlaceholder(view.settings.hasToken) })}
+          {field('token', {
+            type: 'password',
+            autoComplete: 'new-password',
+            placeholder: savedPlaceholder(view.settings.hasToken),
+          })}
           {field('signingSecret', {
             type: 'password',
+            autoComplete: 'new-password',
             placeholder: savedPlaceholder(view.settings.hasSigningSecret),
           })}
           {view.settings.enabled && (
@@ -165,6 +170,11 @@ export function BillingSettingsClient() {
                     })
                   : t('neverSynced')}
               </span>
+              {view.sync && view.sync.skipped > 0 && (
+                <p className="w-full text-sm text-destructive">
+                  {t('skipped', { count: view.sync.skipped })}
+                </p>
+              )}
             </div>
           )}
         </CardContent>

@@ -59,6 +59,12 @@ afterAll(() => {
 
 beforeEach(async () => {
   vi.unstubAllGlobals();
+  const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
+  // 免费版每项 1，付费版每项 9
+  await savePlatformSettings({
+    ...DEFAULT_PLATFORM_SETTINGS,
+    ...(Object.fromEntries(Object.keys(PAID).map((k) => [k, 1])) as typeof PAID),
+  });
   state.user = { id: 'admin', permissions: ['system:platform_settings'] };
   await db.execute('DELETE FROM accesshub_purchases');
   await db.execute("DELETE FROM platform_settings WHERE id = 'accesshub_sync'");
@@ -186,6 +192,13 @@ describe('购买通知', () => {
 });
 
 describe('付费版上限生效的位置', () => {
+  it('不会低于免费版', async () => {
+    const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
+    await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxBotsPerUser: 0, maxFlowsPerUser: 50, maxJobsPerUser: 1 });
+    await push(event());
+    expect(await plan.getPaidLimits('alice')).toMatchObject({ maxBotsPerUser: 0, maxFlowsPerUser: 50, maxJobsPerUser: 9 });
+  });
+
   it('创建数量', async () => {
     const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
     await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxJobsPerUser: 1 });
@@ -247,6 +260,13 @@ describe('定时读取', () => {
     expect(await events.syncPurchases()).toBe(0);
     expect(urls.map((u) => new URL(u).searchParams.get('after'))).toEqual(['0', '1', '2']);
 
+    expect((await settings.getAccessHubSync())?.skipped).toBe(1);
+
+    // 手动读取时从头重试跳过的事件
+    vi.stubGlobal('fetch', async (url: string) => (url.includes('after=0&') ? page([event()], 2) : page([], 2)));
+    expect(await events.syncPurchases({ retrySkipped: true })).toBe(1);
+    expect(await settings.getAccessHubSync()).toMatchObject({ skipped: 0, cursor: 2 });
+
     await settings.saveAccessHubSettings({ ...FORM, token: 'ahp_new' });
     vi.stubGlobal('fetch', async (url: string) => {
       expect(url).toContain('after=0&');
@@ -286,6 +306,17 @@ describe('设置接口', () => {
     expect(await put({ ...blank, baseUrl: 'https://other.test' })).toMatchObject({ status: 400, body: { error: 'incomplete' } });
     expect(await put({ ...FORM, baseUrl: 'http://other.test' })).toMatchObject({ status: 400, body: { error: 'invalidUrl' } });
     expect(await put({ ...FORM, limits: { ...PAID, maxBotsPerUser: null } })).toMatchObject({ status: 400, body: { error: 'invalid' } });
+  });
+
+  it('留空时以数据库里的令牌为准，不用缓存', async () => {
+    await settings.getAccessHubSettings();
+    // 另一个实例刚换了令牌
+    const { sealString } = await import('@/lib/crypto/secret-box');
+    await db.execute("UPDATE platform_settings SET settings_json = ? WHERE id = 'accesshub'", [
+      JSON.stringify(settings.mapAccessHubSecrets({ ...FORM, token: 'ahp_other' }, sealString)),
+    ]);
+    expect((await put({ ...FORM, token: '', signingSecret: '' })).status).toBe(200);
+    expect((await settings.readAccessHubSettings()).token).toBe('ahp_other');
   });
 
   it('没有平台设置权限时拒绝', async () => {

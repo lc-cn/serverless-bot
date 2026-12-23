@@ -89,15 +89,20 @@ async function request(settings: AccessHubSettings, path: string): Promise<Recor
 
 const MAX_PAGES = 20;
 
-/** 读取推送期间遗漏的事件，返回处理的条数 */
-export async function syncPurchases(): Promise<number> {
+/**
+ * 读取推送期间遗漏的事件，返回处理的条数。
+ * retrySkipped：之前有跳过的事件时从头读取
+ */
+export async function syncPurchases({ retrySkipped = false } = {}): Promise<number> {
   const settings = await getAccessHubSettings();
   if (!settings.enabled) return 0;
   const source = createHash('sha256')
     .update(`${settings.baseUrl}\n${settings.token}`)
     .digest('base64url');
   const last = await getAccessHubSync();
-  let cursor = last?.source === source ? last.cursor : 0;
+  const resume = last?.source === source && !(retrySkipped && last.skipped > 0);
+  let cursor = resume ? last.cursor : 0;
+  let skipped = resume ? last.skipped : 0;
   let count = 0;
   try {
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -107,17 +112,18 @@ export async function syncPurchases(): Promise<number> {
         .parse(body);
       for (const event of events) {
         if ((await recordPurchaseEvent(event)) === 'invalid') {
-          // 跳过，不让一条坏事件挡住其他用户
+          // 跳过，不让一条坏事件挡住其他用户；设置页会显示条数
+          skipped += 1;
           console.error('[accesshub] 无法识别的购买事件', (event as { id?: unknown } | null)?.id);
         }
       }
       count += events.length;
       cursor = nextCursor;
-      await saveAccessHubSync({ source, cursor, at: Date.now(), ok: true });
+      await saveAccessHubSync({ source, cursor, at: Date.now(), ok: true, skipped });
       if (!hasMore) break;
     }
   } catch (error) {
-    await saveAccessHubSync({ source, cursor, at: Date.now(), ok: false });
+    await saveAccessHubSync({ source, cursor, at: Date.now(), ok: false, skipped });
     throw error;
   }
   return count;

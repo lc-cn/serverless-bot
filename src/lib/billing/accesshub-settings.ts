@@ -94,6 +94,11 @@ function openOrEmpty(value: string, context: string): string {
 
 export async function getAccessHubSettings(): Promise<AccessHubSettings> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.value;
+  return readAccessHubSettings();
+}
+
+/** 不经过缓存。修改设置前用它，避免把别的实例刚保存的令牌改回去 */
+export async function readAccessHubSettings(): Promise<AccessHubSettings> {
   const stored = await readRow(ACCESSHUB_SETTINGS_ID);
   const value = stored
     ? mapAccessHubSecrets(accessHubSettingsSchema.parse(JSON.parse(stored)), openOrEmpty)
@@ -113,6 +118,8 @@ export interface AccessHubSync {
   cursor: number;
   at: number;
   ok: boolean;
+  /** 无法识别而跳过的事件数，手动读取时会从头重试 */
+  skipped: number;
 }
 
 export async function getAccessHubSync(): Promise<AccessHubSync | null> {

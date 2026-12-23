@@ -6,6 +6,7 @@ import {
   accessHubSettingsSchema,
   getAccessHubSettings,
   getAccessHubSync,
+  readAccessHubSettings,
   saveAccessHubSettings,
 } from '@/lib/billing/accesshub-settings';
 import { clearPlanCache } from '@/lib/billing/plan';
@@ -17,7 +18,7 @@ async function view() {
   const profilehub = (await getAuthSettings()).providers.profilehub;
   return {
     settings: { ...settings, hasToken: Boolean(token), hasSigningSecret: Boolean(signingSecret) },
-    sync: sync && { at: sync.at, ok: sync.ok },
+    sync: sync && { at: sync.at, ok: sync.ok, skipped: sync.skipped },
     profilehubReady: Boolean(profilehub.enabled && profilehub.baseUrl?.trim()),
   };
 }
@@ -48,7 +49,7 @@ export async function PUT(req: NextRequest) {
 
   const parsed = accessHubSettingsSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail('invalid');
-  const current = await getAccessHubSettings();
+  const current = await readAccessHubSettings();
   const input = parsed.data;
   const baseUrl = input.baseUrl.trim() ? normalizeBaseUrl(input.baseUrl) : '';
   if (baseUrl === null) return fail('invalidUrl');
@@ -76,7 +77,7 @@ export async function POST() {
   if (error) return error;
   if (!(await getAccessHubSettings()).enabled) return fail('disabled');
   try {
-    const count = await syncPurchases();
+    const count = await syncPurchases({ retrySkipped: true });
     return NextResponse.json({ ...(await view()), count });
   } catch (e) {
     console.error('[accesshub] 读取购买记录失败', e);
