@@ -177,13 +177,15 @@ function placeholderEnd(source: string, start: number): number {
  */
 export function isJoinedText(source: string, result: unknown, context: JobContext): boolean {
   if (result !== undefined && typeof result !== 'number') return false;
+  // 逻辑判断和取下标不是拼接
+  if (/&&|\|\||\}\[/.test(source)) return false;
   const placeholders = source.match(/\$\{[^}]+\}/g) ?? [];
   if (placeholders.length < 2) return false;
   if (!/^[\s\-|/&^*%~.,:()[\]]*$/.test(source.replace(/\$\{[^}]+\}/g, ''))) return false;
   const values = placeholders.map((p) => resolvePlaceholder(p.slice(2, -1).trim(), context));
   return (
     values.every((v) => v === null || typeof v !== 'object') &&
-    values.some((v) => typeof v === 'string' && Number.isNaN(Number(v)))
+    values.some((v) => typeof v === 'string' && typeof literalFromText(v) === 'string')
   );
 }
 
