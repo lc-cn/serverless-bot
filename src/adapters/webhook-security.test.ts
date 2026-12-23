@@ -125,6 +125,14 @@ describe('事件 ID', () => {
     ],
   ];
 
+  it('微信同一秒的两条模板消息回执不会互相覆盖', async () => {
+    const receipt = (MsgID: string) => ({
+      MsgType: 'event', FromUserName: 'u', CreateTime: '1', Event: 'TEMPLATESENDJOBFINISH', MsgID,
+    });
+    const a = new WechatMpAdapter();
+    expect((await a.parseEvent('b', receipt('1'), {}))?.id).not.toBe((await a.parseEvent('b', receipt('2'), {}))?.id);
+  });
+
   it.each(cases)('%s：重发时相同，新事件不同', async (_name, adapter, a, b) => {
     const id = async (raw: unknown) => (await adapter.parseEvent('b', raw, {}))?.id;
     const first = await id(a);

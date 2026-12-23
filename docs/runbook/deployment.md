@@ -142,7 +142,7 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 
 1. **`WEBHOOK_MAX_DURATION_SEC`**（默认 `60`，上限 `300`）：[`/api/webhook/...`](../../src/app/api/webhook/[platform]/[bot_id]/route.ts) 与 [`/api/chat/send`](../../src/app/api/chat/send/route.ts) 的 **`maxDuration`**。
 2. **`FLOW_PROCESS_BUDGET_MS`**：非 0 时，`FlowProcessor` 在步骤前与 `delay` 步骤中 respect **软截止**（超时则停止后续步骤并记录原因）。
-3. **异步入队**：设置 **`WEBHOOK_FLOW_ASYNC=1`**（或 `true`）后，Webhook 在校验与解析成功后 **将事件 JSON 推入 Redis/内存列表**（键 `flow:webhook:queue`）。默认在入队前对 `event.id` 做 **NX 去重**（**`WEBHOOK_FLOW_DEDUPE_TTL_SEC`**，默认 86400s）。若设 **`WEBHOOK_FLOW_DEDUPE_ON_SUCCESS_ONLY=1`**，则仅在 **Flow 成功结束后** 写入去重键，入口与 worker 会跳过已成功的事件；失败的事件可由 IM 侧用同一 `event.id` 重新投递（并发重复入队仍可能同时执行，由业务权衡）。同步模式也按同样规则去重；多实例部署须配置 Redis，内存 KV 只在单个进程内有效。  
+3. **异步入队**：设置 **`WEBHOOK_FLOW_ASYNC=1`**（或 `true`）后，Webhook 在校验与解析成功后 **将事件 JSON 推入 Redis/内存列表**（键 `flow:webhook:queue`）。默认在处理前对 `event.id` 做 **NX 占用**（330 秒租约），处理或入队完成后写入长期去重标记（**`WEBHOOK_FLOW_DEDUPE_TTL_SEC`**，默认 86400s）；处理期间的重发返回 `503`（微信返回 `success`）。若设 **`WEBHOOK_FLOW_DEDUPE_ON_SUCCESS_ONLY=1`**，则仅在 **Flow 成功结束后** 写入去重键，入口与 worker 会跳过已成功的事件；失败的事件可由 IM 侧用同一 `event.id` 重新投递（并发重复入队仍可能同时执行，由业务权衡）。同步模式也按同样规则去重；多实例部署须配置 Redis，内存 KV 只在单个进程内有效。  
    需由 **Cron / QStash** 等定期请求：  
    - **`POST /api/internal/flow-queue/worker`**（处理主队列 + 将到期延时重试并入队）  
    - 请求头：**`x-flow-worker-secret: <FLOW_WORKER_SECRET>`**（生产 **必填**）。  

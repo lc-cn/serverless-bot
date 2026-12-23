@@ -356,7 +356,12 @@ export function getKvRedis(): KvRedisLike {
   const rest = resolveKvRestConfig();
 
   if (rest && !forceMemory) {
-    const redis = new Redis({ url: rest.url, token: rest.token });
+    // 关闭自动反序列化：否则 lpop 等会把 JSON 队列项变成对象，读出来成为 "[object Object]"；解码由适配器负责
+    const redis = new Redis({
+      url: rest.url,
+      token: rest.token,
+      automaticDeserialization: false,
+    });
     _kv = new UpstashKvAdapter(redis);
     _backend = 'redis-rest';
   } else {
@@ -370,6 +375,12 @@ export function getKvRedis(): KvRedisLike {
   }
 
   return _kv;
+}
+
+/** 仅供测试：丢弃单例，让下次调用按当前环境变量重建 */
+export function resetKvForTests(): void {
+  _kv = null;
+  _backend = null;
 }
 
 export function getKvBackendKind(): KvBackendKind {

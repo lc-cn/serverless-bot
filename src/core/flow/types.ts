@@ -44,6 +44,8 @@ export interface JobResult {
   executed: boolean;
   steps: StepResult[];
   error?: string;
+  /** 因配置问题没有运行（如 Job 被停用或删除），重试也不会成功 */
+  configError?: boolean;
   duration: number;
 }
 
@@ -58,5 +60,7 @@ export interface FlowExecutionResult {
   error?: string;
   /** 执行预算在开始前就已用完，本流程没有机会运行 */
   budgetExceeded?: boolean;
+  /** 因流程配置不完整没有运行，重试也不会成功 */
+  configError?: boolean;
   duration: number;
 }

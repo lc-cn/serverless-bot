@@ -235,6 +235,7 @@ export class FlowProcessor {
           executed: false,
           jobs: [],
           error: '流程已设为绑定 Agent，但未配置 Agent',
+          configError: true,
           duration: Date.now() - startTime,
         };
       }
@@ -266,6 +267,7 @@ export class FlowProcessor {
         executed: false,
         jobs: [],
         error: '流程未关联任何步骤流水线',
+        configError: true,
         duration: Date.now() - startTime,
       };
     }
@@ -281,6 +283,7 @@ export class FlowProcessor {
           executed: false,
           steps: [],
           error: `Job not found: ${jobId}`,
+          configError: true,
           duration: 0,
         });
         continue;
