@@ -16,8 +16,8 @@ export default async function BillingSettingsPage() {
       </div>
       <Tabs defaultValue="accesshub" className="space-y-6">
         <TabsList>
-          <TabsTrigger value="accesshub">AccessHub 订阅与配额</TabsTrigger>
-          <TabsTrigger value="managed-llm">内置 Claude 模型 &amp; Ultra $200 额度池</TabsTrigger>
+          <TabsTrigger value="accesshub">{t('tabPlans')}</TabsTrigger>
+          <TabsTrigger value="managed-llm">{t('tabBuiltInAi')}</TabsTrigger>
         </TabsList>
         <TabsContent value="accesshub">
           <BillingSettingsClient />

@@ -222,8 +222,8 @@ export default function EditAgentPage() {
                     </SelectTrigger>
                     <SelectContent>
                       {managedModels.map((m) => (
-                        <SelectItem key={m.ref} value={m.ref}>
-                          [内置 Claude] {m.displayName} ({m.id}){!m.accessible ? ' · 需订阅' : ''}
+                        <SelectItem key={m.ref} value={m.ref} disabled={!m.accessible && m.ref !== configuredModelId}>
+                          {t(m.accessible ? 'builtInModel' : 'builtInModelLocked', { name: m.displayName })}
                         </SelectItem>
                       ))}
                       {catalogModels.map((m) => (

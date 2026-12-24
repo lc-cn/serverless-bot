@@ -1,10 +1,11 @@
-import type {
-  ChatMessage,
-  LlmChatRequest,
-  LlmChatResult,
-  LlmTokenUsage,
-  LlmToolCall,
-  LlmVendorAdapter,
+import {
+  LlmHttpError,
+  type ChatMessage,
+  type LlmChatRequest,
+  type LlmChatResult,
+  type LlmTokenUsage,
+  type LlmToolCall,
+  type LlmVendorAdapter,
 } from '../types';
 import { safeFetch } from '@/lib/net/safe-fetch';
 import type { LlmVendorHttpOptions } from '../vendor-http-options';
@@ -67,7 +68,12 @@ function convertMessages(messages: ChatMessage[]) {
       if (m.content && m.content.trim()) parts.push({ text: m.content });
       for (const tc of m.tool_calls) {
         if (!tc || typeof tc !== 'object') continue;
-        const o = tc as { id?: string; function?: { name?: string; arguments?: unknown } };
+        const o = tc as {
+          id?: string;
+          function?: { name?: string; arguments?: unknown };
+          extra_content?: { google?: { thought_signature?: string } };
+        };
+        const signature = o.extra_content?.google?.thought_signature;
         const name = o.function?.name ? String(o.function.name) : '';
         if (name) {
           if (o.id) toolNameByCallId.set(String(o.id), name);
@@ -76,6 +82,7 @@ function convertMessages(messages: ChatMessage[]) {
               name,
               args: safeJsonObject(o.function?.arguments),
             },
+            ...(signature ? { thoughtSignature: signature } : {}),
           });
         }
       }
@@ -92,10 +99,11 @@ function convertMessages(messages: ChatMessage[]) {
       } catch {
         responseObj = { result: m.content };
       }
-      contents.push({
-        role: 'user',
-        parts: [{ functionResponse: { name, response: responseObj } }],
-      });
+      const part = { functionResponse: { name, response: responseObj } };
+      // 同一轮的工具结果要放在一条消息里
+      const prev = contents[contents.length - 1];
+      if (prev?.parts[0]?.functionResponse) prev.parts.push(part);
+      else contents.push({ role: 'user', parts: [part] });
       continue;
     }
 
@@ -190,6 +198,7 @@ export class GeminiAdapter implements LlmVendorAdapter {
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
+        if (!response.ok) throw new LlmHttpError(response.status, text.slice(0, 200) || response.statusText);
         throw new Error(`Gemini response not JSON: ${text.slice(0, 200)}`);
       }
 
@@ -198,7 +207,7 @@ export class GeminiAdapter implements LlmVendorAdapter {
           typeof data === 'object' && data && 'error' in data
             ? String((data as { error?: { message?: string } }).error?.message || response.statusText)
             : response.statusText;
-        throw new Error(`LLM HTTP ${response.status}: ${errMsg}`);
+        throw new LlmHttpError(response.status, errMsg);
       }
 
       const payload = data as {
@@ -206,6 +215,8 @@ export class GeminiAdapter implements LlmVendorAdapter {
           content?: {
             parts?: Array<{
               text?: string;
+              thought?: boolean;
+              thoughtSignature?: string;
               functionCall?: { name?: string; args?: unknown };
             }>;
           };
@@ -214,6 +225,7 @@ export class GeminiAdapter implements LlmVendorAdapter {
         usageMetadata?: {
           promptTokenCount?: number;
           candidatesTokenCount?: number;
+          thoughtsTokenCount?: number;
           cachedContentTokenCount?: number;
         };
       };
@@ -224,6 +236,7 @@ export class GeminiAdapter implements LlmVendorAdapter {
       let callIdx = 0;
 
       for (const part of candidate?.content?.parts ?? []) {
+        if (part.thought) continue;
         if (typeof part.text === 'string') {
           textParts.push(part.text);
         } else if (part.functionCall?.name) {
@@ -232,15 +245,22 @@ export class GeminiAdapter implements LlmVendorAdapter {
             id: `gemini_call_${callIdx}_${part.functionCall.name}`,
             name: part.functionCall.name,
             arguments: JSON.stringify(part.functionCall.args ?? {}),
+            ...(part.thoughtSignature
+              ? { extra_content: { google: { thought_signature: part.thoughtSignature } } }
+              : {}),
           });
         }
       }
 
+      // promptTokenCount 含缓存部分；思考按输出计费
+      const cached = Number(payload.usageMetadata?.cachedContentTokenCount ?? 0);
       const usage: LlmTokenUsage | undefined = payload.usageMetadata
         ? {
-            inputTokens: Number(payload.usageMetadata.promptTokenCount ?? 0),
-            outputTokens: Number(payload.usageMetadata.candidatesTokenCount ?? 0),
-            cacheReadTokens: Number(payload.usageMetadata.cachedContentTokenCount ?? 0),
+            inputTokens: Math.max(0, Number(payload.usageMetadata.promptTokenCount ?? 0) - cached),
+            outputTokens:
+              Number(payload.usageMetadata.candidatesTokenCount ?? 0) +
+              Number(payload.usageMetadata.thoughtsTokenCount ?? 0),
+            cacheReadTokens: cached,
           }
         : undefined;
 

@@ -1,16 +1,22 @@
-import type {
-  ChatMessage,
-  LlmChatRequest,
-  LlmChatResult,
-  LlmTokenUsage,
-  LlmToolCall,
-  LlmVendorAdapter,
+import {
+  LlmHttpError,
+  type ChatMessage,
+  type LlmChatRequest,
+  type LlmChatResult,
+  type LlmTokenUsage,
+  type LlmToolCall,
+  type LlmVendorAdapter,
 } from '../types';
 import { safeFetch } from '@/lib/net/safe-fetch';
 import type { LlmVendorHttpOptions } from '../vendor-http-options';
 
 const DEFAULT_ANTHROPIC_BASE = 'https://api.anthropic.com/v1';
 const DEFAULT_ANTHROPIC_VERSION = '2023-06-01';
+
+/** Opus 4.7 起和 5 代模型不接受 temperature、top_p 和固定的思考预算，改用 effort */
+function usesEffort(model: string): boolean {
+  return /claude-(?:opus-4-[78]|(?:opus|sonnet|haiku|fable|mythos)-[5-9])(?!\d)/.test(model);
+}
 
 function normalizeBaseUrl(url: string): string {
   const trimmed = url.trim().replace(/\/+$/, '');
@@ -197,10 +203,19 @@ export class AnthropicAdapter implements LlmVendorAdapter {
 
   async chat(req: LlmChatRequest): Promise<LlmChatResult> {
     const url = buildMessagesUrl(req.baseUrl, req.vendorHttp);
-    const { system, messages } = convertMessages(req.messages, req.promptCaching === true);
+    const { system, messages } = convertMessages(
+      // 这个接口没有 JSON 模式
+      req.jsonMode
+        ? [...req.messages, { role: 'system', content: '只输出一个合法的 JSON，不要加任何说明或代码块标记。' }]
+        : req.messages,
+      req.promptCaching === true,
+    );
+    const effort = usesEffort(req.model);
+    // 旧模型在工具调用中途继续思考时，要求带回之前的思考内容；这里没有保存，所以不再思考
+    const inToolLoop = req.messages.some((m) => m.role === 'tool');
 
     const thinkingBudget =
-      req.thinkingBudgetTokens && req.thinkingBudgetTokens > 0
+      !effort && !inToolLoop && req.thinkingBudgetTokens && req.thinkingBudgetTokens > 0
         ? Math.floor(req.thinkingBudgetTokens)
         : undefined;
 
@@ -217,7 +232,10 @@ export class AnthropicAdapter implements LlmVendorAdapter {
     };
     if (system !== undefined) body.system = system;
 
-    if (thinkingBudget) {
+    if (effort) {
+      if (req.thinkingBudgetTokens) body.thinking = { type: 'adaptive' };
+      if (req.reasoningEffort) body.output_config = { effort: req.reasoningEffort };
+    } else if (thinkingBudget) {
       body.thinking = { type: 'enabled', budget_tokens: thinkingBudget };
     } else {
       if (req.temperature !== undefined) body.temperature = req.temperature;
@@ -269,6 +287,7 @@ export class AnthropicAdapter implements LlmVendorAdapter {
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
+        if (!response.ok) throw new LlmHttpError(response.status, text.slice(0, 200) || response.statusText);
         throw new Error(`Anthropic response not JSON: ${text.slice(0, 200)}`);
       }
 
@@ -277,7 +296,7 @@ export class AnthropicAdapter implements LlmVendorAdapter {
           typeof data === 'object' && data && 'error' in data
             ? String((data as { error?: { message?: string } }).error?.message || response.statusText)
             : response.statusText;
-        throw new Error(`LLM HTTP ${response.status}: ${errMsg}`);
+        throw new LlmHttpError(response.status, errMsg);
       }
 
       const payload = data as {

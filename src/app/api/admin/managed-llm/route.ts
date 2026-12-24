@@ -1,23 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import {
-  clearManagedLlmCache,
-  getManagedLlmSettings,
   managedLlmSettingsSchema,
   readManagedLlmSettings,
   saveManagedLlmSettings,
 } from '@/lib/billing/managed-llm-settings';
-import {
-  getCurrentBillingMonth,
-  getPlatformPoolStats,
-} from '@/lib/billing/credits';
-import { getLlmAdapterByProtocol } from '@/llm/registry';
-import { parseVendorProfileExtraJson } from '@/llm/vendor-http-options';
+import { writeAuditLog } from '@/lib/audit';
+import { getPlatformPoolStats } from '@/lib/billing/credits';
+import { callManagedModel } from '@/lib/billing/managed-chat';
+import { getCurrentBillingMonth } from '@/lib/billing/usage-totals';
 
 async function buildView() {
-  const { apiKey, ...rest } = await getManagedLlmSettings();
+  const { apiKey, ...rest } = await readManagedLlmSettings();
   const billingMonth = getCurrentBillingMonth();
-  const stats = await getPlatformPoolStats(rest.providerId, billingMonth);
+  const stats = await getPlatformPoolStats(billingMonth);
   return {
     settings: {
       ...rest,
@@ -46,7 +42,7 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
-  const { error } = await apiRequirePermission('system:platform_settings');
+  const { error, session } = await apiRequirePermission('system:platform_settings');
   if (error) return error;
 
   const raw = await req.json().catch(() => null);
@@ -71,6 +67,13 @@ export async function PUT(req: NextRequest) {
   }
 
   const nextBaseUrl = input.apiBaseUrl.trim().replace(/\/+$/, '');
+  // 密钥随请求发出，只允许 HTTPS
+  if (nextBaseUrl && !(URL.canParse(nextBaseUrl) && new URL(nextBaseUrl).protocol === 'https:')) {
+    return NextResponse.json({ error: 'invalidUrl' }, { status: 400 });
+  }
+  if (new Set(input.models.map((m) => m.id)).size !== input.models.length) {
+    return NextResponse.json({ error: 'duplicateModel' }, { status: 400 });
+  }
   const moved = Boolean(current.apiBaseUrl) && nextBaseUrl !== current.apiBaseUrl;
   const nextApiKey = input.apiKey.trim() || (moved ? '' : current.apiKey);
 
@@ -83,11 +86,20 @@ export async function PUT(req: NextRequest) {
     apiBaseUrl: nextBaseUrl,
     apiKey: nextApiKey,
   });
-  clearManagedLlmCache();
+  // 高级设置里可能写了密钥，不记进日志
+  const { apiKey: _key, extraJson: _extra, ...payload } = input;
+  await writeAuditLog({
+    actorUserId: session!.user.id,
+    action: 'managed_llm.update',
+    entityType: 'platform_settings',
+    entityId: 'managed_llm',
+    payload: { ...payload, apiBaseUrl: nextBaseUrl },
+    request: req,
+  });
   return NextResponse.json(await buildView());
 }
 
-/** 测试内置 Claude 池上游连通性 */
+/** 用已保存的设置试一下 */
 export async function POST(req: NextRequest) {
   const { error } = await apiRequirePermission('system:platform_settings');
   if (error) return error;
@@ -108,16 +120,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const adapter = getLlmAdapterByProtocol(settings.protocol);
     const started = Date.now();
-    const res = await adapter.chat({
-      apiKey: settings.apiKey,
-      baseUrl: settings.apiBaseUrl,
-      model: targetModel.upstreamModel,
+    const res = await callManagedModel(settings, targetModel, {
       messages: [{ role: 'user', content: 'Reply with OK.' }],
-      maxTokens: 32,
-      timeoutMs: 20_000,
-      vendorHttp: parseVendorProfileExtraJson(settings.extraJson),
+      maxTokens: settings.maxOutputTokens,
+      timeoutMs: 30_000,
     });
     return NextResponse.json({
       ok: true,

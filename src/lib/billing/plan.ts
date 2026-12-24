@@ -17,6 +17,9 @@ export interface UserActivePlan {
   product: string | null;
   expiresAt: number | null;
   limits: UserLimits;
+  /** 每月最多使用多少内置 AI token，0 表示不能使用 */
+  monthlyTokens: number;
+  /** 另外按费用限制，0 表示只按 token 限制 */
   monthlyCreditUsdMicros: number;
   allowManagedModels: boolean;
 }
@@ -123,6 +126,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
     product: null,
     expiresAt: null,
     limits: freeLimits,
+    monthlyTokens: settings.freeAllowManagedModels ? (settings.freeMonthlyTokens ?? 0) : 0,
     monthlyCreditUsdMicros: settings.freeMonthlyCreditUsdMicros ?? 0,
     allowManagedModels: settings.freeAllowManagedModels ?? false,
   };
@@ -133,7 +137,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
     const rows = await getUserValidPurchaseRows(userId);
     const now = Date.now();
 
-    // 1. 若配置了多档套餐，按月度额度从高到低匹配当前有效的付费档
+    // 1. 若配置了多档套餐，按每月 token 从多到少匹配当前有效的付费档
     const activeTiers: Array<{ tier: SubscriptionTier; expiresAt: number }> = [];
     for (const tier of settings.tiers ?? []) {
       if (!tier.product) continue;
@@ -144,7 +148,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
     }
 
     if (activeTiers.length > 0) {
-      activeTiers.sort((a, b) => b.tier.monthlyCreditUsdMicros - a.tier.monthlyCreditUsdMicros);
+      activeTiers.sort((a, b) => b.tier.monthlyTokens - a.tier.monthlyTokens);
       const best = activeTiers[0];
       return {
         paid: true,
@@ -153,6 +157,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
         product: best.tier.product,
         expiresAt: best.expiresAt,
         limits: higherLimits(best.tier.limits, freeLimits),
+        monthlyTokens: Math.max(best.tier.monthlyTokens, freePlan.monthlyTokens),
         monthlyCreditUsdMicros: best.tier.monthlyCreditUsdMicros,
         allowManagedModels: best.tier.allowManagedModels,
       };
@@ -169,7 +174,8 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
           product: settings.product,
           expiresAt: exp,
           limits: higherLimits(settings.limits, freeLimits),
-          monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 10_000_000,
+          monthlyTokens: Math.max(settings.paidMonthlyTokens ?? 0, freePlan.monthlyTokens),
+          monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 0,
           allowManagedModels: settings.paidAllowManagedModels ?? true,
         };
       }

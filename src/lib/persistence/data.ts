@@ -1292,6 +1292,7 @@ export async function deleteUser(id: string): Promise<boolean> {
   ]) {
     await db.execute(`DELETE FROM ${table} WHERE owner_id = ?`, [id]);
   }
+  await db.execute('DELETE FROM llm_usage_ledger WHERE user_id = ?', [id]);
   await db.execute('DELETE FROM users WHERE id = ?', [id]);
   return true;
 }
@@ -1411,7 +1412,6 @@ export type SkillInjectMode = 'none' | 'summary' | 'full';
 export interface LlmAgentRuntimeConfig {
   configuredModelId: string;
   isManaged: boolean;
-  managedModelId?: string;
   vendorKind: string;
   apiBaseUrl: string;
   apiKey: string;
@@ -1508,7 +1508,7 @@ async function attachConfiguredModelSummaries(
         const mid = stripManagedModelPrefix(ref);
         const found = managed.models.find((m) => m.id === mid);
         if (found) {
-          map.set(ref, `${managed.providerName} / ${found.displayName}`);
+          map.set(ref, found.displayName);
         }
       }
     } catch {
@@ -1551,11 +1551,9 @@ async function attachConfiguredModelSummaries(
 
 export interface ResolvedModelTarget {
   isManaged: boolean;
-  managedModelId?: string;
   vendorKind: string;
   apiBaseUrl: string;
   apiKeyEncrypted: string;
-  apiKeyPlain?: string;
   modelId: string;
   modelExtra: Record<string, unknown>;
   profileExtraJson: string | null;
@@ -1571,22 +1569,15 @@ export async function getConfiguredModelRuntimeSource(
     const targetId = stripManagedModelPrefix(configuredModelId);
     const model = settings.models.find((m) => m.id === targetId && m.enabled);
     if (!model) return null;
-    const vendorKind =
-      settings.protocol === 'anthropic'
-        ? 'anthropic'
-        : settings.protocol === 'gemini'
-          ? 'google_gemini'
-          : 'openai_compatible';
+    // 地址和密钥不放进来，由 managedChat 使用
     return {
       isManaged: true,
-      managedModelId: model.id,
-      vendorKind,
-      apiBaseUrl: settings.apiBaseUrl,
+      vendorKind: 'managed',
+      apiBaseUrl: '',
       apiKeyEncrypted: '',
-      apiKeyPlain: settings.apiKey,
-      modelId: model.upstreamModel,
+      modelId: model.id,
       modelExtra: {},
-      profileExtraJson: settings.extraJson?.trim() ? settings.extraJson : null,
+      profileExtraJson: null,
     };
   }
 
@@ -1726,7 +1717,7 @@ export async function getLlmAgentRuntime(
   if (!src) return null;
   vendorKind = src.vendorKind;
   apiBaseUrl = src.apiBaseUrl;
-  apiKey = src.isManaged ? (src.apiKeyPlain ?? '') : decryptAgentApiKey(src.apiKeyEncrypted);
+  apiKey = src.isManaged ? '' : decryptAgentApiKey(src.apiKeyEncrypted);
   defaultModel = src.modelId;
   modelExtra = src.modelExtra;
   const vendorHttp = parseVendorProfileExtraJson(src.profileExtraJson);
@@ -1877,7 +1868,6 @@ export async function getLlmAgentRuntime(
   return {
     configuredModelId: configuredId,
     isManaged: src.isManaged,
-    managedModelId: src.managedModelId,
     vendorKind,
     apiBaseUrl,
     apiKey,
@@ -1915,7 +1905,7 @@ export async function getLlmAgentRuntime(
           ? (extra.extraBody as Record<string, unknown>)
           : undefined,
       fallbackModelIds: Array.isArray(extra.fallbackModelIds)
-        ? extra.fallbackModelIds.map(String).filter(Boolean)
+        ? extra.fallbackModelIds.map(String).filter(Boolean).slice(0, 3)
         : undefined,
       retryCount:
         typeof extra.retryCount === 'number' && extra.retryCount > 0

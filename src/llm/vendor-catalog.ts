@@ -13,7 +13,7 @@ export const LLM_VENDOR_OPTIONS: {
     id: 'anthropic',
     label: 'Anthropic Claude（原生 Messages API）',
     protocol: 'anthropic',
-    hint: 'https://api.anthropic.com/v1（支持 Extended Thinking 与 Prompt Caching）',
+    hint: 'https://api.anthropic.com/v1',
   },
   {
     id: 'google_gemini',

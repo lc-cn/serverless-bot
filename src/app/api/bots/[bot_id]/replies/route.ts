@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { listReplyModels } from '@/lib/bots/reply-options';
 import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { DEFAULT_BOT_SETTINGS, hasBotSettings, saveBotSettings } from '@/lib/bots/bot-settings';
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest, { params }: Route) {
     const gate = await apiRequirePermission('agents:manage');
     if (gate.error) return gate.error;
     if (reply.modelId) {
-      const models = await storage.getLlmVendorModelsByOwner(user.id);
+      const models = await listReplyModels(user.id);
       if (!models.some((m) => m.id === reply.modelId)) return fail(400, 'quickStart.modelMissing');
     } else if (reply.connection) {
       if (!(await allowAiRequest(user.id))) return fail(429, 'tooManyRequests');

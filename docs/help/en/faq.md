@@ -19,7 +19,7 @@ Put the correct content in “Knowledge”, and tell the AI in its instructions 
 
 ## Who pays for the model
 
-AI answers use your own model API key, and the provider bills you directly. You can cap the questions per person per day to control the cost.
+AI answers use your own model API key, and the provider bills you directly. If the site offers built-in AI, you can also choose a built-in model. It uses your monthly allowance, shown under “Plan & AI usage”. You can cap the questions per person per day to control the cost.
 
 ## Your data
 

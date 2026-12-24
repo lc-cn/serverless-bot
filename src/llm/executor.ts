@@ -6,8 +6,8 @@ export interface LlmExecutionTarget {
   label: string;
   vendorKind: string;
   request: LlmChatRequest;
-  /** 可选前置校验（如托管模型的预算检查） */
-  beforeCall?: () => Promise<void>;
+  /** 不直接请求厂商时使用，如要先占用额度的内置模型 */
+  chat?: () => Promise<LlmChatResult>;
   /** 可选调用后回调（如计费落账） */
   afterCall?: (outcome: {
     ok: boolean;
@@ -25,8 +25,10 @@ export interface ExecuteWithFallbackOptions {
 }
 
 function isRetryableError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return /HTTP (429|500|502|503|504)|AbortError|timeout|ECONNRESET|fetch failed/i.test(msg);
+  // 内置模型给用户看的错误不带原文，原因在 cause 里
+  const reason = err instanceof Error && err.cause instanceof Error ? err.cause : err;
+  const msg = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason);
+  return /HTTP (429|500|502|503|504|529)|AbortError|timeout|ECONNRESET|fetch failed/i.test(msg);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -51,15 +53,13 @@ export async function executeLlmWithFallback(
   let lastError: unknown;
 
   for (const target of targets) {
-    const adapter = getLlmAdapter(target.vendorKind);
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       totalAttempts += 1;
       const started = Date.now();
       try {
-        if (target.beforeCall) {
-          await target.beforeCall();
-        }
-        const result = await adapter.chat(target.request);
+        const result = target.chat
+          ? await target.chat()
+          : await getLlmAdapter(target.vendorKind).chat(target.request);
         const latencyMs = Date.now() - started;
         if (target.afterCall) {
           await target.afterCall({ ok: true, result, latencyMs });

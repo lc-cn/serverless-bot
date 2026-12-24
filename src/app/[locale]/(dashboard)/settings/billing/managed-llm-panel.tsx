@@ -1,50 +1,52 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2, Sparkles, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { formatUsd } from '@/lib/billing/format-usd';
 
-interface ManagedModelItem {
+const PROTOCOLS = ['anthropic', 'openai_compatible', 'gemini'] as const;
+const PRICES = [
+  'inputPricePerMtokMicros',
+  'outputPricePerMtokMicros',
+  'cacheReadPricePerMtokMicros',
+  'cacheWritePricePerMtokMicros',
+] as const;
+const ERRORS = ['invalid', 'invalidExtraJson', 'invalidUrl', 'duplicateModel', 'incomplete', 'noModel'];
+
+type PriceKey = (typeof PRICES)[number];
+type Model = {
   id: string;
   displayName: string;
   description: string;
   upstreamModel: string;
-  inputPricePerMtokMicros: number;
-  outputPricePerMtokMicros: number;
-  cacheReadPricePerMtokMicros: number;
-  cacheWritePricePerMtokMicros: number;
   requiresPaidPlan: boolean;
   enabled: boolean;
   isDefault: boolean;
-}
+} & Record<PriceKey, number>;
 
-interface ManagedLlmView {
+interface View {
   settings: {
     enabled: boolean;
     providerId: string;
     providerName: string;
-    protocol: 'anthropic' | 'openai_compatible' | 'gemini';
+    protocol: (typeof PROTOCOLS)[number];
     apiBaseUrl: string;
     extraJson: string;
     monthlyBudgetUsdMicros: number;
+    maxOutputTokens: number;
     budgetAlertPercent: number;
     exhaustedAction: 'block' | 'fallback';
     fallbackModelId: string;
-    models: ManagedModelItem[];
+    models: Model[];
     hasApiKey: boolean;
   };
   poolStats: {
@@ -53,356 +55,250 @@ interface ManagedLlmView {
     requestCount: number;
     totalInputTokens: number;
     totalOutputTokens: number;
-    monthlyBudgetUsdMicros: number;
-    remainingUsdMicros: number | null;
     utilizationPercent: number;
   };
 }
 
-function formatUsd(micros: number): string {
-  const usd = micros / 1_000_000;
-  if (usd === 0) return '$0.00';
-  if (usd < 0.01) return `$${usd.toFixed(4)}`;
-  return `$${usd.toFixed(2)}`;
-}
+/** 编辑中的模型：价格按美元填写，保存时换算 */
+type ModelForm = Omit<Model, PriceKey> & Record<PriceKey, string> & { key: number };
+
+let nextKey = 0;
+const toForm = (m: Model): ModelForm => ({
+  ...m,
+  ...(Object.fromEntries(PRICES.map((k) => [k, String(m[k] / 1_000_000)])) as Record<PriceKey, string>),
+  key: nextKey++,
+});
+const micros = (usd: string) => (usd.trim() === '' ? null : Math.round(Number(usd) * 1_000_000));
 
 export function ManagedLlmPanel() {
-  const [view, setView] = useState<ManagedLlmView | null>(null);
-  const [enabled, setEnabled] = useState(false);
-  const [providerName, setProviderName] = useState('Ultra Claude 订阅额度池');
-  const [protocol, setProtocol] = useState<'anthropic' | 'openai_compatible' | 'gemini'>('anthropic');
-  const [apiBaseUrl, setApiBaseUrl] = useState('https://api.anthropic.com/v1');
-  const [apiKey, setApiKey] = useState('');
-  const [extraJson, setExtraJson] = useState('');
-  const [budgetUsd, setBudgetUsd] = useState('200');
-  const [alertPercent, setAlertPercent] = useState('80');
-  const [exhaustedAction, setExhaustedAction] = useState<'block' | 'fallback'>('block');
-  const [fallbackModelId, setFallbackModelId] = useState('claude-haiku-4-5');
-  const [models, setModels] = useState<ManagedModelItem[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const t = useTranslations('ManagedLlm');
+  const locale = useLocale();
+  const [view, setView] = useState<View | null>(null);
+  const [form, setForm] = useState<{
+    enabled: boolean;
+    protocol: View['settings']['protocol'];
+    apiBaseUrl: string;
+    apiKey: string;
+    extraJson: string;
+    budgetUsd: string;
+    maxOutputTokens: string;
+    alertPercent: string;
+    exhaustedAction: 'block' | 'fallback';
+    fallbackModelId: string;
+  } | null>(null);
+  const [models, setModels] = useState<ModelForm[]>([]);
+  const [busy, setBusy] = useState<'save' | 'test' | null>(null);
+  const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
 
-  const hydrate = useCallback((next: ManagedLlmView) => {
-    setView(next);
+  const show = useCallback((next: View) => {
     const s = next.settings;
-    setEnabled(s.enabled);
-    setProviderName(s.providerName);
-    setProtocol(s.protocol);
-    setApiBaseUrl(s.apiBaseUrl);
-    setApiKey('');
-    setExtraJson(s.extraJson || '');
-    setBudgetUsd(String(s.monthlyBudgetUsdMicros / 1_000_000));
-    setAlertPercent(String(s.budgetAlertPercent));
-    setExhaustedAction(s.exhaustedAction);
-    setFallbackModelId(s.fallbackModelId || '');
-    setModels(s.models);
+    setView(next);
+    setForm({
+      enabled: s.enabled,
+      protocol: s.protocol,
+      apiBaseUrl: s.apiBaseUrl,
+      apiKey: '',
+      extraJson: s.extraJson,
+      budgetUsd: String(s.monthlyBudgetUsdMicros / 1_000_000),
+      maxOutputTokens: String(s.maxOutputTokens),
+      alertPercent: String(s.budgetAlertPercent),
+      exhaustedAction: s.exhaustedAction,
+      fallbackModelId: s.fallbackModelId,
+    });
+    setModels(s.models.map(toForm));
   }, []);
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    try {
-      const res = await fetch('/api/admin/managed-llm');
-      if (res.ok) {
-        hydrate((await res.json()) as ManagedLlmView);
-      } else {
-        setMsg('读取内置模型池配置失败');
+  /** 成功时返回响应内容，失败时显示原因并返回 null */
+  const call = useCallback(
+    async (method: 'GET' | 'PUT' | 'POST', payload?: unknown) => {
+      setMsg(null);
+      try {
+        const res = await fetch('/api/admin/managed-llm', {
+          method,
+          ...(payload ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : {}),
+        });
+        const body = await res.json();
+        if (res.ok) return body;
+        setMsg({
+          text: ERRORS.includes(body.error)
+            ? t(`errors.${body.error}`)
+            : method === 'POST' && body.error
+              ? t('errors.testFailed', { reason: body.error })
+              : t('errors.failed'),
+          bad: true,
+        });
+      } catch {
+        setMsg({ text: t('errors.failed'), bad: true });
       }
-    } catch {
-      setMsg('读取内置模型池配置失败');
-    } finally {
-      setBusy(false);
-    }
-  }, [hydrate]);
+      return null;
+    },
+    [t],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void call('GET').then((v) => v && show(v));
+  }, [call, show]);
 
-  const save = async () => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      const budgetNum = Number(budgetUsd);
-      const alertNum = Number(alertPercent);
-      const res = await fetch('/api/admin/managed-llm', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          enabled,
-          providerId: view?.settings.providerId || 'ultra_claude',
-          providerName: providerName.trim() || 'Ultra Claude 订阅额度池',
-          protocol,
-          apiBaseUrl: apiBaseUrl.trim(),
-          apiKey: apiKey.trim(),
-          extraJson,
-          monthlyBudgetUsdMicros: Number.isFinite(budgetNum) && budgetNum >= 0 ? Math.round(budgetNum * 1_000_000) : 200_000_000,
-          budgetAlertPercent: Number.isFinite(alertNum) ? Math.min(100, Math.max(1, Math.round(alertNum))) : 80,
-          exhaustedAction,
-          fallbackModelId: fallbackModelId.trim(),
-          models,
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        setMsg(
-          body.error === 'incomplete'
-            ? '启用内置模型池前请填写上游 Base URL 与 API Key'
-            : body.error === 'invalidExtraJson'
-              ? '高级 HTTP JSON 格式无效'
-              : '保存失败，请检查表单内容',
-        );
-        return;
-      }
-      hydrate(body as ManagedLlmView);
-      setMsg('已保存内置 Claude 模型池配置');
-    } catch {
-      setMsg('保存失败');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const testConnection = async () => {
-    setTesting(true);
-    setTestResult(null);
-    try {
-      const res = await fetch('/api/admin/managed-llm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        setTestResult({
-          ok: true,
-          text: `连通成功（${data.model}，耗时 ${data.latencyMs}ms）：${data.reply}`,
-        });
-      } else {
-        setTestResult({
-          ok: false,
-          text: data.error || '连通测试失败，请先保存配置并核对 Key / Base URL',
-        });
-      }
-    } catch {
-      setTestResult({ ok: false, text: '网络错误，无法完成测试' });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const addModel = () => {
-    setModels((prev) => [
-      ...prev,
-      {
-        id: `claude-custom-${prev.length + 1}`,
-        displayName: '新内置模型',
-        description: '',
-        upstreamModel: 'claude-sonnet-4-6',
-        inputPricePerMtokMicros: 3_000_000,
-        outputPricePerMtokMicros: 15_000_000,
-        cacheReadPricePerMtokMicros: 300_000,
-        cacheWritePricePerMtokMicros: 3_750_000,
-        requiresPaidPlan: true,
-        enabled: true,
-        isDefault: false,
-      },
-    ]);
-  };
-
-  if (!view) {
-    return (
+  if (!view || !form) {
+    return msg ? (
+      <p role="alert" className="text-sm text-destructive">{msg.text}</p>
+    ) : (
       <div className="flex justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <Loader2 className="size-8 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
-  const stats = view.poolStats;
-  const isNearLimit = stats.utilizationPercent >= view.settings.budgetAlertPercent;
-  const isExhausted =
-    stats.monthlyBudgetUsdMicros > 0 && stats.spentUsdMicros >= stats.monthlyBudgetUsdMicros;
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('save');
+    const { budgetUsd, alertPercent, maxOutputTokens, ...rest } = form;
+    const next = await call('PUT', {
+      ...rest,
+      providerId: view.settings.providerId,
+      providerName: view.settings.providerName,
+      monthlyBudgetUsdMicros: micros(budgetUsd),
+      maxOutputTokens: Number(maxOutputTokens),
+      budgetAlertPercent: Number(alertPercent),
+      models: models.map(({ key: _, ...m }) => ({
+        ...m,
+        ...Object.fromEntries(PRICES.map((k) => [k, micros(m[k])])),
+      })),
+    });
+    if (next) {
+      show(next);
+      setMsg({ text: t('saved'), bad: false });
+    }
+    setBusy(null);
+  };
+
+  const test = async () => {
+    setBusy('test');
+    const result = await call('POST', {});
+    if (result) setMsg({ text: t('testOk', { model: result.model, ms: result.latencyMs }), bad: false });
+    setBusy(null);
+  };
+
+  const set = (patch: Partial<typeof form>) => setForm((f) => f && { ...f, ...patch });
+  const setModel = (key: number, patch: Partial<ModelForm>) =>
+    setModels((all) => all.map((m) => (m.key === key ? { ...m, ...patch } : m)));
+
+  const { poolStats: stats, settings } = view;
+  const budget = settings.monthlyBudgetUsdMicros;
+  const exhausted = budget > 0 && stats.spentUsdMicros >= budget;
+  const near = budget > 0 && stats.utilizationPercent >= settings.budgetAlertPercent;
+  const totals = [
+    [t('requests'), stats.requestCount],
+    [t('inputTokens'), stats.totalInputTokens],
+    [t('outputTokens'), stats.totalOutputTokens],
+  ] as const;
 
   return (
-    <div className="space-y-6">
+    <form onSubmit={save} className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Sparkles className="size-5 text-primary" />
-            Ultra 月度额度池监控（{stats.billingMonth}）
-            <Badge variant={isExhausted ? 'destructive' : isNearLimit ? 'secondary' : 'default'}>
-              {stats.utilizationPercent}%
-            </Badge>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {t('usageTitle', { month: stats.billingMonth })}
+            {(exhausted || near) && <Badge variant="destructive">{t(exhausted ? 'exhausted' : 'near')}</Badge>}
           </CardTitle>
-          <CardDescription>
-            所有通过内置 Claude 模型产生的调用按实际 Token 单价计费，同时扣减用户月度额度与此处全局预算池（默认 $200/月，按 UTC 自然月自动重置）。
-          </CardDescription>
+          <CardDescription>{t('usageDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">本月已消耗 / 月度上限</span>
+              <span className="text-muted-foreground">{t('spent')}</span>
               <span className="font-medium tabular-nums">
-                {formatUsd(stats.spentUsdMicros)} /{' '}
-                {stats.monthlyBudgetUsdMicros > 0
-                  ? formatUsd(stats.monthlyBudgetUsdMicros)
-                  : '不限'}
+                {formatUsd(stats.spentUsdMicros)} / {budget > 0 ? formatUsd(budget) : t('unlimited')}
               </span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+            <div className="h-2.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
               <div
-                className={`h-full transition-all ${
-                  isExhausted ? 'bg-destructive' : isNearLimit ? 'bg-amber-500' : 'bg-primary'
-                }`}
-                style={{ width: `${Math.min(100, stats.utilizationPercent)}%` }}
+                className={`h-full ${near ? 'bg-destructive' : 'bg-primary'}`}
+                style={{ width: `${stats.utilizationPercent}%` }}
               />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-4 pt-1 text-sm">
-            <div className="rounded-md border p-3">
-              <div className="text-xs text-muted-foreground">本月调用次数</div>
-              <div className="mt-1 text-lg font-semibold tabular-nums">{stats.requestCount}</div>
-            </div>
-            <div className="rounded-md border p-3">
-              <div className="text-xs text-muted-foreground">输入 Token</div>
-              <div className="mt-1 text-lg font-semibold tabular-nums">
-                {stats.totalInputTokens.toLocaleString()}
+          <dl className="grid grid-cols-3 gap-2 text-sm sm:gap-4">
+            {totals.map(([label, value]) => (
+              <div key={label} className="rounded-md border p-3">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{value.toLocaleString(locale)}</dd>
               </div>
-            </div>
-            <div className="rounded-md border p-3">
-              <div className="text-xs text-muted-foreground">输出 Token</div>
-              <div className="mt-1 text-lg font-semibold tabular-nums">
-                {stats.totalOutputTokens.toLocaleString()}
-              </div>
-            </div>
-          </div>
+            ))}
+          </dl>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>上游通道与 $200 预算池设置</CardTitle>
-          <CardDescription>
-            支持直连官方 Anthropic Messages API（/v1/messages）或配置任意 OpenAI 兼容网关，凭据加密存储于服务端。
-          </CardDescription>
+          <CardTitle>{t('connectionTitle')}</CardTitle>
+          <CardDescription>{t('connectionDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
-            <Label htmlFor="managed-enabled">启用平台内置 Claude 模型池</Label>
-            <Switch id="managed-enabled" checked={enabled} onCheckedChange={setEnabled} />
+            <Label htmlFor="managed-enabled">{t('enabled')}</Label>
+            <Switch id="managed-enabled" checked={form.enabled} onCheckedChange={(enabled) => set({ enabled })} />
           </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="provider-name">通道名称</Label>
-              <Input
-                id="provider-name"
-                value={providerName}
-                onChange={(e) => setProviderName(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>上游协议</Label>
-              <Select
-                value={protocol}
-                onValueChange={(v) => setProtocol(v as 'anthropic' | 'openai_compatible' | 'gemini')}
-              >
-                <SelectTrigger>
+              <Label htmlFor="managed-protocol">{t('protocol')}</Label>
+              <Select value={form.protocol} onValueChange={(v) => set({ protocol: v as typeof form.protocol })}>
+                <SelectTrigger id="managed-protocol" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="anthropic">Anthropic 原生 Messages API（推荐）</SelectItem>
-                  <SelectItem value="openai_compatible">OpenAI 兼容网关（/chat/completions）</SelectItem>
-                  <SelectItem value="gemini">Google Gemini 原生 API</SelectItem>
+                  {PROTOCOLS.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {t(`protocols.${p}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="managed-base-url">上游 Base URL</Label>
+              <Label htmlFor="managed-base-url">{t('baseUrl')}</Label>
               <Input
                 id="managed-base-url"
-                value={apiBaseUrl}
-                onChange={(e) => setApiBaseUrl(e.target.value)}
-                placeholder="https://api.anthropic.com/v1"
+                type="url"
+                placeholder="https://"
+                value={form.apiBaseUrl}
+                onChange={(e) => set({ apiBaseUrl: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="managed-api-key">上游 API Key</Label>
+              <Label htmlFor="managed-api-key">{t('apiKey')}</Label>
               <Input
                 id="managed-api-key"
                 type="password"
                 autoComplete="new-password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={view.settings.hasApiKey ? '已保存（留空则保持不变）' : 'sk-ant-...'}
+                value={form.apiKey}
+                onChange={(e) => set({ apiKey: e.target.value })}
+                placeholder={settings.hasApiKey ? t('keepKey') : undefined}
               />
+              <p className="text-xs text-muted-foreground">{t('apiKeyHint')}</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="managed-max-output">{t('maxOutputTokens')}</Label>
+              <Input
+                id="managed-max-output"
+                type="number"
+                required
+                min={100}
+                max={32_000}
+                value={form.maxOutputTokens}
+                onChange={(e) => set({ maxOutputTokens: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">{t('maxOutputHint')}</p>
             </div>
           </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="budget-usd">月度总预算上限（USD）</Label>
-              <Input
-                id="budget-usd"
-                type="number"
-                min={0}
-                step="1"
-                value={budgetUsd}
-                onChange={(e) => setBudgetUsd(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="alert-pct">预警阈值（%）</Label>
-              <Input
-                id="alert-pct"
-                type="number"
-                min={1}
-                max={100}
-                value={alertPercent}
-                onChange={(e) => setAlertPercent(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>达上限后策略</Label>
-              <Select
-                value={exhaustedAction}
-                onValueChange={(v) => setExhaustedAction(v as 'block' | 'fallback')}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="block">硬熔断（拒绝内置调用，提示切 BYOK）</SelectItem>
-                  <SelectItem value="fallback">自动降级到指定轻量模型</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {exhaustedAction === 'fallback' && (
-            <div className="space-y-2">
-              <Label htmlFor="fallback-model-id">降级目标模型 ID</Label>
-              <Input
-                id="fallback-model-id"
-                value={fallbackModelId}
-                onChange={(e) => setFallbackModelId(e.target.value)}
-                placeholder="claude-haiku-4-5"
-              />
-            </div>
-          )}
-
           <div className="space-y-2">
-            <Label htmlFor="managed-extra-json">高级 HTTP 定制 JSON（可选）</Label>
+            <Label htmlFor="managed-extra-json">{t('extraJson')}</Label>
             <Textarea
               id="managed-extra-json"
               rows={3}
-              value={extraJson}
-              onChange={(e) => setExtraJson(e.target.value)}
-              placeholder='例如：{"http":{"auth":"bearer","headers":{"X-Custom":"value"}}}'
+              value={form.extraJson}
+              onChange={(e) => set({ extraJson: e.target.value })}
+              placeholder='{"http":{"auth":"bearer"}}'
               className="font-mono text-xs"
             />
           </div>
@@ -410,207 +306,212 @@ export function ManagedLlmPanel() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>内置 Claude 模型清单与单价</CardTitle>
-            <CardDescription>
-              单价单位为 USD / 百万 Token（MTok），用于精确扣减用户月度额度与 Ultra $200 预算池。
-            </CardDescription>
+        <CardHeader>
+          <CardTitle>{t('budgetTitle')}</CardTitle>
+          <CardDescription>{t('budgetDesc')}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="budget-usd">{t('budget')}</Label>
+            <Input
+              id="budget-usd"
+              type="number"
+              required
+              min={0}
+              step="any"
+              value={form.budgetUsd}
+              onChange={(e) => set({ budgetUsd: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">{t('budgetHint')}</p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={addModel}>
-            <Plus className="mr-1 size-4" />
-            添加模型
-          </Button>
+          <div className="space-y-2">
+            <Label htmlFor="alert-pct">{t('alertPercent')}</Label>
+            <Input
+              id="alert-pct"
+              type="number"
+              required
+              min={1}
+              max={100}
+              value={form.alertPercent}
+              onChange={(e) => set({ alertPercent: e.target.value })}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="exhausted-action">{t('exhaustedAction')}</Label>
+            <Select
+              value={form.exhaustedAction}
+              onValueChange={(v) => set({ exhaustedAction: v as typeof form.exhaustedAction })}
+            >
+              <SelectTrigger id="exhausted-action" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="block">{t('actionBlock')}</SelectItem>
+                <SelectItem value="fallback">{t('actionFallback')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {form.exhaustedAction === 'fallback' && (
+            <div className="space-y-2">
+              <Label htmlFor="fallback-model">{t('fallbackModel')}</Label>
+              <Select value={form.fallbackModelId} onValueChange={(fallbackModelId) => set({ fallbackModelId })}>
+                <SelectTrigger id="fallback-model" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {models
+                    .filter((m) => m.id.trim())
+                    .map((m) => (
+                      <SelectItem key={m.key} value={m.id}>
+                        {m.displayName || m.id}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>{t('modelsTitle')}</CardTitle>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setModels((all) => [
+                  ...all,
+                  {
+                    id: '',
+                    displayName: '',
+                    description: '',
+                    upstreamModel: '',
+                    requiresPaidPlan: true,
+                    enabled: true,
+                    isDefault: false,
+                    ...(Object.fromEntries(PRICES.map((k) => [k, ''])) as Record<PriceKey, string>),
+                    key: nextKey++,
+                  },
+                ])
+              }
+            >
+              <Plus className="mr-1 size-4" />
+              {t('addModel')}
+            </Button>
+          </div>
+          <CardDescription>{t('modelsDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {models.map((m, idx) => (
-            <div key={idx} className="space-y-3 rounded-lg border p-4">
+          {models.map((m) => (
+            <fieldset key={m.key} className="space-y-3 rounded-lg border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <Switch
+                    aria-label={t('modelEnabled')}
                     checked={m.enabled}
-                    onCheckedChange={(checked) =>
-                      setModels((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, enabled: checked } : item)),
-                      )
-                    }
+                    onCheckedChange={(enabled) => setModel(m.key, { enabled })}
                   />
-                  <span className="font-medium">{m.displayName || m.id}</span>
-                  <Badge variant={m.requiresPaidPlan ? 'default' : 'secondary'}>
-                    {m.requiresPaidPlan ? '付费可用' : '免费可用'}
-                  </Badge>
+                  <span className="font-medium">{m.displayName || t('newModel')}</span>
                 </div>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setModels((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label={t('removeModel')}
+                  onClick={() => setModels((all) => all.filter((x) => x.key !== m.key))}
                 >
                   <Trash2 className="size-4 text-destructive" />
                 </Button>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">内部 ID</Label>
+                {(['displayName', 'upstreamModel', 'id'] as const).map((field) => (
+                  <div key={field} className="space-y-1">
+                    <Label className="text-xs" htmlFor={`${field}-${m.key}`}>
+                      {t(`model.${field}`)}
+                    </Label>
+                    <Input
+                      id={`${field}-${m.key}`}
+                      required
+                      value={m[field]}
+                      onChange={(e) => setModel(m.key, { [field]: e.target.value })}
+                    />
+                  </div>
+                ))}
+                <div className="space-y-1 sm:col-span-3">
+                  <Label className="text-xs" htmlFor={`description-${m.key}`}>
+                    {t('model.description')}
+                  </Label>
                   <Input
-                    value={m.id}
-                    onChange={(e) =>
-                      setModels((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, id: e.target.value } : item)),
-                      )
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">展示名称</Label>
-                  <Input
-                    value={m.displayName}
-                    onChange={(e) =>
-                      setModels((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, displayName: e.target.value } : item,
-                        ),
-                      )
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">上游 Model 名</Label>
-                  <Input
-                    value={m.upstreamModel}
-                    onChange={(e) =>
-                      setModels((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, upstreamModel: e.target.value } : item,
-                        ),
-                      )
-                    }
+                    id={`description-${m.key}`}
+                    value={m.description}
+                    onChange={(e) => setModel(m.key, { description: e.target.value })}
                   />
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="space-y-1">
-                  <Label className="text-xs">输入单价 ($/MTok)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    value={m.inputPricePerMtokMicros / 1_000_000}
-                    onChange={(e) =>
-                      setModels((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? {
-                                ...item,
-                                inputPricePerMtokMicros: Math.max(
-                                  0,
-                                  Math.round(Number(e.target.value || 0) * 1_000_000),
-                                ),
-                              }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">输出单价 ($/MTok)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    value={m.outputPricePerMtokMicros / 1_000_000}
-                    onChange={(e) =>
-                      setModels((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? {
-                                ...item,
-                                outputPricePerMtokMicros: Math.max(
-                                  0,
-                                  Math.round(Number(e.target.value || 0) * 1_000_000),
-                                ),
-                              }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">缓存读 ($/MTok)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    value={m.cacheReadPricePerMtokMicros / 1_000_000}
-                    onChange={(e) =>
-                      setModels((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? {
-                                ...item,
-                                cacheReadPricePerMtokMicros: Math.max(
-                                  0,
-                                  Math.round(Number(e.target.value || 0) * 1_000_000),
-                                ),
-                              }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
-                </div>
-                <div className="flex items-end gap-2 pb-1">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {PRICES.map((price) => (
+                  <div key={price} className="space-y-1">
+                    <Label className="text-xs" htmlFor={`${price}-${m.key}`}>
+                      {t(`model.${price}`)}
+                    </Label>
+                    <Input
+                      id={`${price}-${m.key}`}
+                      type="number"
+                      required
+                      min={0}
+                      step="any"
+                      value={m[price]}
+                      onChange={(e) => setModel(m.key, { [price]: e.target.value })}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                <div className="flex items-center gap-2">
                   <Switch
+                    id={`paid-${m.key}`}
                     checked={m.requiresPaidPlan}
-                    onCheckedChange={(checked) =>
-                      setModels((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, requiresPaidPlan: checked } : item,
-                        ),
-                      )
+                    onCheckedChange={(requiresPaidPlan) => setModel(m.key, { requiresPaidPlan })}
+                  />
+                  <Label htmlFor={`paid-${m.key}`}>{t('model.requiresPaidPlan')}</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={`default-${m.key}`}
+                    checked={m.isDefault}
+                    onCheckedChange={(isDefault) =>
+                      setModels((all) => all.map((x) => ({ ...x, isDefault: isDefault && x.key === m.key })))
                     }
                   />
-                  <Label className="text-xs">仅付费订阅</Label>
+                  <Label htmlFor={`default-${m.key}`}>{t('model.isDefault')}</Label>
                 </div>
               </div>
-            </div>
+            </fieldset>
           ))}
         </CardContent>
       </Card>
 
-      {testResult && (
-        <Alert variant={testResult.ok ? 'default' : 'destructive'}>
-          {testResult.ok ? (
-            <CheckCircle2 className="size-4" />
-          ) : (
-            <AlertTriangle className="size-4" />
-          )}
-          <AlertDescription>{testResult.text}</AlertDescription>
-        </Alert>
-      )}
-
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={() => void save()} disabled={busy}>
-          {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-          保存内置模型池
+        <Button type="submit" disabled={busy !== null}>
+          {busy === 'save' ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+          {t('save')}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void testConnection()}
-          disabled={testing || busy}
-        >
-          {testing ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-          测试上游连通性
+        <Button type="button" variant="outline" onClick={() => void test()} disabled={busy !== null}>
+          {busy === 'test' ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+          {t('test')}
         </Button>
         {msg && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {msg}
+          <p
+            role="status"
+            className={`min-w-0 break-words text-sm ${msg.bad ? 'text-destructive' : 'text-muted-foreground'}`}
+          >
+            {msg.text}
           </p>
         )}
       </div>
-    </div>
+    </form>
   );
 }

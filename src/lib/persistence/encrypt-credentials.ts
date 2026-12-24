@@ -5,6 +5,11 @@ import {
   accessHubSettingsSchema,
   mapAccessHubSecrets,
 } from '@/lib/billing/accesshub-settings';
+import {
+  MANAGED_LLM_SETTINGS_ID,
+  managedLlmSettingsSchema,
+  mapManagedLlmSecrets,
+} from '@/lib/billing/managed-llm-settings';
 import { decryptAgentApiKey, encryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 
@@ -47,6 +52,10 @@ const COLUMNS: Column[] = [
     key: 'id',
     column: 'settings_json',
     reseal: (stored, id) => {
+      if (id === MANAGED_LLM_SETTINGS_ID) {
+        const settings = managedLlmSettingsSchema.parse(JSON.parse(stored));
+        return JSON.stringify(mapManagedLlmSecrets(mapManagedLlmSecrets(settings, openString), sealString));
+      }
       if (id !== ACCESSHUB_SETTINGS_ID) return stored;
       const settings = accessHubSettingsSchema.parse(JSON.parse(stored));
       return JSON.stringify(mapAccessHubSecrets(mapAccessHubSecrets(settings, openString), sealString));

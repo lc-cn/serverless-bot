@@ -11,11 +11,8 @@ import { decryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { parseVendorProfileExtraJson } from '@/llm/vendor-http-options';
 import { executeLlmWithFallback, type LlmExecutionTarget } from '@/llm/executor';
 import type { ChatMessage, LlmChatRequest, LlmToolCall } from '@/llm/types';
-import {
-  calculateUsageCostMicros,
-  recordLlmUsage,
-  resolveAndCheckManagedLlm,
-} from '@/lib/billing/credits';
+import { recordLlmUsage } from '@/lib/billing/credits';
+import { managedChat } from '@/lib/billing/managed-chat';
 import { isManagedModelRef } from '@/lib/billing/managed-llm-settings';
 import type { JobContext } from '../types';
 import { FlowRateError, takeFlowRequest } from '../flow-rate';
@@ -258,70 +255,13 @@ export async function executeLlmAgent(
     for (let i = 0; i < modelRefs.length; i++) {
       const ref = modelRefs[i];
       if (isManagedModelRef(ref)) {
-        // 延迟到 beforeCall 做实时预算校验与模型降级解析
-        let resolved: Awaited<ReturnType<typeof resolveAndCheckManagedLlm>> | null = null;
-        const initialSrc =
-          i === 0
-            ? {
-                vendorKind: runtime.vendorKind,
-                apiBaseUrl: runtime.apiBaseUrl,
-                apiKeyPlain: runtime.apiKey,
-                modelId: runtime.defaultModel,
-                vendorHttp: runtime.vendorHttp,
-              }
-            : await getConfiguredModelRuntimeSource(ref, ownerId).then((s) =>
-                s
-                  ? {
-                      vendorKind: s.vendorKind,
-                      apiBaseUrl: s.apiBaseUrl,
-                      apiKeyPlain: s.apiKeyPlain ?? '',
-                      modelId: s.modelId,
-                      vendorHttp: parseVendorProfileExtraJson(s.profileExtraJson),
-                    }
-                  : null
-              );
-        if (!initialSrc) continue;
-
-        const reqObj: LlmChatRequest = {
-          ...sharedParams,
-          apiKey: initialSrc.apiKeyPlain,
-          baseUrl: initialSrc.apiBaseUrl,
-          model: initialSrc.modelId,
-          vendorHttp: initialSrc.vendorHttp,
-        };
-
+        // 内置模型不使用 extraBody，否则可以换掉模型或回答长度
+        const { extraBody: _, ...request } = sharedParams;
         targets.push({
           label: ref,
-          vendorKind: initialSrc.vendorKind,
-          request: reqObj,
-          beforeCall: async () => {
-            resolved = await resolveAndCheckManagedLlm(ownerId, ref);
-            reqObj.apiKey = resolved.settings.apiKey;
-            reqObj.baseUrl = resolved.settings.apiBaseUrl;
-            reqObj.model = resolved.model.upstreamModel;
-            reqObj.vendorHttp = parseVendorProfileExtraJson(resolved.settings.extraJson);
-          },
-          afterCall: async ({ ok, result, error, latencyMs }) => {
-            if (!resolved) return;
-            const costUsdMicros = ok
-              ? calculateUsageCostMicros(result?.usage, resolved.model)
-              : 0;
-            await recordLlmUsage({
-              userId: ownerId,
-              agentId,
-              botId: context.bot.id,
-              source: 'managed',
-              providerId: resolved.settings.providerId,
-              modelId: resolved.model.id,
-              protocol: resolved.settings.protocol,
-              usage: result?.usage,
-              costUsdMicros,
-              latencyMs,
-              status: ok ? 'ok' : 'error',
-              errorMessage: error ? (error instanceof Error ? error.message : String(error)) : null,
-              billingMonth: resolved.billingMonth,
-            });
-          },
+          vendorKind: 'managed',
+          request: { ...request, apiKey: '', baseUrl: '', model: ref },
+          chat: () => managedChat(ownerId, ref, request, { agentId, botId: context.bot.id }),
         });
       } else {
         const src =
@@ -338,7 +278,7 @@ export async function executeLlmAgent(
                   ? {
                       vendorKind: s.vendorKind,
                       apiBaseUrl: s.apiBaseUrl,
-                      apiKey: s.isManaged ? (s.apiKeyPlain ?? '') : decryptAgentApiKey(s.apiKeyEncrypted),
+                      apiKey: decryptAgentApiKey(s.apiKeyEncrypted),
                       modelId: s.modelId,
                       vendorHttp: parseVendorProfileExtraJson(s.profileExtraJson),
                     }
@@ -400,6 +340,7 @@ export async function executeLlmAgent(
         id: tc.id,
         type: 'function',
         function: { name: tc.name, arguments: tc.arguments },
+        ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
       })),
     });
 
