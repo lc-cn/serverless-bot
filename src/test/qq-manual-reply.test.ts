@@ -27,9 +27,14 @@ async function receive(t: string, d: Record<string, unknown>) {
 }
 
 it('人工回复带上对方最近一条消息的编号，过了时限就不带', async () => {
-  const bot = await receive('C2C_MESSAGE_CREATE', { id: 'm1', author: { id: 'u1', user_openid: 'u1' } });
+  const bot = await receive('C2C_MESSAGE_CREATE', { id: 'm1', timestamp: new Date().toISOString(), author: { id: 'u1', user_openid: 'u1' } });
   expect(await bot.sendMessage({ type: 'private', userId: 'u1' }, text)).toMatchObject({ success: true });
   expect(calls[0]).toMatchObject({ path: '/v2/users/u1/messages', body: { msg_id: 'm1', content: '你好' } });
+
+  // 较早的消息重试时不盖住新的
+  await receive('C2C_MESSAGE_CREATE', { id: 'm0', timestamp: '2026-01-01T00:00:00Z', author: { id: 'u1', user_openid: 'u1' } });
+  await bot.sendMessage({ type: 'private', userId: 'u1' }, text);
+  expect(calls.pop()!.body).toMatchObject({ msg_id: 'm1' });
 
   vi.useFakeTimers({ now: Date.now() + 61 * 60 * 1000, toFake: ['Date'] });
   await bot.sendMessage({ type: 'private', userId: 'u1' }, text);
@@ -38,7 +43,7 @@ it('人工回复带上对方最近一条消息的编号，过了时限就不带'
 });
 
 it('频道消息发到频道，不发到群', async () => {
-  const bot = await receive('AT_MESSAGE_CREATE', { id: 'm2', channel_id: 'c1', guild_id: 'g1', author: { id: 'u2' } });
+  const bot = await receive('AT_MESSAGE_CREATE', { id: 'm2', timestamp: new Date().toISOString(), channel_id: 'c1', guild_id: 'g1', author: { id: 'u2' } });
   await bot.sendMessage({ type: 'group', groupId: 'c1' }, text);
   expect(calls[0]).toMatchObject({ path: '/channels/c1/messages', body: { msg_id: 'm2' } });
 });

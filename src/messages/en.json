@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "Next.js multi-platform bot console and webhook framework"
+    "description": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI."
   },
   "Api": {
     "unauthorized": "Not signed in or session expired",
@@ -404,7 +404,7 @@
     "ctaDashboard": "Open console",
     "ctaDocs": "Help",
     "heroTitle": "Customers write, your bot replies",
-    "heroSubtitle": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI. Step in yourself whenever you want.",
+    "heroSubtitle": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI. Step in from the console when you need to.",
     "heroNote": "No code. Three steps to get going.",
     "closed": "Sign-up is closed for now. If you have an account, you can sign in.",
     "demo": {
@@ -428,16 +428,16 @@
         "desc": "Opening hours, address, prices: the same answer every time, at no model cost."
       },
       "human": {
-        "title": "Take over any time",
-        "desc": "See every conversation in the console. When you reply, the bot pauses in that chat."
+        "title": "Take over when needed",
+        "desc": "See every conversation in the console. When you reply in a private chat, the bot pauses there."
       },
       "alert": {
         "title": "It tells you when it breaks",
-        "desc": "If your model runs out of credit or a key expires, you get a notice and an email, and the customer gets a message."
+        "desc": "If your model runs out of credit or a key expires, the console shows the reason and the fix. You can also set a message for the customer."
       },
       "stats": {
         "title": "See the results",
-        "desc": "How many messages came in, how many people asked, and how many got an automatic reply each day."
+        "desc": "Messages and automatic replies per day, and how many people wrote in the last 7 or 30 days."
       },
       "advanced": {
         "title": "Room to grow",
@@ -837,8 +837,8 @@
       "eventAt": "AT_MESSAGE_CREATE — channel @ mentions",
       "tip": "AppSecret is used for signature verification—keep it private. After you set the callback, QQ sends a verification request; the app handles it automatically.",
       "warnTitle": "QQ bots have message sending limits:",
-      "warnPassive": "Passive replies: within 5 minutes of a message, up to 5 replies",
-      "warnActive": "Active pushes: only after the user has triggered interaction"
+      "warnPassive": "Replies: within 60 minutes of a message in private and group chats, 5 minutes in channels, and only a few per message",
+      "warnActive": "After that, a message counts as sent by the bot, which the platform limits"
     },
     "onebot11": {
       "setupTitle": "Connect via OneBot 11 (HTTP)",
@@ -1372,8 +1372,8 @@
     "intentDirectMessage": "Guild DMs",
     "intentInteraction": "Interactions (buttons, etc.)",
     "limitsHeading": "Messaging limits",
-    "limitDm": "DM: 4 proactive messages/month; passive replies valid 60 minutes, up to 5 times",
-    "limitGroup": "Group: 4 proactive messages/month; passive replies valid 5 minutes, up to 5 times",
+    "limitDm": "Private: up to 4 replies per message within 60 minutes. Later messages are limited by the platform",
+    "limitGroup": "Group: up to 5 replies per message within 60 minutes. Later messages are limited by the platform",
     "limitGuild": "Guild: 20 proactive messages/day per sub-channel; passive replies valid 5 minutes",
     "limitDeprecated": "Proactive messages were discontinued as of 2025-04-21",
     "openConsole": "Open QQ Open Platform",
@@ -1785,11 +1785,5 @@
       "discord": "Discord troubleshooting",
       "audit": "Audit log"
     }
-  },
-  "HomePage.features.human.desc": "See every conversation in the console. When you reply in a private chat, the bot pauses there.",
-  "HomePage.features.alert.desc": "If your model runs out of credit or a key expires, the console shows the reason and the fix. You can also set a message for the customer.",
-  "HomePage.features.stats.desc": "Messages and automatic replies per day, and how many people wrote in the last 7 or 30 days.",
-  "HomePage.heroSubtitle": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI. Step in from the console when you need to.",
-  "HomePage.features.human.title": "Take over when needed",
-  "meta.description": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI."
+  }
 }

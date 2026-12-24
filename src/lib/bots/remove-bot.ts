@@ -15,14 +15,16 @@ async function deleteCache(keys: string[]): Promise<void> {
 
 /** 删除机器人和它的聊天记录、运行记录；平台那边也不再往这里发消息 */
 export async function removeBot(bot: BotConfig): Promise<void> {
-  if (bot.platform === 'telegram' && bot.enabled) await disconnectTelegram(bot);
   const keys = [
     ...(await botChatCacheKeys(bot.platform, bot.id, bot.ownerId)),
     eventLogKey(bot.platform, bot.id),
+    // 以前“试一试”也写运行记录
+    eventLogKey('sandbox', bot.id),
     failureKey(bot.id),
   ];
   // 先清缓存：清理失败时机器人还在，可以再删一次
   await deleteCache(keys);
+  if (bot.platform === 'telegram' && bot.enabled) await disconnectTelegram(bot);
   await storage.deleteBot(bot.id);
   // 清理和删除之间可能又来了消息
   await deleteCache(keys).catch((e) => console.error('[removeBot] 再次清理缓存失败', { botId: bot.id }, e));
@@ -31,6 +33,7 @@ export async function removeBot(bot: BotConfig): Promise<void> {
 /** 删除账号和归它所有的全部内容 */
 export async function removeAccount(userId: string): Promise<boolean> {
   for (const bot of (await storage.getBots(userId)).filter((b) => b.ownerId === userId)) await removeBot(bot);
-  await deleteCache([sandboxChatCacheKey(SANDBOX_CHAT_BOT_ID, userId)]);
+  // 运行记录是以前所有人共用的，已经不再写入，也没有页面读取
+  await deleteCache([sandboxChatCacheKey(SANDBOX_CHAT_BOT_ID, userId), eventLogKey('sandbox', SANDBOX_CHAT_BOT_ID)]);
   return storage.deleteUser(userId);
 }

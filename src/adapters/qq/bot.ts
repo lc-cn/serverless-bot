@@ -35,14 +35,14 @@ const REPLY_MS = 60 * 60 * 1000;
 const CHANNEL_REPLY_MS = 5 * 60 * 1000;
 const LAST_MESSAGE_SEC = 7 * 24 * 60 * 60;
 
-const lastMessageKey = (botId: string, group: boolean, peerId: string) =>
+export const lastMessageKey = (botId: string, group: boolean, peerId: string) =>
   `bots:qq-last-message:${botId}:${group ? 'group' : 'private'}:${peerId}`;
 
 /** 单聊、群聊、频道和频道私信的发送地址各不相同；不能回复的事件返回 null */
 function replyAddress(event: BotEvent): ReplyAddress | null {
   const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
   if (event.type !== 'message' || !t || !d?.id) return null;
-  const base = { id: d.id, at: Date.now() };
+  const base = { id: d.id, at: event.timestamp };
   if (t === 'C2C_MESSAGE_CREATE') {
     return { ...base, path: `/v2/users/${d.author?.user_openid ?? event.sender.userId}/messages`, v2: true };
   }
@@ -174,7 +174,10 @@ export class QQBot extends Bot {
     const to = replyAddress(event);
     const peer = resolveChatMemoryPeer(event);
     if (!to || !peer) return;
-    await getKvRedis().set(lastMessageKey(this.id, peer.peerType === 'group', peer.peerId), to, { ex: LAST_MESSAGE_SEC });
+    const key = lastMessageKey(this.id, peer.peerType === 'group', peer.peerId);
+    // 重试的旧消息不能盖住后来的消息
+    const last = await getKvRedis().get<ReplyAddress>(key);
+    if (!last || last.at <= to.at) await getKvRedis().set(key, to, { ex: LAST_MESSAGE_SEC });
   }
 
   private async sendAsReply({ path, v2, id }: ReplyAddress, message: Message): Promise<SendResult> {
@@ -201,7 +204,9 @@ export class QQBot extends Bot {
     try {
       const peerId = target.type === 'group' ? target.groupId : target.userId;
       const last = peerId
-        ? await getKvRedis().get<ReplyAddress>(lastMessageKey(this.id, target.type === 'group', peerId))
+        ? await getKvRedis()
+            .get<ReplyAddress>(lastMessageKey(this.id, target.type === 'group', peerId))
+            .catch(() => null)
         : null;
       if (last) {
         const fresh = Date.now() - last.at < (last.v2 ? REPLY_MS : CHANNEL_REPLY_MS);

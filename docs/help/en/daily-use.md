@@ -11,7 +11,7 @@ The “Chat” tab on the bot page shows every conversation.
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.
 
 - **WeChat**: your account needs access to the customer service message API, and the person must have contacted you in the last 48 hours.
-- **QQ**: you can reply freely within 60 minutes of the person’s message (5 minutes in channels). After that it counts as a message from the bot, which the platform limits.
+- **QQ**: you can reply a few times within 60 minutes of the person’s message (5 minutes in channels). After that it counts as a message from the bot, which the platform limits.
 - **Discord**: the bot needs permission to post in that channel.
 
 Pausing affects only that conversation. Everyone else still gets auto replies.

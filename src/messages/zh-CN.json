@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "Next.js 多平台机器人控制台与 Webhook 框架"
+    "description": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
   },
   "Api": {
     "unauthorized": "未登录或会话已失效",
@@ -404,7 +404,7 @@
     "ctaDashboard": "进入控制台",
     "ctaDocs": "使用帮助",
     "heroTitle": "客户发来消息，机器人马上回复",
-    "heroSubtitle": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你随时可以接手。",
+    "heroSubtitle": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
     "heroNote": "不用写代码，三步就能用上。",
     "closed": "目前不开放自助注册，已有账号可以直接登录。",
     "demo": {
@@ -428,16 +428,16 @@
         "desc": "营业时间、地址、价格这类问题，每次都回同一段话，不花模型费用。"
       },
       "human": {
-        "title": "随时人工接手",
-        "desc": "在控制台里看到每个会话。你一回复，机器人就在这个会话里暂停。"
+        "title": "需要时人工接手",
+        "desc": "在控制台里看到每个会话。你在私聊里一回复，机器人就在这个会话里暂停。"
       },
       "alert": {
         "title": "出错会告诉你",
-        "desc": "模型额度用完、密钥失效时，页面和邮件会提醒，对方也会收到说明。"
+        "desc": "模型额度用完、密钥失效时，页面会显示原因和处理办法。还可以给对方回一句说明。"
       },
       "stats": {
         "title": "看得到效果",
-        "desc": "每天收到多少消息、多少人来问、自动回复了多少，一目了然。"
+        "desc": "每天收到多少消息、自动回复了多少，近 7 天或 30 天有多少人来问，一目了然。"
       },
       "advanced": {
         "title": "复杂需求也能做",
@@ -837,8 +837,8 @@
       "eventAt": "AT_MESSAGE_CREATE - 频道 @ 消息",
       "tip": "AppSecret 是敏感信息，用于签名验证，请勿泄露。配置回调地址后，QQ 会发送验证请求，系统会自动处理。",
       "warnTitle": "QQ 机器人目前有消息发送限制：",
-      "warnPassive": "被动回复：收到消息后 5 分钟内可回复，限 5 条",
-      "warnActive": "主动消息：需要用户主动触发后才能推送"
+      "warnPassive": "被动回复：单聊和群聊在收到消息后 60 分钟内、频道在 5 分钟内可回复，每条消息只能回复几次",
+      "warnActive": "超过时间后算主动消息，次数受平台限制"
     },
     "onebot11": {
       "setupTitle": "通过 OneBot 11（HTTP）接入",
@@ -1372,8 +1372,8 @@
     "intentDirectMessage": "频道私信",
     "intentInteraction": "互动事件（按钮等）",
     "limitsHeading": "消息发送限制",
-    "limitDm": "单聊：主动消息每月 4 条；被动回复 60 分钟内有效，最多 5 次",
-    "limitGroup": "群聊：主动消息每月 4 条；被动回复 5 分钟内有效，最多 5 次",
+    "limitDm": "单聊：60 分钟内可回复，每条消息最多 4 次；之后算主动消息，次数受平台限制",
+    "limitGroup": "群聊：60 分钟内可回复，每条消息最多 5 次；之后算主动消息，次数受平台限制",
     "limitGuild": "频道：主动消息每天 20 条/子频道；被动回复 5 分钟内有效",
     "limitDeprecated": "主动消息于 2025/4/21 起已停止提供",
     "openConsole": "前往 QQ 开放平台配置",
@@ -1785,11 +1785,5 @@
       "discord": "Discord 排错",
       "audit": "审计日志"
     }
-  },
-  "HomePage.features.human.desc": "在控制台里看到每个会话。你在私聊里一回复，机器人就在这个会话里暂停。",
-  "HomePage.features.alert.desc": "模型额度用完、密钥失效时，页面会显示原因和处理办法。还可以给对方回一句说明。",
-  "HomePage.features.stats.desc": "每天收到多少消息、自动回复了多少，近 7 天或 30 天有多少人来问，一目了然。",
-  "HomePage.heroSubtitle": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
-  "HomePage.features.human.title": "需要时人工接手",
-  "meta.description": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
+  }
 }
