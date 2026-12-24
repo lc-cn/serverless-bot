@@ -39,7 +39,7 @@ Discord only sends slash commands to the bot. Create a command on the Discord co
 ## Step 2: Choose how to reply
 
 - **Fixed text**: the same message every time. Good for opening hours, addresses and prices.
-- **AI answer**: written by a language model. You need your own model API key, and the provider bills you directly.
+- **AI answer**: written by a language model. You need your own model API key, and the provider bills you directly. If the site offers built-in AI, you can choose a built-in model and skip the key.
 
 With a keyword, the bot replies only to messages that contain it. Without one, it replies to every message.
 

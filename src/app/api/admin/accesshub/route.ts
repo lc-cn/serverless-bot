@@ -58,6 +58,8 @@ export async function PUT(req: NextRequest) {
   const moved = Boolean(current.baseUrl) && baseUrl !== current.baseUrl;
   const next = {
     ...input,
+    // 表单里没有多档套餐，不传时保留原来的
+    tiers: input.tiers ?? current.tiers,
     baseUrl,
     product: input.product.trim(),
     token: input.token.trim() || (moved ? '' : current.token),

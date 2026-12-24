@@ -17,6 +17,9 @@ export interface UserActivePlan {
   product: string | null;
   expiresAt: number | null;
   limits: UserLimits;
+  /** 每月最多使用多少内置 AI token，0 表示不能使用 */
+  monthlyTokens: number;
+  /** 另外按费用限制，0 表示只按 token 限制 */
   monthlyCreditUsdMicros: number;
   allowManagedModels: boolean;
 }
@@ -92,6 +95,15 @@ function higherLimits(a: UserLimits, b: UserLimits): UserLimits {
   ) as UserLimits;
 }
 
+type AiAllowance = Pick<UserActivePlan, 'monthlyTokens' | 'monthlyCreditUsdMicros' | 'allowManagedModels'>;
+
+/** 付费版的内置 AI 额度；没有免费版多时按免费版计算 */
+function higherAi(paid: AiAllowance, free: AiAllowance): AiAllowance {
+  const { monthlyTokens, monthlyCreditUsdMicros, allowManagedModels } =
+    paid.allowManagedModels && paid.monthlyTokens > 0 && paid.monthlyTokens >= free.monthlyTokens ? paid : free;
+  return { monthlyTokens, monthlyCreditUsdMicros, allowManagedModels };
+}
+
 /** 用户付费版的到期时间，可能已经过去；没有购买过时返回 null */
 export async function getPlanExpiresAt(userId: string): Promise<number | null> {
   const settings = await getAccessHubSettings();
@@ -113,7 +125,7 @@ export async function getPlanExpiresAt(userId: string): Promise<number | null> {
   return latest;
 }
 
-/** 获取用户当前生效的完整订阅套餐（支持单档与多档 AccessHub 商品） */
+/** 获取用户当前生效的完整订阅套餐（支持单档与多档 AccessHub 商品）。读取失败时抛错 */
 export async function getUserActivePlan(userId: string): Promise<UserActivePlan> {
   const [settings, freeLimits] = await Promise.all([getAccessHubSettings(), getPlatformSettings()]);
   const freePlan: UserActivePlan = {
@@ -123,68 +135,74 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
     product: null,
     expiresAt: null,
     limits: freeLimits,
+    monthlyTokens: settings.freeAllowManagedModels ? (settings.freeMonthlyTokens ?? 0) : 0,
     monthlyCreditUsdMicros: settings.freeMonthlyCreditUsdMicros ?? 0,
     allowManagedModels: settings.freeAllowManagedModels ?? false,
   };
 
   if (!settings.enabled) return freePlan;
 
-  try {
-    const rows = await getUserValidPurchaseRows(userId);
-    const now = Date.now();
+  const rows = await getUserValidPurchaseRows(userId);
+  const now = Date.now();
 
-    // 1. 若配置了多档套餐，按月度额度从高到低匹配当前有效的付费档
-    const activeTiers: Array<{ tier: SubscriptionTier; expiresAt: number }> = [];
-    for (const tier of settings.tiers ?? []) {
-      if (!tier.product) continue;
-      const exp = planExpiresAt(rows.filter((r) => r.product === tier.product));
-      if (exp !== null && exp > now) {
-        activeTiers.push({ tier, expiresAt: exp });
-      }
+  // 1. 若配置了多档套餐，按每月 token 从多到少匹配当前有效的付费档
+  const activeTiers: Array<{ tier: SubscriptionTier; expiresAt: number }> = [];
+  for (const tier of settings.tiers ?? []) {
+    if (!tier.product) continue;
+    const exp = planExpiresAt(rows.filter((r) => r.product === tier.product));
+    if (exp !== null && exp > now) {
+      activeTiers.push({ tier, expiresAt: exp });
     }
+  }
 
-    if (activeTiers.length > 0) {
-      activeTiers.sort((a, b) => b.tier.monthlyCreditUsdMicros - a.tier.monthlyCreditUsdMicros);
-      const best = activeTiers[0];
+  if (activeTiers.length > 0) {
+    activeTiers.sort((a, b) => b.tier.monthlyTokens - a.tier.monthlyTokens);
+    const best = activeTiers[0];
+    return {
+      paid: true,
+      tierCode: best.tier.code,
+      tierName: best.tier.name,
+      product: best.tier.product,
+      expiresAt: best.expiresAt,
+      limits: higherLimits(best.tier.limits, freeLimits),
+      ...higherAi(best.tier, freePlan),
+    };
+  }
+
+  // 2. 兼容原有的单档 product 配置
+  if (settings.product) {
+    const exp = planExpiresAt(rows.filter((r) => r.product === settings.product));
+    if (exp !== null && exp > now) {
       return {
         paid: true,
-        tierCode: best.tier.code,
-        tierName: best.tier.name,
-        product: best.tier.product,
-        expiresAt: best.expiresAt,
-        limits: higherLimits(best.tier.limits, freeLimits),
-        monthlyCreditUsdMicros: best.tier.monthlyCreditUsdMicros,
-        allowManagedModels: best.tier.allowManagedModels,
+        tierCode: 'pro',
+        tierName: 'Pro',
+        product: settings.product,
+        expiresAt: exp,
+        limits: higherLimits(settings.limits, freeLimits),
+        ...higherAi(
+          {
+            monthlyTokens: settings.paidMonthlyTokens ?? 0,
+            monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 0,
+            allowManagedModels: settings.paidAllowManagedModels ?? true,
+          },
+          freePlan,
+        ),
       };
     }
-
-    // 2. 兼容原有的单档 product 配置
-    if (settings.product) {
-      const exp = planExpiresAt(rows.filter((r) => r.product === settings.product));
-      if (exp !== null && exp > now) {
-        return {
-          paid: true,
-          tierCode: 'pro',
-          tierName: 'Pro',
-          product: settings.product,
-          expiresAt: exp,
-          limits: higherLimits(settings.limits, freeLimits),
-          monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 10_000_000,
-          allowManagedModels: settings.paidAllowManagedModels ?? true,
-        };
-      }
-      return { ...freePlan, expiresAt: exp };
-    }
-
-    return freePlan;
-  } catch (error) {
-    console.error('[plan] 读取套餐失败，按免费版处理', error);
-    return freePlan;
+    return { ...freePlan, expiresAt: exp };
   }
+
+  return freePlan;
 }
 
 /** 付费版有效时返回它的上限，否则返回 null，由调用方使用免费版的上限 */
 export async function getPaidLimits(userId: string): Promise<UserLimits | null> {
-  const plan = await getUserActivePlan(userId);
-  return plan.paid ? plan.limits : null;
+  try {
+    const plan = await getUserActivePlan(userId);
+    return plan.paid ? plan.limits : null;
+  } catch (error) {
+    console.error('[plan] 读取套餐失败，按免费版处理', error);
+    return null;
+  }
 }

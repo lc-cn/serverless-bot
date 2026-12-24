@@ -18,6 +18,8 @@ interface View {
     baseUrl: string;
     product: string;
     limits: Record<UserLimitKey, number>;
+    freeMonthlyTokens?: number;
+    paidMonthlyTokens?: number;
     freeMonthlyCreditUsdMicros?: number;
     paidMonthlyCreditUsdMicros?: number;
     freeAllowManagedModels?: boolean;
@@ -42,7 +44,9 @@ export function BillingSettingsClient() {
     token: '',
     signingSecret: '',
     freeCreditUsd: '0',
-    paidCreditUsd: '10',
+    paidCreditUsd: '0',
+    freeTokens: '0',
+    paidTokens: '0',
     freeAllowManagedModels: false,
     paidAllowManagedModels: true,
   });
@@ -56,7 +60,9 @@ export function BillingSettingsClient() {
       baseUrl,
       product,
       freeMonthlyCreditUsdMicros = 0,
-      paidMonthlyCreditUsdMicros = 10_000_000,
+      paidMonthlyCreditUsdMicros = 0,
+      freeMonthlyTokens = 0,
+      paidMonthlyTokens = 0,
       freeAllowManagedModels = false,
       paidAllowManagedModels = true,
     } = next.settings;
@@ -69,6 +75,8 @@ export function BillingSettingsClient() {
       signingSecret: '',
       freeCreditUsd: String(freeMonthlyCreditUsdMicros / 1_000_000),
       paidCreditUsd: String(paidMonthlyCreditUsdMicros / 1_000_000),
+      freeTokens: String(freeMonthlyTokens),
+      paidTokens: String(paidMonthlyTokens),
       freeAllowManagedModels,
       paidAllowManagedModels,
     });
@@ -104,8 +112,8 @@ export function BillingSettingsClient() {
       // 空着不等于 0，0 表示不限
       USER_LIMIT_KEYS.map((k) => [k, limits[k].trim() === '' ? null : Number(limits[k])])
     );
-    const freeCreditMicros = Math.max(0, Math.round(Number(form.freeCreditUsd || 0) * 1_000_000));
-    const paidCreditMicros = Math.max(0, Math.round(Number(form.paidCreditUsd || 0) * 1_000_000));
+    // 空着不等于 0，由服务器提示填写
+    const number = (value: string, scale = 1) => (value.trim() === '' ? null : Math.round(Number(value) * scale));
     const next = await call({
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -115,8 +123,10 @@ export function BillingSettingsClient() {
         product: form.product,
         token: form.token,
         signingSecret: form.signingSecret,
-        freeMonthlyCreditUsdMicros: Number.isFinite(freeCreditMicros) ? freeCreditMicros : 0,
-        paidMonthlyCreditUsdMicros: Number.isFinite(paidCreditMicros) ? paidCreditMicros : 10_000_000,
+        freeMonthlyTokens: number(form.freeTokens),
+        paidMonthlyTokens: number(form.paidTokens),
+        freeMonthlyCreditUsdMicros: number(form.freeCreditUsd, 1_000_000),
+        paidMonthlyCreditUsdMicros: number(form.paidCreditUsd, 1_000_000),
         freeAllowManagedModels: form.freeAllowManagedModels,
         paidAllowManagedModels: form.paidAllowManagedModels,
         limits: numbers,
@@ -254,54 +264,36 @@ export function BillingSettingsClient() {
 
       <Card>
         <CardHeader>
-          <CardTitle>内置 Claude 模型月度额度分配</CardTitle>
-          <CardDescription>
-            设置免费版与订阅付费版用户每月可消耗的平台内置 Claude 额度（从平台 Ultra $200/月总池扣减）。
-          </CardDescription>
+          <CardTitle>{t('aiTitle')}</CardTitle>
+          <CardDescription>{t('aiDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-3 rounded-md border p-3">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="free-managed">免费版允许调用内置模型</Label>
-              <Switch
-                id="free-managed"
-                checked={form.freeAllowManagedModels}
-                onCheckedChange={(v) => setForm((f) => ({ ...f, freeAllowManagedModels: v }))}
-              />
+          {(['free', 'paid'] as const).map((plan) => (
+            <div key={plan} className="space-y-4 rounded-md border p-4">
+              <div className="flex items-center justify-between">
+                <Label htmlFor={`${plan}-managed`}>{t(`ai.${plan}`)}</Label>
+                <Switch
+                  id={`${plan}-managed`}
+                  checked={form[`${plan}AllowManagedModels`]}
+                  onCheckedChange={(v) => setForm((f) => ({ ...f, [`${plan}AllowManagedModels`]: v }))}
+                />
+              </div>
+              {(['Tokens', 'CreditUsd'] as const).map((field) => (
+                <div key={field} className="space-y-1.5">
+                  <Label htmlFor={`${plan}${field}`}>{t(`ai.${field}`)}</Label>
+                  <Input
+                    id={`${plan}${field}`}
+                    type="number"
+                    min={0}
+                    step={field === 'Tokens' ? 1 : 'any'}
+                    value={form[`${plan}${field}`]}
+                    onChange={(e) => setForm((f) => ({ ...f, [`${plan}${field}`]: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">{t(`ai.${field}Hint`)}</p>
+                </div>
+              ))}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="free-credit">免费版月度额度（USD）</Label>
-              <Input
-                id="free-credit"
-                type="number"
-                min={0}
-                step="0.5"
-                value={form.freeCreditUsd}
-                onChange={(e) => setForm((f) => ({ ...f, freeCreditUsd: e.target.value }))}
-              />
-            </div>
-          </div>
-          <div className="space-y-3 rounded-md border p-3">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="paid-managed">付费版允许调用内置模型</Label>
-              <Switch
-                id="paid-managed"
-                checked={form.paidAllowManagedModels}
-                onCheckedChange={(v) => setForm((f) => ({ ...f, paidAllowManagedModels: v }))}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="paid-credit">付费版月度额度（USD）</Label>
-              <Input
-                id="paid-credit"
-                type="number"
-                min={0}
-                step="1"
-                value={form.paidCreditUsd}
-                onChange={(e) => setForm((f) => ({ ...f, paidCreditUsd: e.target.value }))}
-              />
-            </div>
-          </div>
+          ))}
         </CardContent>
       </Card>
 

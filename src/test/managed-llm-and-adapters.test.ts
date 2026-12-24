@@ -3,87 +3,18 @@ import { AnthropicAdapter } from '@/llm/adapters/anthropic';
 import { GeminiAdapter } from '@/llm/adapters/gemini';
 import { executeLlmWithFallback } from '@/llm/executor';
 import { getLlmAdapter } from '@/llm/registry';
-import {
-  calculateUsageCostMicros,
-  formatUsdMicros,
-  ManagedLlmQuotaError,
-  resolveAndCheckManagedLlm,
-} from '@/lib/billing/credits';
-import {
-  DEFAULT_MANAGED_LLM_SETTINGS,
-  DEFAULT_ULTRA_MONTHLY_BUDGET_MICROS,
-  type ManagedLlmSettings,
-} from '@/lib/billing/managed-llm-settings';
+import type { ChatMessage, LlmChatRequest } from '@/llm/types';
+import { calculateUsageCostMicros } from '@/lib/billing/credits';
+import { formatUsd } from '@/lib/billing/format-usd';
 
-const mocks = vi.hoisted(() => ({
-  safeFetch: vi.fn(),
-  managedSettings: null as unknown as ManagedLlmSettings,
-  userPlan: {
-    paid: true,
-    tierCode: 'pro',
-    tierName: 'Pro',
-    product: 'pro-monthly',
-    expiresAt: Date.now() + 86_400_000,
-    limits: {
-      maxBotsPerUser: 20,
-      maxFlowsPerUser: 200,
-      maxTriggersPerUser: 200,
-      maxJobsPerUser: 200,
-      maxScheduledTasksPerUser: 50,
-      callApiPerMinutePerUser: 300,
-      aiRequestsPerMinutePerUser: 300,
-      botActionsPerMinutePerUser: 600,
-    },
-    monthlyCreditUsdMicros: 10_000_000,
-    allowManagedModels: true,
-  },
-  queryOne: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ safeFetch: vi.fn() }));
 
 vi.mock('@/lib/net/safe-fetch', () => ({
   safeFetch: mocks.safeFetch,
 }));
 
-vi.mock('@/lib/data-layer', () => ({
-  db: {
-    queryOne: mocks.queryOne,
-    query: vi.fn().mockResolvedValue([]),
-    execute: vi.fn().mockResolvedValue({ rowsAffected: 1 }),
-  },
-}));
-
-vi.mock('@/lib/billing/managed-llm-settings', async (orig) => {
-  const actual = await orig<typeof import('@/lib/billing/managed-llm-settings')>();
-  return {
-    ...actual,
-    getManagedLlmSettings: async () => mocks.managedSettings,
-  };
-});
-
-vi.mock('@/lib/billing/plan', async (orig) => {
-  const actual = await orig<typeof import('@/lib/billing/plan')>();
-  return {
-    ...actual,
-    getUserActivePlan: async () => mocks.userPlan,
-  };
-});
-
 beforeEach(() => {
   mocks.safeFetch.mockReset();
-  mocks.queryOne.mockReset();
-  mocks.managedSettings = {
-    ...DEFAULT_MANAGED_LLM_SETTINGS,
-    enabled: true,
-    apiKey: 'sk-ant-test-key',
-    monthlyBudgetUsdMicros: DEFAULT_ULTRA_MONTHLY_BUDGET_MICROS,
-    exhaustedAction: 'block',
-  };
-  mocks.userPlan = {
-    ...mocks.userPlan,
-    paid: true,
-    allowManagedModels: true,
-    monthlyCreditUsdMicros: 10_000_000,
-  };
 });
 
 afterEach(() => {
@@ -190,6 +121,7 @@ describe('多协议 LLM 适配器', () => {
             promptTokenCount: 100,
             candidatesTokenCount: 50,
             cachedContentTokenCount: 10,
+            thoughtsTokenCount: 20,
           },
         }),
         { status: 200 },
@@ -216,10 +148,79 @@ describe('多协议 LLM 适配器', () => {
     expect(res.content).toBe('OK');
     expect(res.toolCalls?.[0].name).toBe('ping');
     expect(res.usage).toEqual({
-      inputTokens: 100,
-      outputTokens: 50,
+      inputTokens: 90,
+      outputTokens: 70,
       cacheReadTokens: 10,
     });
+  });
+});
+
+describe('各厂商的差别', () => {
+  const chat = (over: Partial<LlmChatRequest>): LlmChatRequest => ({
+    apiKey: 'k',
+    baseUrl: 'https://llm.test/v1',
+    model: 'm',
+    messages: [{ role: 'user', content: 'hi' }],
+    timeoutMs: 1000,
+    ...over,
+  });
+  const sent = (call = 0) => JSON.parse(mocks.safeFetch.mock.calls[call][1].body);
+  const toolRound: ChatMessage[] = [
+    { role: 'user', content: 'hi' },
+    {
+      role: 'assistant',
+      content: null,
+      tool_calls: ['a', 'b'].map((id) => ({
+        id,
+        type: 'function',
+        function: { name: id, arguments: '{}' },
+        extra_content: { google: { thought_signature: `sig-${id}` } },
+      })),
+    },
+    { role: 'tool', tool_call_id: 'a', content: '1' },
+    { role: 'tool', tool_call_id: 'b', content: '2' },
+  ];
+
+  it('新的 Claude 模型不发送 temperature 和固定的思考预算，旧模型在工具调用中途不再思考', async () => {
+    mocks.safeFetch.mockImplementation(async () => Response.json({ content: [{ type: 'text', text: 'ok' }] }));
+    const params = { temperature: 0.5, topP: 0.9, thinkingBudgetTokens: 1024, maxTokens: 4000, reasoningEffort: 'low' as const };
+    for (const model of ['claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-4-8']) {
+      mocks.safeFetch.mockClear();
+      await new AnthropicAdapter().chat(chat({ ...params, model }));
+      expect(sent()).toMatchObject({ thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
+      expect(sent()).not.toHaveProperty('temperature');
+      expect(sent()).not.toHaveProperty('top_p');
+    }
+    mocks.safeFetch.mockClear();
+    await new AnthropicAdapter().chat(chat({ ...params, model: 'claude-sonnet-4-6', messages: toolRound }));
+    expect(sent()).toMatchObject({ temperature: 0.5 });
+    expect(sent()).not.toHaveProperty('thinking');
+    expect(sent()).not.toHaveProperty('output_config');
+  });
+
+  it('Gemini 带回思考签名，同一轮的工具结果放在一条消息里', async () => {
+    mocks.safeFetch.mockImplementation(async () =>
+      Response.json({
+        candidates: [{ content: { parts: [{ functionCall: { name: 'a', args: {} }, thoughtSignature: 'next' }] } }],
+      }),
+    );
+    const res = await new GeminiAdapter().chat(chat({ messages: toolRound }));
+    expect(res.toolCalls?.[0].extra_content).toEqual({ google: { thought_signature: 'next' } });
+    const { contents } = sent();
+    expect(contents[1].parts.map((p: { thoughtSignature: string }) => p.thoughtSignature)).toEqual(['sig-a', 'sig-b']);
+    expect(contents[2].parts).toHaveLength(2);
+    expect(contents).toHaveLength(3);
+  });
+
+  it('OpenAI 兼容接口的缓存输入不重复计算', async () => {
+    mocks.safeFetch.mockResolvedValueOnce(
+      Response.json({
+        choices: [{ message: { content: 'ok' } }],
+        usage: { prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 80 } },
+      }),
+    );
+    const res = await getLlmAdapter('deepseek').chat(chat({}));
+    expect(res.usage).toEqual({ inputTokens: 20, outputTokens: 5, cacheReadTokens: 80 });
   });
 });
 
@@ -272,7 +273,7 @@ describe('Fallback 故障转移与重试执行器', () => {
   });
 });
 
-describe('Ultra $200/月预算池与用户额度计费', () => {
+describe('费用计算', () => {
   it('按每百万 Token 精确计算 micro-USD 成本', () => {
     const cost = calculateUsageCostMicros(
       { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 500_000, cacheWriteTokens: 0 },
@@ -283,46 +284,7 @@ describe('Ultra $200/月预算池与用户额度计费', () => {
         cacheWritePricePerMtokMicros: 3_750_000,
       },
     );
-    expect(cost).toBe(18_150_000); // $18.15
-    expect(formatUsdMicros(cost)).toBe('$18.15');
-  });
-
-  it('当平台 Ultra $200 月度池耗尽且策略为 block 时触发熔断', async () => {
-    // 第一次查询为用户本月花费 ($2)，第二次为平台总池花费 ($200)
-    mocks.queryOne
-      .mockResolvedValueOnce({ total: 2_000_000 })
-      .mockResolvedValueOnce({ total: 200_000_000 });
-
-    await expect(resolveAndCheckManagedLlm('u1', 'managed:claude-sonnet-4-6')).rejects.toMatchObject({
-      name: 'ManagedLlmQuotaError',
-      code: 'ULTRA_POOL_EXHAUSTED',
-    } satisfies Partial<ManagedLlmQuotaError>);
-  });
-
-  it('当平台 Ultra $200 池耗尽且策略为 fallback 时自动降级到备用模型', async () => {
-    mocks.managedSettings.exhaustedAction = 'fallback';
-    mocks.managedSettings.fallbackModelId = 'claude-haiku-4-5';
-    mocks.queryOne
-      .mockResolvedValueOnce({ total: 1_000_000 })
-      .mockResolvedValueOnce({ total: 205_000_000 });
-
-    const resolved = await resolveAndCheckManagedLlm('u1', 'managed:claude-sonnet-4-6');
-    expect(resolved.model.id).toBe('claude-haiku-4-5');
-    expect(resolved.downgradedFrom).toBe('claude-sonnet-4-6');
-  });
-
-  it('当用户个人月度额度用尽时拒绝调用内置模型', async () => {
-    mocks.queryOne.mockResolvedValueOnce({ total: 10_000_000 });
-    await expect(resolveAndCheckManagedLlm('u1', 'managed:claude-sonnet-4-6')).rejects.toMatchObject({
-      code: 'USER_CREDIT_EXHAUSTED',
-    });
-  });
-
-  it('免费用户无法调用仅付费可用的 Claude Sonnet 模型', async () => {
-    mocks.userPlan.paid = false;
-    mocks.userPlan.allowManagedModels = true;
-    await expect(resolveAndCheckManagedLlm('u1', 'managed:claude-sonnet-4-6')).rejects.toMatchObject({
-      code: 'PLAN_REQUIRED',
-    });
+    expect(cost).toBe(18_150_000);
+    expect(formatUsd(cost)).toBe('$18.15');
   });
 });

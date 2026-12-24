@@ -4,6 +4,7 @@ import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 
 const limit = z.number().int().min(0).max(100_000);
+const monthlyTokens = z.number().int().min(0).max(1_000_000_000_000);
 const creditMicros = z.number().int().min(0).max(100_000_000_000);
 
 export const userLimitsObjectSchema = z.object({
@@ -25,7 +26,9 @@ export const subscriptionTierSchema = z.object({
   product: z.string().trim().max(120).default(''),
   /** 定价页展示文案，例如 "$9.9 / 月" 或 "¥29 / 月" */
   priceLabel: z.string().trim().max(64).default(''),
-  /** 每月内置 Claude / AI 模型额度（micro-USD，如 $10 = 10_000_000；0 表示不可用或无赠额） */
+  /** 每月最多使用多少内置 AI token，0 表示不能使用 */
+  monthlyTokens: monthlyTokens.default(0),
+  /** 另外按费用限制（micro-USD），0 表示只按 token 限制 */
   monthlyCreditUsdMicros: creditMicros.default(0),
   allowManagedModels: z.boolean().default(true),
   limits: userLimitsObjectSchema,
@@ -44,9 +47,12 @@ export const accessHubSettingsSchema = z.object({
   product: z.string(),
   /** 付费版的上限；免费版用平台设置里的上限 */
   limits: userLimitsObjectSchema,
-  /** 免费版每月内置 AI 额度（micro-USD，默认 0） */
+  /** 每人每月最多使用多少内置 AI token，0 表示不能使用 */
+  freeMonthlyTokens: monthlyTokens.optional(),
+  paidMonthlyTokens: monthlyTokens.optional(),
+  /** 免费版另外按费用限制（micro-USD），0 表示只按 token 限制 */
   freeMonthlyCreditUsdMicros: creditMicros.optional(),
-  /** 默认付费版每月内置 AI 额度（micro-USD，默认 $10.00 = 10_000_000） */
+  /** 付费版另外按费用限制（micro-USD），0 表示只按 token 限制 */
   paidMonthlyCreditUsdMicros: creditMicros.optional(),
   /** 免费版是否允许调用平台内置模型 */
   freeAllowManagedModels: z.boolean().optional(),
@@ -75,8 +81,10 @@ export const DEFAULT_ACCESSHUB_SETTINGS: AccessHubSettings = {
     aiRequestsPerMinutePerUser: 300,
     botActionsPerMinutePerUser: 600,
   },
+  freeMonthlyTokens: 0,
+  paidMonthlyTokens: 0,
   freeMonthlyCreditUsdMicros: 0,
-  paidMonthlyCreditUsdMicros: 10_000_000,
+  paidMonthlyCreditUsdMicros: 0,
   freeAllowManagedModels: false,
   paidAllowManagedModels: true,
   tiers: [],

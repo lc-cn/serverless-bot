@@ -1,9 +1,10 @@
-import type {
-  LlmVendorAdapter,
-  LlmChatRequest,
-  LlmChatResult,
-  LlmTokenUsage,
-  LlmToolCall,
+import {
+  LlmHttpError,
+  type LlmVendorAdapter,
+  type LlmChatRequest,
+  type LlmChatResult,
+  type LlmTokenUsage,
+  type LlmToolCall,
 } from '../types';
 import { safeFetch } from '@/lib/net/safe-fetch';
 import type { LlmVendorHttpOptions } from '../vendor-http-options';
@@ -116,6 +117,7 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
+        if (!response.ok) throw new LlmHttpError(response.status, text.slice(0, 200) || response.statusText);
         throw new Error(`LLM response not JSON: ${text.slice(0, 200)}`);
       }
 
@@ -124,7 +126,7 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
           typeof data === 'object' && data && 'error' in data
             ? String((data as { error?: { message?: string } }).error?.message || response.statusText)
             : response.statusText;
-        throw new Error(`LLM HTTP ${response.status}: ${errMsg}`);
+        throw new LlmHttpError(response.status, errMsg);
       }
 
       const payload = data as {
@@ -167,11 +169,13 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
         }
       }
 
+      // prompt_tokens 含缓存部分
+      const cached = Number(payload.usage?.prompt_tokens_details?.cached_tokens ?? 0);
       const usage: LlmTokenUsage | undefined = payload.usage
         ? {
-            inputTokens: Number(payload.usage.prompt_tokens ?? 0),
+            inputTokens: Math.max(0, Number(payload.usage.prompt_tokens ?? 0) - cached),
             outputTokens: Number(payload.usage.completion_tokens ?? 0),
-            cacheReadTokens: Number(payload.usage.prompt_tokens_details?.cached_tokens ?? 0),
+            cacheReadTokens: cached,
           }
         : undefined;
 

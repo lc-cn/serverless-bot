@@ -1,19 +1,14 @@
 import { db } from '@/lib/data-layer';
 import { generateId } from '@/lib/shared/utils';
 import type { LlmTokenUsage } from '@/llm/types';
-import {
-  getManagedLlmSettings,
-  stripManagedModelPrefix,
-  type ManagedLlmModel,
-  type ManagedLlmSettings,
-} from './managed-llm-settings';
-import { getUserActivePlan } from './plan';
+import type { ManagedLlmModel } from './managed-llm-settings';
+import { getCurrentBillingMonth, getSiteUsage, getUserUsage } from './usage-totals';
 
-export function getCurrentBillingMonth(now = Date.now()): string {
-  const d = new Date(now);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
+/** 输入（含缓存）和输出合计 */
+export function countTokens(usage: LlmTokenUsage | undefined): number {
+  if (!usage) return 0;
+  const parts = [usage.inputTokens, usage.outputTokens, usage.cacheReadTokens, usage.cacheWriteTokens];
+  return parts.reduce<number>((sum, n) => sum + Math.max(0, Math.ceil(n || 0)), 0);
 }
 
 /** 按每百万 Token 价格计算本次调用成本（micro-USD，1 USD = 1_000_000） */
@@ -42,151 +37,6 @@ export function calculateUsageCostMicros(
 
   if (raw <= 0) return 0;
   return Math.max(1, Math.ceil(raw));
-}
-
-export function formatUsdMicros(micros: number): string {
-  const usd = micros / 1_000_000;
-  if (usd === 0) return '$0.00';
-  if (usd < 0.01) return `$${usd.toFixed(4)}`;
-  return `$${usd.toFixed(2)}`;
-}
-
-export async function getPlatformMonthlySpendMicros(
-  providerId: string,
-  billingMonth = getCurrentBillingMonth(),
-): Promise<number> {
-  try {
-    const row = await db.queryOne<{ total: number | string | null }>(
-      `SELECT COALESCE(SUM(cost_usd_micros), 0) AS total
-       FROM llm_usage_ledger
-       WHERE provider_id = ? AND billing_month = ? AND source = 'managed' AND status = 'ok'`,
-      [providerId, billingMonth],
-    );
-    return Number(row?.total ?? 0);
-  } catch (e) {
-    console.warn('[credits] 查询平台月度支出失败（可能未执行迁移 006）', e);
-    return 0;
-  }
-}
-
-export async function getUserMonthlyManagedSpendMicros(
-  userId: string,
-  billingMonth = getCurrentBillingMonth(),
-): Promise<number> {
-  try {
-    const row = await db.queryOne<{ total: number | string | null }>(
-      `SELECT COALESCE(SUM(cost_usd_micros), 0) AS total
-       FROM llm_usage_ledger
-       WHERE user_id = ? AND billing_month = ? AND source = 'managed' AND status = 'ok'`,
-      [userId, billingMonth],
-    );
-    return Number(row?.total ?? 0);
-  } catch (e) {
-    console.warn('[credits] 查询用户月度支出失败（可能未执行迁移 006）', e);
-    return 0;
-  }
-}
-
-export interface ManagedLlmResolution {
-  settings: ManagedLlmSettings;
-  model: ManagedLlmModel;
-  billingMonth: string;
-  downgradedFrom?: string;
-}
-
-export class ManagedLlmQuotaError extends Error {
-  constructor(
-    readonly code:
-      | 'MANAGED_DISABLED'
-      | 'MODEL_NOT_FOUND'
-      | 'PLAN_REQUIRED'
-      | 'USER_CREDIT_EXHAUSTED'
-      | 'ULTRA_POOL_EXHAUSTED',
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ManagedLlmQuotaError';
-  }
-}
-
-/**
- * 在调用平台内置 Claude 模型前进行双重额度校验：
- * 1. 用户订阅权限与个人月度 AI 额度
- * 2. 平台 Ultra 订阅 $200/月总预算池硬熔断 / 自动降级
- */
-export async function resolveAndCheckManagedLlm(
-  userId: string,
-  modelRef: string,
-  opts?: { bypassPlanCheck?: boolean },
-): Promise<ManagedLlmResolution> {
-  const settings = await getManagedLlmSettings();
-  if (!settings.enabled || !settings.apiKey.trim()) {
-    throw new ManagedLlmQuotaError(
-      'MANAGED_DISABLED',
-      '平台内置 Claude 模型池尚未启用或未配置上游凭据，请联系管理员在「设置 → 商业化计费」中配置。',
-    );
-  }
-
-  const targetId = stripManagedModelPrefix(modelRef);
-  let model = settings.models.find((m) => m.id === targetId && m.enabled);
-  if (!model) {
-    throw new ManagedLlmQuotaError(
-      'MODEL_NOT_FOUND',
-      `内置模型不存在或已停用：${targetId}`,
-    );
-  }
-
-  const billingMonth = getCurrentBillingMonth();
-
-  if (!opts?.bypassPlanCheck) {
-    const plan = await getUserActivePlan(userId);
-    if (!plan.allowManagedModels || (model.requiresPaidPlan && !plan.paid)) {
-      throw new ManagedLlmQuotaError(
-        'PLAN_REQUIRED',
-        `当前套餐（${plan.tierName}）不支持调用内置模型 ${model.displayName}，请升级订阅或改用自定义 API Key。`,
-      );
-    }
-
-    if (plan.monthlyCreditUsdMicros > 0) {
-      const userSpent = await getUserMonthlyManagedSpendMicros(userId, billingMonth);
-      if (userSpent >= plan.monthlyCreditUsdMicros) {
-        throw new ManagedLlmQuotaError(
-          'USER_CREDIT_EXHAUSTED',
-          `本月内置 AI 额度已用完（已用 ${formatUsdMicros(userSpent)} / 限额 ${formatUsdMicros(plan.monthlyCreditUsdMicros)}），请升级套餐或切换至自定义 API Key。`,
-        );
-      }
-    }
-  }
-
-  let downgradedFrom: string | undefined;
-  if (settings.monthlyBudgetUsdMicros > 0) {
-    const poolSpent = await getPlatformMonthlySpendMicros(settings.providerId, billingMonth);
-    if (poolSpent >= settings.monthlyBudgetUsdMicros) {
-      if (
-        settings.exhaustedAction === 'fallback' &&
-        settings.fallbackModelId &&
-        settings.fallbackModelId !== model.id
-      ) {
-        const fb = settings.models.find((m) => m.id === settings.fallbackModelId && m.enabled);
-        if (fb) {
-          downgradedFrom = model.id;
-          model = fb;
-        } else {
-          throw new ManagedLlmQuotaError(
-            'ULTRA_POOL_EXHAUSTED',
-            `平台本月 Ultra 额度池已达上限（${formatUsdMicros(settings.monthlyBudgetUsdMicros)}），暂无法调用内置模型。`,
-          );
-        }
-      } else {
-        throw new ManagedLlmQuotaError(
-          'ULTRA_POOL_EXHAUSTED',
-          `平台本月 Ultra 额度池已达上限（${formatUsdMicros(settings.monthlyBudgetUsdMicros)}），已触发熔断保护，请稍后或切换自定义 API Key。`,
-        );
-      }
-    }
-  }
-
-  return { settings, model, billingMonth, downgradedFrom };
 }
 
 export interface RecordLlmUsageInput {
@@ -236,6 +86,13 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
         now,
       ],
     );
+    // 明细只留三个月，额度另外记在 ai_usage_totals
+    if (Math.random() < 0.02) {
+      await db.execute('DELETE FROM llm_usage_ledger WHERE user_id = ? AND created_at < ?', [
+        input.userId,
+        now - 90 * 24 * 60 * 60 * 1000,
+      ]);
+    }
   } catch (e) {
     console.warn('[credits] 写入 llm_usage_ledger 失败（可能未执行迁移 006）', e);
   }
@@ -255,7 +112,6 @@ export interface UsageLedgerRow {
   costUsdMicros: number;
   latencyMs: number;
   status: string;
-  errorMessage: string | null;
   createdAt: number;
 }
 
@@ -275,12 +131,11 @@ export async function listUserUsageLedger(userId: string, limit = 30): Promise<U
       cost_usd_micros: number;
       latency_ms: number;
       status: string;
-      error_message: string | null;
       created_at: number;
     }>(
       `SELECT id, source, provider_id, model_id, protocol, billing_month,
               input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-              cost_usd_micros, latency_ms, status, error_message, created_at
+              cost_usd_micros, latency_ms, status, created_at
        FROM llm_usage_ledger
        WHERE user_id = ?
        ORDER BY created_at DESC
@@ -301,7 +156,6 @@ export async function listUserUsageLedger(userId: string, limit = 30): Promise<U
       costUsdMicros: Number(r.cost_usd_micros),
       latencyMs: Number(r.latency_ms),
       status: r.status,
-      errorMessage: r.error_message,
       createdAt: Number(r.created_at),
     }));
   } catch {
@@ -309,74 +163,35 @@ export async function listUserUsageLedger(userId: string, limit = 30): Promise<U
   }
 }
 
-export async function getUserMonthlyUsageStats(
-  userId: string,
-  billingMonth = getCurrentBillingMonth(),
-): Promise<{
-  managedSpendMicros: number;
-  totalRequests: number;
-  totalInputTokens: number;
-  totalOutputTokens: number;
-}> {
-  try {
-    const row = await db.queryOne<{
-      managed_spend: number | string | null;
-      total_requests: number | string | null;
-      total_input: number | string | null;
-      total_output: number | string | null;
-    }>(
-      `SELECT
-        COALESCE(SUM(CASE WHEN source = 'managed' AND status = 'ok' THEN cost_usd_micros ELSE 0 END), 0) AS managed_spend,
-        COUNT(*) AS total_requests,
-        COALESCE(SUM(input_tokens), 0) AS total_input,
-        COALESCE(SUM(output_tokens), 0) AS total_output
-       FROM llm_usage_ledger
-       WHERE user_id = ? AND billing_month = ?`,
-      [userId, billingMonth],
-    );
-    return {
-      managedSpendMicros: Number(row?.managed_spend ?? 0),
-      totalRequests: Number(row?.total_requests ?? 0),
-      totalInputTokens: Number(row?.total_input ?? 0),
-      totalOutputTokens: Number(row?.total_output ?? 0),
-    };
-  } catch {
-    return { managedSpendMicros: 0, totalRequests: 0, totalInputTokens: 0, totalOutputTokens: 0 };
-  }
+async function ledgerTotals(where: string, params: unknown[]) {
+  const row = await db.queryOne<Record<'requests' | 'input' | 'output', number | string | null>>(
+    `SELECT COUNT(*) AS requests,
+            COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS input,
+            COALESCE(SUM(output_tokens), 0) AS output
+     FROM llm_usage_ledger WHERE source = 'managed' AND ${where}`,
+    params,
+  );
+  return {
+    requestCount: Number(row?.requests ?? 0),
+    totalInputTokens: Number(row?.input ?? 0),
+    totalOutputTokens: Number(row?.output ?? 0),
+  };
 }
 
-export async function getPlatformPoolStats(
-  providerId: string,
-  billingMonth = getCurrentBillingMonth(),
-): Promise<{
-  spentUsdMicros: number;
-  requestCount: number;
-  totalInputTokens: number;
-  totalOutputTokens: number;
-}> {
-  try {
-    const row = await db.queryOne<{
-      spent: number | string | null;
-      req_count: number | string | null;
-      total_input: number | string | null;
-      total_output: number | string | null;
-    }>(
-      `SELECT
-        COALESCE(SUM(CASE WHEN status = 'ok' THEN cost_usd_micros ELSE 0 END), 0) AS spent,
-        COUNT(*) AS req_count,
-        COALESCE(SUM(input_tokens), 0) AS total_input,
-        COALESCE(SUM(output_tokens), 0) AS total_output
-       FROM llm_usage_ledger
-       WHERE provider_id = ? AND billing_month = ? AND source = 'managed'`,
-      [providerId, billingMonth],
-    );
-    return {
-      spentUsdMicros: Number(row?.spent ?? 0),
-      requestCount: Number(row?.req_count ?? 0),
-      totalInputTokens: Number(row?.total_input ?? 0),
-      totalOutputTokens: Number(row?.total_output ?? 0),
-    };
-  } catch {
-    return { spentUsdMicros: 0, requestCount: 0, totalInputTokens: 0, totalOutputTokens: 0 };
-  }
+/** 用户本月用掉的内置 AI 额度和明细合计 */
+export async function getUserMonthlyUsageStats(userId: string, billingMonth = getCurrentBillingMonth()) {
+  const [used, totals] = await Promise.all([
+    getUserUsage(userId, billingMonth),
+    ledgerTotals('user_id = ? AND billing_month = ?', [userId, billingMonth]),
+  ]);
+  return { ...used, ...totals };
+}
+
+/** 全站本月用掉的预算和明细合计 */
+export async function getPlatformPoolStats(billingMonth = getCurrentBillingMonth()) {
+  const [used, totals] = await Promise.all([
+    getSiteUsage(billingMonth),
+    ledgerTotals('billing_month = ?', [billingMonth]),
+  ]);
+  return { spentUsdMicros: used.costUsdMicros, ...totals };
 }

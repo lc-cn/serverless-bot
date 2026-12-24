@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { listReplyModels } from '@/lib/bots/reply-options';
 import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import {
@@ -45,7 +46,7 @@ export async function PATCH(request: NextRequest, route: Route) {
     if (gate.error) return gate.error;
     if (shared) return fail(400, 'autoReply.sharedAgent');
     if (change.modelId) {
-      const models = await storage.getLlmVendorModelsByOwner(user.id);
+      const models = await listReplyModels(user.id);
       if (!models.some((m) => m.id === change.modelId)) return fail(400, 'quickStart.modelMissing');
     }
   }
