@@ -29,6 +29,7 @@ import {
   KeyRound,
   SlidersHorizontal,
   CreditCard,
+  CircleHelp,
 } from 'lucide-react';
 
 interface NavItem {
@@ -174,7 +175,10 @@ export function SidebarNav({
       },
       {
         titleKey: 'sectionProfile',
-        items: [{ href: '/profile', labelKey: 'navProfile', icon: <User className="size-4 shrink-0" /> }],
+        items: [
+          { href: '/profile', labelKey: 'navProfile', icon: <User className="size-4 shrink-0" /> },
+          { href: '/docs', labelKey: 'navHelp', icon: <CircleHelp className="size-4 shrink-0" /> },
+        ],
       },
       {
         titleKey: 'sectionPlatform',

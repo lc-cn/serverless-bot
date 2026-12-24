@@ -24,3 +24,7 @@ export async function getEventLogs(platform: string, botId: string, limit = 50):
   const logs = (await kv.lrange<EventLogEntry>(key, 0, limit - 1)) || [];
   return logs;
 }
+
+export async function deleteEventLogs(platform: string, botId: string): Promise<void> {
+  await getKvRedis().del(`logs:events:${platform}:${botId}`);
+}

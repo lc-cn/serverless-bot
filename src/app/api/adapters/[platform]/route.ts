@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
+import { removeBot } from '@/lib/bots/remove-bot';
 import { apiRequireAnyPermission, apiRequireAuth, canReadAdapterConfig } from '@/lib/auth/permissions';
 
 // 确保适配器被注册
@@ -112,7 +113,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     // 只删除当前用户在该平台下的 Bot
     const bots = await storage.getBotsByPlatform(platform, session!.user.id);
     for (const bot of bots) {
-      await storage.deleteBot(bot.id);
+      await removeBot(bot);
     }
 
     const { writeAuditLog } = await import('@/lib/audit');

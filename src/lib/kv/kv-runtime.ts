@@ -355,7 +355,8 @@ class MemoryKvRedis implements KvRedisLike {
   }
 
   async del(key: string): Promise<unknown> {
-    return this.kv.delete(key) ? 1 : 0;
+    const list = this.lists.delete(key);
+    return this.kv.delete(key) || list ? 1 : 0;
   }
 
   async incr(key: string, ex: number): Promise<number> {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
+import { removeBot } from '@/lib/bots/remove-bot';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -141,8 +142,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    if (existing.platform === 'telegram' && existing.enabled) await disconnectTelegram(existing);
-    await storage.deleteBot(botId);
+    await removeBot(existing);
 
     await writeAuditLog({
       actorUserId: session!.user.id,

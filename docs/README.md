@@ -2,6 +2,7 @@
 
 | 分类 | 说明 |
 |------|------|
+| **使用帮助**（[中文](./help/zh-CN/getting-started.md)、[English](./help/en/getting-started.md)） | 给使用者看的：接入、自动回复、日常使用、常见问题；站内地址 `/docs/help/…` 按界面语言选文件 |
 | **[运行手册](./runbook/deployment.md)** | 部署形态、主库/KV、`/install` 与 `/upgrade`、Docker、环境变量、ChatStore 主备、Serverless 超时 |
 | **[部署到 Cloudflare](./runbook/cloudflare.md)** | Workers 首次部署、从 Vercel 迁移、加密密钥更换 |
 | **[部署到自己的服务器](./runbook/server.md)** | Docker、Nginx、更新和退回、内存要求 |

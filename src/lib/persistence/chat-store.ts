@@ -454,3 +454,24 @@ export function getChatStore(): ChatStore {
   _store = new HybridChatStore();
   return _store;
 }
+
+/** 删除机器人前调用：清掉 KV 里的聊天记录和联系人。数据库里的会随机器人一起删除 */
+export async function deleteBotChatCache(platform: string, botId: string, ownerId?: string | null): Promise<void> {
+  const [peers, groups] = await Promise.all([
+    db.query<{ peer_type: PeerType; peer_id: string }>(
+      'SELECT DISTINCT peer_type, peer_id FROM messages WHERE bot_id = ?',
+      [botId],
+    ),
+    db.query<{ group_id: string }>('SELECT group_id FROM `groups` WHERE bot_id = ?', [botId]),
+  ]);
+  const keys = [
+    ...peers.map((p) => kvMessageKey(platform, botId, p.peer_type, p.peer_id)),
+    ...groups.map((g) => kvContactsKey(platform, botId, g.group_id)),
+    kvContactsKey(platform, botId),
+    kvGroupsKey(platform, botId),
+    // “试一试”里用这个机器人发过的消息
+    ...(ownerId ? [kvMessageKey('sandbox', botId, 'contact', ownerId)] : []),
+  ];
+  const kv = getKvRedis();
+  for (const key of keys) await kv.del(key);
+}

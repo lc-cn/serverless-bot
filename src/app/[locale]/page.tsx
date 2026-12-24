@@ -20,5 +20,5 @@ export default async function Home({
 
   const registrationEnabled = authSettings.registrationEnabled;
 
-  return <HomeLanding signedIn={false} registrationEnabled={registrationEnabled} />;
+  return <HomeLanding registrationEnabled={registrationEnabled} />;
 }

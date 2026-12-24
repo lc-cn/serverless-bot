@@ -1249,6 +1249,12 @@ async function setUserRoles(userId: string, roleIds: string[]): Promise<void> {
   }
 }
 
+/** User 对象不带密码摘要，需要核对密码时单独读 */
+export async function getPasswordHash(userId: string): Promise<string | null> {
+  const row = await db.queryOne<{ password_hash: string | null }>('SELECT password_hash FROM users WHERE id = ?', [userId]);
+  return row?.password_hash || null;
+}
+
 /**
  * 管理员创建、从未登录、也没有任何登录方式的账号。
  * 直接查表：User 对象不带 passwordHash，不能用它判断。
