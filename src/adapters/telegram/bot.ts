@@ -173,7 +173,7 @@ export class TelegramBot extends Bot {
     await this.callApi('setWebhook', {
       url,
       secret_token: secret,
-      allowed_updates: ['message', 'channel_post', 'callback_query'],
+      allowed_updates: ['message', 'edited_message', 'channel_post', 'callback_query'],
     });
   }
 

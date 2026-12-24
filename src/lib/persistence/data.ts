@@ -2595,6 +2595,7 @@ export async function deleteLlmTool(id: string, ownerId: string): Promise<boolea
 
 // ==================== 初始化 RBAC ====================
 export async function initializeRBAC(): Promise<void> {
+  const hadMember = await getRole(SYSTEM_ROLES.MEMBER.id);
   for (const role of Object.values(SYSTEM_ROLES)) {
     await db.execute(sqlUpsertSystemRole(), [
       role.id,
@@ -2603,5 +2604,14 @@ export async function initializeRBAC(): Promise<void> {
       JSON.stringify(role.permissions),
       role.isSystem ? 1 : 0,
     ]);
+  }
+  // 以前注册的用户都是查看者，但能管理自己的机器人。第一次加入 member 角色时补给他们，之后不再改动
+  if (!hadMember) {
+    await db.execute(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT v.user_id, 'member' FROM user_roles v
+       WHERE v.role_id = 'viewer'
+         AND NOT EXISTS (SELECT 1 FROM user_roles o WHERE o.user_id = v.user_id AND o.role_id <> 'viewer')`,
+    );
   }
 }

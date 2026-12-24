@@ -170,6 +170,7 @@ export class DiscordAdapter extends Adapter {
       rawContent,
       // 发消息用的是频道编号，不是服务器编号
       groupId: isGroup ? interaction.channel_id : undefined,
+      guildId: interaction.guild_id,
       messageId: interaction.id,
       raw: interaction,
     };
@@ -200,6 +201,7 @@ export class DiscordAdapter extends Adapter {
       rawContent,
       // 发消息用的是频道编号，不是服务器编号
       groupId: isGroup ? interaction.channel_id : undefined,
+      guildId: interaction.guild_id,
       messageId: interaction.id,
       raw: interaction,
     };
@@ -224,6 +226,7 @@ export class DiscordAdapter extends Adapter {
       rawContent: interaction.data?.custom_id || '',
       // 发消息用的是频道编号，不是服务器编号
       groupId: isGroup ? interaction.channel_id : undefined,
+      guildId: interaction.guild_id,
       messageId: interaction.id,
       raw: interaction,
     };

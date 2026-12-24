@@ -98,7 +98,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     let connection = null;
     if (isTelegram) {
       if (existing.enabled && (tokenChanged || !botConfig.enabled)) await disconnectTelegram(existing);
-      if (botConfig.enabled && botConfig.config.accessToken) connection = await connectTelegram(botConfig);
+      const changed = tokenChanged || !existing.enabled || existing.config.secret !== botConfig.config.secret;
+      if (changed && botConfig.enabled && botConfig.config.accessToken) connection = await connectTelegram(botConfig);
     }
 
     await writeAuditLog({

@@ -236,6 +236,17 @@ describe('用户与角色', () => {
     user = (await storage.createUser({ name: 'u', roleIds: ['viewer'], isActive: true })).id;
   });
 
+  it('升级时给旧的查看者补上普通用户角色，只补一次', async () => {
+    await db.execute("DELETE FROM user_roles WHERE role_id = 'member'");
+    await db.execute("DELETE FROM roles WHERE id = 'member'");
+    await storage.initializeRBAC();
+    expect(await roles(user)).toEqual(['member', 'viewer']);
+    expect(await roles(boss)).toEqual(['super_admin']);
+    await storage.updateUser(user, { roleIds: ['viewer'] });
+    await storage.initializeRBAC();
+    expect(await roles(user)).toEqual(['viewer']);
+  });
+
   it('修改角色会保存', async () => {
     as(boss, SYSTEM_ROLES.SUPER_ADMIN.permissions);
     expect(await put(user, { roleIds: ['member', 'operator', 'member'] })).toBe(200);

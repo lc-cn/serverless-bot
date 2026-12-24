@@ -41,11 +41,13 @@ export class PermissionChecker {
     // 检查群组相关权限
     const groupId = this.getGroupId(event);
     if (groupId) {
-      if (permission.denyGroups?.includes(groupId)) {
+      // Discord 的名单里可以填频道，也可以填整个服务器
+      const ids = [groupId, (event as MessageEvent).guildId].filter((id) => id != null);
+      if (ids.some((id) => permission.denyGroups?.includes(id))) {
         return false;
       }
       if (permission.allowGroups && permission.allowGroups.length > 0) {
-        if (!permission.allowGroups.includes(groupId)) {
+        if (!ids.some((id) => permission.allowGroups!.includes(id))) {
           return false;
         }
       }

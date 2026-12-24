@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PermissionChecker } from '@/core/flow/permission-checker';
 import { MessageBuilder } from '@/core/flow/message-builder';
 import type { BotConfig, Message } from '@/types';
 
@@ -146,6 +147,19 @@ describe('Discord', () => {
     await start(async (bot, event) => bot.sendMessage({ type: 'group', groupId: event.groupId }, text('a')));
     await h.after[0]();
     expect(calls[0].url).toContain('/channels/CHAN/messages');
+  });
+
+  it('权限名单填频道或服务器都有效，查资料用服务器编号', async () => {
+    const event = (await new DiscordAdapter().parseEvent('b', JSON.parse(command()), {}))!;
+    const check = (rule: object) =>
+      PermissionChecker.check(event, { allowRoles: ['normal'], allowEnvironments: ['group'], ...rule } as never);
+    expect(check({ allowGroups: ['GUILD'] })).toBe(true);
+    expect(check({ allowGroups: ['CHAN'] })).toBe(true);
+    expect(check({ allowGroups: ['x'] })).toBe(false);
+    expect(check({ denyGroups: ['GUILD'] })).toBe(false);
+    respond = (c) => Response.json(c.url.includes('/channels/') ? { guild_id: 'GUILD' } : { id: 'GUILD', name: 'G' });
+    await new DiscordAdapter().createBot(config('discord', { token: 't' })).getGroupDetail('CHAN');
+    expect(calls[1].url).toContain('/guilds/GUILD');
   });
 });
 

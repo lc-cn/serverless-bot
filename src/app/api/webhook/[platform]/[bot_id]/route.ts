@@ -301,6 +301,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           console.warn(`[trace:${traceId}] [Webhook] release dedupe failed`, e),
         );
       }
+      await adapter.getOrCreateBot(botConfig).finishEvent(event);
       throw processErr;
     }
     };

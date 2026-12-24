@@ -166,10 +166,22 @@ export class DiscordBot extends Bot {
     }
   }
 
+  private guildOfChannel = new Map<string, string>();
+
+  /** 流程里的 groupId 是频道编号，查成员和资料要用服务器编号；传进来的已经是服务器编号时原样返回 */
+  private async toGuildId(id: string): Promise<string> {
+    const known = this.guildOfChannel.get(id);
+    if (known) return known;
+    const channel = await this.callApi<{ guild_id?: string }>('GET', `/channels/${id}`).catch(() => null);
+    const guildId = channel?.guild_id ?? id;
+    this.guildOfChannel.set(id, guildId);
+    return guildId;
+  }
+
   async getUserList(groupId?: string): Promise<User[]> {
     if (!groupId) return [];
     try {
-      const members = await this.callApi<any[]>('GET', `/guilds/${groupId}/members?limit=100`, undefined);
+      const members = await this.callApi<any[]>('GET', `/guilds/${await this.toGuildId(groupId)}/members?limit=100`, undefined);
       return members.map((m) => ({
         id: m.user.id,
         name: m.nick || m.user.username,
@@ -184,7 +196,7 @@ export class DiscordBot extends Bot {
     try {
       let user: any;
       if (groupId) {
-        const member = await this.callApi<any>('GET', `/guilds/${groupId}/members/${userId}`, undefined);
+        const member = await this.callApi<any>('GET', `/guilds/${await this.toGuildId(groupId)}/members/${userId}`, undefined);
         user = member.user;
       } else {
         user = await this.callApi<any>('GET', `/users/${userId}`, undefined);
@@ -211,7 +223,7 @@ export class DiscordBot extends Bot {
 
   async getGroupDetail(groupId: string): Promise<GroupDetail | null> {
     try {
-      const guild = await this.callApi<any>('GET', `/guilds/${groupId}`, undefined);
+      const guild = await this.callApi<any>('GET', `/guilds/${await this.toGuildId(groupId)}`, undefined);
       return { id: guild.id, name: guild.name, description: guild.description };
     } catch {
       return null;
