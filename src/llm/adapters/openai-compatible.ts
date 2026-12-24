@@ -135,7 +135,6 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
             content?: string | null;
             tool_calls?: Array<{
               id?: string;
-              extra_content?: unknown;
               function?: { name?: string; arguments?: string };
             }>;
           };
@@ -165,7 +164,6 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
               id: String(tc.id),
               name: String(tc.function.name),
               arguments: tc.function.arguments != null ? String(tc.function.arguments) : '{}',
-              ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
             });
           }
         }

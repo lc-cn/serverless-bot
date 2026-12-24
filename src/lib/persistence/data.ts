@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { db } from '@/lib/data-layer';
 import {
   sqlUpsertAdapter,
@@ -1143,15 +1144,26 @@ export async function getSessionsRevokedAt(userId: string): Promise<number> {
   return Math.max(0, Number(kept ?? 0), ...accounts.map((a) => Number(a.metadata?.sessionsRevokedAt ?? 0)));
 }
 
+/** 内置 AI 用量里的登录账号，只存摘要 */
+export function profileHubSubject(providerAccountId: string): string {
+  return `ph:${createHash('sha256').update(providerAccountId).digest('base64url')}`;
+}
+
 export async function unlinkOAuthAccount(accountId: string, userId: string): Promise<boolean> {
-  const row = await db.queryOne<{ provider: string }>(
-    'SELECT provider FROM oauth_accounts WHERE id = ? AND user_id = ?',
+  const row = await db.queryOne<{ provider: string; provider_account_id: string }>(
+    'SELECT provider, provider_account_id FROM oauth_accounts WHERE id = ? AND user_id = ?',
     [accountId, userId],
   );
   if (!row) return false;
   // 停用时间记在绑定记录上，删掉绑定后，已失效的会话仍然要保持失效
   const revokedAt = await getSessionsRevokedAt(userId);
   if (revokedAt > 0) await getKvRedis().set(revokedKey(userId), revokedAt, { ex: REVOKED_KEEP_SEC });
+  if (row.provider === 'profilehub') {
+    await db.execute(
+      `INSERT ${getSqlDialect() === 'mysql' ? 'IGNORE' : 'OR IGNORE'} INTO ai_usage_unlinked (user_id, subject) VALUES (?, ?)`,
+      [userId, profileHubSubject(row.provider_account_id)],
+    );
+  }
   await db.execute('DELETE FROM oauth_accounts WHERE id = ? AND user_id = ?', [accountId, userId]);
   return true;
 }
@@ -1293,6 +1305,7 @@ export async function deleteUser(id: string): Promise<boolean> {
     await db.execute(`DELETE FROM ${table} WHERE owner_id = ?`, [id]);
   }
   await db.execute('DELETE FROM llm_usage_ledger WHERE user_id = ?', [id]);
+  await db.execute('DELETE FROM ai_usage_unlinked WHERE user_id = ?', [id]);
   await db.execute('DELETE FROM users WHERE id = ?', [id]);
   return true;
 }
@@ -1551,6 +1564,8 @@ async function attachConfiguredModelSummaries(
 
 export interface ResolvedModelTarget {
   isManaged: boolean;
+  /** 内置模型已停用或删除；运行时由 managedChat 说明原因，再换用备用模型 */
+  unavailable?: boolean;
   vendorKind: string;
   apiBaseUrl: string;
   apiKeyEncrypted: string;
@@ -1567,15 +1582,15 @@ export async function getConfiguredModelRuntimeSource(
   if (isManagedModelRef(configuredModelId)) {
     const settings = await getManagedLlmSettings();
     const targetId = stripManagedModelPrefix(configuredModelId);
-    const model = settings.models.find((m) => m.id === targetId && m.enabled);
-    if (!model) return null;
+    const available = settings.models.some((m) => m.id === targetId && m.enabled);
     // 地址和密钥不放进来，由 managedChat 使用
     return {
       isManaged: true,
       vendorKind: 'managed',
       apiBaseUrl: '',
       apiKeyEncrypted: '',
-      modelId: model.id,
+      modelId: targetId,
+      unavailable: !available,
       modelExtra: {},
       profileExtraJson: null,
     };
@@ -1972,7 +1987,10 @@ export async function saveLlmAgent(ownerId: string, input: SaveLlmAgentInput): P
   }
 
   const src = await getConfiguredModelRuntimeSource(nextConfigured, ownerId);
-  if (!src) throw new Error('预置模型无效或无权访问');
+  // 原来选的内置模型停用后，仍然可以改名称和提示词
+  if (!src || (src.unavailable && nextConfigured !== existing?.configured_model_id)) {
+    throw new Error('预置模型无效或无权访问');
+  }
   const vendorKind = src.vendorKind;
   const apiBaseUrl = src.apiBaseUrl.replace(/\/+$/, '');
   const defaultModel = src.modelId;

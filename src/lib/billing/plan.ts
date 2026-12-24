@@ -95,6 +95,15 @@ function higherLimits(a: UserLimits, b: UserLimits): UserLimits {
   ) as UserLimits;
 }
 
+type AiAllowance = Pick<UserActivePlan, 'monthlyTokens' | 'monthlyCreditUsdMicros' | 'allowManagedModels'>;
+
+/** 付费版的内置 AI 额度；没有免费版多时按免费版计算 */
+function higherAi(paid: AiAllowance, free: AiAllowance): AiAllowance {
+  const { monthlyTokens, monthlyCreditUsdMicros, allowManagedModels } =
+    paid.allowManagedModels && paid.monthlyTokens > free.monthlyTokens ? paid : free;
+  return { monthlyTokens, monthlyCreditUsdMicros, allowManagedModels };
+}
+
 /** 用户付费版的到期时间，可能已经过去；没有购买过时返回 null */
 export async function getPlanExpiresAt(userId: string): Promise<number | null> {
   const settings = await getAccessHubSettings();
@@ -157,9 +166,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
         product: best.tier.product,
         expiresAt: best.expiresAt,
         limits: higherLimits(best.tier.limits, freeLimits),
-        monthlyTokens: Math.max(best.tier.monthlyTokens, freePlan.monthlyTokens),
-        monthlyCreditUsdMicros: best.tier.monthlyCreditUsdMicros,
-        allowManagedModels: best.tier.allowManagedModels,
+        ...higherAi(best.tier, freePlan),
       };
     }
 
@@ -174,9 +181,14 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
           product: settings.product,
           expiresAt: exp,
           limits: higherLimits(settings.limits, freeLimits),
-          monthlyTokens: Math.max(settings.paidMonthlyTokens ?? 0, freePlan.monthlyTokens),
-          monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 0,
-          allowManagedModels: settings.paidAllowManagedModels ?? true,
+          ...higherAi(
+            {
+              monthlyTokens: settings.paidMonthlyTokens ?? 0,
+              monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 0,
+              allowManagedModels: settings.paidAllowManagedModels ?? true,
+            },
+            freePlan,
+          ),
         };
       }
       return { ...freePlan, expiresAt: exp };
@@ -191,6 +203,11 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
 
 /** 付费版有效时返回它的上限，否则返回 null，由调用方使用免费版的上限 */
 export async function getPaidLimits(userId: string): Promise<UserLimits | null> {
-  const plan = await getUserActivePlan(userId);
-  return plan.paid ? plan.limits : null;
+  try {
+    const plan = await getUserActivePlan(userId);
+    return plan.paid ? plan.limits : null;
+  } catch (error) {
+    console.error('[plan] 读取套餐失败，按免费版处理', error);
+    return null;
+  }
 }

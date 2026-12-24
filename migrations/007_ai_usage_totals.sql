@@ -6,3 +6,10 @@ CREATE TABLE IF NOT EXISTS ai_usage_totals (
   cost_usd_micros INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (subject, month)
 );
+
+-- 用户解绑过的登录账号（摘要）。解绑后用量仍然记在原来的账号上
+CREATE TABLE IF NOT EXISTS ai_usage_unlinked (
+  user_id TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  PRIMARY KEY (user_id, subject)
+);

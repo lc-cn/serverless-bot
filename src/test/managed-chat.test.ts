@@ -76,7 +76,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   safeFetch.mockReset().mockImplementation(reply(120));
-  for (const table of ['ai_usage_totals', 'llm_usage_ledger', 'oauth_accounts', 'llm_agents', 'users']) {
+  for (const table of ['ai_usage_totals', 'ai_usage_unlinked', 'llm_usage_ledger', 'oauth_accounts', 'llm_agents', 'users']) {
     await db.execute(`DELETE FROM ${table}`);
   }
   for (const id of ['alice', 'bob']) {
@@ -189,13 +189,44 @@ it('注销后用同一个登录账号重新注册，额度不会重新计算', a
       'INSERT INTO oauth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES (?, ?, ?, ?, ?)',
       [`oa-${user}`, user, 'profilehub', 'sub-1', '2026-01-01'],
     );
+  // 解绑后再用，仍然记在原来的登录账号上
   await link('alice');
+  expect(await data.unlinkOAuthAccount('oa-alice', 'alice')).toBe(true);
   await chat.managedChat('alice', REF, request);
   await data.deleteUser('alice');
   expect(await db.query("SELECT id FROM llm_usage_ledger WHERE user_id = 'alice'")).toEqual([]);
   await db.execute('DELETE FROM oauth_accounts');
   await link('bob');
   expect(await used('bob')).toBe(120);
+});
+
+it('退回额度时出错只退一次，不会多出额度', async () => {
+  await db.execute(
+    "INSERT INTO oauth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES ('oa', 'alice', 'profilehub', 's', '2026')",
+  );
+  await chat.managedChat('alice', REF, request);
+  await configure({ monthlyBudgetUsdMicros: 200 });
+  const execute = db.execute.bind(db);
+  let updates = 0;
+  const spy = vi.spyOn(db, 'execute').mockImplementation(async (sql, params) => {
+    // 两个占用成功、全站被拒、退回第一个、退回第二个时出错
+    if (sql.startsWith('UPDATE ai_usage_totals') && ++updates === 5) throw new Error('down');
+    return execute(sql, params);
+  });
+  await expect(chat.managedChat('alice', REF, request)).rejects.toMatchObject({ code: 'SITE_BUDGET_EXHAUSTED' });
+  spy.mockRestore();
+  const rows = await db.query<{ tokens: number }>("SELECT tokens FROM ai_usage_totals WHERE subject <> '*' ORDER BY tokens");
+  expect(rows[0].tokens).toBe(120);
+  expect(rows[1].tokens).toBeGreaterThan(120);
+});
+
+it('选用的内置模型停用后说明原因，仍然可以改名称', async () => {
+  const agent = await data.saveLlmAgent('alice', { name: 'a', configuredModelId: REF });
+  await configure({ models: [model('big', 1)] });
+  expect(await data.getLlmAgentRuntime(agent.id, 'alice')).toMatchObject({ configuredModelId: REF });
+  await data.saveLlmAgent('alice', { id: agent.id, name: 'b' });
+  await expect(data.saveLlmAgent('alice', { name: 'c', configuredModelId: REF })).rejects.toThrow('预置模型无效');
+  await expect(chat.managedChat('alice', REF, request)).rejects.toMatchObject({ code: 'MODEL_NOT_FOUND' });
 });
 
 it('默认关闭；没有额度或套餐不够时不能使用，也不出现在自动回复的选项里', async () => {

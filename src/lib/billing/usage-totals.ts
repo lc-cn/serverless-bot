@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
-import { listOAuthAccountsForUser } from '@/lib/persistence/data';
+import { listOAuthAccountsForUser, profileHubSubject } from '@/lib/persistence/data';
 
 const SITE = '*';
 
@@ -27,15 +26,18 @@ export function getCurrentBillingMonth(now = Date.now()): string {
 }
 
 /**
- * 用量同时记在用户和他关联的 ProfileHub 账号上，任何一个到上限都不能再用，
- * 所以注销后重新注册不会得到新的额度。登录账号只存摘要。
+ * 用量同时记在用户和他关联过的 ProfileHub 账号上，任何一个到上限都不能再用，
+ * 所以解绑、注销或重新注册都不会得到新的额度。
  */
 async function subjectsOf(userId: string): Promise<string[]> {
-  const linked = (await listOAuthAccountsForUser(userId)).filter((a) => a.provider === 'profilehub');
-  return [
-    `user:${userId}`,
-    ...linked.map((a) => `ph:${createHash('sha256').update(a.providerAccountId).digest('base64url')}`),
-  ];
+  // 解绑时先写记录再删绑定，按这个顺序读不会漏掉正在解绑的账号
+  const linked = (await listOAuthAccountsForUser(userId))
+    .filter((a) => a.provider === 'profilehub')
+    .map((a) => profileHubSubject(a.providerAccountId));
+  const unlinked = await db.query<{ subject: string }>('SELECT subject FROM ai_usage_unlinked WHERE user_id = ?', [
+    userId,
+  ]);
+  return [...new Set([`user:${userId}`, ...linked, ...unlinked.map((r) => r.subject)])];
 }
 
 /** 在一条语句里判断并累加，并发请求也不会超过上限 */
@@ -84,7 +86,8 @@ export async function reserveUsage(
 ): Promise<UsageReservation | 'user' | 'site'> {
   const month = getCurrentBillingMonth();
   const taken: UsageReservation = { ...usage, month, subjects: [] };
-  const none = { tokens: 0, costUsdMicros: 0 };
+  let refused: 'user' | 'site' | null = null;
+  let failure: unknown;
   try {
     for (const subject of [...(await subjectsOf(userId)), SITE]) {
       const limit =
@@ -92,16 +95,21 @@ export async function reserveUsage(
           ? { tokens: Number.MAX_SAFE_INTEGER, costUsdMicros: limits.siteCostUsdMicros }
           : limits.user;
       if (!(await add(subject, month, usage, limit))) {
-        await settleUsage(taken, none);
-        return subject === SITE ? 'site' : 'user';
+        refused = subject === SITE ? 'site' : 'user';
+        break;
       }
       taken.subjects.push(subject);
     }
   } catch (error) {
-    await settleUsage(taken, none).catch(() => undefined);
-    throw error;
+    failure = error ?? new Error('unknown');
   }
-  return taken;
+  if (!refused && !failure) return taken;
+  // 只退一次；没退成的部分保留占用，不会多出额度
+  await settleUsage(taken, { tokens: 0, costUsdMicros: 0 }).catch((e) =>
+    console.error('[managed-llm] 退回额度失败', e)
+  );
+  if (refused) return refused;
+  throw failure;
 }
 
 async function read(subjects: string[], month: string): Promise<AiUsage> {

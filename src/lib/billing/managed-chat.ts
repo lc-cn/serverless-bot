@@ -109,6 +109,12 @@ function publicError(cause: unknown): Error {
   );
 }
 
+/** 读不到额度时不发请求 */
+function unavailable(error: unknown): never {
+  console.error('[managed-llm] 读取额度失败', error);
+  throw publicError(error);
+}
+
 /**
  * 使用平台内置模型。先按最多可能用到的数量占用额度，回答后按实际用量改正；
  * 不够就不发请求，所以并发、长回答和多轮工具调用都不会超过上限。
@@ -125,7 +131,7 @@ export async function managedChat(
   }
   const wanted = settings.models.find((m) => m.id === stripManagedModelPrefix(modelRef) && m.enabled);
   if (!wanted) throw new ManagedLlmQuotaError('MODEL_NOT_FOUND', '这个内置模型已停用，请换一个模型');
-  const plan = await getUserActivePlan(userId);
+  const plan = await getUserActivePlan(userId).catch(unavailable);
   if (!canUseManagedModel(plan, wanted)) {
     throw new ManagedLlmQuotaError('PLAN_REQUIRED', `当前套餐不包含内置模型“${wanted.displayName}”，请换成自己的模型`);
   }
@@ -168,7 +174,7 @@ export async function managedChat(
         user: { tokens: plan.monthlyTokens, costUsdMicros: plan.monthlyCreditUsdMicros },
         siteCostUsdMicros: settings.monthlyBudgetUsdMicros,
       },
-    );
+    ).catch(unavailable);
     if (reserved !== 'site') break;
   }
   if (reserved === 'user') {

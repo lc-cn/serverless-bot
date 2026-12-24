@@ -6,3 +6,10 @@ CREATE TABLE IF NOT EXISTS ai_usage_totals (
   cost_usd_micros BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY (subject, month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 用户解绑过的登录账号（摘要）。解绑后用量仍然记在原来的账号上
+CREATE TABLE IF NOT EXISTS ai_usage_unlinked (
+  user_id VARCHAR(191) NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  PRIMARY KEY (user_id, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

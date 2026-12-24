@@ -140,6 +140,8 @@ function convertMessages(
     }
 
     const text = m.content ?? '';
+    // 这个接口不接受空消息
+    if (!text.trim()) continue;
     const prev = out[out.length - 1];
     // Anthropic 要求 user/assistant 交替；同角色连续时合并
     if (prev && prev.role === m.role) {
@@ -153,9 +155,9 @@ function convertMessages(
     }
   }
 
-  // 确保至少有一条 user 消息
-  if (out.length === 0) {
-    out.push({ role: 'user', content: '(empty)' });
+  // 第一条必须是 user；聊天记录可能从机器人主动发的消息开始
+  if (out[0]?.role !== 'user') {
+    out.unshift({ role: 'user', content: '(empty)' });
   }
 
   let system: string | Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> | undefined;

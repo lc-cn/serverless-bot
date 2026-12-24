@@ -332,16 +332,24 @@ export async function executeLlmAgent(
       break;
     }
     usedTools = true;
+    const openAiMessage = (
+      result.raw as { choices?: { message?: { content?: string | null; tool_calls?: unknown } }[] } | null
+    )?.choices?.[0]?.message;
 
     messages.push({
       role: 'assistant',
-      content: result.content || null,
-      tool_calls: tcalls.map((tc) => ({
-        id: tc.id,
-        type: 'function',
-        function: { name: tc.name, arguments: tc.arguments },
-        ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
-      })),
+      ...(Array.isArray(openAiMessage?.tool_calls)
+        ? // OpenAI 兼容接口原样带回，厂商可能加了自己的字段
+          { content: openAiMessage.content ?? null, tool_calls: openAiMessage.tool_calls }
+        : {
+            content: result.content || null,
+            tool_calls: tcalls.map((tc) => ({
+              id: tc.id,
+              type: 'function',
+              function: { name: tc.name, arguments: tc.arguments },
+              ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
+            })),
+          }),
     });
 
     for (const tc of tcalls) {
@@ -383,7 +391,7 @@ export async function executeLlmAgent(
           error: `工具「${tc.name}」未配置实现步骤，且非 MCP 工具，请在「工具管理」或「MCP 服务」中配置`,
         });
       }
-      messages.push({ role: 'tool', tool_call_id: tc.id, name: tc.name, content: payload });
+      messages.push({ role: 'tool', tool_call_id: tc.id, content: payload });
     }
   }
 

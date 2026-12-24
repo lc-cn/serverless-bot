@@ -17,9 +17,8 @@ CREATE TABLE IF NOT EXISTS llm_usage_ledger (
   latency_ms INT NOT NULL DEFAULT 0,
   status VARCHAR(32) NOT NULL DEFAULT 'ok',
   error_message TEXT NULL,
-  created_at BIGINT NOT NULL
+  created_at BIGINT NOT NULL,
+  INDEX idx_llm_usage_user_month (user_id, billing_month, source),
+  INDEX idx_llm_usage_provider_month (provider_id, billing_month, source),
+  INDEX idx_llm_usage_user_created (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE INDEX idx_llm_usage_user_month ON llm_usage_ledger(user_id, billing_month, source);
-CREATE INDEX idx_llm_usage_provider_month ON llm_usage_ledger(provider_id, billing_month, source);
-CREATE INDEX idx_llm_usage_user_created ON llm_usage_ledger(user_id, created_at);
