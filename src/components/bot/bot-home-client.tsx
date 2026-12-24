@@ -15,6 +15,8 @@ import { cn } from '@/lib/shared/utils';
 import { sendJson } from '@/lib/http/send-json';
 import { AutoReplies, type ReplyOptions } from './auto-replies';
 import { BotSettingsForm } from './bot-settings-form';
+import { BotStats } from './bot-stats';
+import { Knowledge } from './knowledge';
 import { RunLogList } from './run-log-list';
 
 /** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
@@ -294,15 +296,27 @@ export function BotHomeClient({
 
   return (
     <Tabs defaultValue="replies">
-      <TabsList>
-        <TabsTrigger value="replies">{t('tabReplies')}</TabsTrigger>
-        <TabsTrigger value="chat">{t('tabChat')}</TabsTrigger>
-        <TabsTrigger value="log">{t('tabLog')}</TabsTrigger>
-        <TabsTrigger value="settings">{t('tabSettings')}</TabsTrigger>
-      </TabsList>
+      <div className="overflow-x-auto">
+        <TabsList>
+          <TabsTrigger value="replies">{t('tabReplies')}</TabsTrigger>
+          <TabsTrigger value="knowledge">{t('tabKnowledge')}</TabsTrigger>
+          <TabsTrigger value="chat">{t('tabChat')}</TabsTrigger>
+          <TabsTrigger value="stats">{t('tabStats')}</TabsTrigger>
+          <TabsTrigger value="log">{t('tabLog')}</TabsTrigger>
+          <TabsTrigger value="settings">{t('tabSettings')}</TabsTrigger>
+        </TabsList>
+      </div>
 
       <TabsContent value="replies">
         <AutoReplies bot={{ id: botId, platform }} options={replyOptions} canEdit={canEditReplies} />
+      </TabsContent>
+
+      <TabsContent value="knowledge">
+        <Knowledge botId={botId} canEdit={canSend} />
+      </TabsContent>
+
+      <TabsContent value="stats">
+        <BotStats botId={botId} />
       </TabsContent>
 
       <TabsContent value="settings">

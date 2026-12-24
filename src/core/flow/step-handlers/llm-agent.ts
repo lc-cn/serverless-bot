@@ -1,13 +1,15 @@
 import type { FlowAction, MessageEvent, Step } from '@/types';
 import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
-import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
+import { allowChatterAi } from '@/lib/bots/chatter-limit';
+import { knowledgePrompt } from '@/lib/bots/knowledge';
+import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getChatStore, storage } from '@/lib/persistence';
 import { storedMessageId } from '@/lib/persistence/chat-store';
 import { getLlmAdapter } from '@/llm/registry';
 import type { ChatMessage } from '@/llm/types';
 import type { JobContext } from '../types';
-import { takeFlowRequest } from '../flow-rate';
+import { FlowRateError, takeFlowRequest } from '../flow-rate';
 import { interpolate } from '../step-template';
 
 export type LlmToolRunner = (
@@ -77,6 +79,10 @@ export async function executeLlmAgent(
   const agentId = interpolate(String(config.agentId || ''), context).trim();
   if (!agentId) {
     throw new Error('llm_agent: agentId is required');
+  }
+
+  if (!(await allowChatterAi(context.bot.id, context.event))) {
+    throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
   }
 
   let loadSkillIdsFull: string[] | undefined;
@@ -157,6 +163,20 @@ export async function executeLlmAgent(
       } catch (e) {
         console.warn('[llm_agent] load chat history failed', e);
       }
+    }
+  }
+
+  if (context.event.type === 'message') {
+    // “那多少钱？”这样的追问要带上前一句才找得到资料
+    const previous = messages.findLast((m) => m.role === 'user')?.content ?? '';
+    const question = `${previous}\n${messageTextFromMessageEvent(context.event as MessageEvent)}`;
+    const knowledge = await knowledgePrompt(context.bot.id, question).catch((e) => {
+      console.warn('[llm_agent] load knowledge failed', e);
+      return '';
+    });
+    if (knowledge) {
+      if (messages[0]?.role === 'system') messages[0] = { role: 'system', content: `${systemContent}\n\n${knowledge}` };
+      else messages.unshift({ role: 'system', content: knowledge });
     }
   }
 

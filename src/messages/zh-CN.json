@@ -65,6 +65,11 @@
       "missing": "这条自动回复不存在，或者需要在“事件路由”里修改",
       "sharedAgent": "这个 Agent 还用在别的流程里，请到 Agent 页面修改",
       "defaultFailure": "抱歉，我暂时没法回答，请稍后再试。"
+    },
+    "knowledge": {
+      "invalid": "请填写名称和内容，单份内容不超过 10 万字",
+      "full": "资料放不下了：每个机器人最多 100 份，总共 20 万字",
+      "missing": "这份资料不存在，可能已经删除"
     }
   },
   "Common": {
@@ -1495,7 +1500,9 @@
     "autoOff": "自动回复已暂停，由你来回复。",
     "autoOffUntil": "自动回复已暂停，<time></time> 恢复。",
     "pause": "暂停自动回复",
-    "resume": "恢复自动回复"
+    "resume": "恢复自动回复",
+    "tabKnowledge": "资料",
+    "tabStats": "统计"
   },
   "RunLog": {
     "empty": "还没有收到消息。",
@@ -1512,7 +1519,8 @@
     "seconds": "{value} 秒",
     "paused": "人工接手中，没有自动回复",
     "welcome": "已发送欢迎语",
-    "welcomeName": "欢迎语"
+    "welcomeName": "欢迎语",
+    "limited": "对方今天的 AI 次数已用完"
   },
   "Onboarding": {
     "title": "让机器人开始自动回复",
@@ -1610,6 +1618,16 @@
     "alertEmail": {
       "label": "出错时发邮件提醒我",
       "hint": "发到你的账号邮箱，6 小时最多一封。需要管理员先配置好发信邮箱。"
+    },
+    "aiDailyLimit": {
+      "label": "每个人每天最多问几次 AI",
+      "placeholder": "不限",
+      "hint": "防止有人刷消息，花掉你的模型费用。北京时间零点重新计算，留空表示不限。"
+    },
+    "aiLimitReply": {
+      "label": "次数用完时的回复",
+      "placeholder": "例如：今天的提问次数用完了，明天再来吧。",
+      "hint": "留空则不回复。"
     }
   },
   "AutoReplies": {
@@ -1647,5 +1665,52 @@
     "noAgentPermission": "你的账号不能修改 AI 设置。",
     "chooseModel": "选择模型",
     "moreAgent": "更多 AI 设置（记忆、技能、工具）"
+  },
+  "Knowledge": {
+    "hint": "放进产品介绍、价格、常见问题等内容，这个机器人用 AI 回答时会从中查找。",
+    "add": "添加资料",
+    "empty": "还没有资料。添加后，AI 会按你的内容回答，不用把所有内容写进提示词。",
+    "loadFailed": "资料加载失败，请刷新重试",
+    "saveFailed": "没有保存成功，请重试",
+    "deleteFailed": "没有删除成功，请重试",
+    "saved": "已保存",
+    "deleted": "已删除",
+    "name": "名称",
+    "namePlaceholder": "例如：常见问题",
+    "content": "内容",
+    "contentPlaceholder": "问：多久发货？\n答：付款后 24 小时内发货。",
+    "contentHint": "每个问题或主题之间空一行，更容易找准。",
+    "import": "从文件导入",
+    "fileTooLong": "文件内容太长，单份最多 {max} 字",
+    "fileNotText": "只能导入纯文本文件：txt、md、csv",
+    "meta": "{chars} 字，更新于 <time></time>",
+    "usage": "已用 {used} / {max} 字",
+    "edit": "编辑",
+    "delete": "删除",
+    "cancel": "取消",
+    "save": "保存",
+    "title": {
+      "add": "添加资料",
+      "edit": "编辑资料",
+      "delete": "删除资料"
+    },
+    "deleteConfirm": "删除「{name}」后，AI 不再参考其中的内容。确定删除吗？"
+  },
+  "BotStats": {
+    "hint": "从这个功能上线后开始统计，不含“试一试”里的消息。",
+    "range": "近 {days} 天",
+    "loadFailed": "统计加载失败，请刷新重试",
+    "empty": "这段时间没有收到消息。",
+    "received": "收到的消息",
+    "chatters": "聊天人数",
+    "newChatters": "其中新增 {count}",
+    "replied": "自动回复",
+    "share": "占收到的 {value}",
+    "ai": "AI 回答",
+    "failed": "出错",
+    "daily": "每天收到的消息",
+    "peak": "最多一天 {value} 条",
+    "dayDetail": "{date}：收到 {received} 条，自动回复 {replied} 条",
+    "date": "日期"
   }
 }

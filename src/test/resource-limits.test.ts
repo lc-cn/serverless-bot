@@ -192,12 +192,12 @@ it('连接 MCP 服务、大模型的每一轮和每次 MCP 调用都计数', asy
 
   await savePlatformSettings({ ...(await getPlatformSettings()), aiRequestsPerMinutePerUser: 5 });
   const first = await run();
-  expect(first).toMatchObject({ rateLimited: true });
+  expect(first).toMatchObject({ rateLimited: 'owner' });
   expect(first.error).toContain('每分钟最多 5 次');
   expect(calls()).toEqual([2, 2, 1]);
 
   // 次数用完后，MCP 服务也不再连接
-  expect((await run()).rateLimited).toBe(true);
+  expect((await run()).rateLimited).toBe('owner');
   expect(calls()).toEqual([2, 2, 1]);
   vi.restoreAllMocks();
 });

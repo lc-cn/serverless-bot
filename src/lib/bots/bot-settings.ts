@@ -7,6 +7,10 @@ export const BotSettingsSchema = z.object({
   welcome: z.string().trim().max(2000).default(''),
   /** 自动回复出错时发给对方；空表示不发 */
   failureReply: z.string().trim().max(500).default(''),
+  /** 每个人每天最多问几次 AI；0 表示不限 */
+  aiDailyLimit: z.number().int().min(0).max(10_000).default(0),
+  /** 次数用完时发给对方；空表示不发 */
+  aiLimitReply: z.string().trim().max(500).default(''),
   /** 群里只有被 @ 或被回复时才处理 */
   groupMentionOnly: z.boolean().default(false),
   /** 自动回复出错时发邮件给机器人的主人 */

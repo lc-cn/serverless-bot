@@ -10,8 +10,8 @@ export type RunLogEntry = {
   timestamp: number;
   sender?: string;
   text?: string;
-  /** 没有交给流程：正在人工接手，或发送欢迎语 */
-  handledBy?: 'paused' | 'welcome';
+  /** 没有交给流程：正在人工接手，发送欢迎语，或对方的 AI 次数用完 */
+  handledBy?: 'paused' | 'welcome' | 'limited';
   /** 只列匹配到的流程；为空表示没有流程处理这条消息 */
   runs: { flowId: string; name: string | null; error?: string; duration: number }[];
 };

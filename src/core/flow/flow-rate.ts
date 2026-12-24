@@ -2,7 +2,7 @@ import type { Step } from '@/types';
 import { getPaidLimits } from '@/lib/billing/plan';
 import { allowFlowRequest, type FlowRequestKind } from '@/lib/security/rate-limit';
 import type { UserLimitKey } from '@/lib/security/user-limit-keys';
-import type { JobContext } from './types';
+import type { JobContext, RateLimitScope } from './types';
 
 const LABEL: Record<FlowRequestKind, string> = {
   api: 'call_api',
@@ -16,7 +16,14 @@ const PAID_KEY = {
   bot: 'botActionsPerMinutePerUser',
 } as const satisfies Record<FlowRequestKind, UserLimitKey>;
 
-export class FlowRateError extends Error {}
+export class FlowRateError extends Error {
+  constructor(
+    message: string,
+    readonly scope: RateLimitScope = 'owner',
+  ) {
+    super(message);
+  }
+}
 
 /** 流程向外发请求前调用；用户这一分钟的次数用完时抛错 */
 export async function takeFlowRequest(kind: FlowRequestKind, context: JobContext): Promise<void> {

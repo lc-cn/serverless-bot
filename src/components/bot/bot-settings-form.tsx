@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -57,6 +58,7 @@ export function BotSettingsForm({ bot, canEdit }: { bot: { id: string; platform:
   const texts = [
     ...(WELCOME_PLATFORMS.includes(bot.platform) ? [{ key: 'welcome', max: 2000 } as const] : []),
     { key: 'failureReply', max: 500 } as const,
+    ...(form.aiDailyLimit > 0 ? [{ key: 'aiLimitReply', max: 500 } as const] : []),
   ];
   const switches = [
     // 其他平台只会推送 @ 机器人的群消息
@@ -69,6 +71,21 @@ export function BotSettingsForm({ bot, canEdit }: { bot: { id: string; platform:
       <CardContent className="pt-6">
         <form onSubmit={submit}>
           <fieldset disabled={!canEdit || busy} className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="set-aiDailyLimit">{t('aiDailyLimit.label')}</Label>
+              <Input
+                id="set-aiDailyLimit"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={10000}
+                className="max-w-40"
+                value={form.aiDailyLimit || ''}
+                placeholder={t('aiDailyLimit.placeholder')}
+                onChange={(e) => set({ aiDailyLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+              />
+              <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint')}</p>
+            </div>
             {texts.map(({ key, max }) => (
               <div key={key} className="space-y-2">
                 <Label htmlFor={`set-${key}`}>{t(`${key}.label`)}</Label>

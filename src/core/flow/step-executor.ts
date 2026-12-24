@@ -134,7 +134,7 @@ export class StepExecutor {
         stepId: step.id,
         success: false,
         error: error instanceof Error ? error.message : String(error),
-        ...(error instanceof FlowRateError ? { rateLimited: true } : {}),
+        ...(error instanceof FlowRateError ? { rateLimited: error.scope } : {}),
         duration: Date.now() - startTime,
       };
     }

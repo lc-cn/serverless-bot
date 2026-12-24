@@ -65,6 +65,11 @@
       "missing": "This auto reply does not exist, or has to be edited under Event routing",
       "sharedAgent": "This agent is used by other flows. Edit it on the Agents page",
       "defaultFailure": "Sorry, I can’t answer right now. Please try again later."
+    },
+    "knowledge": {
+      "invalid": "Enter a name and content. One document can hold up to 100,000 characters.",
+      "full": "No room left: each bot holds up to 100 documents and 200,000 characters in total",
+      "missing": "This document does not exist. It may have been deleted."
     }
   },
   "Common": {
@@ -1495,7 +1500,9 @@
     "autoOff": "Auto replies are paused. You are replying.",
     "autoOffUntil": "Auto replies are paused until <time></time>.",
     "pause": "Pause auto replies",
-    "resume": "Resume auto replies"
+    "resume": "Resume auto replies",
+    "tabKnowledge": "Knowledge",
+    "tabStats": "Stats"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -1512,7 +1519,8 @@
     "seconds": "{value} s",
     "paused": "Handled by a person, no auto reply",
     "welcome": "Welcome message sent",
-    "welcomeName": "Welcome message"
+    "welcomeName": "Welcome message",
+    "limited": "This person has used up today’s AI questions"
   },
   "Onboarding": {
     "title": "Get your bot replying",
@@ -1610,6 +1618,16 @@
     "alertEmail": {
       "label": "Email me when replies fail",
       "hint": "Sent to your account email, at most once every 6 hours. An administrator has to set up outgoing mail first."
+    },
+    "aiDailyLimit": {
+      "label": "AI questions per person per day",
+      "placeholder": "No limit",
+      "hint": "Stops one person from running up your model bill. Resets at midnight Beijing time. Leave empty for no limit."
+    },
+    "aiLimitReply": {
+      "label": "Reply when the limit is reached",
+      "placeholder": "For example: You’ve used today’s questions. Come back tomorrow.",
+      "hint": "Leave empty to send nothing."
     }
   },
   "AutoReplies": {
@@ -1647,5 +1665,52 @@
     "noAgentPermission": "Your account can’t change AI settings.",
     "chooseModel": "Choose a model",
     "moreAgent": "More AI settings (memory, skills, tools)"
+  },
+  "Knowledge": {
+    "hint": "Add product details, prices, FAQs and so on. This bot looks things up here when it answers with AI.",
+    "add": "Add document",
+    "empty": "No documents yet. Once you add some, the AI answers from your content, so it does not all have to go in the prompt.",
+    "loadFailed": "Couldn’t load documents. Refresh and try again.",
+    "saveFailed": "Couldn’t save. Try again.",
+    "deleteFailed": "Couldn’t delete. Try again.",
+    "saved": "Saved",
+    "deleted": "Deleted",
+    "name": "Name",
+    "namePlaceholder": "For example: FAQ",
+    "content": "Content",
+    "contentPlaceholder": "Q: When do you ship?\nA: Within 24 hours of payment.",
+    "contentHint": "Leave an empty line between questions or topics so the right one is easier to find.",
+    "import": "Import from file",
+    "fileTooLong": "The file is too long. One document can hold up to {max} characters.",
+    "fileNotText": "Only plain text files can be imported: txt, md, csv",
+    "meta": "{chars} characters, updated <time></time>",
+    "usage": "{used} / {max} characters used",
+    "edit": "Edit",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "save": "Save",
+    "title": {
+      "add": "Add document",
+      "edit": "Edit document",
+      "delete": "Delete document"
+    },
+    "deleteConfirm": "The AI will stop using “{name}”. Delete it?"
+  },
+  "BotStats": {
+    "hint": "Counted since this feature was released. Messages from “Try it” are not included.",
+    "range": "Last {days} days",
+    "loadFailed": "Couldn’t load stats. Refresh and try again.",
+    "empty": "No messages in this period.",
+    "received": "Messages received",
+    "chatters": "People",
+    "newChatters": "{count} new",
+    "replied": "Auto replies",
+    "share": "{value} of messages",
+    "ai": "AI answers",
+    "failed": "Failed",
+    "daily": "Messages per day",
+    "peak": "Busiest day: {value}",
+    "dayDetail": "{date}: {received} received, {replied} auto replies",
+    "date": "Date"
   }
 }
