@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { ArrowLeft } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
+import { toast } from 'sonner';
 
 export default function NewJobPage() {
   const ui = useTranslations('Ui');
@@ -41,11 +42,11 @@ export default function NewJobPage() {
         router.push(`/job/${job.id}`);
       } else {
         const err = await response.json().catch(() => ({}));
-        alert(err.error || ui('createFailed'));
+        toast.error(err.error || ui('createFailed'));
       }
     } catch (error) {
       console.error('Failed to create job:', error);
-      alert(ui('createFailed'));
+      toast.error(ui('createFailed'));
     } finally {
       setSaving(false);
     }

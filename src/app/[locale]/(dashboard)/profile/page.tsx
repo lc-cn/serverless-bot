@@ -20,10 +20,7 @@ export default async function ProfilePage() {
   const roles = await storage.getRoles();
 
   const oauth = await storage.listOAuthAccountsForUser(userId);
-  const hasGithub = oauth.some((a) => a.provider === 'github');
-  const hasGoogle = oauth.some((a) => a.provider === 'google');
-  const hasGitlab = oauth.some((a) => a.provider === 'gitlab');
-  const hasProfilehub = oauth.some((a) => a.provider === 'profilehub');
+  const linked = oauth.map((a) => a.provider);
   const creds = await listCredentialsForUser(userId);
 
   const userData = {
@@ -36,10 +33,7 @@ export default async function ProfilePage() {
     roles: user.roleIds
       .map((rid) => roles.find((r) => r.id === rid)?.name)
       .filter((name): name is string => !!name),
-    hasGithub,
-    hasGoogle,
-    hasGitlab,
-    hasProfilehub,
+    linked,
   };
 
   const passkeys = creds.map((c) => ({
@@ -57,7 +51,7 @@ export default async function ProfilePage() {
 
       {/* 购买页地址来自 AccessHub，不等它返回就先显示其他内容 */}
       <Suspense>
-        <PlanCard userId={userId} linked={hasProfilehub} />
+        <PlanCard userId={userId} linked={linked.includes('profilehub')} />
       </Suspense>
       <ProfileClient user={userData} passkeys={passkeys} />
     </div>

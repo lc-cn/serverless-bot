@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Plus, Briefcase, Edit, Trash2 } from 'lucide-react';
 import { Job } from '@/types';
+import { toast } from 'sonner';
 
 export default function JobPage() {
   const t = useTranslations('Ui');
@@ -44,11 +45,11 @@ export default function JobPage() {
       if (response.ok) {
         await loadJobs();
       } else {
-        alert(t('deleteFailed'));
+        toast.error(t('deleteFailed'));
       }
     } catch (error) {
       console.error('Failed to delete job:', error);
-      alert(t('deleteFailed'));
+      toast.error(t('deleteFailed'));
     }
   };
 

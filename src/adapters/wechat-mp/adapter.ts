@@ -94,32 +94,19 @@ export class WechatMpAdapter extends Adapter {
       namespace: 'wechat_mp',
       sectionTitleKey: 'setupTitle',
       steps: [
-        { titleKey: 'step1Title', border: 'green', body: { kind: 'rich', messageKey: 'step1Body' } },
-        { titleKey: 'step2Title', border: 'green', body: { kind: 'rich', messageKey: 'step2Body' } },
+        { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
+        { titleKey: 'step2Title', body: { kind: 'rich', messageKey: 'step2Body' } },
         {
           titleKey: 'step3Title',
-          border: 'indigo',
           body: {
             kind: 'paragraphAndCodeBlock',
             paragraphKey: 'step3Body',
             codeBlockMessageKey: 'step3ExampleUrl',
           },
         },
-        { titleKey: 'step4Title', border: 'indigo', body: { kind: 'plain', messageKey: 'step4Body' } },
+        { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
       ],
       tipKey: 'tip',
-      usage: {
-        lines: [
-          { kind: 'lead', key: 'usage1' },
-          { kind: 'lead', key: 'usage2' },
-          { kind: 'field', key: 'usageFieldAppId' },
-          { kind: 'field', key: 'usageFieldSecret' },
-          { kind: 'field', key: 'usageFieldToken' },
-          { kind: 'field', key: 'usageFieldEncodingAESKey' },
-          { kind: 'lead', key: 'usage3' },
-          { kind: 'lead', key: 'usage4' },
-        ],
-      },
     };
   }
 

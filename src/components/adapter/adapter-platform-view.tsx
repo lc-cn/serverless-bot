@@ -23,12 +23,16 @@ export function AdapterPlatformView({
   initialBots,
   botConfigSchema,
   guide,
+  canCreate,
+  canEdit,
 }: {
   platform: string;
   adapterInfo: AdapterPlatformInfo;
   initialBots: BotConfig[];
   botConfigSchema?: FormUISchema;
   guide: AdapterSetupGuideDefinition | null;
+  canCreate: boolean;
+  canEdit: boolean;
 }) {
   const tPlatform = useTranslations('Dashboard.adapterPlatform');
   const tUi = useTranslations('Ui');
@@ -55,14 +59,16 @@ export function AdapterPlatformView({
             <p className="text-muted-foreground">{adapterInfo.description}</p>
           </div>
         </div>
-        <Button
-          type="button"
-          className="shrink-0 self-start sm:self-center"
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          {tUi('addBot')}
-        </Button>
+        {canCreate ? (
+          <Button
+            type="button"
+            className="shrink-0 self-start sm:self-center"
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            {tUi('addBot')}
+          </Button>
+        ) : null}
       </div>
 
       {guide ? <AdapterSetupGuideCard guide={guide} /> : null}
@@ -71,11 +77,12 @@ export function AdapterPlatformView({
         <h2 className="text-xl font-semibold">{tPlatform('botManagement')}</h2>
         <BotListClient
           platform={platform}
-          initialBots={initialBots}
+          bots={initialBots}
           botConfigSchema={botConfigSchema}
-          showTopAddBar={false}
-          createOverlayOpen={createOpen}
-          onCreateOverlayOpenChange={setCreateOpen}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          showCreateOverlay={createOpen}
+          setShowCreateOverlay={setCreateOpen}
         />
       </div>
     </div>

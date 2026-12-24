@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getEventLogs } from '@/lib/kv/kv-logs';
+import { getRunLog } from '@/lib/kv/run-log';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 
 export async function GET(req: NextRequest) {
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     const gate = await apiRequireBotAccess(botId, 'read');
     if (gate.error) return gate.error;
 
-    const logs = await getEventLogs(platform, botId, Math.max(1, Math.min(200, limit)));
+    const logs = await getRunLog([gate.bot!], Math.max(1, Math.min(200, limit || 50)));
     return NextResponse.json({ logs });
   } catch (error) {
     console.error('Failed to get event logs', error);

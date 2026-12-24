@@ -4,10 +4,21 @@ import { useLocale, useTranslations } from 'next-intl';
 import { signIn, signOut } from 'next-auth/react';
 import { useRouter } from '@/i18n/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { sendJson } from '@/lib/http/send-json';
+import { toast } from 'sonner';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { LogOut, Github, Gitlab, Chrome, CircleUser, Shield, Fingerprint, Loader2 } from 'lucide-react';
+
+const PROVIDERS = [
+  { id: 'profilehub', name: 'ProfileHub', icon: CircleUser },
+  { id: 'github', name: 'GitHub', icon: Github },
+  { id: 'google', name: 'Google', icon: Chrome },
+  { id: 'gitlab', name: 'GitLab', icon: Gitlab },
+] as const;
+type Provider = (typeof PROVIDERS)[number]['id'];
+type Capability = { enabled: boolean; allowBind: boolean };
 
 interface ProfileClientProps {
   user: {
@@ -18,10 +29,7 @@ interface ProfileClientProps {
     image?: string;
     roleIds: string[];
     roles: string[];
-    hasGithub: boolean;
-    hasGoogle: boolean;
-    hasGitlab: boolean;
-    hasProfilehub: boolean;
+    linked: string[];
   };
   passkeys: { id: string; deviceName: string | null; createdAt: string | null }[];
 }
@@ -34,13 +42,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
   const ui = useTranslations('Ui');
   const [passkeys, setPasskeys] = useState(initialPasskeys);
   const [busy, setBusy] = useState<string | null>(null);
-  const [cfg, setCfg] = useState<{
-    github: { enabled: boolean; allowBind: boolean };
-    google: { enabled: boolean; allowBind: boolean };
-    gitlab: { enabled: boolean; allowBind: boolean };
-    profilehub: { enabled: boolean; allowBind: boolean };
-    passkey: { enabled: boolean; allowBind: boolean };
-  } | null>(null);
+  const [cfg, setCfg] = useState<Record<Provider | 'passkey', Capability> | null>(null);
 
   const refreshPasskeys = useCallback(async () => {
     const r = await fetch('/api/webauthn/credentials');
@@ -73,104 +75,35 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
     await signOut({ callbackUrl: `/${locale}/sign-in` });
   };
 
-  const bindGithub = async () => {
-    setBusy('gh');
-    try {
-      const r = await fetch('/api/auth/prepare-github-link', { method: 'POST' });
-      if (!r.ok) return;
-      await signIn('github', { callbackUrl: `/${locale}/profile` });
-    } finally {
-      setBusy(null);
+  const bind = async (provider: Provider) => {
+    setBusy(provider);
+    if (await sendJson(`/api/auth/prepare-${provider}-link`, 'POST', undefined, tProfile('bindFailed'))) {
+      await signIn(provider, { callbackUrl: `/${locale}/profile` });
     }
+    setBusy(null);
   };
 
-  const unlinkGithub = async () => {
-    setBusy('ghu');
-    try {
-      await fetch('/api/auth/oauth/github', { method: 'DELETE' });
+  const unlink = async (provider: Provider) => {
+    setBusy(provider);
+    if (await sendJson(`/api/auth/oauth/${provider}`, 'DELETE', undefined, tProfile('unlinkFailed'))) {
       router.refresh();
-    } finally {
-      setBusy(null);
     }
-  };
-
-  const bindGoogle = async () => {
-    setBusy('go');
-    try {
-      const r = await fetch('/api/auth/prepare-google-link', { method: 'POST' });
-      if (!r.ok) return;
-      await signIn('google', { callbackUrl: `/${locale}/profile` });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const unlinkGoogle = async () => {
-    setBusy('gou');
-    try {
-      await fetch('/api/auth/oauth/google', { method: 'DELETE' });
-      router.refresh();
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const bindGitlab = async () => {
-    setBusy('gl');
-    try {
-      const r = await fetch('/api/auth/prepare-gitlab-link', { method: 'POST' });
-      if (!r.ok) return;
-      await signIn('gitlab', { callbackUrl: `/${locale}/profile` });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const unlinkGitlab = async () => {
-    setBusy('glu');
-    try {
-      await fetch('/api/auth/oauth/gitlab', { method: 'DELETE' });
-      router.refresh();
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const bindProfilehub = async () => {
-    setBusy('ph');
-    try {
-      const r = await fetch('/api/auth/prepare-profilehub-link', { method: 'POST' });
-      if (!r.ok) return;
-      await signIn('profilehub', { callbackUrl: `/${locale}/profile` });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const unlinkProfilehub = async () => {
-    setBusy('phu');
-    try {
-      await fetch('/api/auth/oauth/profilehub', { method: 'DELETE' });
-      router.refresh();
-    } finally {
-      setBusy(null);
-    }
+    setBusy(null);
   };
 
   const addPasskey = async () => {
     setBusy('pk');
     try {
       const { startRegistration } = await import('@simplewebauthn/browser');
-      const optRes = await fetch('/api/webauthn/register/options', { method: 'POST' });
-      if (!optRes.ok) return;
-      const optionsJSON = await optRes.json();
-      const att = await startRegistration({ optionsJSON });
-      const v = await fetch('/api/webauthn/register/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(att),
-      });
-      if (v.ok) await refreshPasskeys();
+      const failed = tProfile('passkeyFailed');
+      const options = await sendJson('/api/webauthn/register/options', 'POST', undefined, failed);
+      if (!options) return;
+      type Options = Parameters<typeof startRegistration>[0]['optionsJSON'];
+      const attestation = await startRegistration({ optionsJSON: options as unknown as Options });
+      if (await sendJson('/api/webauthn/register/verify', 'POST', attestation, failed)) await refreshPasskeys();
+    } catch (e) {
+      // 用户自己取消时不提示
+      if ((e as Error)?.name !== 'NotAllowedError') toast.error(tProfile('passkeyFailed'));
     } finally {
       setBusy(null);
     }
@@ -178,13 +111,12 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
 
   const removePasskey = async (id: string) => {
     setBusy(`pk-${id}`);
-    try {
-      await fetch(`/api/webauthn/credentials/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const url = `/api/webauthn/credentials/${encodeURIComponent(id)}`;
+    if (await sendJson(url, 'DELETE', undefined, ui('deleteFailed'))) {
       await refreshPasskeys();
       router.refresh();
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
 
   return (
@@ -229,123 +161,36 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
           <CardDescription>{tProfile('loginCredentialsHint')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 p-3 rounded-lg border sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <Github className="w-5 h-5" />
-              <div>
-                <div className="font-medium">GitHub</div>
-                <div className="text-sm text-muted-foreground">
-                  {user.hasGithub ? tProfile('githubLinkedHint') : tProfile('githubNotLinkedHint')}
+          {PROVIDERS.map(({ id, name, icon: Icon }) => {
+            const linked = user.linked.includes(id);
+            const canBind = !linked && cfg?.[id].enabled && cfg[id].allowBind;
+            // 没有开放的登录方式不显示；已经关联的仍要能解除
+            if (!linked && !canBind) return null;
+            return (
+              <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                <div className="flex items-center gap-3">
+                  <Icon className="size-5" aria-hidden />
+                  <span className="font-medium">{name}</span>
+                  <Badge variant={linked ? 'success' : 'secondary'}>
+                    {tProfile(linked ? 'linked' : 'notLinked')}
+                  </Badge>
                 </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={linked ? 'ghost' : 'outline'}
+                  disabled={busy !== null}
+                  onClick={() => void (linked ? unlink(id) : bind(id))}
+                >
+                  {busy === id ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+                  {tProfile(linked ? 'unlink' : 'bind')}
+                </Button>
               </div>
-            </div>
-            <div className="flex gap-2">
-              <Badge variant={user.hasGithub ? 'success' : 'secondary'}>
-                {user.hasGithub ? tProfile('githubLinked') : tProfile('githubNotLinked')}
-              </Badge>
-              {cfg?.github.enabled && cfg.github.allowBind && !user.hasGithub && (
-                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void bindGithub()}>
-                  {busy === 'gh' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('bindGithub')}
-                </Button>
-              )}
-              {user.hasGithub && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void unlinkGithub()}>
-                  {busy === 'ghu' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('unlinkGithub')}
-                </Button>
-              )}
-            </div>
-          </div>
+            );
+          })}
 
-          <div className="flex flex-col gap-3 p-3 rounded-lg border sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <Chrome className="w-5 h-5" />
-              <div>
-                <div className="font-medium">Google</div>
-                <div className="text-sm text-muted-foreground">
-                  {user.hasGoogle ? tProfile('googleLinkedHint') : tProfile('googleNotLinkedHint')}
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Badge variant={user.hasGoogle ? 'success' : 'secondary'}>
-                {user.hasGoogle ? tProfile('googleLinked') : tProfile('googleNotLinked')}
-              </Badge>
-              {cfg?.google.enabled && cfg.google.allowBind && !user.hasGoogle && (
-                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void bindGoogle()}>
-                  {busy === 'go' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('bindGoogle')}
-                </Button>
-              )}
-              {user.hasGoogle && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void unlinkGoogle()}>
-                  {busy === 'gou' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('unlinkGoogle')}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3 p-3 rounded-lg border sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <Gitlab className="w-5 h-5" />
-              <div>
-                <div className="font-medium">GitLab</div>
-                <div className="text-sm text-muted-foreground">
-                  {user.hasGitlab ? tProfile('gitlabLinkedHint') : tProfile('gitlabNotLinkedHint')}
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Badge variant={user.hasGitlab ? 'success' : 'secondary'}>
-                {user.hasGitlab ? tProfile('gitlabLinked') : tProfile('gitlabNotLinked')}
-              </Badge>
-              {cfg?.gitlab.enabled && cfg.gitlab.allowBind && !user.hasGitlab && (
-                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void bindGitlab()}>
-                  {busy === 'gl' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('bindGitlab')}
-                </Button>
-              )}
-              {user.hasGitlab && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void unlinkGitlab()}>
-                  {busy === 'glu' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('unlinkGitlab')}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3 p-3 rounded-lg border sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <CircleUser className="w-5 h-5" />
-              <div>
-                <div className="font-medium">ProfileHub</div>
-                <div className="text-sm text-muted-foreground">
-                  {user.hasProfilehub ? tProfile('profilehubLinkedHint') : tProfile('profilehubNotLinkedHint')}
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Badge variant={user.hasProfilehub ? 'success' : 'secondary'}>
-                {user.hasProfilehub ? tProfile('profilehubLinked') : tProfile('profilehubNotLinked')}
-              </Badge>
-              {cfg?.profilehub.enabled && cfg.profilehub.allowBind && !user.hasProfilehub && (
-                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void bindProfilehub()}>
-                  {busy === 'ph' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('bindProfilehub')}
-                </Button>
-              )}
-              {user.hasProfilehub && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void unlinkProfilehub()}>
-                  {busy === 'phu' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {tProfile('unlinkProfilehub')}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-2 p-3 rounded-lg border">
+          {cfg?.passkey.enabled || passkeys.length > 0 ? (
+          <div className="space-y-2 rounded-lg border p-3">
             <div className="flex items-center gap-2 font-medium">
               <Fingerprint className="w-5 h-5" />
               {tProfile('passkeysTitle')}
@@ -377,6 +222,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
               )}
             </ul>
           </div>
+          ) : null}
         </CardContent>
       </Card>
 

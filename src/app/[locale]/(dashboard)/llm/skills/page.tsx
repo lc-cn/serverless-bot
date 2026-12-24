@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Plus, BookOpen, Edit, Trash2 } from 'lucide-react';
 import type { LlmSkill } from '@/types';
+import { toast } from 'sonner';
 
 export default function LlmSkillsPage() {
   const tu = useTranslations('Ui');
@@ -32,7 +33,7 @@ export default function LlmSkillsPage() {
     if (!confirm(tu('confirmDeleteSkill'))) return;
     const r = await fetch(`/api/llm/skills/${encodeURIComponent(skillId)}`, { method: 'DELETE' });
     if (r.ok) setSkills((prev) => prev.filter((s) => s.id !== skillId));
-    else alert(tu('deleteFailed'));
+    else toast.error(tu('deleteFailed'));
   };
 
   if (loading) {

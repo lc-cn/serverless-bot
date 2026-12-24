@@ -25,6 +25,7 @@ import {
   type AgentMemoryModeUi,
   type SkillInjectUi,
 } from '@/lib/llm/agent-form-extra';
+import { toast } from 'sonner';
 
 function parseSkillInjectFromExtraJson(raw: string): SkillInjectUi {
   if (!raw.trim()) return 'full';
@@ -132,7 +133,7 @@ export default function EditAgentPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!configuredModelId) {
-      alert(t('alertSelectModel'));
+      toast.error(t('alertSelectModel'));
       return;
     }
     setSaving(true);
@@ -158,7 +159,7 @@ export default function EditAgentPage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || tUi('saveFailed'));
+        toast.error(d.error || tUi('saveFailed'));
         return;
       }
       router.push('/agents');

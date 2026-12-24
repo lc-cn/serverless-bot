@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Plus, Wrench, Edit, Trash2 } from 'lucide-react';
 import type { LlmTool } from '@/types';
+import { toast } from 'sonner';
 
 export default function LlmToolsPage() {
   const tu = useTranslations('Ui');
@@ -32,7 +33,7 @@ export default function LlmToolsPage() {
     if (!confirm(tu('confirmDeleteTool'))) return;
     const r = await fetch(`/api/llm/tools/${encodeURIComponent(toolId)}`, { method: 'DELETE' });
     if (r.ok) setTools((prev) => prev.filter((x) => x.id !== toolId));
-    else alert(tu('deleteFailed'));
+    else toast.error(tu('deleteFailed'));
   };
 
   if (loading) {

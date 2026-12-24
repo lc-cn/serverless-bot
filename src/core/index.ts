@@ -21,8 +21,5 @@ export type {
   AdapterSetupGuideDefinition,
   SetupGuideStepDef,
   SetupGuideBody,
-  SetupGuideUsageDef,
-  SetupGuideUsageLine,
   SetupGuideWarnDef,
-  SetupGuideStepBorder,
 } from './adapter-setup-guide';

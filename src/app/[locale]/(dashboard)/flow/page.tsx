@@ -8,12 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { MessageSquare, UserPlus, Bell, Plus, Briefcase, Zap } from 'lucide-react';
 import { Flow } from '@/types';
-import { FirstVisitOnboardingHint } from '@/components/onboarding/first-visit-onboarding-hint';
 
 type EventType = 'message' | 'request' | 'notice';
 
 const eventIcons = {
-  message: { icon: MessageSquare, color: 'text-blue-500' },
+  message: { icon: MessageSquare, color: 'text-primary' },
   request: { icon: UserPlus, color: 'text-green-500' },
   notice: { icon: Bell, color: 'text-orange-500' },
 };
@@ -60,7 +59,6 @@ export default function FlowPage() {
 
   return (
     <div>
-      <FirstVisitOnboardingHint sectionId="automation" />
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold">{t('title')}</h1>

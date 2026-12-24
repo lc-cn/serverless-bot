@@ -2,14 +2,18 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from '@/i18n/navigation';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function NewMcpPage() {
+  const t = useTranslations('LlmAssetForms');
+  const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -37,7 +41,7 @@ export default function NewMcpPage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || '创建失败');
+        toast.error(d.error || ui('createFailed'));
         return;
       }
       router.push(`/llm/mcp/${encodeURIComponent(d.server.id)}`);
@@ -53,21 +57,21 @@ export default function NewMcpPage() {
         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4"
       >
         <ArrowLeft className="w-4 h-4 mr-1" />
-        返回列表
+        {ui('backToList')}
       </Link>
       <Card className="max-w-xl">
         <CardHeader>
-          <CardTitle>新建 MCP 服务</CardTitle>
+          <CardTitle>{t('newMcp')}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="text-sm font-medium">名称 *</label>
+              <label className="text-sm font-medium">{t('name')}</label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
-                placeholder="如：公司内部 MCP"
+                placeholder={t('mcpNameExample')}
               />
             </div>
             <div>
@@ -79,11 +83,11 @@ export default function NewMcpPage() {
                 placeholder="https://your-mcp.example.com/mcp"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                须为可公网或内网 worker 访问的 HTTP MCP 根地址（无尾部斜杠亦可）。
+                {t('mcpUrlHint')}
               </p>
             </div>
             <div>
-              <label className="text-sm font-medium">额外请求头（JSON，可选）</label>
+              <label className="text-sm font-medium">{t('headers')}</label>
               <Textarea
                 value={form.headersJson}
                 onChange={(e) => setForm({ ...form, headersJson: e.target.value })}
@@ -94,11 +98,11 @@ export default function NewMcpPage() {
             </div>
             <div className="flex gap-2">
               <Button type="submit" disabled={saving}>
-                {saving ? '保存中…' : '创建'}
+                {saving ? ui('saving') : ui('create')}
               </Button>
               <Link href="/llm/mcp">
                 <Button type="button" variant="outline">
-                  取消
+                  {ui('cancel')}
                 </Button>
               </Link>
             </div>

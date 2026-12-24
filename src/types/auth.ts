@@ -186,9 +186,6 @@ export const UserSchema = z.object({
 
   /** 完成控制台新手引导的时间（毫秒）；未引导或未写库为 null */
   onboardingCompletedAt: z.number().nullable().optional(),
-
-  /** 分板块进度 JSON 字符串；解析见 `onboarding-sections.ts` */
-  onboardingSectionsJson: z.string().nullable().optional(),
 });
 
 export type User = z.infer<typeof UserSchema>;

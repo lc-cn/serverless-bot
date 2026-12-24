@@ -1,0 +1,56 @@
+import { getEventLogs } from '@/lib/kv/kv-logs';
+import { storage } from '@/lib/persistence';
+import type { BotConfig } from '@/types';
+
+export type RunLogEntry = {
+  id: string;
+  botId: string;
+  botName: string;
+  type: string;
+  timestamp: number;
+  sender?: string;
+  text?: string;
+  /** 只列匹配到的流程；为空表示没有流程处理这条消息 */
+  runs: { flowId: string; name: string | null; error?: string; duration: number }[];
+};
+
+type FlowSummary = { flowId: string; matched: boolean; error?: string; duration: number };
+
+/** 机器人最近收到的事件和处理结果，新的在前 */
+export async function getRunLog(
+  bots: Pick<BotConfig, 'id' | 'name' | 'platform' | 'ownerId'>[],
+  limit: number,
+): Promise<RunLogEntry[]> {
+  const owners = [...new Set(bots.map((b) => b.ownerId).filter((id): id is string => Boolean(id)))];
+  const [logs, flows] = await Promise.all([
+    Promise.all(bots.map((bot) => getEventLogs(bot.platform, bot.id, limit))),
+    Promise.all(owners.map((id) => storage.listFlowsForUser(id))),
+  ]);
+  const names = new Map(flows.flat().map((f) => [f.id, f.name]));
+
+  return logs
+    .flatMap((entries, i) =>
+      entries.map((entry) => {
+        const summary = entry.summary as { text?: string; flowResults?: FlowSummary[] } | undefined;
+        return {
+          id: entry.id,
+          botId: bots[i].id,
+          botName: bots[i].name,
+          type: entry.type,
+          timestamp: entry.timestamp,
+          sender: entry.sender?.userId,
+          text: summary?.text,
+          runs: (summary?.flowResults ?? [])
+            .filter((r) => r.matched)
+            .map(({ flowId, error, duration }) => ({
+              flowId,
+              name: names.get(flowId) ?? null,
+              error,
+              duration,
+            })),
+        };
+      }),
+    )
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, limit);
+}

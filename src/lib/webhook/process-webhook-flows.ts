@@ -108,6 +108,7 @@ export async function runWebhookFlowPipeline(params: {
       timestamp: Date.now(),
       sender: { userId: (event as { sender?: { userId?: string } })?.sender?.userId },
       summary: {
+        text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,
         flowResults: results.map((r) => ({
           flowId: r.flowId,
           matched: r.matched,

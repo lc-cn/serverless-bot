@@ -7,11 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Plus, Clock, Edit, Trash2 } from 'lucide-react';
 import type { ScheduledTask } from '@/types';
+import { toast } from 'sonner';
 
 export default function SchedulePage() {
   const tu = useTranslations('Ui');
   const ts = useTranslations('Dashboard.schedule');
   const [tasks, setTasks] = useState<ScheduledTask[]>([]);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -25,9 +27,13 @@ export default function SchedulePage() {
       if (r.ok) {
         const d = await r.json();
         setTasks(d.tasks || []);
+        setNames(new Map([...(d.jobs ?? []), ...(d.bots ?? [])].map((x: { id: string; name: string }) => [x.id, x.name])));
+      } else {
+        toast.error(tu('loadFailed'));
       }
     } catch (e) {
       console.error(e);
+      toast.error(tu('loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -38,9 +44,9 @@ export default function SchedulePage() {
     try {
       const r = await fetch(`/api/scheduled-tasks/${id}`, { method: 'DELETE' });
       if (r.ok) await load();
-      else alert(tu('deleteFailed'));
+      else toast.error(tu('deleteFailed'));
     } catch {
-      alert(tu('deleteFailed'));
+      toast.error(tu('deleteFailed'));
     }
   };
 
@@ -55,7 +61,7 @@ export default function SchedulePage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{ts('title')}</h1>
           <p className="text-muted-foreground mt-1 max-w-2xl">{ts('description')}</p>
@@ -96,10 +102,10 @@ export default function SchedulePage() {
               </CardHeader>
               <CardContent className="text-sm text-muted-foreground space-y-1">
                 <p>
-                  {ts('jobLabel')} <span className="font-mono text-foreground/90">{task.jobId}</span>
+                  {ts('jobLabel')} <span className="text-foreground/90">{names.get(task.jobId) ?? task.jobId}</span>
                 </p>
                 <p>
-                  {ts('botLabel')} <span className="font-mono text-foreground/90">{task.botId}</span>
+                  {ts('botLabel')} <span className="text-foreground/90">{names.get(task.botId) ?? task.botId}</span>
                 </p>
                 {task.lastRunAt != null && (
                   <p>{ts('lastRun', { datetime: new Date(task.lastRunAt).toLocaleString() })}</p>

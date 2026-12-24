@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from '@/i18n/navigation';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft } from 'lucide-react';
 import type { Step } from '@/types';
 import { LlmToolStepsEditor } from '@/components/llm-tool-steps-editor';
+import { toast } from 'sonner';
 
 const DEFAULT_DEF = `{
   "type": "function",
@@ -27,6 +29,8 @@ const DEFAULT_DEF = `{
 }`;
 
 export default function NewToolPage() {
+  const t = useTranslations('LlmAssetForms');
+  const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -52,7 +56,7 @@ export default function NewToolPage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || '创建失败');
+        toast.error(d.error || ui('createFailed'));
         return;
       }
       router.push(`/llm/tools/${encodeURIComponent(d.tool.id)}`);
@@ -68,29 +72,29 @@ export default function NewToolPage() {
         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4"
       >
         <ArrowLeft className="w-4 h-4 mr-1" />
-        返回列表
+        {ui('backToList')}
       </Link>
       <form onSubmit={submit} className="max-w-3xl space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>新建工具</CardTitle>
+            <CardTitle>{t('newTool')}</CardTitle>
             <p className="text-sm text-muted-foreground font-normal mt-1">
-              「定义 JSON」供大模型识别 function；「实现步骤」与步骤流水线编辑相同，仅属于本工具，与事件路由里的流水线无关。
+              {t('toolHint')}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <label className="text-sm font-medium">显示名称 *</label>
+              <label className="text-sm font-medium">{t('displayName')}</label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
-                placeholder="例如：查天气"
+                placeholder={t('toolNameExample')}
                 className="mt-1"
               />
             </div>
             <div>
-              <label className="text-sm font-medium">简介（可选）</label>
+              <label className="text-sm font-medium">{t('summary')}</label>
               <Input
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
@@ -98,7 +102,7 @@ export default function NewToolPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">定义 JSON *（单条 tool 对象）</label>
+              <label className="text-sm font-medium">{t('definition')}</label>
               <Textarea
                 value={form.definitionJson}
                 onChange={(e) => setForm({ ...form, definitionJson: e.target.value })}
@@ -107,7 +111,7 @@ export default function NewToolPage() {
                 className="font-mono text-xs mt-1"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                <code className="font-mono">function.name</code> 须与模型返回的 tool 调用名一致。
+                {t.rich('definitionHint', { code: (chunks) => <code className="font-mono">{chunks}</code> })}
               </p>
             </div>
           </CardContent>
@@ -117,11 +121,11 @@ export default function NewToolPage() {
 
         <div className="flex gap-2">
           <Button type="submit" disabled={saving}>
-            {saving ? '保存中…' : '创建'}
+            {saving ? ui('saving') : ui('create')}
           </Button>
           <Link href="/llm/tools">
             <Button type="button" variant="outline">
-              取消
+              {ui('cancel')}
             </Button>
           </Link>
         </div>

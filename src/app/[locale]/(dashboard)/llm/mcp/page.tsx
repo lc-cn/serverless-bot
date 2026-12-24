@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Plus, Server, Edit, Trash2 } from 'lucide-react';
 import type { LlmMcpServer } from '@/types';
+import { toast } from 'sonner';
 
 export default function LlmMcpPage() {
   const tu = useTranslations('Ui');
@@ -33,7 +34,7 @@ export default function LlmMcpPage() {
     if (!confirm(tu('confirmDeleteMcp'))) return;
     const r = await fetch(`/api/llm/mcp-servers/${encodeURIComponent(sid)}`, { method: 'DELETE' });
     if (r.ok) setServers((prev) => prev.filter((s) => s.id !== sid));
-    else alert(tu('deleteFailed'));
+    else toast.error(tu('deleteFailed'));
   };
 
   if (loading) {

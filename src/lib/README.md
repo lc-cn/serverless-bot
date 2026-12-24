@@ -13,7 +13,7 @@
 | **`crypto/`** | 加签与密钥：`ed25519`、`qq-ed25519`、`agent-key-crypto` |
 | **`steps/`** | Flow 步骤：`step-schemas`、`step-type-groups`、模板变量提示 |
 | **`trigger/`** | 触发器：`trigger-scope`、`trigger-ui-presets` |
-| **`onboarding/`** | 入门向导：注册表、清单、板块状态、门禁 |
+| **`onboarding/`** | 新手引导：快速设置自动回复、首次登录跳转 |
 | **`runtime/`** | 运行环境与任务：`runtime`、`env-validation`、`request-trace`、Cron 相关、`scheduled-task-runner` |
 | **`http/`** | HTTP/API 辅助：`api-wire-error`（统一错误体、客户端解析） |
 | **`audit/`** | 审计日志写入与查询 |

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, Trash2, Plus } from 'lucide-react';
 import type { LlmVendorModel, LlmVendorProfile } from '@/types';
+import { toast } from 'sonner';
 
 export default function EditVendorProfilePage() {
   const t = useTranslations('VendorProfilePage');
@@ -81,7 +82,7 @@ export default function EditVendorProfilePage() {
         try {
           JSON.parse(trimmedExtra);
         } catch {
-          alert(t('alertJsonInvalid'));
+          toast.error(t('alertJsonInvalid'));
           return;
         }
       }
@@ -99,12 +100,12 @@ export default function EditVendorProfilePage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || tUi('saveFailed'));
+        toast.error(d.error || tUi('saveFailed'));
         return;
       }
       setProfile(d.profile);
       setForm((f) => ({ ...f, apiKey: '' }));
-      alert(tUi('saved'));
+      toast.success(tUi('saved'));
     } finally {
       setSaving(false);
     }
@@ -119,7 +120,7 @@ export default function EditVendorProfilePage() {
         JSON.parse(newModel.extraJson);
         extraJson = newModel.extraJson.trim();
       } catch {
-        alert(t('alertJsonInvalid'));
+        toast.error(t('alertJsonInvalid'));
         return;
       }
     }
@@ -135,7 +136,7 @@ export default function EditVendorProfilePage() {
     });
     const d = await r.json();
     if (!r.ok) {
-      alert(d.error || t('alertAddFailed'));
+      toast.error(d.error || t('alertAddFailed'));
       return;
     }
     setModels((prev) => [...prev, d.model]);
@@ -148,7 +149,7 @@ export default function EditVendorProfilePage() {
       method: 'DELETE',
     });
     if (r.ok) setModels((prev) => prev.filter((m) => m.id !== mid));
-    else alert(t('alertDeleteFailed'));
+    else toast.error(t('alertDeleteFailed'));
   };
 
   if (loading) {

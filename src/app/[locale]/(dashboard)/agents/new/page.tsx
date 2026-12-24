@@ -24,6 +24,7 @@ import {
   type AgentMemoryModeUi,
   type SkillInjectUi,
 } from '@/lib/llm/agent-form-extra';
+import { toast } from 'sonner';
 
 function toggleId(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
@@ -92,7 +93,7 @@ export default function NewAgentPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!configuredModelId) {
-      alert(t('alertSelectModel'));
+      toast.error(t('alertSelectModel'));
       return;
     }
     setSaving(true);
@@ -116,7 +117,7 @@ export default function NewAgentPage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || tUi('createFailed'));
+        toast.error(d.error || tUi('createFailed'));
         return;
       }
       router.push(`/agents/${encodeURIComponent(d.agent.id)}`);

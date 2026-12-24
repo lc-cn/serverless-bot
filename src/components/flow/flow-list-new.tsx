@@ -20,6 +20,8 @@ import {
 import { ArrowLeft, Plus, Trash2, Edit, ChevronDown, ChevronUp, Briefcase, Zap, X } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { Flow, Job, LlmAgent, Trigger } from '@/types';
+import { sendJson } from '@/lib/http/send-json';
+import { toast } from 'sonner';
 
 interface FlowListClientProps {
   eventType: 'message' | 'request' | 'notice';
@@ -108,115 +110,54 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
     }
   };
 
-  const handleCreate = async () => {
+  const invalid = () => {
     const kind = formData.targetKind ?? 'job';
-    if (kind === 'job' && !(formData.jobIds?.length ?? 0)) {
-      alert(ui('bindPipelineRequired'));
+    if (kind === 'job' && !(formData.jobIds?.length ?? 0)) return ui('bindPipelineRequired');
+    if (kind === 'agent' && !String(formData.llmAgentId ?? '').trim()) return ui('bindAgentRequired');
+    return null;
+  };
+
+  const handleCreate = async () => {
+    const problem = invalid();
+    if (problem) {
+      toast.error(problem);
       return;
     }
-    if (kind === 'agent' && !String(formData.llmAgentId ?? '').trim()) {
-      alert(ui('bindAgentRequired'));
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/flows', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowCreateOverlay(false);
-        resetForm();
-        refreshFlows();
-        router.refresh();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        const msg =
-          (err.details && err.details[0] && (err.details[0].message as string)) ||
-          err.error ||
-          ui('createFailed');
-        alert(msg);
-      }
-    } catch (error) {
-      console.error('Failed to create flow:', error);
-    }
+    if (!(await sendJson('/api/flows', 'POST', formData, ui('createFailed')))) return;
+    setShowCreateOverlay(false);
+    resetForm();
+    refreshFlows();
+    router.refresh();
   };
 
   const handleUpdate = async () => {
     if (!selectedFlow) return;
-
-    const kind = formData.targetKind ?? 'job';
-    if (kind === 'job' && !(formData.jobIds?.length ?? 0)) {
-      alert(ui('bindPipelineRequired'));
+    const problem = invalid();
+    if (problem) {
+      toast.error(problem);
       return;
     }
-    if (kind === 'agent' && !String(formData.llmAgentId ?? '').trim()) {
-      alert(ui('bindAgentRequired'));
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/flows/${selectedFlow.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowEditOverlay(false);
-        setSelectedFlow(null);
-        resetForm();
-        refreshFlows();
-        router.refresh();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        const msg =
-          (err.details && err.details[0] && (err.details[0].message as string)) ||
-          err.error ||
-          ui('saveFailed');
-        alert(msg);
-      }
-    } catch (error) {
-      console.error('Failed to update flow:', error);
-    }
+    if (!(await sendJson(`/api/flows/${selectedFlow.id}`, 'PUT', formData, ui('saveFailed')))) return;
+    setShowEditOverlay(false);
+    setSelectedFlow(null);
+    resetForm();
+    refreshFlows();
+    router.refresh();
   };
 
   const handleDelete = async () => {
     if (!selectedFlow) return;
-
-    try {
-      const res = await fetch(`/api/flows/${selectedFlow.id}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setShowDeleteOverlay(false);
-        setSelectedFlow(null);
-        refreshFlows();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to delete flow:', error);
-    }
+    if (!(await sendJson(`/api/flows/${selectedFlow.id}`, 'DELETE', undefined, ui('deleteFailed')))) return;
+    setShowDeleteOverlay(false);
+    setSelectedFlow(null);
+    refreshFlows();
+    router.refresh();
   };
 
   const handleToggleEnabled = async (flow: Flow) => {
-    try {
-      const res = await fetch(`/api/flows/${flow.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !flow.enabled }),
-      });
-
-      if (res.ok) {
-        refreshFlows();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to toggle flow:', error);
-    }
+    if (!(await sendJson(`/api/flows/${flow.id}`, 'PUT', { enabled: !flow.enabled }, ui('saveFailed')))) return;
+    refreshFlows();
+    router.refresh();
   };
 
   const resetForm = () => {

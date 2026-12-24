@@ -48,22 +48,12 @@ export class TelegramAdapter extends Adapter {
       namespace: 'telegram',
       sectionTitleKey: 'getTokenTitle',
       steps: [
-        { titleKey: 'step1Title', border: 'blue', body: { kind: 'rich', messageKey: 'step1Body' } },
-        { titleKey: 'step2Title', border: 'blue', body: { kind: 'rich', messageKey: 'step2Body' } },
-        { titleKey: 'step3Title', border: 'blue', body: { kind: 'rich', messageKey: 'step3Body' } },
-        { titleKey: 'step4Title', border: 'green', body: { kind: 'rich', messageKey: 'step4Body' } },
+        { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
+        { titleKey: 'step2Title', body: { kind: 'rich', messageKey: 'step2Body' } },
+        { titleKey: 'step3Title', body: { kind: 'rich', messageKey: 'step3Body' } },
+        { titleKey: 'step4Title', body: { kind: 'rich', messageKey: 'step4Body' } },
       ],
       tipKey: 'tip',
-      usage: {
-        lines: [
-          { kind: 'lead', key: 'usage1' },
-          { kind: 'lead', key: 'usage2' },
-          { kind: 'lead', key: 'usage3' },
-          { kind: 'lead', key: 'usage4' },
-          { kind: 'lead', key: 'usage5' },
-          { kind: 'lead', key: 'usage6' },
-        ],
-      },
     };
   }
 
