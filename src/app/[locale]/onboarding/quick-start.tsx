@@ -10,7 +10,7 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import type { AdapterInfo, FormField } from '@/core/adapter';
 import { cn } from '@/lib/shared/utils';
 import { ConnectStep } from './connect-step';
-import { ReplyStep } from './reply-step';
+import { ReplyForm, type ReplyModel, type ReplyVendor } from '@/components/bot/reply-form';
 import { TryStep } from './try-step';
 
 export type QuickStartBot = { id: string; name: string; platform: string; enabled: boolean };
@@ -18,7 +18,6 @@ export type QuickStartPlatform = AdapterInfo & {
   fields: FormField[];
   guide: AdapterSetupGuideDefinition | null;
 };
-export type QuickStartVendor = { id: string; label: string; baseUrl: string };
 
 const STEPS = ['connect', 'reply', 'try'] as const;
 
@@ -32,8 +31,8 @@ export function QuickStart({
 }: {
   platforms: QuickStartPlatform[];
   bots: QuickStartBot[];
-  models: { id: string; name: string }[];
-  vendors: QuickStartVendor[];
+  models: ReplyModel[];
+  vendors: ReplyVendor[];
   canCreate: boolean;
   canUseAi: boolean;
 }) {
@@ -112,7 +111,7 @@ export function QuickStart({
               onNext={() => setStep(1)}
             />
           ) : step === 1 && bot ? (
-            <ReplyStep
+            <ReplyForm
               bot={bot}
               models={models}
               vendors={vendors}

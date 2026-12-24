@@ -117,6 +117,7 @@ export async function POST(request: NextRequest) {
         bot,
         traceId: job.traceId,
         onlyFlowIds: job.onlyFlowIds,
+        willRetry: attempt < maxA,
       });
 
       // 步骤出错只体现在返回结果里，不会抛异常；这里转成异常，才能进入重试和死信

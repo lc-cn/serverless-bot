@@ -7,6 +7,7 @@ import {
   Group,
   GroupDetail,
   BotEvent,
+  MessageEvent,
 } from '@/types';
 
 /**
@@ -146,6 +147,18 @@ export abstract class Bot {
   abstract getLoginInfo(): Promise<{ userId: string; nickname: string }>;
 
   // ==================== 事件回复 ====================
+
+  /** 群消息是不是冲着机器人来的（@ 它或回复它）。只推送 @ 消息的平台不用重写 */
+  async isAddressed(_event: BotEvent): Promise<boolean> {
+    return true;
+  }
+
+  /** 对方是不是刚打开聊天，这时发送欢迎语 */
+  isGreeting(event: BotEvent): boolean {
+    return (
+      event.type === 'message' && event.subType === 'private' && /^\/start(\s|@|$)/.test((event as MessageEvent).rawContent)
+    );
+  }
 
   /** 一条事件的所有流程都运行完后调用，供平台收尾（如结束“正在思考”的提示） */
   async finishEvent(_event: BotEvent): Promise<void> {}

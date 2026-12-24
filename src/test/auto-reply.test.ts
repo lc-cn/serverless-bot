@@ -17,7 +17,9 @@ vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
 
 let data: typeof import('@/lib/persistence/data');
-let start: (body: object) => Promise<{ status: number; body: any }>;
+let start: (body: { botId: string; [key: string]: unknown }) => Promise<{ status: number; body: any }>;
+let change: (botId: string, flowId: string, body: object | null) => Promise<{ status: number; body: any }>;
+let replies: (botId: string) => Promise<any[]>;
 let sandbox: typeof import('@/lib/sandbox/run-chat-pipeline').runSandboxChatPipeline;
 
 const bot = (id: string, ownerId: string) => ({
@@ -49,7 +51,7 @@ beforeAll(async () => {
   const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
   expect((await runSqliteMigrations(db)).errors).toEqual([]);
   data = await import('@/lib/persistence/data');
-  for (const id of ['alice', 'bob', 'carol', 'dave', 'erin']) {
+  for (const id of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'grace']) {
     await db.execute(
       'INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
       [id, `${id}@test.local`, id, '2026-01-01', '2026-01-01'],
@@ -60,9 +62,19 @@ beforeAll(async () => {
   const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
   await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxFlowsPerUser: 2 });
   sandbox = (await import('@/lib/sandbox/run-chat-pipeline')).runSandboxChatPipeline;
-  const { POST } = await import('@/app/api/onboarding/quick-start/route');
-  start = async (body) => {
-    const res = await POST(new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) }));
+  const { POST } = await import('@/app/api/bots/[bot_id]/replies/route');
+  const { PATCH, DELETE } = await import('@/app/api/bots/[bot_id]/replies/[flow_id]/route');
+  change = async (botId, flowId, body) => {
+    const req = new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) });
+    const res = await (body ? PATCH : DELETE)(req, { params: Promise.resolve({ bot_id: botId, flow_id: flowId }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const { listAutoReplies } = await import('@/lib/bots/auto-reply');
+  replies = async (botId) => listAutoReplies((await data.getBot(botId))!);
+  start = async ({ botId, ...body }) => {
+    const res = await POST(new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) }), {
+      params: Promise.resolve({ bot_id: botId }),
+    });
     return { status: res.status, body: await res.json() };
   };
 });
@@ -152,7 +164,7 @@ it('不影响已有的流程，名称过长时截短', async () => {
       data.saveFlow({ ...flow, haltLowerPriorityAfterMatch: halt }),
     );
   };
-  const { buildRecords } = await import('@/lib/onboarding/quick-start');
+  const { buildRecords } = await import('@/lib/bots/auto-reply');
   const own = (id: string) => ({ bot: bot(id, 'erin'), userId: 'erin', name: 'x', agentId: null });
   const say = async (content: string, botId: string) =>
     (await sandbox({ userId: 'erin', text: content, botId })).outbound.map((o) => o.text);
@@ -190,4 +202,123 @@ it('运行记录写明哪个流程处理了消息', async () => {
   const [entry] = await getRunLog([bot('alice-1', 'alice')], 10);
   expect(entry).toMatchObject({ text: 'hi', sender: 'u', runs: [{ name: flow.name, error: 'boom' }] });
   expect(entry.runs).toHaveLength(1);
+});
+
+it('在机器人页面改关键词、内容、停用和删除', async () => {
+  state.user = { id: 'frank', permissions: member };
+  const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
+  await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS });
+  const say = async (content: string) =>
+    (await sandbox({ userId: 'frank', text: content, botId: 'frank-1' })).outbound.map((o) => o.text);
+  await start({ botId: 'frank-1', keyword: '价格', reply: text('99 元') });
+  await start({ botId: 'frank-1', reply: text('都回') });
+  const [keyword, all] = await replies('frank-1');
+  expect([keyword, all]).toMatchObject([{ kind: 'text', keyword: '价格', text: '99 元' }, { keyword: '', text: '都回' }]);
+  expect(await replies('frank-2')).toEqual([]);
+
+  expect((await change('frank-1', keyword.id, { keyword: '多少钱', text: '88 元' })).status).toBe(200);
+  expect(await say('多少钱')).toEqual(['88 元']);
+  expect(await say('价格')).toEqual(['都回']);
+  expect((await replies('frank-1'))[0].name).toContain('多少钱');
+
+  // 已经有一条回复所有消息
+  expect((await change('frank-1', keyword.id, { keyword: '' })).status).toBe(409);
+  // 改成关键词后要排到前面
+  expect((await change('frank-1', all.id, { keyword: '地址' })).status).toBe(200);
+  expect((await change('frank-1', keyword.id, { keyword: '' })).status).toBe(200);
+  expect(await say('地址')).toEqual(['都回']);
+  expect(await say('随便')).toEqual(['88 元']);
+
+  expect((await change('frank-1', all.id, { enabled: false })).status).toBe(200);
+  expect(await say('地址')).toEqual(['88 元']);
+
+  // 别人的机器人和流程都不能动
+  state.user = { id: 'dave', permissions: member };
+  expect((await change('frank-1', all.id, null)).status).toBe(403);
+  expect((await change('dave-1', all.id, null)).status).toBe(404);
+  state.user = { id: 'frank', permissions: SYSTEM_ROLES.VIEWER.permissions };
+  expect((await change('frank-1', all.id, { text: 'x' })).status).toBe(403);
+
+  state.user = { id: 'frank', permissions: member };
+  await change('frank-1', all.id, null);
+  await change('frank-1', keyword.id, null);
+  expect(await counts('frank')).toEqual([0, 0, 0, 0, 0, 0]);
+});
+
+it('共用的 Agent 不能在这里改，也不会被一起删掉', async () => {
+  state.user = { id: 'frank', permissions: member };
+  safeFetch.mockImplementation(answer('OK'));
+  await start({ botId: 'frank-1', reply: { kind: 'ai', prompt: '一', connection } });
+  const [ai] = await replies('frank-1');
+  expect(ai).toMatchObject({ kind: 'ai', prompt: '一', shared: false });
+  expect((await change('frank-1', ai.id, { prompt: '二' })).status).toBe(200);
+  const [flow] = await data.listFlowsForUser('frank');
+  expect((await data.getLlmAgentForOwner(flow.llmAgentId!, 'frank'))?.presetSystemPrompt).toBe('二');
+
+  await data.saveFlow({ ...flow, id: 'other', enabled: false, triggerIds: [] });
+  expect((await replies('frank-1'))[0].shared).toBe(true);
+  expect((await change('frank-1', ai.id, { prompt: '三' })).status).toBe(400);
+  await change('frank-1', ai.id, null);
+  expect(await data.getLlmAgentForOwner(flow.llmAgentId!, 'frank')).not.toBeNull();
+});
+
+it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只在被 @ 时回复', async () => {
+  state.user = { id: 'grace', permissions: member };
+  const { TelegramBot } = await import('@/adapters/telegram/bot');
+  const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
+  const { runWebhookFlowPipeline } = await import('@/lib/webhook/process-webhook-flows');
+  const { getLastFailure } = await import('@/lib/bots/failure-alert');
+  const settings = await import('@/lib/bots/bot-settings');
+  const tg = new TelegramBot({ ...bot('grace-1', 'grace'), config: { accessToken: '42:abc' } });
+  const sent: string[] = [];
+  vi.spyOn(tg, 'sendMessage').mockImplementation(async (_to, message) => {
+    sent.push(message.map((m) => m.data.text).join(''));
+    return { success: true };
+  });
+  vi.spyOn(tg, 'getMe').mockResolvedValue({ name: 'Demo', username: 'Demo_Bot' });
+  let n = 0;
+  const receive = async (message: object, willRetry = false) => {
+    sent.length = 0;
+    n++;
+    const update = {
+      update_id: n,
+      message: { message_id: n, date: 1, from: { id: 7 }, chat: { id: 7, type: 'private' }, ...message },
+    };
+    const event = (await new TelegramAdapter().parseEvent('grace-1', update, {}))!;
+    await runWebhookFlowPipeline({ platform: 'telegram', botId: 'grace-1', event, bot: tg, traceId: 't', willRetry });
+    return [...sent];
+  };
+
+  safeFetch.mockImplementation(answer('AI 答'));
+  await start({ botId: 'grace-1', reply: { kind: 'ai', connection } });
+  // 第一次用 AI 时会填好出错时的回复
+  const initial = await settings.getBotSettings('grace-1');
+  expect(initial.failureReply).not.toBe('');
+  await settings.saveBotSettings('grace-1', { ...initial, welcome: '欢迎', groupMentionOnly: true });
+
+  expect(await receive({ text: '/start' })).toEqual(['欢迎']);
+  expect(await receive({ text: '你好' })).toEqual(['AI 答']);
+
+  safeFetch.mockImplementation(async () => Response.json({ error: { message: 'no quota' } }, { status: 429 }));
+  expect(await receive({ text: '你好' }, true)).toEqual([]);
+  expect(await getLastFailure('grace-1')).toBeNull();
+  expect(await receive({ text: '你好' })).toEqual([initial.failureReply]);
+  expect((await getLastFailure('grace-1'))?.error).toContain('no quota');
+  safeFetch.mockImplementation(answer('AI 答'));
+  await receive({ text: '你好' });
+  expect(await getLastFailure('grace-1')).toBeNull();
+
+  const peer = { peerType: 'contact', peerId: '7' } as const;
+  await settings.pauseChat('grace-1', peer, Date.now() + 60_000);
+  expect(await receive({ text: '在吗' })).toEqual([]);
+  expect(await receive({ text: '在吗', from: { id: 8 }, chat: { id: 8, type: 'private' } })).toEqual(['AI 答']);
+  await settings.pauseChat('grace-1', peer, Date.now() - 1);
+  expect(await receive({ text: '在吗' })).toEqual(['AI 答']);
+
+  const group = { chat: { id: -1, type: 'group' } };
+  const entity = (type: string, length: number) => ({ entities: [{ type, offset: 0, length }] });
+  expect(await receive({ ...group, text: '大家好' })).toEqual([]);
+  expect(await receive({ ...group, text: '@other_bot 你好', ...entity('mention', 10) })).toEqual([]);
+  expect(await receive({ ...group, text: '@demo_bot 你好', ...entity('mention', 9) })).toEqual(['AI 答']);
+  expect(await receive({ ...group, text: '好的', reply_to_message: { message_id: 1, from: { id: 42 } } })).toEqual(['AI 答']);
 });

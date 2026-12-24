@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { TelegramBot } from '@/adapters/telegram/bot';
-import { getPublicAppUrl } from '@/lib/runtime/runtime';
+import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { BotConfig } from '@/types';
 
 export type BotConnection = {

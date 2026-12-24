@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { db } from '@/lib/data-layer';
+import type { PeerType } from '@/lib/persistence/chat-store';
+
+export const BotSettingsSchema = z.object({
+  /** 对方第一次打开聊天或关注公众号时发送；空表示不发 */
+  welcome: z.string().trim().max(2000).default(''),
+  /** 自动回复出错时发给对方；空表示不发 */
+  failureReply: z.string().trim().max(500).default(''),
+  /** 群里只有被 @ 或被回复时才处理 */
+  groupMentionOnly: z.boolean().default(false),
+  /** 自动回复出错时发邮件给机器人的主人 */
+  alertEmail: z.boolean().default(true),
+});
+
+export type BotSettings = z.infer<typeof BotSettingsSchema>;
+
+export const DEFAULT_BOT_SETTINGS: BotSettings = BotSettingsSchema.parse({});
+
+export async function getBotSettings(botId: string): Promise<BotSettings> {
+  const row = await db.queryOne<{ settings_json: string }>(
+    'SELECT settings_json FROM bot_settings WHERE bot_id = ?',
+    [botId],
+  );
+  if (!row) return DEFAULT_BOT_SETTINGS;
+  const parsed = BotSettingsSchema.safeParse(JSON.parse(row.settings_json));
+  return parsed.success ? parsed.data : DEFAULT_BOT_SETTINGS;
+}
+
+export async function hasBotSettings(botId: string): Promise<boolean> {
+  return Boolean(await db.queryOne('SELECT bot_id FROM bot_settings WHERE bot_id = ?', [botId]));
+}
+
+export async function saveBotSettings(botId: string, settings: BotSettings): Promise<void> {
+  await db.execute('REPLACE INTO bot_settings (bot_id, settings_json, updated_at) VALUES (?, ?, ?)', [
+    botId,
+    JSON.stringify(settings),
+    Date.now(),
+  ]);
+}
+
+export type ChatPeer = { peerType: PeerType; peerId: string };
+
+/** 一直暂停，直到手动恢复 */
+export const PAUSE_FOREVER = 253402300799000;
+/** 在控制台手动回复后，自动回复暂停多久 */
+export const PAUSE_AFTER_MANUAL_REPLY_MS = 60 * 60 * 1000;
+
+/** 自动回复恢复的时间（毫秒）；没有暂停时返回 null */
+export async function getChatPausedUntil(botId: string, peer: ChatPeer): Promise<number | null> {
+  const row = await db.queryOne<{ resume_at: number }>(
+    'SELECT resume_at FROM paused_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?',
+    [botId, peer.peerType, peer.peerId],
+  );
+  const until = Number(row?.resume_at ?? 0);
+  return until > Date.now() ? until : null;
+}
+
+export async function pauseChat(botId: string, peer: ChatPeer, until: number): Promise<void> {
+  await db.execute('REPLACE INTO paused_chats (bot_id, peer_type, peer_id, resume_at) VALUES (?, ?, ?, ?)', [
+    botId,
+    peer.peerType,
+    peer.peerId,
+    until,
+  ]);
+}
+
+export async function resumeChat(botId: string, peer: ChatPeer): Promise<void> {
+  await db.execute('DELETE FROM paused_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?', [
+    botId,
+    peer.peerType,
+    peer.peerId,
+  ]);
+}

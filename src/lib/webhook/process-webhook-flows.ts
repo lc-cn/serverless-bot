@@ -7,6 +7,15 @@ import { getPlatformSettings } from '@/lib/platform-settings';
 import type { Bot } from '@/core/bot';
 import type { BotEvent, MessageEvent } from '@/types';
 import { markWebhookFlowDedupeAfterSuccess } from '@/lib/webhook/webhook-flow-queue';
+import type { FlowExecutionResult } from '@/core/flow/types';
+import {
+  DEFAULT_BOT_SETTINGS,
+  getBotSettings,
+  getChatPausedUntil,
+  type BotSettings,
+} from '@/lib/bots/bot-settings';
+import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
+import { withHistory } from '@/lib/chat/record-history';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 
 /** Webhook 收到消息事件时预热联系人/群组缓存（与面板一致） */
@@ -71,6 +80,70 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
   });
 }
 
+/** 统计成功发出的消息数，用来判断对方有没有收到回复 */
+function countSends(bot: Bot): { bot: Bot; sentCount: () => number } {
+  let sent = 0;
+  const counted = new Proxy(bot, {
+    get(target, prop) {
+      if (prop === 'sendMessage' || prop === 'reply') {
+        return async (...args: Parameters<Bot['reply']>) => {
+          const result = await (target[prop] as Bot['reply'])(...args);
+          if (result.success) sent++;
+          return result;
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { bot: counted, sentCount: () => sent };
+}
+
+async function isPaused(event: BotEvent): Promise<boolean> {
+  const peer = resolveChatMemoryPeer(event);
+  if (!peer || peer.platform === 'sandbox') return false;
+  try {
+    return (await getChatPausedUntil(peer.botId, peer)) !== null;
+  } catch (e) {
+    console.warn('[Webhook] read paused chat failed', e);
+    return false;
+  }
+}
+
+/** 自动回复出错时告诉对方和主人；恢复正常后清除提醒。这里出错不影响已经完成的回复 */
+async function followUp(params: {
+  event: BotEvent;
+  bot: Bot;
+  results: FlowExecutionResult[];
+  settings: BotSettings;
+  replied: boolean;
+  willRetry?: boolean;
+}): Promise<void> {
+  const { event, bot, results, settings, replied, willRetry } = params;
+  try {
+    const failed = results.find((r) => r.error && (r.matched || r.budgetExceeded));
+    if (!failed) {
+      if (event.platform !== 'sandbox') {
+        await clearFailure(bot.id, results.filter((r) => r.matched).map((r) => r.flowId));
+      }
+      return;
+    }
+    if (willRetry && results.some(isFailedFlowResult)) return;
+    if (event.type === 'message' && settings.failureReply && !replied) {
+      await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.failureReply } }]);
+    }
+    if (event.platform !== 'sandbox') {
+      await reportFailure(
+        bot,
+        { at: Date.now(), flowId: failed.flowId, error: failed.error! },
+        settings.alertEmail,
+      );
+    }
+  } catch (e) {
+    console.warn('[Webhook] failure follow-up failed', e);
+  }
+}
+
 /** 加载快照并执行 Flow + 事件日志（Webhook 同步路径与异步 worker 共用） */
 export async function runWebhookFlowPipeline(params: {
   platform: string;
@@ -80,10 +153,17 @@ export async function runWebhookFlowPipeline(params: {
   traceId: string;
   /** 重试时只运行这些流程 */
   onlyFlowIds?: string[];
+  /** 出错后还会重试，先不告诉对方和主人 */
+  willRetry?: boolean;
 }): Promise<Awaited<ReturnType<typeof flowProcessor.process>>> {
-  const { platform, botId, event, bot, traceId, onlyFlowIds } = params;
+  const { platform, botId, event, traceId, onlyFlowIds } = params;
+  const { bot, sentCount } = countSends(params.bot);
   const owner = bot.ownerId ?? null;
-  const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(owner);
+  const settings = await getBotSettings(botId).catch((e) => {
+    // 刚升级、还没执行数据库迁移时没有这张表，按默认设置继续回复
+    console.warn(`[trace:${traceId}] [Webhook] bot settings unavailable`, e);
+    return DEFAULT_BOT_SETTINGS;
+  });
 
   try {
     await appendInboundChatUserMessage(event);
@@ -91,9 +171,22 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
   }
 
-  let results: Awaited<ReturnType<typeof flowProcessor.process>>;
+  let results: Awaited<ReturnType<typeof flowProcessor.process>> = [];
+  let handledBy: 'paused' | 'welcome' | undefined;
   try {
-    results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
+    if (await isPaused(event)) {
+      handledBy = 'paused';
+    } else if (event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event))) {
+      return [];
+    } else if (settings.welcome && bot.isGreeting(event)) {
+      const sent = await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.welcome } }]);
+      handledBy = 'welcome';
+      if (!sent.success) console.warn(`[trace:${traceId}] [Webhook] welcome message failed`, sent.error);
+    } else {
+      const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(owner);
+      results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
+      await followUp({ event, bot, results, settings, replied: sentCount() > 0, willRetry: params.willRetry });
+    }
   } finally {
     await bot.finishEvent(event);
   }
@@ -109,6 +202,7 @@ export async function runWebhookFlowPipeline(params: {
       sender: { userId: (event as { sender?: { userId?: string } })?.sender?.userId },
       summary: {
         text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,
+        handledBy,
         flowResults: results.map((r) => ({
           flowId: r.flowId,
           matched: r.matched,

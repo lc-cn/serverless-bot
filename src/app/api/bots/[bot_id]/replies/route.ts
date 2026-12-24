@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { DEFAULT_BOT_SETTINGS, hasBotSettings, saveBotSettings } from '@/lib/bots/bot-settings';
 import { apiMessage } from '@/lib/i18n/api-message';
 import {
+  autoReplyName,
   buildRecords,
   createAgent,
   findCatchAllFlows,
+  listAutoReplies,
   pickPriority,
-  QuickStartSchema,
+  AutoReplySchema,
   tryModel,
-} from '@/lib/onboarding/quick-start';
+} from '@/lib/bots/auto-reply';
 import { storage } from '@/lib/persistence';
 import { allowAiRequest } from '@/lib/security/rate-limit';
 import { createWithinLimit } from '@/lib/security/resource-limits';
@@ -20,16 +23,24 @@ async function fail(status: number, key: string, values?: Record<string, string>
   return NextResponse.json({ error: await apiMessage(key, values) }, { status });
 }
 
-/** 新手引导第二步：一次建好机器人的自动回复。中途失败时撤销已建的部分 */
-export async function POST(request: NextRequest) {
+type Route = { params: Promise<{ bot_id: string }> };
+
+export async function GET(_request: NextRequest, { params }: Route) {
+  const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'read');
+  if (error) return error;
+  return NextResponse.json({ replies: bot!.ownerId ? await listAutoReplies(bot!) : [] });
+}
+
+/** 一次建好一条自动回复。中途失败时撤销已建的部分 */
+export async function POST(request: NextRequest, { params }: Route) {
   const { error, session } = await apiRequireWrite('flows', 'create');
   if (error) return error;
 
-  const parsed = QuickStartSchema.safeParse(await request.json().catch(() => null));
+  const parsed = AutoReplySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'quickStart.invalid');
-  const { botId, keyword, reply } = parsed.data;
+  const { keyword, reply } = parsed.data;
 
-  const access = await apiRequireBotAccess(botId, 'write');
+  const access = await apiRequireBotAccess((await params).bot_id, 'write');
   if (access.error) return access.error;
   const bot = access.bot!;
   const user = session!.user;
@@ -68,12 +79,7 @@ export async function POST(request: NextRequest) {
   };
 
   try {
-    const fullName = await apiMessage(keyword ? 'quickStart.keywordName' : 'quickStart.allName', {
-      bot: bot.name,
-      keyword,
-    });
-    // 数据库里名称最长 255 个字符
-    const name = Array.from(fullName).slice(0, 200).join('');
+    const name = await autoReplyName(bot, keyword);
     const agentId = reply.kind === 'ai' ? await createAgent(user.id, reply, name, undo) : null;
     const { trigger, job, flow } = buildRecords({
       bot,
@@ -113,6 +119,14 @@ export async function POST(request: NextRequest) {
         return limited;
       }
       undo.push(step.undo);
+    }
+
+    // AI 可能因为密钥、额度或网络出错，第一次设置时先填好出错时的回复，之后可在机器人设置里改
+    if (reply.kind === 'ai' && !(await hasBotSettings(bot.id))) {
+      await saveBotSettings(bot.id, {
+        ...DEFAULT_BOT_SETTINGS,
+        failureReply: await apiMessage('autoReply.defaultFailure'),
+      });
     }
 
     await writeAuditLog({

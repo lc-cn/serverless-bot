@@ -99,9 +99,7 @@ export class TelegramAdapter extends Adapter {
     if (update.message) {
       return this.parseMessageEvent(botId, eventId, update.message);
     }
-    if (update.edited_message) {
-      return this.parseMessageEvent(botId, eventId, update.edited_message);
-    }
+    // 改过的消息不再处理，否则对方改个错字就会收到两次回复
     if (update.channel_post) {
       return this.parseMessageEvent(botId, eventId, update.channel_post);
     }
@@ -302,7 +300,6 @@ export class TelegramAdapter extends Adapter {
 interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
-  edited_message?: TelegramMessage;
   channel_post?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
   inline_query?: unknown;

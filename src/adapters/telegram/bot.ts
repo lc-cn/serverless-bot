@@ -13,6 +13,18 @@ import {
   BotConfig,
 } from '@/types';
 
+type TelegramEntity = { type: string; offset: number; length: number; user?: { id: number } };
+type TelegramRaw = {
+  text?: string;
+  caption?: string;
+  entities?: TelegramEntity[];
+  caption_entities?: TelegramEntity[];
+  reply_to_message?: { from?: { id: number } };
+  callback_query?: unknown;
+};
+
+const usernames = new Map<string, string>();
+
 /**
  * Telegram Bot 实现
  */
@@ -153,6 +165,33 @@ export class TelegramBot extends Bot {
     }
   }
 
+  async isAddressed(event: BotEvent): Promise<boolean> {
+    const raw = event.raw as TelegramRaw | undefined;
+    if (event.subType !== 'group' || !raw || raw.callback_query) return true;
+    // Token 冒号前面就是机器人自己的编号
+    const selfId = this.accessToken.split(':')[0];
+    if (String(raw.reply_to_message?.from?.id ?? '') === selfId) return true;
+
+    const text = raw.text ?? raw.caption ?? '';
+    for (const e of raw.entities ?? raw.caption_entities ?? []) {
+      if (e.type === 'text_mention' && String(e.user?.id) === selfId) return true;
+      if (e.type !== 'mention' && e.type !== 'bot_command') continue;
+      const name = text.slice(e.offset, e.offset + e.length).split('@')[1];
+      // 没写名字的命令（/help）是发给群里所有机器人的
+      if (!name) return true;
+      if (name.toLowerCase() === (await this.getUsername())) return true;
+    }
+    return false;
+  }
+
+  private async getUsername(): Promise<string | null> {
+    const cached = usernames.get(this.accessToken);
+    if (cached) return cached;
+    const name = (await this.getMe().catch(() => null))?.username?.toLowerCase() ?? null;
+    if (name) usernames.set(this.accessToken, name);
+    return name;
+  }
+
   /** 点过按钮后要应答一次，否则按钮会一直显示加载中 */
   async finishEvent(event: BotEvent): Promise<void> {
     const raw = event.raw as { callback_query?: { id?: string | number } } | undefined;
@@ -173,7 +212,7 @@ export class TelegramBot extends Bot {
     await this.callApi('setWebhook', {
       url,
       secret_token: secret,
-      allowed_updates: ['message', 'edited_message', 'channel_post', 'callback_query'],
+      allowed_updates: ['message', 'channel_post', 'callback_query'],
     });
   }
 

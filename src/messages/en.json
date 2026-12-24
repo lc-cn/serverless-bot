@@ -59,6 +59,12 @@
       "jobMissing": "That step pipeline does not exist",
       "botMissing": "That bot does not exist or is turned off",
       "incomplete": "Fill in the name, schedule, step pipeline and bot"
+    },
+    "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
+    "autoReply": {
+      "missing": "This auto reply does not exist, or has to be edited under Event routing",
+      "sharedAgent": "This agent is used by other flows. Edit it on the Agents page",
+      "defaultFailure": "Sorry, I can’t answer right now. Please try again later."
     }
   },
   "Common": {
@@ -1480,7 +1486,16 @@
       "group": "Groups",
       "contact": "Direct messages"
     },
-    "selectPeer": "Choose a conversation"
+    "selectPeer": "Choose a conversation",
+    "tabReplies": "Auto replies",
+    "tabSettings": "Settings",
+    "pauseFailed": "That didn’t work. Try again.",
+    "autoOn": "Auto replies are on.",
+    "autoOnContact": "Auto replies are on. They pause for 1 hour after you reply here.",
+    "autoOff": "Auto replies are paused. You are replying.",
+    "autoOffUntil": "Auto replies are paused until <time></time>.",
+    "pause": "Pause auto replies",
+    "resume": "Resume auto replies"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -1494,7 +1509,9 @@
     "done": "Handled",
     "failed": "Failed",
     "deletedFlow": "Deleted flow",
-    "seconds": "{value} s"
+    "seconds": "{value} s",
+    "paused": "Handled by a person, no auto reply",
+    "welcome": "Welcome message sent"
   },
   "Onboarding": {
     "title": "Get your bot replying",
@@ -1558,5 +1575,76 @@
       "realTitle": "Then try it in a real chat",
       "finish": "Done, open the console"
     }
+  },
+  "FailureNotice": {
+    "title": "A recent message was not handled",
+    "titleBot": "{name}: a recent message was not handled",
+    "open": "Open bot",
+    "hint": {
+      "key": "The model service rejected the API key. Check that it is correct and has not expired.",
+      "quota": "Your model account is out of credit or sending too many requests. Check the balance and limits with your model provider.",
+      "model": "The model service can’t find this model. Check the model name and API address.",
+      "busy": "The model service is having problems. It usually recovers after a while."
+    }
+  },
+  "BotSettings": {
+    "loadFailed": "Couldn’t load settings. Refresh and try again.",
+    "saveFailed": "Couldn’t save. Try again.",
+    "saved": "Saved",
+    "save": "Save",
+    "welcome": {
+      "label": "Welcome message",
+      "placeholder": "For example: Hi, ask me about products and prices.",
+      "hint": "Sent when someone first opens the chat or follows the account. Leave empty to use auto replies."
+    },
+    "failureReply": {
+      "label": "Reply when something fails",
+      "placeholder": "For example: Sorry, I can’t answer right now.",
+      "hint": "Sent when the AI fails or its quota runs out. Leave empty to send nothing."
+    },
+    "groupMentionOnly": {
+      "label": "In groups, respond only when mentioned or replied to",
+      "hint": "When off, the bot handles every group message it can see."
+    },
+    "alertEmail": {
+      "label": "Email me when replies fail",
+      "hint": "Sent to your account email, at most once every 6 hours per bot. An administrator has to set up outgoing mail first."
+    }
+  },
+  "AutoReplies": {
+    "hint": "Messages are matched from top to bottom.",
+    "add": "Add auto reply",
+    "added": "Added",
+    "empty": "No auto replies yet. Add one to get started.",
+    "loadFailed": "Couldn’t load. Refresh and try again.",
+    "saveFailed": "Couldn’t save. Try again.",
+    "deleteFailed": "Couldn’t delete. Try again.",
+    "whenKeyword": "Message contains “{keyword}”",
+    "whenAny": "All other messages",
+    "kind": {
+      "text": "Fixed text",
+      "ai": "AI answer",
+      "advanced": "Advanced flow"
+    },
+    "off": "Off",
+    "noPrompt": "No instructions",
+    "advancedHint": "This flow has more steps or serves other bots. Edit it under Event routing.",
+    "open": "Open",
+    "toggle": "Enable",
+    "edit": "Edit",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "save": "Save",
+    "title": {
+      "add": "Add auto reply",
+      "edit": "Edit auto reply",
+      "delete": "Delete auto reply"
+    },
+    "deleteConfirm": "The bot will stop answering these messages. Delete it?",
+    "keywordHint": "Leave empty to answer every message no other keyword matches.",
+    "sharedAgent": "Other flows use this agent. Edit its instructions and model on the Agents page.",
+    "noAgentPermission": "Your account can’t change AI settings.",
+    "chooseModel": "Choose a model",
+    "moreAgent": "More AI settings (memory, skills, tools)"
   }
 }

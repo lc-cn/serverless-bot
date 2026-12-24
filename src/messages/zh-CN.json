@@ -59,6 +59,12 @@
       "jobMissing": "所选步骤流水线不存在",
       "botMissing": "所选机器人不存在或已停用",
       "incomplete": "请填写名称、执行时间、步骤流水线和机器人"
+    },
+    "botSettingsInvalid": "设置没有保存：内容过长或格式不对",
+    "autoReply": {
+      "missing": "这条自动回复不存在，或者需要在“事件路由”里修改",
+      "sharedAgent": "这个 Agent 还用在别的流程里，请到 Agent 页面修改",
+      "defaultFailure": "抱歉，我暂时没法回答，请稍后再试。"
     }
   },
   "Common": {
@@ -1480,7 +1486,16 @@
       "group": "群聊",
       "contact": "私聊"
     },
-    "selectPeer": "选择一个会话查看消息"
+    "selectPeer": "选择一个会话查看消息",
+    "tabReplies": "自动回复",
+    "tabSettings": "设置",
+    "pauseFailed": "没有设置成功，请重试",
+    "autoOn": "自动回复开着。",
+    "autoOnContact": "自动回复开着。你在这里回复后，会自动暂停 1 小时。",
+    "autoOff": "自动回复已暂停，由你来回复。",
+    "autoOffUntil": "自动回复已暂停，<time></time> 恢复。",
+    "pause": "暂停自动回复",
+    "resume": "恢复自动回复"
   },
   "RunLog": {
     "empty": "还没有收到消息。",
@@ -1494,7 +1509,9 @@
     "done": "已处理",
     "failed": "出错",
     "deletedFlow": "流程已删除",
-    "seconds": "{value} 秒"
+    "seconds": "{value} 秒",
+    "paused": "人工接手中，没有自动回复",
+    "welcome": "已发送欢迎语"
   },
   "Onboarding": {
     "title": "让机器人开始自动回复",
@@ -1558,5 +1575,76 @@
       "realTitle": "再到真实的聊天里试一次",
       "finish": "完成，进入控制台"
     }
+  },
+  "FailureNotice": {
+    "title": "最近有消息没有处理成功",
+    "titleBot": "「{name}」最近有消息没有处理成功",
+    "open": "查看机器人",
+    "hint": {
+      "key": "模型服务拒绝了密钥，请检查 API 密钥是否正确、有没有过期。",
+      "quota": "模型账号的额度用完了，或者请求太频繁。请到模型厂商那里查看余额和限制。",
+      "model": "模型服务找不到这个模型，请检查模型名称和接口地址。",
+      "busy": "模型服务暂时出了问题，一般过一会儿会恢复。"
+    }
+  },
+  "BotSettings": {
+    "loadFailed": "设置加载失败，请刷新重试",
+    "saveFailed": "没有保存成功，请重试",
+    "saved": "已保存",
+    "save": "保存",
+    "welcome": {
+      "label": "欢迎语",
+      "placeholder": "例如：你好，我是小助手，可以直接问我产品和价格。",
+      "hint": "对方第一次打开聊天或关注公众号时发送。留空则按自动回复处理。"
+    },
+    "failureReply": {
+      "label": "出错时的回复",
+      "placeholder": "例如：抱歉，我暂时没法回答，请稍后再试。",
+      "hint": "AI 出错或额度用完时发给对方。留空则不回复。"
+    },
+    "groupMentionOnly": {
+      "label": "群里只在被 @ 或被回复时响应",
+      "hint": "关闭后，机器人会处理它能看到的每条群消息。"
+    },
+    "alertEmail": {
+      "label": "出错时发邮件提醒我",
+      "hint": "发到你的账号邮箱，同一个机器人 6 小时最多一封。需要管理员先配置好发信邮箱。"
+    }
+  },
+  "AutoReplies": {
+    "hint": "机器人收到消息后，按从上到下的顺序匹配。",
+    "add": "添加自动回复",
+    "added": "已添加",
+    "empty": "还没有自动回复，点“添加自动回复”开始。",
+    "loadFailed": "加载失败，请刷新重试",
+    "saveFailed": "没有保存成功，请重试",
+    "deleteFailed": "没有删除成功，请重试",
+    "whenKeyword": "消息里有「{keyword}」",
+    "whenAny": "其他所有消息",
+    "kind": {
+      "text": "固定内容",
+      "ai": "AI 回答",
+      "advanced": "高级流程"
+    },
+    "off": "已停用",
+    "noPrompt": "没有写提示词",
+    "advancedHint": "这个流程步骤较多，或同时用于其他机器人，请到事件路由里修改。",
+    "open": "去修改",
+    "toggle": "启用",
+    "edit": "编辑",
+    "delete": "删除",
+    "cancel": "取消",
+    "save": "保存",
+    "title": {
+      "add": "添加自动回复",
+      "edit": "编辑自动回复",
+      "delete": "删除自动回复"
+    },
+    "deleteConfirm": "删除后，机器人不再回复这类消息。确定删除吗？",
+    "keywordHint": "留空表示回复没有匹配到其他关键词的所有消息。",
+    "sharedAgent": "这个 Agent 还用在别的流程里，提示词和模型请到 Agent 页面修改。",
+    "noAgentPermission": "你的账号不能修改 AI 设置。",
+    "chooseModel": "选择模型",
+    "moreAgent": "更多 AI 设置（记忆、技能、工具）"
   }
 }
