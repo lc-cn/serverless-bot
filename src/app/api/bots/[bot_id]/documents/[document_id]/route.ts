@@ -26,7 +26,7 @@ export async function PUT(request: NextRequest, route: Route) {
   if (ctx.error) return ctx.error;
   const parsed = DocumentSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('knowledge.invalid') }, { status: 400 });
-  if (!(await saveDocument(ctx.bot.id, parsed.data, ctx.document.id))) {
+  if (!(await saveDocument(ctx.bot.id, parsed.data, ctx.document))) {
     return NextResponse.json({ error: await apiMessage('knowledge.full') }, { status: 403 });
   }
   await audit(request, ctx, 'updated');

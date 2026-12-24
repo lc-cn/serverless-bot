@@ -29,25 +29,40 @@ export async function getDocument(botId: string, id: string): Promise<(DocumentI
   );
 }
 
-/** 新建（不传 id）或修改一份资料；超过上限时不保存并返回 false */
-export async function saveDocument(botId: string, input: DocumentInput, id?: string): Promise<boolean> {
+async function withinLimits(botId: string, id: string, chars: number): Promise<boolean> {
   const others = (await listDocuments(botId)).filter((d) => d.id !== id);
-  const chars = input.content.length;
   const total = others.reduce((sum, d) => sum + d.chars, chars);
-  if (others.length >= KNOWLEDGE_LIMITS.documents || total > KNOWLEDGE_LIMITS.charsPerBot) return false;
+  return others.length < KNOWLEDGE_LIMITS.documents && total <= KNOWLEDGE_LIMITS.charsPerBot;
+}
+
+/** 新建（不传 previous）或修改一份资料；超过上限时不保存并返回 false */
+export async function saveDocument(
+  botId: string,
+  input: DocumentInput,
+  previous?: DocumentInput & { id: string },
+): Promise<boolean> {
+  const id = previous?.id ?? generateId();
+  const fits = () => withinLimits(botId, id, input.content.length);
+  if (!(await fits())) return false;
   const now = Date.now();
-  if (id) {
-    await db.execute(
+  const update = (d: DocumentInput) =>
+    db.execute(
       'UPDATE bot_documents SET name = ?, content = ?, chars = ?, updated_at = ? WHERE id = ? AND bot_id = ?',
-      [input.name, input.content, chars, now, id, botId],
+      [d.name, d.content, d.content.length, now, id, botId],
     );
+  if (previous) {
+    await update(input);
   } else {
     await db.execute(
       'INSERT INTO bot_documents (id, bot_id, name, content, chars, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [generateId(), botId, input.name, input.content, chars, now, now],
+      [id, botId, input.name, input.content, input.content.length, now, now],
     );
   }
-  return true;
+  // 保存后再数一次，同时提交多份也不会超过上限
+  if (await fits()) return true;
+  if (previous) await update(previous);
+  else await deleteDocument(botId, id);
+  return false;
 }
 
 export async function deleteDocument(botId: string, id: string): Promise<void> {
@@ -59,45 +74,63 @@ const CHUNK_CHARS = 500;
 const BREAK_CHARS = 200;
 /** 每次最多交给模型的资料字数 */
 const CONTEXT_CHARS = 6_000;
+/** 问题很长时只看最后这么多词 */
+const QUESTION_TOKENS = 200;
 
-/** 按段落切成小块，太长的段落再按句子切；带上所在的 Markdown 标题 */
+/** 太长的一段先按句子切，再在空格处切，不切断单词和表情 */
+function splitLine(line: string): string[] {
+  return line.split(/(?<=[。！？!?；;])|(?<=\.\s)/).flatMap((sentence) => {
+    const pieces: string[] = [];
+    let rest = sentence;
+    while (rest.length > CHUNK_CHARS) {
+      let cut = rest.lastIndexOf(' ', CHUNK_CHARS - 1) + 1;
+      if (cut < CHUNK_CHARS / 2) cut = CHUNK_CHARS;
+      if (/[\uD800-\uDBFF]/.test(rest[cut - 1])) cut--;
+      pieces.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+    }
+    return [...pieces, rest];
+  });
+}
+
+/** 按段落切成小块，每块带上所在的各级 Markdown 标题 */
 export function splitDocument(content: string): string[] {
   const chunks: string[] = [];
-  let heading = '';
-  let current = '';
+  let headings: { level: number; text: string }[] = [];
+  let body = '';
   const flush = () => {
-    const text = current.trim();
-    if (text && text !== heading) chunks.push(text);
-    current = '';
+    const text = body.trim();
+    if (text) chunks.push([...headings.map((h) => h.text), text].join('\n'));
+    body = '';
+  };
+  /** 最后一个标题下面还没有内容 */
+  let bare = false;
+  const flushBare = () => {
+    if (bare) chunks.push(headings.map((h) => h.text).join('\n'));
   };
   const add = (piece: string, separator: string) => {
-    if (current && current.length + piece.length > CHUNK_CHARS) {
-      flush();
-      if (heading) current = heading;
-    }
-    current += (current ? separator : '') + piece;
+    if (body && body.length + piece.length > CHUNK_CHARS) flush();
+    body += (body ? separator : '') + piece;
+    if (piece.trim()) bare = false;
   };
   for (const line of content.replace(/\r\n?/g, '\n').split('\n')) {
-    if (/^#{1,6}\s/.test(line)) {
+    const level = line.length <= 100 ? /^(#{1,6})\s+\S/.exec(line)?.[1].length : undefined;
+    if (level) {
       flush();
-      heading = line.trim().slice(0, 100);
-      current = heading;
-      continue;
-    }
-    if (!line.trim() && current.length >= BREAK_CHARS) {
+      // 下级标题会带上它，不用单独成块
+      if (level <= (headings.at(-1)?.level ?? 0)) flushBare();
+      headings = [...headings.filter((h) => h.level < level), { level, text: line.trim() }];
+      bare = true;
+    } else if (!line.trim() && body.length >= BREAK_CHARS) {
       flush();
-      current = heading;
-      continue;
-    }
-    if (line.length <= CHUNK_CHARS) {
+    } else if (line.length <= CHUNK_CHARS) {
       add(line, '\n');
-      continue;
-    }
-    for (const sentence of line.match(/[^。！？!?；;]+[。！？!?；;]*|[。！？!?；;]+/g) ?? []) {
-      for (let i = 0; i < sentence.length; i += CHUNK_CHARS) add(sentence.slice(i, i + CHUNK_CHARS), '');
+    } else {
+      splitLine(line).forEach((piece, i) => add(piece, i === 0 ? '\n' : ''));
     }
   }
   flush();
+  flushBare();
   return chunks;
 }
 
@@ -121,13 +154,15 @@ export function tokenize(text: string): string[] {
   return tokens;
 }
 
+const SEPARATOR = '\n……\n';
+
 /** 选出和问题最相关的内容，放不满时用各份资料的开头补上 */
 export function pickPassages(documents: { name: string; content: string }[], question: string): string {
-  const total = documents.reduce((sum, d) => sum + d.content.length, 0);
-  if (total <= CONTEXT_CHARS) return documents.map((d) => `### ${d.name}\n${d.content}`).join('\n\n');
+  const whole = documents.map((d) => `### ${d.name}\n${d.content}`).join('\n\n');
+  if (whole.length <= CONTEXT_CHARS) return whole;
 
   const chunks = documents.flatMap((d, doc) => splitDocument(d.content).map((text, order) => ({ doc, order, text })));
-  const query = new Set(tokenize(question));
+  const query = new Set(tokenize(question).slice(-QUESTION_TOKENS));
   const stats = chunks.map((c) => {
     const tokens = tokenize(`${documents[c.doc].name}\n${c.text}`);
     const counts = new Map<string, number>();
@@ -153,15 +188,18 @@ export function pickPassages(documents: { name: string; content: string }[], que
     .sort((a, b) => b.score - a.score || a.order - b.order || a.doc - b.doc);
 
   let used = 0;
-  const picked = ranked.filter(({ text }) => {
-    if (used + text.length > CONTEXT_CHARS) return false;
-    used += text.length;
+  const named = new Set<number>();
+  const picked = ranked.filter(({ doc, text }) => {
+    const size = text.length + SEPARATOR.length + (named.has(doc) ? 0 : documents[doc].name.length + 6);
+    if (used + size > CONTEXT_CHARS) return false;
+    used += size;
+    named.add(doc);
     return true;
   });
   return documents
     .map((d, doc) => {
       const texts = picked.filter((c) => c.doc === doc).sort((a, b) => a.order - b.order);
-      return texts.length ? `### ${d.name}\n${texts.map((c) => c.text).join('\n……\n')}` : '';
+      return texts.length ? `### ${d.name}\n${texts.map((c) => c.text).join(SEPARATOR)}` : '';
     })
     .filter(Boolean)
     .join('\n\n');

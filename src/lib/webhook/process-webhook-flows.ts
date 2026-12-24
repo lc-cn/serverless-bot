@@ -115,6 +115,8 @@ async function isPaused(event: BotEvent): Promise<boolean> {
   }
 }
 
+const isChatterLimited = (r: FlowExecutionResult) => r.rateLimited === 'chatter';
+
 const isAiAnswer = ({ success, data }: StepResult) =>
   success && (data as { type?: string } | undefined)?.type === 'llm_agent';
 
@@ -125,24 +127,24 @@ async function followUp(params: {
   results: FlowExecutionResult[];
   settings: BotSettings;
   replied: boolean;
-  willRetry?: boolean;
+  /** 这次出错的流程还会再运行 */
+  willRetry: boolean;
 }): Promise<void> {
-  const { event, bot, results, settings, replied, willRetry } = params;
+  const { event, bot, results, settings, willRetry } = params;
+  let { replied } = params;
   try {
-    const failed = results.find((r) => r.error && (r.matched || r.budgetExceeded));
+    // 次数用完不重试，马上告诉对方；它不算出错，不能盖住其他流程的真实错误
+    if (results.some(isChatterLimited) && settings.aiLimitReply && !replied) {
+      replied = (await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.aiLimitReply } }])).success;
+    }
+    const failed = results.find((r) => r.error && (r.matched || r.budgetExceeded) && !isChatterLimited(r));
     if (!failed) {
       if (event.platform !== 'sandbox') {
-        await clearFailure(bot.id, results.filter((r) => r.matched).map((r) => r.flowId));
+        await clearFailure(bot.id, results.filter((r) => r.matched && !r.error).map((r) => r.flowId));
       }
       return;
     }
-    if (willRetry && results.some(isFailedFlowResult)) return;
-    if (failed.rateLimited === 'chatter') {
-      if (settings.aiLimitReply && !replied) {
-        await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.aiLimitReply } }]);
-      }
-      return;
-    }
+    if (willRetry) return;
     if (event.type === 'message' && settings.failureReply && !replied) {
       await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.failureReply } }]);
     }
@@ -193,6 +195,8 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
   }
 
+  /** 配置错误、次数上限这类失败不会重试 */
+  const willRetry = (r: FlowExecutionResult[]) => Boolean(params.willRetry) && r.some(isFailedFlowResult);
   let results: Awaited<ReturnType<typeof flowProcessor.process>> = [];
   // 出错时的道歉不算回复
   let answered = false;
@@ -217,13 +221,13 @@ export async function runWebhookFlowPipeline(params: {
       // 没发出去时和流程出错一样处理：重试，并提醒主人
       if (result.error) results = [result];
       answered = sent.success;
-      await followUp({ event, bot, results: [result], settings, replied: true, willRetry: params.willRetry });
+      await followUp({ event, bot, results: [result], settings, replied: true, willRetry: willRetry(results) });
     } else {
       const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(owner);
       results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
       answered = replied;
-      await followUp({ event, bot, results, settings, replied, willRetry: params.willRetry });
-      if (results.some((r) => r.rateLimited === 'chatter')) handledBy = 'limited';
+      await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
+      if (results.some(isChatterLimited)) handledBy = 'limited';
     }
   } finally {
     await bot.finishEvent(event);
@@ -241,7 +245,7 @@ export async function runWebhookFlowPipeline(params: {
       summary: {
         text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,
         handledBy,
-        flowResults: results.filter((r) => r.rateLimited !== 'chatter').map((r) => ({
+        flowResults: results.filter((r) => !isChatterLimited(r)).map((r) => ({
           flowId: r.flowId,
           matched: r.matched,
           executed: r.executed,
@@ -255,14 +259,15 @@ export async function runWebhookFlowPipeline(params: {
   }
 
   if (event.type === 'message' && platform !== 'sandbox') {
-    const failed = results.some((r) => r.matched && r.error && r.rateLimited !== 'chatter');
+    const failed = results.some((r) => r.matched && r.error && !isChatterLimited(r));
+    const retrying = willRetry(results);
     try {
       await recordBotStats(botId, event.sender?.userId, {
         // 重试时不重复计数
         received: onlyFlowIds ? 0 : 1,
         replied: answered && !params.replied ? 1 : 0,
-        ai: results.some((r) => r.jobs.some((j) => j.steps.some(isAiAnswer))) ? 1 : 0,
-        failed: failed && !params.willRetry ? 1 : 0,
+        ai: results.some((r) => !(retrying && isFailedFlowResult(r)) && r.jobs.some((j) => j.steps.some(isAiAnswer))) ? 1 : 0,
+        failed: failed && !retrying ? 1 : 0,
       });
     } catch (e) {
       console.warn('[Webhook] record stats failed', e);

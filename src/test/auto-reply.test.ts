@@ -455,6 +455,29 @@ it('AI 按资料回答，每个人每天的次数有上限，统计收发数量'
   expect(limited).toMatchObject({ handledBy: 'limited', runs: [] });
   const stats = await (await getStats(request(), params)).json();
   expect(stats.chatters).toEqual({ active: 2, new: 2 });
-  const total = (key: string) => stats.hours.reduce((sum: number, h: Record<string, number>) => sum + h[key], 0);
+  const total = (key: string) => stats.slots.reduce((sum: number, h: Record<string, number>) => sum + h[key], 0);
   expect(['received', 'replied', 'ai', 'failed'].map(total)).toEqual([4, 3, 3, 0]);
+
+  // 主人调高上限后当天就能继续问；被拒绝的不累加
+  expect(await receive('还有呢')).toEqual(['明天再来']);
+  const base = { ...(await settings.getBotSettings('heidi-1')) };
+  await settings.saveBotSettings('heidi-1', { ...base, aiDailyLimit: 2 });
+  expect(await receive('还有呢')).toEqual(['两天内']);
+
+  // 次数用完不会盖住另一个流程的真实错误
+  const { getLastFailure } = await import('@/lib/bots/failure-alert');
+  const [flow] = await data.listFlowsForUser('heidi');
+  const common = { ownerId: 'heidi', enabled: true, createdAt: 1, updatedAt: 1 };
+  await data.saveJob({
+    ...common,
+    id: 'broken',
+    name: '坏的',
+    steps: [{ id: 'broken-step', type: 'send_message', name: '坏的', order: 0, config: { target: { type: 'nope' } } }],
+  });
+  await data.saveFlow({
+    ...flow, ...common, id: 'broken-flow', name: '坏的', priority: 1, targetKind: 'job', llmAgentId: null,
+    jobIds: ['broken'], haltLowerPriorityAfterMatch: false,
+  });
+  expect(await receive('还有呢')).toEqual(['明天再来']);
+  expect((await getLastFailure('heidi-1'))?.flowId).toBe('broken-flow');
 });

@@ -11,15 +11,15 @@ CREATE TABLE IF NOT EXISTS bot_documents (
 );
 CREATE INDEX IF NOT EXISTS idx_bot_documents_bot ON bot_documents(bot_id);
 
--- 每小时的消息数；hour 是从 1970 年起的小时数（UTC）
-CREATE TABLE IF NOT EXISTS bot_hourly_stats (
+-- 每半小时的消息数；slot 是从 1970 年起的第几个半小时（UTC）
+CREATE TABLE IF NOT EXISTS bot_message_stats (
   bot_id TEXT NOT NULL,
-  hour INTEGER NOT NULL,
+  slot INTEGER NOT NULL,
   received INTEGER NOT NULL DEFAULT 0,
   replied INTEGER NOT NULL DEFAULT 0,
   ai INTEGER NOT NULL DEFAULT 0,
   failed INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (bot_id, hour),
+  PRIMARY KEY (bot_id, slot),
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
 );
 

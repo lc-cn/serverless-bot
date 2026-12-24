@@ -110,7 +110,7 @@ export function BotStats({ botId }: { botId: string }) {
 
   const stats = loaded?.stats;
   const sum = (key: keyof BotCounts, from = 0, to = Infinity) =>
-    stats?.hours.reduce((n, h) => (h.at >= from && h.at < to ? n + h[key] : n), 0) ?? 0;
+    stats?.slots.reduce((n, h) => (h.at >= from && h.at < to ? n + h[key] : n), 0) ?? 0;
   const received = sum('received');
   const replied = sum('replied');
   const tiles = stats
@@ -147,7 +147,7 @@ export function BotStats({ botId }: { botId: string }) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        {loaded ? (
+        {loaded && !error ? (
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
               {tiles.map(({ key, value, note }) => (

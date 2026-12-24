@@ -81,10 +81,6 @@ export async function executeLlmAgent(
     throw new Error('llm_agent: agentId is required');
   }
 
-  if (!(await allowChatterAi(context.bot.id, context.event))) {
-    throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
-  }
-
   let loadSkillIdsFull: string[] | undefined;
   if (config.loadSkillIds != null && String(config.loadSkillIds).trim()) {
     const raw = interpolate(String(config.loadSkillIds), context).trim();
@@ -113,6 +109,10 @@ export async function executeLlmAgent(
   });
   if (!runtime) {
     throw new Error(`LLM Agent not found or access denied: ${agentId}`);
+  }
+
+  if (!(await allowChatterAi(context.bot.id, context.event))) {
+    throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
   }
 
   const adapter = getLlmAdapter(runtime.vendorKind);

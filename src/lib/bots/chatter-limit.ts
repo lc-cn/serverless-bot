@@ -23,7 +23,9 @@ export async function allowChatterAi(botId: string, event: BotEvent): Promise<bo
     const seen = `bots:ai-daily-event:${botId}:${event.id}`;
     const allowed = await kv.get<number>(seen);
     if (allowed != null) return Number(allowed) === 1;
-    const ok = (await kv.incr(key, ttl)) <= aiDailyLimit;
+    // 被拒绝的不累加，主人调高上限后当天就能继续问
+    const used = Number((await kv.get<number>(key)) ?? 0);
+    const ok = used < aiDailyLimit && (await kv.incr(key, ttl)) <= aiDailyLimit;
     await kv.set(seen, ok ? 1 : 0, { ex: ttl });
     return ok;
   } catch (e) {
