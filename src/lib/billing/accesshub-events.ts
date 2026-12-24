@@ -143,24 +143,39 @@ export async function syncPurchasesIfDue(): Promise<void> {
   }
 }
 
-let purchaseUrl: { key: string; until: number; url: string | null } | null = null;
+let purchaseUrlCache: { key: string; until: number; map: Record<string, string | null> } | null = null;
 
-/** 购买页地址。商品没有连接支付渠道或 AccessHub 暂时不可用时返回 null */
-export async function getPurchaseUrl(): Promise<string | null> {
+/** 批量获取所有 AccessHub 商品的购买页地址（供多档定价页与账单页使用） */
+export async function getPurchaseUrlsByProduct(): Promise<Record<string, string | null>> {
   const settings = await getAccessHubSettings();
-  if (!settings.enabled) return null;
-  const key = `${settings.baseUrl}\n${settings.product}`;
-  if (purchaseUrl?.key === key && purchaseUrl.until > Date.now()) return purchaseUrl.url;
-  let url: string | null = null;
+  if (!settings.enabled || !settings.baseUrl || !settings.token) return {};
+  const key = `${settings.baseUrl}\n${settings.token}`;
+  if (purchaseUrlCache?.key === key && purchaseUrlCache.until > Date.now()) {
+    return purchaseUrlCache.map;
+  }
+  const map: Record<string, string | null> = {};
+  let ok = false;
   try {
     const { products } = z
       .object({ products: z.array(z.object({ product: z.string(), purchaseUrl: z.string().nullable() })) })
       .parse(await request(settings, '/api/downstream/v1/products'));
-    const found = products.find((p) => p.product === settings.product)?.purchaseUrl;
-    if (found && /^https?:\/\//i.test(found)) url = found;
+    for (const p of products) {
+      map[p.product] = p.purchaseUrl && /^https?:\/\//i.test(p.purchaseUrl) ? p.purchaseUrl : null;
+    }
+    ok = true;
   } catch (error) {
     console.error('[accesshub] 读取商品失败', error);
   }
-  purchaseUrl = { key, url, until: Date.now() + (url ? 5 * 60_000 : 30_000) };
-  return url;
+  purchaseUrlCache = { key, map, until: Date.now() + (ok ? 5 * 60_000 : 30_000) };
+  return map;
+}
+
+/** 购买页地址。商品没有连接支付渠道或 AccessHub 暂时不可用时返回 null */
+export async function getPurchaseUrl(productOverride?: string): Promise<string | null> {
+  const settings = await getAccessHubSettings();
+  if (!settings.enabled) return null;
+  const target = productOverride ?? settings.product;
+  if (!target) return null;
+  const map = await getPurchaseUrlsByProduct();
+  return map[target] ?? null;
 }

@@ -56,6 +56,9 @@ export default function EditAgentPage() {
   const [catalogTools, setCatalogTools] = useState<LlmTool[]>([]);
   const [catalogMcpServers, setCatalogMcpServers] = useState<LlmMcpServer[]>([]);
   const [catalogModels, setCatalogModels] = useState<LlmVendorModel[]>([]);
+  const [managedModels, setManagedModels] = useState<
+    Array<{ ref: string; displayName: string; id: string; requiresPaidPlan: boolean; accessible: boolean }>
+  >([]);
   const [configuredModelId, setConfiguredModelId] = useState('');
   const [skillIds, setSkillIds] = useState<string[]>([]);
   const [toolIds, setToolIds] = useState<string[]>([]);
@@ -80,12 +83,13 @@ export default function EditAgentPage() {
 
   useEffect(() => {
     (async () => {
-      const [ra, rs, rt, rmcp, rmod] = await Promise.all([
+      const [ra, rs, rt, rmcp, rmod, rman] = await Promise.all([
         fetch(`/api/agents/${encodeURIComponent(id)}`),
         fetch('/api/llm/skills'),
         fetch('/api/llm/tools'),
         fetch('/api/llm/mcp-servers'),
         fetch('/api/llm/vendor-models'),
+        fetch('/api/llm/managed-models'),
       ]);
       if (rs.ok) {
         const d = await rs.json();
@@ -104,6 +108,12 @@ export default function EditAgentPage() {
         const d = await rmod.json();
         catalog = d.models || [];
         setCatalogModels(catalog);
+      }
+      if (rman.ok) {
+        const d = await rman.json();
+        if (d.enabled && Array.isArray(d.models)) {
+          setManagedModels(d.models);
+        }
       }
       if (!ra.ok) {
         setNotFound(true);
@@ -199,7 +209,7 @@ export default function EditAgentPage() {
             <div className="rounded-lg border p-4 space-y-3 bg-muted/30">
               <div className="text-sm font-medium">{t('presetSectionTitle')}</div>
               <p className="text-xs text-muted-foreground">{t('presetHintEdit')}</p>
-              {catalogModels.length === 0 ? (
+              {catalogModels.length === 0 && managedModels.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {t.rich('emptyModelsEdit', { link: link('/llm/vendors') })}
                 </p>
@@ -211,6 +221,11 @@ export default function EditAgentPage() {
                       <SelectValue placeholder={t('placeholderPresetModel')} />
                     </SelectTrigger>
                     <SelectContent>
+                      {managedModels.map((m) => (
+                        <SelectItem key={m.ref} value={m.ref}>
+                          [内置 Claude] {m.displayName} ({m.id}){!m.accessible ? ' · 需订阅' : ''}
+                        </SelectItem>
+                      ))}
                       {catalogModels.map((m) => (
                         <SelectItem key={m.id} value={m.id}>
                           {(m.profileName || '') + ' / ' + (m.displayName || m.modelId)} ({m.modelId})

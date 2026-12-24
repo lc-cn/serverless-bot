@@ -39,6 +39,11 @@ import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 import { PRESET_LIBRARY_OWNER_ID } from '@/lib/preset-library';
 import { parseAgentMemoryFromExtra } from '@/lib/llm/agent-memory-config';
+import {
+  getManagedLlmSettings,
+  isManagedModelRef,
+  stripManagedModelPrefix,
+} from '@/lib/billing/managed-llm-settings';
 
 // ==================== 归属校验 ====================
 export class OwnershipError extends Error {
@@ -1404,6 +1409,9 @@ export function hasAnyPermission(userPermissions: string[], required: string[]):
 export type SkillInjectMode = 'none' | 'summary' | 'full';
 
 export interface LlmAgentRuntimeConfig {
+  configuredModelId: string;
+  isManaged: boolean;
+  managedModelId?: string;
   vendorKind: string;
   apiBaseUrl: string;
   apiKey: string;
@@ -1420,7 +1428,18 @@ export interface LlmAgentRuntimeConfig {
   mcpToolRouter?: Record<string, { serverId: string; toolName: string }>;
   extra: {
     temperature?: number;
+    topP?: number;
     maxTokens?: number;
+    stop?: string[];
+    presencePenalty?: number;
+    frequencyPenalty?: number;
+    seed?: number;
+    reasoningEffort?: 'low' | 'medium' | 'high';
+    thinkingBudgetTokens?: number;
+    promptCaching?: boolean;
+    extraBody?: Record<string, unknown>;
+    fallbackModelIds?: string[];
+    retryCount?: number;
     jsonMode?: boolean;
     timeoutMs?: number;
     skillInject?: SkillInjectMode;
@@ -1477,49 +1496,100 @@ async function attachConfiguredModelSummaries(
     .map((a) => a.configuredModelId)
     .filter((x): x is string => !!x);
   if (ids.length === 0) return agents;
-  try {
-    const ph = ids.map(() => '?').join(',');
-    const rows = await db.query<{
-      mid: string;
-      model_id: string;
-      display_name: string | null;
-      profile_name: string;
-    }>(
-      `SELECT m.id AS mid, m.model_id, m.display_name, p.name AS profile_name
-       FROM llm_vendor_models m
-       JOIN llm_vendor_profiles p ON p.id = m.profile_id
-       WHERE m.id IN (${ph}) AND m.owner_id = ?`,
-      [...ids, ownerId]
-    );
-    const map = new Map<string, string>();
-    for (const r of rows) {
-      const label = r.display_name?.trim() || r.model_id;
-      map.set(r.mid, `${r.profile_name} / ${label}`);
+  const managedIds = ids.filter((id) => isManagedModelRef(id));
+  const byokIds = ids.filter((id) => !isManagedModelRef(id));
+
+  const map = new Map<string, string>();
+
+  if (managedIds.length > 0) {
+    try {
+      const managed = await getManagedLlmSettings();
+      for (const ref of managedIds) {
+        const mid = stripManagedModelPrefix(ref);
+        const found = managed.models.find((m) => m.id === mid);
+        if (found) {
+          map.set(ref, `${managed.providerName} / ${found.displayName}`);
+        }
+      }
+    } catch {
+      /* ignore */
     }
-    return agents.map((a) => {
-      if (!a.configuredModelId) return a;
-      const s = map.get(a.configuredModelId);
-      return s
-        ? { ...a, configuredModelSummary: s }
-        : { ...a, configuredModelSummary: '(模型已删除)' };
-    });
-  } catch {
-    return agents;
   }
+
+  if (byokIds.length > 0) {
+    try {
+      const ph = byokIds.map(() => '?').join(',');
+      const rows = await db.query<{
+        mid: string;
+        model_id: string;
+        display_name: string | null;
+        profile_name: string;
+      }>(
+        `SELECT m.id AS mid, m.model_id, m.display_name, p.name AS profile_name
+         FROM llm_vendor_models m
+         JOIN llm_vendor_profiles p ON p.id = m.profile_id
+         WHERE m.id IN (${ph}) AND m.owner_id = ?`,
+        [...byokIds, ownerId]
+      );
+      for (const r of rows) {
+        const label = r.display_name?.trim() || r.model_id;
+        map.set(r.mid, `${r.profile_name} / ${label}`);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return agents.map((a) => {
+    if (!a.configuredModelId) return a;
+    const s = map.get(a.configuredModelId);
+    return s
+      ? { ...a, configuredModelSummary: s }
+      : { ...a, configuredModelSummary: '(模型已删除)' };
+  });
 }
 
-/** 解析 Agent 引用的「预置模型」：密钥以 Profile 为准，修改 Profile 后 Agent 无需重配 */
-async function getConfiguredModelRuntimeSource(
-  configuredModelId: string,
-  ownerId: string
-): Promise<{
+export interface ResolvedModelTarget {
+  isManaged: boolean;
+  managedModelId?: string;
   vendorKind: string;
   apiBaseUrl: string;
   apiKeyEncrypted: string;
+  apiKeyPlain?: string;
   modelId: string;
   modelExtra: Record<string, unknown>;
   profileExtraJson: string | null;
-} | null> {
+}
+
+/** 解析 Agent 引用的「预置模型」或「平台内置模型（managed:<id>）」 */
+export async function getConfiguredModelRuntimeSource(
+  configuredModelId: string,
+  ownerId: string
+): Promise<ResolvedModelTarget | null> {
+  if (isManagedModelRef(configuredModelId)) {
+    const settings = await getManagedLlmSettings();
+    const targetId = stripManagedModelPrefix(configuredModelId);
+    const model = settings.models.find((m) => m.id === targetId && m.enabled);
+    if (!model) return null;
+    const vendorKind =
+      settings.protocol === 'anthropic'
+        ? 'anthropic'
+        : settings.protocol === 'gemini'
+          ? 'google_gemini'
+          : 'openai_compatible';
+    return {
+      isManaged: true,
+      managedModelId: model.id,
+      vendorKind,
+      apiBaseUrl: settings.apiBaseUrl,
+      apiKeyEncrypted: '',
+      apiKeyPlain: settings.apiKey,
+      modelId: model.upstreamModel,
+      modelExtra: {},
+      profileExtraJson: settings.extraJson?.trim() ? settings.extraJson : null,
+    };
+  }
+
   try {
     const row = await db.queryOne<Record<string, unknown>>(
       `SELECT m.model_id AS model_id, m.extra_json AS model_extra_json,
@@ -1540,6 +1610,7 @@ async function getConfiguredModelRuntimeSource(
     }
     const pex = row.profile_extra_json;
     return {
+      isManaged: false,
       vendorKind: String(row.vendor_kind),
       apiBaseUrl: String(row.api_base_url),
       apiKeyEncrypted: String(row.api_key_encrypted),
@@ -1655,7 +1726,7 @@ export async function getLlmAgentRuntime(
   if (!src) return null;
   vendorKind = src.vendorKind;
   apiBaseUrl = src.apiBaseUrl;
-  apiKey = decryptAgentApiKey(src.apiKeyEncrypted);
+  apiKey = src.isManaged ? (src.apiKeyPlain ?? '') : decryptAgentApiKey(src.apiKeyEncrypted);
   defaultModel = src.modelId;
   modelExtra = src.modelExtra;
   const vendorHttp = parseVendorProfileExtraJson(src.profileExtraJson);
@@ -1804,6 +1875,9 @@ export async function getLlmAgentRuntime(
   const { memoryMode, memoryWindowTurns } = parseAgentMemoryFromExtra(extra);
 
   return {
+    configuredModelId: configuredId,
+    isManaged: src.isManaged,
+    managedModelId: src.managedModelId,
     vendorKind,
     apiBaseUrl,
     apiKey,
@@ -1821,7 +1895,32 @@ export async function getLlmAgentRuntime(
     memoryWindowTurns,
     extra: {
       temperature: typeof extra.temperature === 'number' ? extra.temperature : undefined,
+      topP: typeof extra.topP === 'number' ? extra.topP : undefined,
       maxTokens: typeof extra.maxTokens === 'number' ? extra.maxTokens : undefined,
+      stop: Array.isArray(extra.stop) ? extra.stop.map(String).filter(Boolean) : undefined,
+      presencePenalty: typeof extra.presencePenalty === 'number' ? extra.presencePenalty : undefined,
+      frequencyPenalty: typeof extra.frequencyPenalty === 'number' ? extra.frequencyPenalty : undefined,
+      seed: typeof extra.seed === 'number' ? Math.floor(extra.seed) : undefined,
+      reasoningEffort:
+        extra.reasoningEffort === 'low' || extra.reasoningEffort === 'medium' || extra.reasoningEffort === 'high'
+          ? extra.reasoningEffort
+          : undefined,
+      thinkingBudgetTokens:
+        typeof extra.thinkingBudgetTokens === 'number' && extra.thinkingBudgetTokens > 0
+          ? Math.floor(extra.thinkingBudgetTokens)
+          : undefined,
+      promptCaching: extra.promptCaching === true,
+      extraBody:
+        extra.extraBody && typeof extra.extraBody === 'object' && !Array.isArray(extra.extraBody)
+          ? (extra.extraBody as Record<string, unknown>)
+          : undefined,
+      fallbackModelIds: Array.isArray(extra.fallbackModelIds)
+        ? extra.fallbackModelIds.map(String).filter(Boolean)
+        : undefined,
+      retryCount:
+        typeof extra.retryCount === 'number' && extra.retryCount > 0
+          ? Math.min(3, Math.floor(extra.retryCount))
+          : undefined,
       jsonMode: Boolean(extra.jsonMode),
       timeoutMs: typeof extra.timeoutMs === 'number' ? extra.timeoutMs : undefined,
       skillInject: injectMode,

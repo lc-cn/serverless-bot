@@ -18,6 +18,10 @@ interface View {
     baseUrl: string;
     product: string;
     limits: Record<UserLimitKey, number>;
+    freeMonthlyCreditUsdMicros?: number;
+    paidMonthlyCreditUsdMicros?: number;
+    freeAllowManagedModels?: boolean;
+    paidAllowManagedModels?: boolean;
     hasToken: boolean;
     hasSigningSecret: boolean;
   };
@@ -31,15 +35,43 @@ export function BillingSettingsClient() {
   const t = useTranslations('BillingSettingsPage');
   const tp = useTranslations('PlatformSettingsPage');
   const [view, setView] = useState<View | null>(null);
-  const [form, setForm] = useState({ enabled: false, baseUrl: '', product: '', token: '', signingSecret: '' });
+  const [form, setForm] = useState({
+    enabled: false,
+    baseUrl: '',
+    product: '',
+    token: '',
+    signingSecret: '',
+    freeCreditUsd: '0',
+    paidCreditUsd: '10',
+    freeAllowManagedModels: false,
+    paidAllowManagedModels: true,
+  });
   const [limits, setLimits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const show = useCallback((next: View) => {
-    const { enabled, baseUrl, product } = next.settings;
+    const {
+      enabled,
+      baseUrl,
+      product,
+      freeMonthlyCreditUsdMicros = 0,
+      paidMonthlyCreditUsdMicros = 10_000_000,
+      freeAllowManagedModels = false,
+      paidAllowManagedModels = true,
+    } = next.settings;
     setView(next);
-    setForm({ enabled, baseUrl, product, token: '', signingSecret: '' });
+    setForm({
+      enabled,
+      baseUrl,
+      product,
+      token: '',
+      signingSecret: '',
+      freeCreditUsd: String(freeMonthlyCreditUsdMicros / 1_000_000),
+      paidCreditUsd: String(paidMonthlyCreditUsdMicros / 1_000_000),
+      freeAllowManagedModels,
+      paidAllowManagedModels,
+    });
     setLimits(Object.fromEntries(USER_LIMIT_KEYS.map((k) => [k, String(next.settings.limits[k])])));
   }, []);
 
@@ -72,10 +104,23 @@ export function BillingSettingsClient() {
       // 空着不等于 0，0 表示不限
       USER_LIMIT_KEYS.map((k) => [k, limits[k].trim() === '' ? null : Number(limits[k])])
     );
+    const freeCreditMicros = Math.max(0, Math.round(Number(form.freeCreditUsd || 0) * 1_000_000));
+    const paidCreditMicros = Math.max(0, Math.round(Number(form.paidCreditUsd || 0) * 1_000_000));
     const next = await call({
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, limits: numbers }),
+      body: JSON.stringify({
+        enabled: form.enabled,
+        baseUrl: form.baseUrl,
+        product: form.product,
+        token: form.token,
+        signingSecret: form.signingSecret,
+        freeMonthlyCreditUsdMicros: Number.isFinite(freeCreditMicros) ? freeCreditMicros : 0,
+        paidMonthlyCreditUsdMicros: Number.isFinite(paidCreditMicros) ? paidCreditMicros : 10_000_000,
+        freeAllowManagedModels: form.freeAllowManagedModels,
+        paidAllowManagedModels: form.paidAllowManagedModels,
+        limits: numbers,
+      }),
     });
     if (next) {
       show(next);
@@ -204,6 +249,59 @@ export function BillingSettingsClient() {
               />
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>内置 Claude 模型月度额度分配</CardTitle>
+          <CardDescription>
+            设置免费版与订阅付费版用户每月可消耗的平台内置 Claude 额度（从平台 Ultra $200/月总池扣减）。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="free-managed">免费版允许调用内置模型</Label>
+              <Switch
+                id="free-managed"
+                checked={form.freeAllowManagedModels}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, freeAllowManagedModels: v }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="free-credit">免费版月度额度（USD）</Label>
+              <Input
+                id="free-credit"
+                type="number"
+                min={0}
+                step="0.5"
+                value={form.freeCreditUsd}
+                onChange={(e) => setForm((f) => ({ ...f, freeCreditUsd: e.target.value }))}
+              />
+            </div>
+          </div>
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="paid-managed">付费版允许调用内置模型</Label>
+              <Switch
+                id="paid-managed"
+                checked={form.paidAllowManagedModels}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, paidAllowManagedModels: v }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="paid-credit">付费版月度额度（USD）</Label>
+              <Input
+                id="paid-credit"
+                type="number"
+                min={0}
+                step="1"
+                value={form.paidCreditUsd}
+                onChange={(e) => setForm((f) => ({ ...f, paidCreditUsd: e.target.value }))}
+              />
+            </div>
+          </div>
         </CardContent>
       </Card>
 

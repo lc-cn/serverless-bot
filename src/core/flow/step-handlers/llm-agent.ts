@@ -5,9 +5,18 @@ import { allowChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getChatStore, storage } from '@/lib/persistence';
+import { getConfiguredModelRuntimeSource } from '@/lib/persistence/data';
 import { storedMessageId } from '@/lib/persistence/chat-store';
-import { getLlmAdapter } from '@/llm/registry';
-import type { ChatMessage } from '@/llm/types';
+import { decryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
+import { parseVendorProfileExtraJson } from '@/llm/vendor-http-options';
+import { executeLlmWithFallback, type LlmExecutionTarget } from '@/llm/executor';
+import type { ChatMessage, LlmChatRequest, LlmToolCall } from '@/llm/types';
+import {
+  calculateUsageCostMicros,
+  recordLlmUsage,
+  resolveAndCheckManagedLlm,
+} from '@/lib/billing/credits';
+import { isManagedModelRef } from '@/lib/billing/managed-llm-settings';
 import type { JobContext } from '../types';
 import { FlowRateError, takeFlowRequest } from '../flow-rate';
 import { interpolate } from '../step-template';
@@ -36,6 +45,16 @@ function parseOpenAiToolCalls(raw: unknown): Array<{
     if (id && name) out.push({ id, function: { name, arguments: args } });
   }
   return out;
+}
+
+function extractToolCalls(result: { toolCalls?: LlmToolCall[]; raw: unknown }): LlmToolCall[] {
+  if (result.toolCalls && result.toolCalls.length > 0) return result.toolCalls;
+  const legacy = parseOpenAiToolCalls(result.raw);
+  return legacy.map((tc) => ({
+    id: tc.id,
+    name: tc.function.name,
+    arguments: tc.function.arguments,
+  }));
 }
 
 function contextWithAgentPromptSys(context: JobContext): JobContext {
@@ -114,8 +133,6 @@ export async function executeLlmAgent(
   if (!(await allowChatterAi(context.bot.id, context.event))) {
     throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
   }
-
-  const adapter = getLlmAdapter(runtime.vendorKind);
 
   const px = contextWithAgentPromptSys(context);
 
@@ -212,48 +229,186 @@ export async function executeLlmAgent(
   let lastContent = '';
   let usedTools = false;
 
-  for (let round = 0; round < maxToolRounds; round++) {
-    await takeFlowRequest('ai', context);
-    const result = await adapter.chat({
-      apiKey: runtime.apiKey,
-      baseUrl: runtime.apiBaseUrl,
-      model: runtime.defaultModel,
+  const buildExecutionTargets = async (): Promise<LlmExecutionTarget[]> => {
+    const modelRefs = [
+      runtime.configuredModelId,
+      ...(runtime.extra.fallbackModelIds ?? []).filter((id) => id && id !== runtime.configuredModelId),
+    ];
+
+    const sharedParams: Omit<LlmChatRequest, 'apiKey' | 'baseUrl' | 'model' | 'vendorHttp'> = {
       messages,
       temperature,
+      topP: runtime.extra.topP,
       maxTokens,
+      stop: runtime.extra.stop,
+      presencePenalty: runtime.extra.presencePenalty,
+      frequencyPenalty: runtime.extra.frequencyPenalty,
+      seed: runtime.extra.seed,
+      reasoningEffort: runtime.extra.reasoningEffort,
+      thinkingBudgetTokens: runtime.extra.thinkingBudgetTokens,
+      promptCaching: runtime.extra.promptCaching,
+      extraBody: runtime.extra.extraBody,
       jsonMode,
       tools: hasTools ? tools : undefined,
       timeoutMs,
-      vendorHttp: runtime.vendorHttp,
+    };
+
+    const targets: LlmExecutionTarget[] = [];
+
+    for (let i = 0; i < modelRefs.length; i++) {
+      const ref = modelRefs[i];
+      if (isManagedModelRef(ref)) {
+        // 延迟到 beforeCall 做实时预算校验与模型降级解析
+        let resolved: Awaited<ReturnType<typeof resolveAndCheckManagedLlm>> | null = null;
+        const initialSrc =
+          i === 0
+            ? {
+                vendorKind: runtime.vendorKind,
+                apiBaseUrl: runtime.apiBaseUrl,
+                apiKeyPlain: runtime.apiKey,
+                modelId: runtime.defaultModel,
+                vendorHttp: runtime.vendorHttp,
+              }
+            : await getConfiguredModelRuntimeSource(ref, ownerId).then((s) =>
+                s
+                  ? {
+                      vendorKind: s.vendorKind,
+                      apiBaseUrl: s.apiBaseUrl,
+                      apiKeyPlain: s.apiKeyPlain ?? '',
+                      modelId: s.modelId,
+                      vendorHttp: parseVendorProfileExtraJson(s.profileExtraJson),
+                    }
+                  : null
+              );
+        if (!initialSrc) continue;
+
+        const reqObj: LlmChatRequest = {
+          ...sharedParams,
+          apiKey: initialSrc.apiKeyPlain,
+          baseUrl: initialSrc.apiBaseUrl,
+          model: initialSrc.modelId,
+          vendorHttp: initialSrc.vendorHttp,
+        };
+
+        targets.push({
+          label: ref,
+          vendorKind: initialSrc.vendorKind,
+          request: reqObj,
+          beforeCall: async () => {
+            resolved = await resolveAndCheckManagedLlm(ownerId, ref);
+            reqObj.apiKey = resolved.settings.apiKey;
+            reqObj.baseUrl = resolved.settings.apiBaseUrl;
+            reqObj.model = resolved.model.upstreamModel;
+            reqObj.vendorHttp = parseVendorProfileExtraJson(resolved.settings.extraJson);
+          },
+          afterCall: async ({ ok, result, error, latencyMs }) => {
+            if (!resolved) return;
+            const costUsdMicros = ok
+              ? calculateUsageCostMicros(result?.usage, resolved.model)
+              : 0;
+            await recordLlmUsage({
+              userId: ownerId,
+              agentId,
+              botId: context.bot.id,
+              source: 'managed',
+              providerId: resolved.settings.providerId,
+              modelId: resolved.model.id,
+              protocol: resolved.settings.protocol,
+              usage: result?.usage,
+              costUsdMicros,
+              latencyMs,
+              status: ok ? 'ok' : 'error',
+              errorMessage: error ? (error instanceof Error ? error.message : String(error)) : null,
+              billingMonth: resolved.billingMonth,
+            });
+          },
+        });
+      } else {
+        const src =
+          i === 0
+            ? {
+                vendorKind: runtime.vendorKind,
+                apiBaseUrl: runtime.apiBaseUrl,
+                apiKey: runtime.apiKey,
+                modelId: runtime.defaultModel,
+                vendorHttp: runtime.vendorHttp,
+              }
+            : await getConfiguredModelRuntimeSource(ref, ownerId).then((s) =>
+                s
+                  ? {
+                      vendorKind: s.vendorKind,
+                      apiBaseUrl: s.apiBaseUrl,
+                      apiKey: s.isManaged ? (s.apiKeyPlain ?? '') : decryptAgentApiKey(s.apiKeyEncrypted),
+                      modelId: s.modelId,
+                      vendorHttp: parseVendorProfileExtraJson(s.profileExtraJson),
+                    }
+                  : null
+              );
+        if (!src) continue;
+
+        targets.push({
+          label: ref,
+          vendorKind: src.vendorKind,
+          request: {
+            ...sharedParams,
+            apiKey: src.apiKey,
+            baseUrl: src.apiBaseUrl,
+            model: src.modelId,
+            vendorHttp: src.vendorHttp,
+          },
+          afterCall: async ({ ok, result, error, latencyMs }) => {
+            await recordLlmUsage({
+              userId: ownerId,
+              agentId,
+              botId: context.bot.id,
+              source: 'byok',
+              providerId: src.vendorKind,
+              modelId: src.modelId,
+              protocol: src.vendorKind,
+              usage: result?.usage,
+              costUsdMicros: 0,
+              latencyMs,
+              status: ok ? 'ok' : 'error',
+              errorMessage: error ? (error instanceof Error ? error.message : String(error)) : null,
+            });
+          },
+        });
+      }
+    }
+
+    return targets;
+  };
+
+  for (let round = 0; round < maxToolRounds; round++) {
+    await takeFlowRequest('ai', context);
+    const targets = await buildExecutionTargets();
+    const { result } = await executeLlmWithFallback(targets, {
+      retries: runtime.extra.retryCount ?? 0,
     });
     lastRaw = result.raw;
     lastContent = result.content;
-    const tcalls = hasTools ? parseOpenAiToolCalls(result.raw) : [];
+    const tcalls = hasTools ? extractToolCalls(result) : [];
     if (tcalls.length === 0) {
       break;
     }
     usedTools = true;
 
-    const choices = (result.raw as { choices?: Array<{ message?: unknown }> })?.choices;
-    const assistantMsg = choices?.[0]?.message;
     messages.push({
       role: 'assistant',
-      content:
-        typeof (assistantMsg as { content?: string | null })?.content === 'string'
-          ? (assistantMsg as { content: string }).content
-          : (assistantMsg as { content?: string | null })?.content === null ||
-              (assistantMsg as { content?: string | null })?.content === undefined
-            ? null
-            : String((assistantMsg as { content: unknown }).content),
-      tool_calls: (assistantMsg as { tool_calls?: unknown })?.tool_calls,
+      content: result.content || null,
+      tool_calls: tcalls.map((tc) => ({
+        id: tc.id,
+        type: 'function',
+        function: { name: tc.name, arguments: tc.arguments },
+      })),
     });
 
     for (const tc of tcalls) {
-      const implSteps = toolStepsMap[tc.function.name];
-      const mcpRoute = mcpToolRouter[tc.function.name];
+      const implSteps = toolStepsMap[tc.name];
+      const mcpRoute = mcpToolRouter[tc.name];
       let args: Record<string, unknown> = {};
       try {
-        args = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
+        args = tc.arguments ? JSON.parse(tc.arguments) : {};
         if (args === null || typeof args !== 'object' || Array.isArray(args)) {
           args = {};
         }
@@ -284,10 +439,10 @@ export async function executeLlmAgent(
         payload = run.payload;
       } else {
         payload = JSON.stringify({
-          error: `工具「${tc.function.name}」未配置实现步骤，且非 MCP 工具，请在「工具管理」或「MCP 服务」中配置`,
+          error: `工具「${tc.name}」未配置实现步骤，且非 MCP 工具，请在「工具管理」或「MCP 服务」中配置`,
         });
       }
-      messages.push({ role: 'tool', tool_call_id: tc.id, content: payload });
+      messages.push({ role: 'tool', tool_call_id: tc.id, name: tc.name, content: payload });
     }
   }
 

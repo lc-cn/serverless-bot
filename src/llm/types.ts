@@ -3,7 +3,21 @@ import type { LlmVendorHttpOptions } from './vendor-http-options';
 export type ChatMessage =
   | { role: 'system' | 'user' | 'assistant'; content: string }
   | { role: 'assistant'; content: string | null; tool_calls?: unknown }
-  | { role: 'tool'; tool_call_id: string; content: string };
+  | { role: 'tool'; tool_call_id: string; content: string; name?: string };
+
+export interface LlmTokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}
+
+export interface LlmToolCall {
+  id: string;
+  name: string;
+  /** JSON 序列化后的参数字符串 */
+  arguments: string;
+}
 
 export interface LlmChatRequest {
   apiKey: string;
@@ -11,7 +25,20 @@ export interface LlmChatRequest {
   model: string;
   messages: ChatMessage[];
   temperature?: number;
+  topP?: number;
   maxTokens?: number;
+  stop?: string[];
+  presencePenalty?: number;
+  frequencyPenalty?: number;
+  seed?: number;
+  /** OpenAI / 兼容推理模型强度：low | medium | high */
+  reasoningEffort?: 'low' | 'medium' | 'high';
+  /** Anthropic Extended Thinking 预算 Token 数（> 0 时启用） */
+  thinkingBudgetTokens?: number;
+  /** Anthropic Prompt Caching 开关 */
+  promptCaching?: boolean;
+  /** 合并到请求体顶层的自定义字段（高自定义场景） */
+  extraBody?: Record<string, unknown>;
   jsonMode?: boolean;
   tools?: unknown[];
   timeoutMs: number;
@@ -20,9 +47,14 @@ export interface LlmChatRequest {
 }
 
 export interface LlmChatResult {
-  /** 助手文本；若仅有 tool_calls 可能为空字符串 */
+  /** 助手文本；若仅有 toolCalls 可能为空字符串 */
   content: string;
   raw: unknown;
+  /** 跨协议标准化后的 Token 用量 */
+  usage?: LlmTokenUsage;
+  /** 跨协议标准化后的工具调用列表 */
+  toolCalls?: LlmToolCall[];
+  stopReason?: string;
 }
 
 export interface LlmVendorAdapter {

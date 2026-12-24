@@ -38,6 +38,9 @@ export default function NewAgentPage() {
   const [catalogTools, setCatalogTools] = useState<LlmTool[]>([]);
   const [catalogMcpServers, setCatalogMcpServers] = useState<LlmMcpServer[]>([]);
   const [catalogModels, setCatalogModels] = useState<LlmVendorModel[]>([]);
+  const [managedModels, setManagedModels] = useState<
+    Array<{ ref: string; displayName: string; id: string; requiresPaidPlan: boolean; accessible: boolean }>
+  >([]);
   const [configuredModelId, setConfiguredModelId] = useState('');
   const [skillIds, setSkillIds] = useState<string[]>([]);
   const [toolIds, setToolIds] = useState<string[]>([]);
@@ -63,11 +66,12 @@ export default function NewAgentPage() {
 
   useEffect(() => {
     (async () => {
-      const [rs, rt, rmcp, rmod] = await Promise.all([
+      const [rs, rt, rmcp, rmod, rman] = await Promise.all([
         fetch('/api/llm/skills'),
         fetch('/api/llm/tools'),
         fetch('/api/llm/mcp-servers'),
         fetch('/api/llm/vendor-models'),
+        fetch('/api/llm/managed-models'),
       ]);
       if (rs.ok) {
         const d = await rs.json();
@@ -81,12 +85,22 @@ export default function NewAgentPage() {
         const d = await rmcp.json();
         setCatalogMcpServers(d.servers || []);
       }
+      let defaultSelection = '';
+      if (rman.ok) {
+        const d = await rman.json();
+        if (d.enabled && Array.isArray(d.models)) {
+          setManagedModels(d.models);
+          const def = d.models.find((m: { isDefault?: boolean; accessible?: boolean }) => m.isDefault && m.accessible) || d.models.find((m: { accessible?: boolean }) => m.accessible);
+          if (def?.ref) defaultSelection = def.ref;
+        }
+      }
       if (rmod.ok) {
         const d = await rmod.json();
         const list = d.models || [];
         setCatalogModels(list);
-        if (list[0]?.id) setConfiguredModelId(list[0].id);
+        if (!defaultSelection && list[0]?.id) defaultSelection = list[0].id;
       }
+      if (defaultSelection) setConfiguredModelId(defaultSelection);
     })();
   }, []);
 
@@ -141,7 +155,7 @@ export default function NewAgentPage() {
             <div className="rounded-lg border p-4 space-y-3 bg-muted/30">
               <div className="text-sm font-medium">{t('presetSectionTitle')}</div>
               <p className="text-xs text-muted-foreground">{t('presetHintNew')}</p>
-              {catalogModels.length === 0 ? (
+              {catalogModels.length === 0 && managedModels.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {t.rich('emptyModelsNew', { link: link('/llm/vendors') })}
                 </p>
@@ -153,6 +167,11 @@ export default function NewAgentPage() {
                       <SelectValue placeholder={t('placeholderSelectModel')} />
                     </SelectTrigger>
                     <SelectContent>
+                      {managedModels.map((m) => (
+                        <SelectItem key={m.ref} value={m.ref}>
+                          [内置 Claude] {m.displayName} ({m.id}){!m.accessible ? ' · 需订阅' : ''}
+                        </SelectItem>
+                      ))}
                       {catalogModels.map((m) => (
                         <SelectItem key={m.id} value={m.id}>
                           {(m.profileName || '') + ' / ' + (m.displayName || m.modelId)} ({m.modelId})

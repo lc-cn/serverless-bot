@@ -1,4 +1,10 @@
-import type { LlmVendorAdapter, LlmChatRequest, LlmChatResult } from '../types';
+import type {
+  LlmVendorAdapter,
+  LlmChatRequest,
+  LlmChatResult,
+  LlmTokenUsage,
+  LlmToolCall,
+} from '../types';
 import { safeFetch } from '@/lib/net/safe-fetch';
 import type { LlmVendorHttpOptions } from '../vendor-http-options';
 
@@ -53,6 +59,13 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
       }),
     };
     if (req.temperature !== undefined) body.temperature = req.temperature;
+    if (req.topP !== undefined) body.top_p = req.topP;
+    if (req.stop && req.stop.length > 0) body.stop = req.stop;
+    if (req.presencePenalty !== undefined) body.presence_penalty = req.presencePenalty;
+    if (req.frequencyPenalty !== undefined) body.frequency_penalty = req.frequencyPenalty;
+    if (req.seed !== undefined) body.seed = req.seed;
+    if (req.reasoningEffort) body.reasoning_effort = req.reasoningEffort;
+
     if (req.maxTokens !== undefined) {
       const field = req.vendorHttp?.maxTokensField ?? 'max_tokens';
       if (field === 'max_completion_tokens') {
@@ -64,6 +77,9 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
     if (req.jsonMode) body.response_format = { type: 'json_object' };
     if (req.tools && req.tools.length > 0) body.tools = req.tools;
 
+    if (req.extraBody && typeof req.extraBody === 'object') {
+      Object.assign(body, req.extraBody);
+    }
     if (req.vendorHttp?.body && typeof req.vendorHttp.body === 'object') {
       Object.assign(body, req.vendorHttp.body);
     }
@@ -111,9 +127,26 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
         throw new Error(`LLM HTTP ${response.status}: ${errMsg}`);
       }
 
-      const choices = (data as { choices?: Array<{ message?: { content?: string | null; tool_calls?: unknown } }> })
-        .choices;
-      const msg = choices?.[0]?.message;
+      const payload = data as {
+        choices?: Array<{
+          message?: {
+            content?: string | null;
+            tool_calls?: Array<{
+              id?: string;
+              function?: { name?: string; arguments?: string };
+            }>;
+          };
+          finish_reason?: string;
+        }>;
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          prompt_tokens_details?: { cached_tokens?: number };
+        };
+      };
+
+      const choice = payload.choices?.[0];
+      const msg = choice?.message;
       const content =
         typeof msg?.content === 'string'
           ? msg.content
@@ -121,7 +154,34 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
             ? ''
             : String(msg.content);
 
-      return { content, raw: data };
+      const toolCalls: LlmToolCall[] = [];
+      if (Array.isArray(msg?.tool_calls)) {
+        for (const tc of msg.tool_calls) {
+          if (tc?.id && tc.function?.name) {
+            toolCalls.push({
+              id: String(tc.id),
+              name: String(tc.function.name),
+              arguments: tc.function.arguments != null ? String(tc.function.arguments) : '{}',
+            });
+          }
+        }
+      }
+
+      const usage: LlmTokenUsage | undefined = payload.usage
+        ? {
+            inputTokens: Number(payload.usage.prompt_tokens ?? 0),
+            outputTokens: Number(payload.usage.completion_tokens ?? 0),
+            cacheReadTokens: Number(payload.usage.prompt_tokens_details?.cached_tokens ?? 0),
+          }
+        : undefined;
+
+      return {
+        content,
+        raw: data,
+        usage,
+        toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+        stopReason: choice?.finish_reason,
+      };
     } finally {
       clearTimeout(t);
     }

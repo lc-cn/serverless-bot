@@ -176,6 +176,7 @@ export function SidebarNav({
       {
         titleKey: 'sectionProfile',
         items: [
+          { href: '/billing', labelKey: 'navUserBilling', icon: <CreditCard className="size-4 shrink-0" /> },
           { href: '/profile', labelKey: 'navProfile', icon: <User className="size-4 shrink-0" /> },
           { href: '/docs', labelKey: 'navHelp', icon: <CircleHelp className="size-4 shrink-0" /> },
         ],
