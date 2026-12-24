@@ -91,7 +91,12 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
   }
 
-  const results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
+  let results: Awaited<ReturnType<typeof flowProcessor.process>>;
+  try {
+    results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
+  } finally {
+    await bot.finishEvent(event);
+  }
 
   try {
     await appendEventLog(platform, botId, {

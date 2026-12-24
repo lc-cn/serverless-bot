@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
+import { coversAll } from '@/lib/auth/role-guard';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
 
 interface Params {
@@ -40,12 +42,20 @@ export async function PUT(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Role not found' }, { status: 404 });
     }
 
+    // 内置角色的权限随版本更新，手动改了也会被还原
+    if (role.isSystem) {
+      return NextResponse.json({ error: await apiMessage('roleGuard.systemRole') }, { status: 400 });
+    }
+
     const body = await request.json();
     const { name, description, permissions } = body;
+    if (!coversAll(session!.user.permissions, [...role.permissions, ...(permissions ?? [])])) {
+      return NextResponse.json({ error: await apiMessage('roleGuard.rolesTooHigh') }, { status: 403 });
+    }
 
     const updates: Record<string, unknown> = {};
-    if (name !== undefined && !role.isSystem) updates.name = name;
-    if (description !== undefined && !role.isSystem) updates.description = description;
+    if (name !== undefined) updates.name = name;
+    if (description !== undefined) updates.description = description;
     if (permissions !== undefined) updates.permissions = permissions;
 
     const updated = await storage.updateRole(id, updates);
@@ -71,7 +81,10 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     }
 
     if (role.isSystem) {
-      return NextResponse.json({ error: 'Cannot delete system role' }, { status: 400 });
+      return NextResponse.json({ error: await apiMessage('roleGuard.systemRole') }, { status: 400 });
+    }
+    if (!coversAll(session!.user.permissions, role.permissions)) {
+      return NextResponse.json({ error: await apiMessage('roleGuard.rolesTooHigh') }, { status: 403 });
     }
 
     const success = await storage.deleteRole(id);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry, type WebhookResponse } from '@/core';
 import { processWechatMpWebhook } from '@/adapters/wechat-mp/inbound';
 import { storage } from '@/lib/persistence';
@@ -24,7 +24,7 @@ import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
 import '@/adapters';
 
 export const maxDuration = 300;
-/** AsyncLocalStorage（微信被动密文回复）依赖 Node runtime */
+/** AsyncLocalStorage（微信随响应回复）依赖 Node runtime */
 export const runtime = 'nodejs';
 
 function nextResponseFromWebhook(webhookResponse: WebhookResponse): NextResponse {
@@ -61,6 +61,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   const resolvedParams = await params;
   const { platform, bot_id: botId } = resolvedParams;
   const traceId = getOrCreateTraceId(request.headers);
+  const receivedAt = Date.now();
 
   try {
     console.info(`[trace:${traceId}] [Webhook] Incoming request`, { platform, botId });
@@ -218,6 +219,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    const processEvent = async (): Promise<void> => {
     try {
     // 8. 获取或创建 Bot 实例
     const bot = adapter.getOrCreateBot(botConfig);
@@ -293,17 +295,44 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       })),
     });
 
-    // 13. 返回响应
-    const webhookResponse = adapter.getWebhookResponse(rawData as any);
-    return nextResponseFromWebhook(webhookResponse);
     } catch (processErr) {
       if (claimed) {
         await releaseWebhookEvent(platform, botId, event.id).catch((e) =>
           console.warn(`[trace:${traceId}] [Webhook] release dedupe failed`, e),
         );
       }
+      await adapter.getOrCreateBot(botConfig).finishEvent(event);
       throw processErr;
     }
+    };
+
+    // 13. 返回响应。平台等不到流程跑完时先响应，剩下的在后台继续
+    const respond = () => nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
+    const logBackgroundError = (error: unknown) =>
+      console.error(`[trace:${traceId}] [Webhook] background processing failed`, { platform, botId, error });
+    const ackWithinMs = adapter.ackWithinMs;
+    if (ackWithinMs === 0) {
+      after(() => processEvent().catch(logBackgroundError));
+      return respond();
+    }
+    const work = processEvent();
+    if (ackWithinMs == null) {
+      await work;
+      return respond();
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finished = await Promise.race([
+      work.then(() => true),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), ackWithinMs - (Date.now() - receivedAt));
+      }),
+    ]).finally(() => clearTimeout(timer));
+    if (!finished) after(work.catch(logBackgroundError));
+    const response = respond();
+    // 响应已经定下来，之后的回复改走平台的发消息接口
+    const passive = wechatMpPassiveReplyStorage.getStore();
+    if (passive) passive.open = false;
+    return response;
     };
 
     if (platform === 'wechat_mp') {
@@ -315,7 +344,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           token: String(cfg.token || ''),
           appId: String(cfg.appId || '').trim(),
           encodingAESKey: aes,
-          useEncryptedPassiveReply: !!aes && !webhookAsync,
+          encrypted: !!aes && /<Encrypt>/.test(bodyText),
+          open: !webhookAsync,
         },
         continueWebhook
       );

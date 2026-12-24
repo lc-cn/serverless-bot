@@ -27,7 +27,8 @@ import {
   ScheduledTask,
   ScheduledTaskRun,
 } from '@/types';
-import { User, Role } from '@/types/auth';
+import { SYSTEM_ROLES, User, Role } from '@/types/auth';
+import { getKvRedis } from '@/lib/kv/kv-runtime';
 import { generateId } from '@/lib/shared/utils';
 import { verifyPassword } from '@/lib/auth/password-hash';
 import { encryptAgentApiKey, decryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
@@ -1123,10 +1124,20 @@ export async function revokeOAuthSessions(
   return true;
 }
 
+const revokedKey = (userId: string) => `auth:sessions-revoked:${userId}`;
+/** 与登录会话的最长有效期一致，之后旧会话自己会过期 */
+const REVOKED_KEEP_SEC = 30 * 24 * 60 * 60;
+
 /** 该时间（Unix 秒）及之前登录的会话已失效；0 表示没有 */
 export async function getSessionsRevokedAt(userId: string): Promise<number> {
   const accounts = await listOAuthAccountsForUser(userId);
-  return Math.max(0, ...accounts.map((a) => Number(a.metadata?.sessionsRevokedAt ?? 0)));
+  const kept = await getKvRedis()
+    .get<number>(revokedKey(userId))
+    .catch((e) => {
+      console.warn('[auth] 读取已解绑账号的停用时间失败', e);
+      return null;
+    });
+  return Math.max(0, Number(kept ?? 0), ...accounts.map((a) => Number(a.metadata?.sessionsRevokedAt ?? 0)));
 }
 
 export async function unlinkOAuthAccount(accountId: string, userId: string): Promise<boolean> {
@@ -1135,6 +1146,9 @@ export async function unlinkOAuthAccount(accountId: string, userId: string): Pro
     [accountId, userId],
   );
   if (!row) return false;
+  // 停用时间记在绑定记录上，删掉绑定后，已失效的会话仍然要保持失效
+  const revokedAt = await getSessionsRevokedAt(userId);
+  if (revokedAt > 0) await getKvRedis().set(revokedKey(userId), revokedAt, { ex: REVOKED_KEEP_SEC });
   await db.execute('DELETE FROM oauth_accounts WHERE id = ? AND user_id = ?', [accountId, userId]);
   return true;
 }
@@ -1192,7 +1206,7 @@ export async function updateUser(id: string, updates: Partial<User>): Promise<Us
   const values: any[] = [];
   
   if ('name' in updates) { fields.push('name = ?'); values.push(updates.name); }
-  if ('email' in updates) { fields.push('email = ?'); values.push(updates.email); }
+  if ('email' in updates) { fields.push('email = ?'); values.push(updates.email ?? null); }
   if ('username' in updates) { fields.push('username = ?'); values.push(updates.username ?? null); }
   if ('image' in updates) { fields.push('image = ?'); values.push(updates.image); }
   if ('passwordHash' in updates) {
@@ -1219,8 +1233,27 @@ export async function updateUser(id: string, updates: Partial<User>): Promise<Us
     
     await db.execute(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`, values as any);
   }
-  
+
+  if (updates.roleIds) await setUserRoles(id, updates.roleIds);
+
   return getUser(id);
+}
+
+/** 先加后删：中途失败时最多多出角色，不会让用户失去所有权限 */
+async function setUserRoles(userId: string, roleIds: string[]): Promise<void> {
+  const rows = await db.query<{ role_id: string }>('SELECT role_id FROM user_roles WHERE user_id = ?', [userId]);
+  const current = new Set(rows.map((r) => r.role_id));
+  const next = new Set(roleIds);
+  for (const roleId of next) {
+    if (!current.has(roleId)) {
+      await db.execute('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [userId, roleId]);
+    }
+  }
+  for (const roleId of current) {
+    if (!next.has(roleId)) {
+      await db.execute('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?', [userId, roleId]);
+    }
+  }
 }
 
 /**
@@ -2561,61 +2594,29 @@ export async function deleteLlmTool(id: string, ownerId: string): Promise<boolea
 }
 
 // ==================== 初始化 RBAC ====================
+/**
+ * 以前注册的用户都是查看者（或没有角色），但能管理自己的机器人。第一次加入 member 角色时补给他们，之后不再改动。
+ * 先建一个没有权限的角色，补完再由 initializeRBAC 写入权限；中途失败时下次会重做。
+ */
+async function addMemberRole(): Promise<void> {
+  const { id, name, description } = SYSTEM_ROLES.MEMBER;
+  await db.execute(sqlUpsertSystemRole(), [id, name, description ?? null, '[]', 1]);
+  await db.execute(
+    `INSERT INTO user_roles (user_id, role_id)
+     SELECT u.id, 'member' FROM users u
+     WHERE u.id <> ?
+       AND NOT EXISTS (SELECT 1 FROM user_roles o WHERE o.user_id = u.id AND o.role_id <> 'viewer')`,
+    [PRESET_LIBRARY_OWNER_ID],
+  );
+}
+
 export async function initializeRBAC(): Promise<void> {
-  const SYSTEM_ROLES = [
-    {
-      id: 'super_admin',
-      name: '超级管理员',
-      description: '拥有所有权限',
-      permissions: [
-        'adapters:read', 'adapters:create', 'adapters:update', 'adapters:delete', 'adapters:manage',
-        'bots:read', 'bots:create', 'bots:update', 'bots:delete', 'bots:manage',
-        'flows:read', 'flows:create', 'flows:update', 'flows:delete', 'flows:manage',
-        'agents:read', 'agents:manage',
-        'users:read', 'users:create', 'users:update', 'users:delete', 'users:manage',
-        'roles:read', 'roles:create', 'roles:update', 'roles:delete', 'roles:manage',
-        'audit:read',
-        'system:auth_settings',
-        'system:platform_settings',
-      ],
-      isSystem: true,
-    },
-    {
-      id: 'admin',
-      name: '管理员',
-      description: '管理适配器、机器人和流程',
-      permissions: [
-        'adapters:manage',
-        'bots:manage',
-        'flows:manage',
-        'agents:read',
-        'agents:manage',
-        'users:read',
-        'audit:read',
-      ],
-      isSystem: true,
-    },
-    {
-      id: 'operator',
-      name: '运维人员',
-      description: '管理机器人和流程',
-      permissions: ['adapters:read', 'bots:read', 'bots:update', 'flows:read', 'flows:update', 'agents:read', 'agents:manage'],
-      isSystem: true,
-    },
-    {
-      id: 'viewer',
-      name: '查看者',
-      description: '只读权限',
-      permissions: ['adapters:read', 'bots:read', 'flows:read', 'agents:read'],
-      isSystem: true,
-    },
-  ];
-  
-  for (const role of SYSTEM_ROLES) {
+  if (!(await getRole(SYSTEM_ROLES.MEMBER.id))?.permissions.length) await addMemberRole();
+  for (const role of Object.values(SYSTEM_ROLES)) {
     await db.execute(sqlUpsertSystemRole(), [
       role.id,
       role.name,
-      role.description,
+      role.description ?? null,
       JSON.stringify(role.permissions),
       role.isSystem ? 1 : 0,
     ]);

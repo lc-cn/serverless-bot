@@ -1,5 +1,7 @@
 import { Bot } from '@/core/bot';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
+import { splitText } from '@/lib/shared/split-text';
+import type { BotEvent } from '@/types';
 import {
   Message,
   SendResult,
@@ -35,6 +37,7 @@ export class TelegramBot extends Bot {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: params ? JSON.stringify(params) : undefined,
+        signal: AbortSignal.timeout(30_000),
       });
 
       const text = await response.text();
@@ -123,16 +126,24 @@ export class TelegramBot extends Bot {
       const { text, entities } = this.convertMessage(message);
       console.debug('[Telegram] sendMessage', { targetType: target.type, chatId, textLen: text.length });
 
-      const result = await this.callApi<{ message_id: number }>('sendMessage', {
-        chat_id: chatId,
-        text,
-        entities,
-      });
+      // Telegram 单条消息最多 4096 个字符；@ 的位置按整段文字计算，拆分后只保留在第一段里的
+      let messageId = '';
+      for (const [i, part] of splitText(text, 4096).entries()) {
+        const inPart = i === 0
+          ? entities?.filter((e) => {
+              const { offset, length } = e as { offset: number; length: number };
+              return offset + length <= part.length;
+            })
+          : undefined;
+        const result = await this.callApi<{ message_id: number }>('sendMessage', {
+          chat_id: chatId,
+          text: part,
+          entities: inPart?.length ? inPart : undefined,
+        });
+        messageId = String(result.message_id);
+      }
 
-      return {
-        success: true,
-        messageId: String(result.message_id),
-      };
+      return { success: true, messageId };
     } catch (error) {
       console.error('[Telegram] sendMessage failed', error);
       return {
@@ -140,6 +151,49 @@ export class TelegramBot extends Bot {
         error: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  /** 点过按钮后要应答一次，否则按钮会一直显示加载中 */
+  async finishEvent(event: BotEvent): Promise<void> {
+    const raw = event.raw as { callback_query?: { id?: string | number } } | undefined;
+    const id = raw?.callback_query?.id;
+    if (id == null) return;
+    await this.callApi('answerCallbackQuery', { callback_query_id: String(id) }).catch(() => {});
+  }
+
+  // ==================== 接入 ====================
+
+  /** 核对 Token，成功时返回机器人资料 */
+  async getMe(): Promise<{ name: string; username?: string }> {
+    const me = await this.callApi<{ first_name: string; username?: string }>('getMe');
+    return { name: me.first_name, username: me.username };
+  }
+
+  async setWebhook(url: string, secret: string): Promise<void> {
+    await this.callApi('setWebhook', {
+      url,
+      secret_token: secret,
+      allowed_updates: ['message', 'edited_message', 'channel_post', 'callback_query'],
+    });
+  }
+
+  async getWebhook(): Promise<{ url: string; pending: number; lastError?: string; lastErrorAt?: number }> {
+    const info = await this.callApi<{
+      url: string;
+      pending_update_count?: number;
+      last_error_message?: string;
+      last_error_date?: number;
+    }>('getWebhookInfo');
+    return {
+      url: info.url,
+      pending: info.pending_update_count ?? 0,
+      lastError: info.last_error_message,
+      lastErrorAt: info.last_error_date ? info.last_error_date * 1000 : undefined,
+    };
+  }
+
+  async deleteWebhook(): Promise<void> {
+    await this.callApi('deleteWebhook');
   }
 
   // ==================== 用户相关 ====================

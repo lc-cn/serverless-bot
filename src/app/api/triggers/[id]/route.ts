@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth, userCanEditOwned } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite, userCanEditOwned } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
 export async function GET(
@@ -28,7 +28,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'update');
     if (error) return error;
 
     const { id } = await params;
@@ -87,7 +87,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'delete');
     if (error) return error;
 
     const { id } = await params;

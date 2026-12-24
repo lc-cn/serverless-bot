@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
+import { coversAll } from '@/lib/auth/role-guard';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
 import { PERMISSIONS as ALL_PERMISSIONS } from '@/types/auth';
 
@@ -32,7 +34,10 @@ export async function POST(request: NextRequest) {
     const { name, description, permissions } = body;
 
     if (!name) {
-      return NextResponse.json({ error: 'Name is required' }, { status: 400 });
+      return NextResponse.json({ error: await apiMessage('nameRequired') }, { status: 400 });
+    }
+    if (!coversAll(session!.user.permissions, permissions || [])) {
+      return NextResponse.json({ error: await apiMessage('roleGuard.rolesTooHigh') }, { status: 403 });
     }
 
     const role = await storage.createRole({

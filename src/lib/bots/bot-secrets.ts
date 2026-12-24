@@ -43,3 +43,10 @@ export function mergeBotConfig(
   }
   return out;
 }
+
+/** 还没填的必填项，返回表单里的名称 */
+export function missingBotFields(bot: BotConfig): string[] {
+  return configFields(bot.platform)
+    .filter((f) => f.required && !String(bot.config[f.name] ?? '').trim())
+    .map((f) => f.label);
+}

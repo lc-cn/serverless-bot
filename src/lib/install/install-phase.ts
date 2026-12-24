@@ -3,6 +3,7 @@ import { localizedRedirect } from '@/i18n/server-redirect';
 import { EMBEDDED_SQLITE_MIGRATIONS } from '@/generated/embedded-files';
 import type { InstallPhase } from '@/types';
 import { db, isRelationalDatabaseConfigured } from '../data-layer';
+import { initializeRBAC } from '../persistence/data';
 import { getSqlDialect } from '../database/sql-dialect';
 import { getLatestAppliedMigration } from '../database/sql-migrate';
 
@@ -84,6 +85,8 @@ export async function requireInstalled(): Promise<void> {
   if (installedSeen) return;
   const phase = await getInstallPhase();
   if (phase === 'installed') {
+    // 新版本可能增加了内置角色，不等到下次有人登录才写入
+    await initializeRBAC().catch((e) => console.warn('[install] 更新内置角色失败', e));
     installedSeen = true;
     return;
   }

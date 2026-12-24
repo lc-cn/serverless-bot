@@ -147,6 +147,9 @@ export abstract class Bot {
 
   // ==================== 事件回复 ====================
 
+  /** 一条事件的所有流程都运行完后调用，供平台收尾（如结束“正在思考”的提示） */
+  async finishEvent(_event: BotEvent): Promise<void> {}
+
   /**
    * 快速回复事件
    * @param event 原始事件
@@ -154,7 +157,10 @@ export abstract class Bot {
    */
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
     if (event.type !== 'message') {
-      return { success: false, error: 'Can only reply to message events' };
+      return {
+        success: false,
+        error: '只有收到消息时才能直接回复；定时任务和通知请改用「发送消息」步骤并填写接收人',
+      };
     }
 
     const target: SendTarget = event.subType === 'group'

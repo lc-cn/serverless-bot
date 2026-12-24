@@ -14,15 +14,18 @@ import { contentEventId } from '@/lib/webhook/event-id';
 import { wechatMpVerifySignature } from './xml';
 import { wechatMpDecrypt, wechatMpVerifyMsgSignature } from './crypto';
 import { processWechatMpWebhook } from './inbound';
-import { buildWechatMpEncryptedPassiveXml } from './passive-reply';
+import { buildWechatMpEncryptedPassiveXml, buildWechatMpPassiveTextXml } from './passive-reply';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 
 export class WechatMpAdapter extends Adapter {
+  /** 微信 5 秒收不到响应会重发，并提示用户「服务故障」 */
+  readonly ackWithinMs = 4500;
+
   constructor() {
     super(
       'wechat_mp',
       '微信公众号',
-      '微信公众平台：AES 加解密、同步 Webhook 下流程被动密文回复或客服接口发文本',
+      '微信公众平台：收发文本消息，支持明文、兼容和安全模式',
       '💬',
     );
   }
@@ -276,14 +279,12 @@ export class WechatMpAdapter extends Adapter {
 
   getWebhookResponse(_interaction?: unknown): WebhookResponse {
     const store = wechatMpPassiveReplyStorage.getStore();
-    if (store?.bufferedPlainXml && store.encodingAESKey && store.appId) {
+    if (store?.text) {
       try {
-        const xml = buildWechatMpEncryptedPassiveXml(
-          store.bufferedPlainXml,
-          store.token,
-          store.encodingAESKey,
-          store.appId
-        );
+        const plain = buildWechatMpPassiveTextXml(store.inboundFields, store.text);
+        const xml = store.encrypted
+          ? buildWechatMpEncryptedPassiveXml(plain, store.token, store.encodingAESKey, store.appId)
+          : plain;
         return {
           status: 200,
           body: xml,

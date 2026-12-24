@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
+import { checkUserChange } from '@/lib/auth/role-guard';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
 import type { User } from '@/types/auth';
 
@@ -63,23 +65,38 @@ export async function PUT(request: NextRequest, { params }: Params) {
     }
 
     const body = await request.json();
-    const { name, email, roleIds, isActive } = body;
+    const { name, email, roleIds } = body;
+    const isActive = body.isActive === undefined ? undefined : Boolean(body.isActive);
+
+    const denied = await checkUserChange(session!.user, user, { roleIds, isActive });
+    if (denied) {
+      return NextResponse.json({ error: await apiMessage(`roleGuard.${denied}`) }, { status: 403 });
+    }
 
     // 检查邮箱是否已被其他用户使用
     if (email && email !== user.email) {
       const existing = await storage.getUserByEmail(email);
       if (existing) {
-        return NextResponse.json({ error: 'Email already exists' }, { status: 400 });
+        return NextResponse.json({ error: await apiMessage('emailTaken') }, { status: 400 });
       }
     }
 
     const updates: Partial<User> = {};
     if (name !== undefined) updates.name = name;
-    if (email !== undefined) updates.email = email;
-    if (roleIds !== undefined) updates.roleIds = roleIds;
+    if (email !== undefined) updates.email = email || undefined;
+    if (roleIds !== undefined) updates.roleIds = [...new Set<string>(roleIds)];
     if (isActive !== undefined) updates.isActive = isActive;
 
     const updated = await storage.updateUser(id, updates);
+
+    await writeAuditLog({
+      actorUserId: session!.user.id,
+      action: 'user.update',
+      entityType: 'user',
+      entityId: id,
+      payload: { roleIds: updated!.roleIds, isActive: updated!.isActive },
+      request,
+    });
 
     return NextResponse.json({
       user: {
@@ -105,9 +122,13 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   const { id } = await params;
 
   try {
-    // 不能删除自己
-    if (session?.user.id === id) {
-      return NextResponse.json({ error: 'Cannot delete yourself' }, { status: 400 });
+    const user = await storage.getUser(id);
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+    const denied = await checkUserChange(session!.user, user, { remove: true });
+    if (denied) {
+      return NextResponse.json({ error: await apiMessage(`roleGuard.${denied}`) }, { status: 403 });
     }
 
     const success = await storage.deleteUser(id);

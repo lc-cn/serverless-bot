@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { db, getKvRedis, isRelationalDatabaseConfigured } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -134,17 +135,32 @@ class KvChatStore implements ChatStore {
   }
 }
 
+/**
+ * messages.id 是全表唯一的，而平台的消息编号只在一个会话内唯一（如 Telegram 每个聊天都从 1 开始），
+ * 所以存库时加上会话前缀，读出时去掉。
+ */
+function rowIdPrefix(platform: string, botId: string, peerType: string, peerId: string): string {
+  const hash = createHash('sha256').update(JSON.stringify([platform, botId, peerType, peerId])).digest('hex');
+  return `${hash.slice(0, 16)}:`;
+}
+
+/** 存进聊天记录的消息编号。MySQL 的 id 列是 VARCHAR(128)，过长的编号改存摘要 */
+export function storedMessageId(id: string): string {
+  return id.length > 100 ? createHash('sha256').update(id).digest('hex') : id;
+}
+
 /** 关系库（libSQL / node:sqlite / MySQL）上的聊天持久化，经统一 DbClient */
 class SqlChatStore implements ChatStore {
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
     const pt = peerType ?? 'contact';
     const pid = peerId ?? '';
+    const id = rowIdPrefix(platform, botId, pt, pid) + storedMessageId(message.id);
     const now = new Date().toISOString();
     if (getSqlDialect() === 'mysql') {
       await db.execute(
         `INSERT IGNORE INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [message.id, platform, botId, pid, pt, message.role, message.text, now]
+        [id, platform, botId, pid, pt, message.role, message.text, now]
       );
       await db.execute(
         `DELETE FROM messages WHERE id IN (
@@ -162,7 +178,7 @@ class SqlChatStore implements ChatStore {
         `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO NOTHING`,
-        [message.id, platform, botId, pid, pt, message.role, message.text, now]
+        [id, platform, botId, pid, pt, message.role, message.text, now]
       );
       await db.execute(
         `DELETE FROM messages
@@ -180,6 +196,7 @@ class SqlChatStore implements ChatStore {
   async listMessages({ platform, botId, peerType, peerId, limit = 200, offset = 0 }: Parameters<ChatStore['listMessages']>[0]) {
     const pt = peerType ?? 'contact';
     const pid = peerId ?? '';
+    const prefix = rowIdPrefix(platform, botId, pt, pid);
     const rows = await db.query<any>(
       `SELECT id, role, content as text, created_at as timestamp, peer_id as peerId, peer_type as peerType
        FROM messages
@@ -189,7 +206,7 @@ class SqlChatStore implements ChatStore {
       [platform, botId, pt, pid, limit, offset]
     );
     return rows.map((r: any) => ({
-      id: String(r.id),
+      id: String(r.id).startsWith(prefix) ? String(r.id).slice(prefix.length) : String(r.id),
       role: r.role,
       text: r.text,
       timestamp: new Date(r.timestamp).getTime(),
@@ -295,7 +312,9 @@ class HybridChatStore implements ChatStore {
     return (await getPlatformSettings()).chatSqlRequired;
   }
 
-  private async ensureSql() {
+  private async ensureSql(platform: string) {
+    // 沙盒机器人不在 bots 表里，写库会违反外键
+    if (platform === 'sandbox') return null;
     if (this.sqlStore) return this.sqlStore;
     if (!isRelationalDatabaseConfigured()) return null;
     this.sqlStore = new SqlChatStore();
@@ -304,7 +323,7 @@ class HybridChatStore implements ChatStore {
 
   async appendMessage(args: Parameters<ChatStore['appendMessage']>[0]) {
     const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     let sqlWriteOk = !sql;
     if (sql) {
       try {
@@ -321,7 +340,7 @@ class HybridChatStore implements ChatStore {
   }
 
   async listMessages(args: Parameters<ChatStore['listMessages']>[0]) {
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     if (sql) {
       try {
         return await sql.listMessages(args);
@@ -334,7 +353,7 @@ class HybridChatStore implements ChatStore {
 
   async upsertContact(args: Parameters<ChatStore['upsertContact']>[0]) {
     const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     let sqlWriteOk = !sql;
     if (sql) {
       try {
@@ -351,7 +370,7 @@ class HybridChatStore implements ChatStore {
   }
 
   async listContacts(args: Parameters<ChatStore['listContacts']>[0]) {
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     if (sql) {
       try {
         return await sql.listContacts(args);
@@ -364,7 +383,7 @@ class HybridChatStore implements ChatStore {
 
   async upsertGroup(args: Parameters<ChatStore['upsertGroup']>[0]) {
     const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     let sqlWriteOk = !sql;
     if (sql) {
       try {
@@ -381,7 +400,7 @@ class HybridChatStore implements ChatStore {
   }
 
   async listGroups(args: Parameters<ChatStore['listGroups']>[0]) {
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     if (sql) {
       try {
         return await sql.listGroups(args);
@@ -394,7 +413,7 @@ class HybridChatStore implements ChatStore {
 
   async deleteContact(args: Parameters<ChatStore['deleteContact']>[0]) {
     const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     let sqlWriteOk = !sql;
     if (sql) {
       try {
@@ -412,7 +431,7 @@ class HybridChatStore implements ChatStore {
 
   async deleteGroup(args: Parameters<ChatStore['deleteGroup']>[0]) {
     const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql();
+    const sql = await this.ensureSql(args.platform);
     let sqlWriteOk = !sql;
     if (sql) {
       try {

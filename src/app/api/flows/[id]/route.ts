@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { FlowSchema } from '@/types';
-import { apiRequireAuth, userCanEditOwned } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite, userCanEditOwned } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
 interface RouteParams {
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'update');
     if (error) return error;
 
     const { id } = await params;
@@ -148,7 +148,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'delete');
     if (error) return error;
 
     const { id } = await params;

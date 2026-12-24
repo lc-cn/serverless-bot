@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { TelegramBot } from '@/adapters/telegram/bot';
 import type { PlatformSettings } from '@/lib/platform-settings';
 
-const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, snapshot: {} as Record<string, unknown> }));
+const h = vi.hoisted(() => ({ agent: null as unknown, history: [] as { role: string; text: string }[], settings: {} as Record<string, unknown>, snapshot: {} as Record<string, unknown> }));
 
 vi.mock('@/lib/platform-settings', async (orig) => {
   const m = await orig<typeof import('@/lib/platform-settings')>();
@@ -22,11 +22,12 @@ vi.mock('@/lib/persistence', () => ({
     getWebhookFlowRuntimeSnapshot: async () => h.snapshot,
     // 连接两个 MCP 服务，次数不够时抛错
     getLlmAgentRuntime: async (_a: string, _o: string, opts: { beforeMcpConnect: () => Promise<void> }) => {
+      if (h.agent) return h.agent;
       await opts.beforeMcpConnect();
       await opts.beforeMcpConnect();
     },
   },
-  getChatStore: () => ({ upsertContact: async () => {}, upsertGroup: async () => {}, appendMessage: async () => {} }),
+  getChatStore: () => ({ upsertContact: async () => {}, upsertGroup: async () => {}, appendMessage: async ({ message }: { message: { role: string; text: string } }) => void h.history.push({ role: message.role, text: message.text }) }),
 }));
 
 import { POST as webhook } from '@/app/api/webhook/[platform]/[bot_id]/route';
@@ -92,6 +93,8 @@ beforeEach(async () => {
     return { success: true };
   });
   h.settings = {};
+  h.agent = null;
+  h.history = [];
   h.snapshot = {
     flows: [flow('f1', ['ok']), flow('f2', ['bad', 'after'])],
     jobs: [job('ok'), job('bad'), job('after')],
@@ -225,6 +228,29 @@ describe.each(['memory', 'upstash'])('异步模式（%s）', (backend) => {
     await deliver(updateId);
     expect(await runWorker()).toMatchObject({ processed: 2, retried: 0 });
     expect(sent).toEqual(['ok', 'bad', 'after']);
+  });
+});
+
+describe('回复和聊天记录', () => {
+  beforeEach(() => useBackend('memory'));
+
+  it('固定回复写进聊天记录，发送失败的不写', async () => {
+    failing.add('bad');
+    await deliver(updateId);
+    expect(h.history).toEqual([{ role: 'user', text: 'hi' }, { role: 'bot', text: 'ok' }]);
+  });
+
+  it.each([
+    ['有回答时回复对方，只记一次', '你好', ['你好']],
+    ['没有回答时不发送', '', []],
+  ])('流程绑定 Agent：%s', async (_name, content, expected) => {
+    h.agent = { vendorKind: 'openai', apiKey: 'k', defaultModel: 'm', extra: {}, memoryMode: 'sliding_window', memoryWindowTurns: 5 };
+    const registry = await import('@/llm/registry');
+    vi.spyOn(registry, 'getLlmAdapter').mockReturnValue({ chat: async () => ({ content, raw: {} }) } as never);
+    (h.snapshot as { flows: unknown[] }).flows = [{ ...flow('f', []), targetKind: 'agent', llmAgentId: 'a' }];
+    await deliver(updateId);
+    expect(sent).toEqual(expected);
+    expect(h.history.filter((m) => m.role === 'bot').map((m) => m.text)).toEqual(expected);
   });
 });
 

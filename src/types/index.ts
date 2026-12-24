@@ -123,6 +123,8 @@ export interface MessageEvent extends BaseEvent {
   content: Message;
   rawContent: string;
   groupId?: string;
+  /** Discord 服务器编号；groupId 是频道编号 */
+  guildId?: string;
   messageId: string;
 }
 

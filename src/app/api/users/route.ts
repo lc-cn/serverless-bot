@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
+import { checkGrantedRoles } from '@/lib/auth/role-guard';
+import { apiMessage } from '@/lib/i18n/api-message';
+import { SYSTEM_ROLES } from '@/types/auth';
 
 // 获取所有用户
 export async function GET() {
@@ -46,24 +49,30 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { name, email, roleIds } = body;
+    const { name, email } = body;
+    const roleIds = body.roleIds?.length ? body.roleIds : [SYSTEM_ROLES.MEMBER.id];
 
     if (!name) {
-      return NextResponse.json({ error: 'Name is required' }, { status: 400 });
+      return NextResponse.json({ error: await apiMessage('nameRequired') }, { status: 400 });
+    }
+
+    const denied = await checkGrantedRoles(session!.user.permissions, roleIds);
+    if (denied) {
+      return NextResponse.json({ error: await apiMessage(`roleGuard.${denied}`) }, { status: 403 });
     }
 
     // 检查邮箱是否已存在
     if (email) {
       const existing = await storage.getUserByEmail(email);
       if (existing) {
-        return NextResponse.json({ error: 'Email already exists' }, { status: 400 });
+        return NextResponse.json({ error: await apiMessage('emailTaken') }, { status: 400 });
       }
     }
 
     const user = await storage.createUser({
       name,
-      email,
-      roleIds: roleIds || [],
+      email: email || undefined,
+      roleIds: [...new Set<string>(roleIds)],
       isActive: true,
     });
 

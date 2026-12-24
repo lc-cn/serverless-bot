@@ -15,6 +15,8 @@ export type PublicAuthConfig = {
   /** 还没有超级管理员：注册的账号会成为管理员，需要安装密钥 */
   needsFirstAdmin: boolean;
   passwordLoginEnabled: boolean;
+  /** 新账号统一在 ProfileHub 注册 */
+  signUpUsesProfilehub: boolean;
   github: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   google: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
   gitlab: { enabled: boolean; allowBind: boolean; allowSignup: boolean };
@@ -32,6 +34,7 @@ const FALLBACK_CFG: PublicAuthConfig = {
   registrationEnabled: false,
   needsFirstAdmin: false,
   passwordLoginEnabled: true,
+  signUpUsesProfilehub: false,
   github: { enabled: false, allowBind: true, allowSignup: true },
   google: { enabled: false, allowBind: true, allowSignup: true },
   gitlab: { enabled: false, allowBind: true, allowSignup: true },
@@ -434,7 +437,8 @@ export function SignUpForm() {
       const d = await r.json();
       if (!r.ok) {
         const code = d.error as string;
-        if (code === 'registration_disabled') setError(tForm('errSignUpDisabled'));
+        if (code === 'use_profilehub') setError(tForm('errUseProfilehub'));
+        else if (code === 'registration_disabled') setError(tForm('errSignUpDisabled'));
         else if (code === 'install_secret_required') setError(tForm('errInstallSecret'));
         else if (code === 'rate_limited') setError(tForm('errRateLimited'));
         else if (code === 'username_taken') setError(tForm('errUsernameTaken'));
@@ -473,11 +477,13 @@ export function SignUpForm() {
     );
   }
 
+  const viaProfilehub = cfg.signUpUsesProfilehub && !cfg.needsFirstAdmin;
+
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-2 p-5 text-center sm:space-y-1.5 sm:p-6">
         <CardTitle className="text-xl sm:text-2xl">{cfg.needsFirstAdmin ? tForm('firstAdminTitle') : tPage('title')}</CardTitle>
-        <CardDescription className="text-xs sm:text-sm">{cfg.needsFirstAdmin ? tForm('firstAdminHint') : tPage('subtitle')}</CardDescription>
+        <CardDescription className="text-xs sm:text-sm">{cfg.needsFirstAdmin ? tForm('firstAdminHint') : viaProfilehub ? tForm('profilehubSignUpHint') : tPage('subtitle')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 px-5 pb-2 sm:px-6">
         {error && (
@@ -488,6 +494,23 @@ export function SignUpForm() {
           <p className="text-sm text-amber-700 dark:text-amber-400">{tForm('noDatabase')}</p>
         )}
 
+        {viaProfilehub ? (
+          <Button
+            type="button"
+            className="w-full"
+            disabled={loading !== null}
+            onClick={() => {
+              setLoading('profilehub');
+              signIn('profilehub', { callbackUrl }).catch(() => {
+                setError(tForm('errProfilehub'));
+                setLoading(null);
+              });
+            }}
+          >
+            {loading === 'profilehub' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {tForm('profilehubSignUp')}
+          </Button>
+        ) : (
         <form onSubmit={handleSignUp} className="space-y-3">
           <div className="space-y-2">
             <label htmlFor="signup-user" className="text-xs font-medium sm:text-sm">
@@ -562,6 +585,7 @@ export function SignUpForm() {
             {tForm(cfg.needsFirstAdmin ? 'firstAdminSubmit' : 'signUpSubmit')}
           </Button>
         </form>
+        )}
       </CardContent>
       <CardFooter className="flex flex-col gap-2 border-t border-border/50 px-5 pb-6 pt-4 sm:px-6">
         <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-1 sm:text-sm">

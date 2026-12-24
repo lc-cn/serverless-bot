@@ -228,6 +228,25 @@ describe('ProfileHub 停用通知', () => {
     expect(await isAlive(id, toe + 1)).toBe(true);
   });
 
+  it('解绑后，停用前的会话仍然失效', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true, 'profilehub')) as string;
+    const toe = now();
+    await notify(await sign(`ext-${n}`, { toe }));
+    const [linked] = await storage.listOAuthAccountsForUser(id);
+    expect(await storage.unlinkOAuthAccount(linked.id, id)).toBe(true);
+    expect(await isAlive(id, toe)).toBe(false);
+    expect(await isAlive(id, toe + 1)).toBe(true);
+  });
+
+  it('ProfileHub 登录用它签发的时间', async () => {
+    const { callbacks } = await h.config();
+    const jwt = (provider: string) =>
+      callbacks.jwt({ token: {}, user: { id: 'x' }, account: { provider }, profile: { iat: 123 } });
+    expect((await jwt('profilehub')).signedInAt).toBe(123);
+    expect((await jwt('google')).signedInAt).toBeGreaterThan(123);
+  });
+
   it('登录时记下时间', async () => {
     const { callbacks } = await h.config();
     const token = await callbacks.jwt({ token: {}, user: { id: 'x' } });

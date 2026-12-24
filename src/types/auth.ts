@@ -124,9 +124,29 @@ export const SYSTEM_ROLES: Record<string, Omit<Role, 'createdAt' | 'updatedAt'>>
     ],
     isSystem: true,
   },
+  /** 自己注册的用户：管理自己的机器人、流程和 Agent */
+  MEMBER: {
+    id: 'member',
+    name: '普通用户',
+    description: '管理自己的机器人、流程和 Agent',
+    permissions: [
+      PERMISSIONS.ADAPTERS_READ.id,
+      PERMISSIONS.BOTS_READ.id,
+      PERMISSIONS.BOTS_CREATE.id,
+      PERMISSIONS.BOTS_UPDATE.id,
+      PERMISSIONS.BOTS_DELETE.id,
+      PERMISSIONS.FLOWS_READ.id,
+      PERMISSIONS.FLOWS_CREATE.id,
+      PERMISSIONS.FLOWS_UPDATE.id,
+      PERMISSIONS.FLOWS_DELETE.id,
+      PERMISSIONS.AGENTS_READ.id,
+      PERMISSIONS.AGENTS_MANAGE.id,
+    ],
+    isSystem: true,
+  },
   VIEWER: {
     id: 'viewer',
-    name: '观察者',
+    name: '查看者',
     description: '只读权限',
     permissions: [
       PERMISSIONS.ADAPTERS_READ.id,
