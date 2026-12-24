@@ -74,3 +74,10 @@ export async function allowBotAction(ownerId: string): Promise<boolean> {
   const limit = limits.botActionsPerMinutePerUser;
   return limit === 0 || allowFlowRequest('bot', ownerId, limit);
 }
+
+/** 控制台代用户调用大模型时，与流程里的大模型请求共用次数 */
+export async function allowAiRequest(ownerId: string): Promise<boolean> {
+  const limits = (await getPaidLimits(ownerId)) ?? (await getPlatformSettings());
+  const limit = limits.aiRequestsPerMinutePerUser;
+  return limit === 0 || allowFlowRequest('ai', ownerId, limit);
+}

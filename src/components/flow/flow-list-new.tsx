@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import { MATCH_LABEL } from '@/components/trigger/match-label';
 import { Badge } from '@/components/ui/badge';
 import { Overlay } from '@/components/ui/overlay';
 import {
@@ -20,6 +21,8 @@ import {
 import { ArrowLeft, Plus, Trash2, Edit, ChevronDown, ChevronUp, Briefcase, Zap, X } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { Flow, Job, LlmAgent, Trigger } from '@/types';
+import { sendJson } from '@/lib/http/send-json';
+import { toast } from 'sonner';
 
 interface FlowListClientProps {
   eventType: 'message' | 'request' | 'notice';
@@ -29,6 +32,7 @@ interface FlowListClientProps {
 }
 
 export function FlowListClient({ eventType, title, description, initialFlows }: FlowListClientProps) {
+  const te = useTranslations('Dashboard.triggerEditor');
   const ui = useTranslations('Ui');
   const router = useRouter();
   const [flows, setFlows] = useState<Flow[]>(initialFlows);
@@ -108,115 +112,54 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
     }
   };
 
-  const handleCreate = async () => {
+  const invalid = () => {
     const kind = formData.targetKind ?? 'job';
-    if (kind === 'job' && !(formData.jobIds?.length ?? 0)) {
-      alert(ui('bindPipelineRequired'));
+    if (kind === 'job' && !(formData.jobIds?.length ?? 0)) return ui('bindPipelineRequired');
+    if (kind === 'agent' && !String(formData.llmAgentId ?? '').trim()) return ui('bindAgentRequired');
+    return null;
+  };
+
+  const handleCreate = async () => {
+    const problem = invalid();
+    if (problem) {
+      toast.error(problem);
       return;
     }
-    if (kind === 'agent' && !String(formData.llmAgentId ?? '').trim()) {
-      alert(ui('bindAgentRequired'));
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/flows', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowCreateOverlay(false);
-        resetForm();
-        refreshFlows();
-        router.refresh();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        const msg =
-          (err.details && err.details[0] && (err.details[0].message as string)) ||
-          err.error ||
-          ui('createFailed');
-        alert(msg);
-      }
-    } catch (error) {
-      console.error('Failed to create flow:', error);
-    }
+    if (!(await sendJson('/api/flows', 'POST', formData, ui('createFailed')))) return;
+    setShowCreateOverlay(false);
+    resetForm();
+    refreshFlows();
+    router.refresh();
   };
 
   const handleUpdate = async () => {
     if (!selectedFlow) return;
-
-    const kind = formData.targetKind ?? 'job';
-    if (kind === 'job' && !(formData.jobIds?.length ?? 0)) {
-      alert(ui('bindPipelineRequired'));
+    const problem = invalid();
+    if (problem) {
+      toast.error(problem);
       return;
     }
-    if (kind === 'agent' && !String(formData.llmAgentId ?? '').trim()) {
-      alert(ui('bindAgentRequired'));
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/flows/${selectedFlow.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowEditOverlay(false);
-        setSelectedFlow(null);
-        resetForm();
-        refreshFlows();
-        router.refresh();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        const msg =
-          (err.details && err.details[0] && (err.details[0].message as string)) ||
-          err.error ||
-          ui('saveFailed');
-        alert(msg);
-      }
-    } catch (error) {
-      console.error('Failed to update flow:', error);
-    }
+    if (!(await sendJson(`/api/flows/${selectedFlow.id}`, 'PUT', formData, ui('saveFailed')))) return;
+    setShowEditOverlay(false);
+    setSelectedFlow(null);
+    resetForm();
+    refreshFlows();
+    router.refresh();
   };
 
   const handleDelete = async () => {
     if (!selectedFlow) return;
-
-    try {
-      const res = await fetch(`/api/flows/${selectedFlow.id}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setShowDeleteOverlay(false);
-        setSelectedFlow(null);
-        refreshFlows();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to delete flow:', error);
-    }
+    if (!(await sendJson(`/api/flows/${selectedFlow.id}`, 'DELETE', undefined, ui('deleteFailed')))) return;
+    setShowDeleteOverlay(false);
+    setSelectedFlow(null);
+    refreshFlows();
+    router.refresh();
   };
 
   const handleToggleEnabled = async (flow: Flow) => {
-    try {
-      const res = await fetch(`/api/flows/${flow.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !flow.enabled }),
-      });
-
-      if (res.ok) {
-        refreshFlows();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to toggle flow:', error);
-    }
+    if (!(await sendJson(`/api/flows/${flow.id}`, 'PUT', { enabled: !flow.enabled }, ui('saveFailed')))) return;
+    refreshFlows();
+    router.refresh();
   };
 
   const resetForm = () => {
@@ -340,9 +283,9 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
             .map((flow) => (
               <Card key={flow.id}>
                 <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="flex items-center gap-2">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="flex flex-wrap items-center gap-2">
                         {flow.name}
                         {!flow.enabled && (
                           <Badge variant="secondary">{ui('disabledBadge')}</Badge>
@@ -355,7 +298,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                         </CardDescription>
                       )}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-2">
                       <Switch
                         checked={flow.enabled}
                         onChange={() => handleToggleEnabled(flow)}
@@ -443,7 +386,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                                     </span>
                                     {trigger && (
                                       <Badge variant="outline" className="text-xs">
-                                        {trigger.match.type === 'always' ? ui('alwaysMatch') : trigger.match.type}
+                                        {te(MATCH_LABEL[trigger.match.type])}
                                       </Badge>
                                     )}
                                   </div>
@@ -645,7 +588,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                       </span>
                       {trigger && (
                         <Badge variant="outline" className="text-xs">
-                          {trigger.match.type === 'always' ? ui('alwaysMatch') : trigger.match.type}
+                          {te(MATCH_LABEL[trigger.match.type])}
                         </Badge>
                       )}
                       <Button

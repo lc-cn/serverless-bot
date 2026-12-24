@@ -18,6 +18,8 @@ export type SandboxChatRequestV1 = {
   };
   meta?: {
     clientRequestId?: string;
+    /** 以哪个机器人的身份试运行；不填时只运行没有限定机器人的流程 */
+    botId?: string;
   };
 };
 
@@ -41,7 +43,7 @@ export type SandboxSseFlowResultWire = {
 };
 
 export type ParsedSandboxChatRequest =
-  | { ok: true; content: string; clientRequestId?: string }
+  | { ok: true; content: string; clientRequestId?: string; botId?: string }
   | { ok: false; code: string };
 
 /**
@@ -84,6 +86,7 @@ export function parseSandboxPOSTBody(body: unknown): ParsedSandboxChatRequest {
   }
 
   let clientRequestId: string | undefined;
+  let botId: string | undefined;
   const meta = o.meta;
   if (meta !== undefined) {
     if (typeof meta !== 'object' || meta === null) {
@@ -94,9 +97,14 @@ export function parseSandboxPOSTBody(body: unknown): ParsedSandboxChatRequest {
       return { ok: false, code: 'INVALID_META_CLIENT_REQUEST_ID' };
     }
     clientRequestId = id as string | undefined;
+    const bot = (meta as Record<string, unknown>).botId;
+    if (bot !== undefined && typeof bot !== 'string') {
+      return { ok: false, code: 'INVALID_META_BOT_ID' };
+    }
+    botId = (bot as string | undefined) || undefined;
   }
 
-  return { ok: true, content, clientRequestId };
+  return { ok: true, content, clientRequestId, botId };
 }
 
 export function encodeSandboxSseMessage(

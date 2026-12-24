@@ -3,8 +3,6 @@
  * 文案键对应 messages 中 `AdapterSetupGuide.<namespace>.*`。
  */
 
-export type SetupGuideStepBorder = 'blue' | 'indigo' | 'green';
-
 export type SetupGuideBody =
   | { kind: 'plain'; messageKey: string }
   | { kind: 'rich'; messageKey: string }
@@ -19,16 +17,7 @@ export type SetupGuideBody =
 
 export interface SetupGuideStepDef {
   titleKey: string;
-  border: SetupGuideStepBorder;
   body: SetupGuideBody;
-}
-
-export type SetupGuideUsageLine =
-  | { kind: 'lead'; key: string }
-  | { kind: 'field'; key: string };
-
-export interface SetupGuideUsageDef {
-  lines: SetupGuideUsageLine[];
 }
 
 export interface SetupGuideWarnDef {
@@ -43,6 +32,5 @@ export interface AdapterSetupGuideDefinition {
   sectionTitleKey: string;
   steps: SetupGuideStepDef[];
   tipKey?: string;
-  usage?: SetupGuideUsageDef;
   warns?: SetupGuideWarnDef[];
 }

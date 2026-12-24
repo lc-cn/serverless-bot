@@ -2,7 +2,8 @@ import type { ComponentType } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
-import { storage } from '@/lib/persistence';
+import { getRunLog } from '@/lib/kv/run-log';
+import { hasPermission, storage } from '@/lib/persistence';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,11 +11,11 @@ import {
   Bot,
   Briefcase,
   Clock,
-  Layers,
   Sparkles,
   Workflow,
   Zap,
 } from 'lucide-react';
+import { RunLogList } from '@/components/bot/run-log-list';
 import { ServerOverviewSection } from '@/components/dashboard/server-overview-section';
 
 function StatLinkCard({
@@ -39,7 +40,7 @@ function StatLinkCard({
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <div className="space-y-1">
           <CardTitle className="text-sm font-medium leading-none">{title}</CardTitle>
-          <CardDescription className="text-xs">{description}</CardDescription>
+          <CardDescription className="hidden text-xs sm:block">{description}</CardDescription>
         </div>
         <div className="rounded-lg bg-primary/10 p-2 text-primary">
           <Icon className="size-4" aria-hidden />
@@ -60,25 +61,6 @@ function StatLinkCard({
   );
 }
 
-function HealthRow({ label, active, total, href }: { label: string; active: number; total: number; href: string }) {
-  const pct = total > 0 ? Math.round((active / total) * 100) : 0;
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between text-sm">
-        <Link href={href} className="font-medium hover:text-primary hover:underline">
-          {label}
-        </Link>
-        <span className="tabular-nums text-xs text-muted-foreground">
-          {active}/{total}
-        </span>
-      </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
 export default async function DashboardPage() {
   const session = await requireAuth();
   const userId = session.user.id;
@@ -89,7 +71,8 @@ export default async function DashboardPage() {
     storage.getBots(userId),
     storage.listFlowsForUser(userId),
     storage.listTriggersForUser(userId),
-    storage.listJobsForUser(userId),
+    // 系统预置的流水线不算在自己名下
+    storage.listJobsForUser(userId).then((all) => all.filter((j) => j.ownerId === userId)),
     storage.listScheduledTasksForUser(userId),
     storage.getLlmAgentsByOwner(userId),
   ]);
@@ -100,22 +83,57 @@ export default async function DashboardPage() {
   const schedOn = schedules.filter((s) => s.enabled).length;
   const jobsOn = jobs.filter((j) => j.enabled).length;
 
+  const activity = await getRunLog(bots, 8).catch((e) => {
+    // 运行记录在 KV 里，读不到时不影响仪表盘其他内容
+    console.error('[dashboard] run log unavailable', e);
+    return null;
+  });
+  const canSeeServer = hasPermission(session.user.permissions || [], ['system:platform_settings']);
+
   const linkLabel = t('cardLink');
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10">
+    <div className="mx-auto max-w-6xl space-y-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('title')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground sm:text-base">{t('subtitle')}</p>
       </div>
 
-      <ServerOverviewSection />
+      {bots.length === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t('startTitle')}</CardTitle>
+            <CardDescription>{t('startDesc')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild>
+              <Link href="/onboarding">{t('startCta')}</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {bots.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t('activityTitle')}</CardTitle>
+            <CardDescription>{t('activityDesc')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {activity ? (
+              <RunLogList entries={activity} showBot />
+            ) : (
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('activityFailed')}</p>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <section aria-labelledby="dash-stats-heading">
         <h2 id="dash-stats-heading" className="sr-only">
           {t('statsHeading')}
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           <StatLinkCard
             href="/adapter"
             title={t('cardBotsTitle')}
@@ -172,24 +190,6 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      <section aria-labelledby="dash-health-heading">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Layers className="size-5 text-primary" aria-hidden />
-              <CardTitle className="text-lg">{t('healthTitle')}</CardTitle>
-            </div>
-            <CardDescription>{t('healthDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-6 sm:grid-cols-2">
-            <HealthRow label={t('healthFlows')} active={flowsOn} total={flows.length} href="/flow" />
-            <HealthRow label={t('healthTriggers')} active={triggersOn} total={triggers.length} href="/trigger" />
-            <HealthRow label={t('healthBots')} active={botsOn} total={bots.length} href="/adapter" />
-            <HealthRow label={t('healthSchedules')} active={schedOn} total={schedules.length} href="/schedule" />
-          </CardContent>
-        </Card>
-      </section>
-
       <section className="flex flex-wrap gap-3">
         <Button asChild variant="outline" size="sm">
           <Link href="/chat">{t('quickSandbox')}</Link>
@@ -201,6 +201,8 @@ export default async function DashboardPage() {
           <Link href="/onboarding">{t('quickOnboarding')}</Link>
         </Button>
       </section>
+
+      {canSeeServer ? <ServerOverviewSection /> : null}
     </div>
   );
 }

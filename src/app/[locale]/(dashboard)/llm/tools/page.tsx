@@ -4,9 +4,12 @@ import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { isPresetLibraryOwner } from '@/lib/preset-library';
 import { Button } from '@/components/ui/button';
 import { Plus, Wrench, Edit, Trash2 } from 'lucide-react';
 import type { LlmTool } from '@/types';
+import { toast } from 'sonner';
 
 export default function LlmToolsPage() {
   const tu = useTranslations('Ui');
@@ -32,7 +35,7 @@ export default function LlmToolsPage() {
     if (!confirm(tu('confirmDeleteTool'))) return;
     const r = await fetch(`/api/llm/tools/${encodeURIComponent(toolId)}`, { method: 'DELETE' });
     if (r.ok) setTools((prev) => prev.filter((x) => x.id !== toolId));
-    else alert(tu('deleteFailed'));
+    else toast.error(tu('deleteFailed'));
   };
 
   if (loading) {
@@ -46,7 +49,7 @@ export default function LlmToolsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">{tt('title')}</h1>
           <p className="text-muted-foreground mt-1">{tt('description')}</p>
@@ -87,16 +90,20 @@ export default function LlmToolsPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex gap-2 shrink-0">
-                    <Link href={`/llm/tools/${encodeURIComponent(tool.id)}`}>
-                      <Button variant="outline" size="sm">
-                        <Edit className="w-4 h-4" />
+                  {isPresetLibraryOwner(tool.ownerId) ? (
+                    <Badge variant="secondary" className="shrink-0">{tu('readOnly')}</Badge>
+                  ) : (
+                    <div className="flex gap-2 shrink-0">
+                      <Link href={`/llm/tools/${encodeURIComponent(tool.id)}`}>
+                        <Button variant="outline" size="sm">
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                      </Link>
+                      <Button variant="destructive" size="sm" onClick={() => handleDelete(tool.id)}>
+                        <Trash2 className="w-4 h-4" />
                       </Button>
-                    </Link>
-                    <Button variant="destructive" size="sm" onClick={() => handleDelete(tool.id)}>
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>

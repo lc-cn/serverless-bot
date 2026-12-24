@@ -33,6 +33,7 @@ import {
 import { Link } from '@/i18n/navigation';
 import { Job, Step, StepType } from '@/types';
 import { StepTypeSelectOptions } from '@/components/step-type-select-options';
+import { toast } from 'sonner';
 
 export default function JobEditPage() {
   const ui = useTranslations('Ui');
@@ -106,12 +107,12 @@ export default function JobEditPage() {
           enabled: data.job.enabled,
         });
       } else {
-        alert(tj('jobNotFound'));
+        toast.error(tj('jobNotFound'));
         router.push('/job');
       }
     } catch (error) {
       console.error('Failed to load job:', error);
-      alert(ui('loadFailed'));
+      toast.error(ui('loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -132,14 +133,14 @@ export default function JobEditPage() {
       });
 
       if (response.ok) {
-        alert(ui('saveSuccess'));
+        toast.success(ui('saveSuccess'));
         await loadJob();
       } else {
-        alert(ui('saveFailed'));
+        toast.error(ui('saveFailed'));
       }
     } catch (error) {
       console.error('Failed to save job:', error);
-      alert(ui('saveFailed'));
+      toast.error(ui('saveFailed'));
     } finally {
       setSaving(false);
     }

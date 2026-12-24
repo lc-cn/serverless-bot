@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { MATCH_LABEL } from '@/components/trigger/match-label';
 import { Overlay } from '@/components/ui/overlay';
 import { ArrowLeft, Plus, Trash2, Edit, Zap } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
@@ -28,6 +29,7 @@ import {
   listModeFromPermission,
   platformScopeModeFromScope,
 } from '@/lib/trigger/trigger-ui-presets';
+import { sendJson } from '@/lib/http/send-json';
 
 interface TriggerListClientProps {
   eventType: FlowEventType;
@@ -202,105 +204,56 @@ export function TriggerListClient({
   };
 
   const handleCreate = async () => {
-    try {
-      const dtLocale = locale.startsWith('zh') ? 'zh-CN' : 'en-US';
-      const name =
-        String(formData.name || '').trim() ||
-        te('defaultNamePrefix', {
-          event: eventLabel,
-          datetime: new Date().toLocaleString(dtLocale, {
-            month: 'numeric',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        });
-      const res = await fetch('/api/triggers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          name,
-          ...(formData.scope == null ? {} : { scope: formData.scope }),
+    const dtLocale = locale.startsWith('zh') ? 'zh-CN' : 'en-US';
+    const name =
+      String(formData.name || '').trim() ||
+      te('defaultNamePrefix', {
+        event: eventLabel,
+        datetime: new Date().toLocaleString(dtLocale, {
+          month: 'numeric',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
         }),
       });
-
-      if (res.ok) {
-        setShowCreateOverlay(false);
-        resetForm();
-        setExtraPlatformsRaw('');
-        refreshTriggers();
-        router.refresh();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error || ui('createFailed'));
-      }
-    } catch (error) {
-      console.error('Failed to create trigger:', error);
-    }
+    const body = { ...formData, name, ...(formData.scope == null ? {} : { scope: formData.scope }) };
+    if (!(await sendJson('/api/triggers', 'POST', body, ui('createFailed')))) return;
+    setShowCreateOverlay(false);
+    resetForm();
+    setExtraPlatformsRaw('');
+    refreshTriggers();
+    router.refresh();
   };
 
   const handleUpdate = async () => {
     if (!selectedTrigger) return;
-
-    try {
-      const res = await fetch(`/api/triggers/${selectedTrigger.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          name: String(formData.name || '').trim() || selectedTrigger.name,
-          scope: formData.scope ?? null,
-        }),
-      });
-
-      if (res.ok) {
-        setShowEditOverlay(false);
-        setSelectedTrigger(null);
-        resetForm();
-        setExtraPlatformsRaw('');
-        refreshTriggers();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to update trigger:', error);
-    }
+    const body = {
+      ...formData,
+      name: String(formData.name || '').trim() || selectedTrigger.name,
+      scope: formData.scope ?? null,
+    };
+    if (!(await sendJson(`/api/triggers/${selectedTrigger.id}`, 'PUT', body, ui('saveFailed')))) return;
+    setShowEditOverlay(false);
+    setSelectedTrigger(null);
+    resetForm();
+    setExtraPlatformsRaw('');
+    refreshTriggers();
+    router.refresh();
   };
 
   const handleDelete = async () => {
     if (!selectedTrigger) return;
-
-    try {
-      const res = await fetch(`/api/triggers/${selectedTrigger.id}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setShowDeleteOverlay(false);
-        setSelectedTrigger(null);
-        refreshTriggers();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to delete trigger:', error);
-    }
+    if (!(await sendJson(`/api/triggers/${selectedTrigger.id}`, 'DELETE', undefined, ui('deleteFailed')))) return;
+    setShowDeleteOverlay(false);
+    setSelectedTrigger(null);
+    refreshTriggers();
+    router.refresh();
   };
 
   const handleToggleEnabled = async (trigger: Trigger) => {
-    try {
-      const res = await fetch(`/api/triggers/${trigger.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !trigger.enabled }),
-      });
-
-      if (res.ok) {
-        refreshTriggers();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to toggle trigger:', error);
-    }
+    if (!(await sendJson(`/api/triggers/${trigger.id}`, 'PUT', { enabled: !trigger.enabled }, ui('saveFailed')))) return;
+    refreshTriggers();
+    router.refresh();
   };
 
   const resetForm = () => {
@@ -604,9 +557,9 @@ export function TriggerListClient({
           {triggers.map((trigger) => (
             <Card key={trigger.id}>
               <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="flex items-center gap-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="flex flex-wrap items-center gap-2">
                       {trigger.name}
                       {!trigger.enabled && <Badge variant="secondary">{ui('disabledBadge')}</Badge>}
                     </CardTitle>
@@ -614,7 +567,7 @@ export function TriggerListClient({
                       <CardDescription className="mt-2">{trigger.description}</CardDescription>
                     )}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <Switch
                       checked={trigger.enabled}
                       onChange={() => handleToggleEnabled(trigger)}
@@ -641,7 +594,7 @@ export function TriggerListClient({
                 <div className="flex flex-wrap gap-2 text-sm">
                   <Badge variant="outline">
                     {te('matchPrefix')}:{' '}
-                    {trigger.match.type === 'always' ? ui('alwaysMatch') : trigger.match.type}
+                    {te(MATCH_LABEL[trigger.match.type])}
                   </Badge>
                   {trigger.match.pattern && (
                     <Badge variant="outline">
@@ -649,7 +602,9 @@ export function TriggerListClient({
                     </Badge>
                   )}
                   <Badge variant="outline">
-                    {te('envPrefix')}: {trigger.permission.allowEnvironments.join(', ')}
+                    {te('envPrefix')}: {trigger.permission.allowEnvironments
+                      .map((env) => te(env === 'private' ? 'privateChat' : 'groupChat'))
+                      .join(' / ')}
                   </Badge>
                   {(trigger.permission.allowUsers?.length ||
                     trigger.permission.denyUsers?.length ||

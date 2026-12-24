@@ -150,8 +150,8 @@ export function SidebarNav({
       {
         titleKey: 'sectionRbac',
         items: [
-          { href: '/users', labelKey: 'navUsers', icon: <Users className="size-4 shrink-0" /> },
-          { href: '/roles', labelKey: 'navRoles', icon: <Shield className="size-4 shrink-0" /> },
+          { href: '/users', labelKey: 'navUsers', icon: <Users className="size-4 shrink-0" />, permission: 'users:read' },
+          { href: '/roles', labelKey: 'navRoles', icon: <Shield className="size-4 shrink-0" />, permission: 'roles:read' },
           {
             href: '/settings/auth',
             labelKey: 'navAuthSettings',
@@ -184,8 +184,14 @@ export function SidebarNav({
         ],
       },
     ],
-    [perms],
+    [],
   );
+  const visibleSections = navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.permission || perms.includes(item.permission)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <div className={cn('flex h-full min-h-0 flex-col bg-transparent', className)}>
@@ -203,7 +209,7 @@ export function SidebarNav({
       </div>
 
       <nav className="min-h-0 flex-1 space-y-0 overflow-y-auto overscroll-contain p-3" aria-label={t('navAriaLabel')}>
-        {navSections.map((section, si) => (
+        {visibleSections.map((section, si) => (
           <div
             key={section.titleKey}
             role="group"
@@ -219,9 +225,7 @@ export function SidebarNav({
               {t(section.titleKey)}
             </div>
             <div className="space-y-0.5">
-              {section.items
-                .filter((item) => !item.permission || perms.includes(item.permission))
-                .map((item) => {
+              {section.items.map((item) => {
                   const isActive = navItemIsActive(pathname, item);
                   const label = t(item.labelKey);
                   return (
@@ -281,7 +285,17 @@ const segmentLabelKeys = [
   'auth',
   'platform',
   'billing',
+  'telegram',
+  'message',
+  'request',
+  'notice',
+  'commands',
+  'new',
+  'edit',
 ] as const;
+
+/** 只是网址里的一层，没有自己的页面，不能点 */
+const SEGMENTS_WITHOUT_PAGE = ['/llm', '/settings', '/discord', '/qq'];
 
 export function Breadcrumb({ className }: { className?: string }) {
   const pathname = usePathname();
@@ -297,7 +311,8 @@ export function Breadcrumb({ className }: { className?: string }) {
     const labelKey = segmentLabelKeys.includes(decoded as (typeof segmentLabelKeys)[number])
       ? (decoded as (typeof segmentLabelKeys)[number])
       : null;
-    const label = labelKey ? tb(labelKey) : decoded;
+    // 其余是记录的 id，对用户没有意义
+    const label = tb(labelKey ?? 'detail');
 
     return { href, label };
   });
@@ -315,8 +330,8 @@ export function Breadcrumb({ className }: { className?: string }) {
       {breadcrumbs.map((crumb, index) => (
         <div key={crumb.href} className="flex min-w-0 items-center gap-1">
           <ChevronRight className="size-4 shrink-0 opacity-60" aria-hidden />
-          {index === breadcrumbs.length - 1 ? (
-            <span className="truncate text-foreground">{crumb.label}</span>
+          {index === breadcrumbs.length - 1 || SEGMENTS_WITHOUT_PAGE.includes(crumb.href) ? (
+            <span className={cn('truncate', index === breadcrumbs.length - 1 && 'text-foreground')}>{crumb.label}</span>
           ) : (
             <Link href={crumb.href} className="min-w-0 truncate hover:text-foreground">
               {crumb.label}

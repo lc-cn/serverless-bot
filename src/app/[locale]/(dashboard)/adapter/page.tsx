@@ -2,7 +2,6 @@ import { getTranslations } from 'next-intl/server';
 import { adapterRegistry } from '@/core';
 import { listAccessibleBots } from '@/lib/auth/permissions';
 import { AdapterListClient } from '@/components/adapter/adapter-list-client';
-import { FirstVisitOnboardingHint } from '@/components/onboarding/first-visit-onboarding-hint';
 import '@/adapters';
 
 export default async function AdapterHomePage() {
@@ -24,7 +23,6 @@ export default async function AdapterHomePage() {
 
   return (
     <div className="space-y-6">
-      <FirstVisitOnboardingHint sectionId="bot_access" />
       <div>
         <h1 className="text-2xl font-bold mb-2">{t('title')}</h1>
         <p className="text-muted-foreground">{t('description')}</p>

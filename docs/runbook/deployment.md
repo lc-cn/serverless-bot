@@ -60,10 +60,10 @@
 6. **`NEXTAUTH_SECRET`（生产必填）**：用于会话加密。勿使用可猜值。  
 7. **GitHub 注册**：默认 **`GITHUB_SIGNUP` 未设或 `open`** 时允许新用户通过 GitHub 入库；若设 **`GITHUB_SIGNUP=existing_only`** 则仅允许已在 `users` 表内的账号。  
 8. **账号即时停用**：JWT 会按 **`SESSION_USER_CHECK_INTERVAL_MS`**（默认 120s）复查 `is_active` 与角色；停用后短时内会话失效。  
-9. **新手引导（枢纽 + 分板块）**（结构见 **`migrations/001_initial.sql`** / **`migrations/mysql/001_initial.sql`**）  
-   - **`users.onboarding_completed_at`**：表示 **枢纽/首次入门已处理**（完成枢纽或明确跳过入门后由 **`POST /api/onboarding/complete`** 写入）。  
-   - **`users.onboarding_sections_json`**：存各板块 `done` / `skipped` 等进度；**不**参与控制台强制重定向。  
-   - **门禁**：`src/lib/onboarding/onboarding-gate.ts` 仅看 `onboarding_completed_at`；具备 `roles:create` / `bots:create` / `flows:create` / `agents:manage` 之一且该列为空时，访问 **`(dashboard)`** 会进 **`/onboarding`** 枢纽。板块进度由 **`GET` / `PATCH /api/onboarding/progress`** 维护。  
+9. **新手引导**（结构见 **`migrations/001_initial.sql`** / **`migrations/mysql/001_initial.sql`**）  
+   - **`users.onboarding_completed_at`**：用户看过或跳过新手引导的时间，由 **`POST /api/onboarding/complete`** 写入。为空时，能创建机器人或流程的用户访问控制台会先进 **`/onboarding`**（见 `src/lib/onboarding/onboarding-gate.ts`）。
+   - **`users.onboarding_sections_json`**：旧版引导的进度，现在不再使用。
+
 ---
 
 ## 主库（SQL）— 三种后端

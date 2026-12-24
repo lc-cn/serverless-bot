@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Sparkles, Edit, Trash2 } from 'lucide-react';
 import type { LlmAgent } from '@/types';
+import { toast } from 'sonner';
 
 export default function AgentsPage() {
   const t = useTranslations('Ui');
@@ -33,7 +34,7 @@ export default function AgentsPage() {
     if (!confirm(t('confirmDeleteAgent'))) return;
     const r = await fetch(`/api/agents/${id}`, { method: 'DELETE' });
     if (r.ok) setAgents((prev) => prev.filter((a) => a.id !== id));
-    else alert(t('deleteFailed'));
+    else toast.error(t('deleteFailed'));
   };
 
   if (loading) {
@@ -47,7 +48,7 @@ export default function AgentsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">{ta('title')}</h1>
           <p className="text-muted-foreground mt-1">{ta('description')}</p>

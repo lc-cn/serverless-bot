@@ -129,33 +129,19 @@ export class SatoriAdapter extends Adapter {
       namespace: 'satori',
       sectionTitleKey: 'setupTitle',
       steps: [
-        { titleKey: 'step1Title', border: 'indigo', body: { kind: 'rich', messageKey: 'step1Body' } },
-        { titleKey: 'step2Title', border: 'indigo', body: { kind: 'rich', messageKey: 'step2Body' } },
+        { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
+        { titleKey: 'step2Title', body: { kind: 'rich', messageKey: 'step2Body' } },
         {
           titleKey: 'step3Title',
-          border: 'green',
           body: {
             kind: 'paragraphAndCodeBlock',
             paragraphKey: 'step3Body',
             codeBlockMessageKey: 'step3ExampleUrl',
           },
         },
-        { titleKey: 'step4Title', border: 'green', body: { kind: 'plain', messageKey: 'step4Body' } },
+        { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
       ],
       tipKey: 'tip',
-      usage: {
-        lines: [
-          { kind: 'lead', key: 'usage1' },
-          { kind: 'lead', key: 'usage2' },
-          { kind: 'field', key: 'usageFieldApi' },
-          { kind: 'field', key: 'usageFieldPlatform' },
-          { kind: 'field', key: 'usageFieldUserId' },
-          { kind: 'field', key: 'usageFieldToken' },
-          { kind: 'field', key: 'usageFieldSecret' },
-          { kind: 'lead', key: 'usage3' },
-          { kind: 'lead', key: 'usage4' },
-        ],
-      },
     };
   }
 

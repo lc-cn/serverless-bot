@@ -2,14 +2,18 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from '@/i18n/navigation';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function NewSkillPage() {
+  const t = useTranslations('LlmAssetForms');
+  const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', description: '', content: '' });
@@ -29,7 +33,7 @@ export default function NewSkillPage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || '创建失败');
+        toast.error(d.error || ui('createFailed'));
         return;
       }
       router.push(`/llm/skills/${encodeURIComponent(d.skill.id)}`);
@@ -45,48 +49,48 @@ export default function NewSkillPage() {
         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4"
       >
         <ArrowLeft className="w-4 h-4 mr-1" />
-        返回列表
+        {ui('backToList')}
       </Link>
       <Card className="max-w-2xl">
         <CardHeader>
-          <CardTitle>新建技能</CardTitle>
+          <CardTitle>{t('newSkill')}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="text-sm font-medium">名称 *</label>
+              <label className="text-sm font-medium">{t('name')}</label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
-                placeholder="例如：订单查询说明"
+                placeholder={t('skillNameExample')}
               />
             </div>
             <div>
-              <label className="text-sm font-medium">简介（可选）</label>
+              <label className="text-sm font-medium">{t('summary')}</label>
               <Input
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="列表中展示用"
+                placeholder={t('summaryHint')}
               />
             </div>
             <div>
-              <label className="text-sm font-medium">技能正文 *</label>
+              <label className="text-sm font-medium">{t('skillContent')}</label>
               <Textarea
                 value={form.content}
                 onChange={(e) => setForm({ ...form, content: e.target.value })}
                 required
                 rows={12}
-                placeholder="写入给模型看的说明、规则、示例对话等（会作为系统提示的一部分注入）"
+                placeholder={t('skillContentHint')}
               />
             </div>
             <div className="flex gap-2">
               <Button type="submit" disabled={saving}>
-                {saving ? '保存中…' : '创建'}
+                {saving ? ui('saving') : ui('create')}
               </Button>
               <Link href="/llm/skills">
                 <Button type="button" variant="outline">
-                  取消
+                  {ui('cancel')}
                 </Button>
               </Link>
             </div>

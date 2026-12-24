@@ -33,8 +33,12 @@ export function readApiErrorMessage(data: unknown): string | null {
 
 /** 取接口返回的错误说明，兼容 `{ error: '…' }` 和标准错误体；都没有时用 fallback */
 export function errorText(data: unknown, fallback: string): string {
-  const error = (data as { error?: unknown } | null)?.error;
-  if (typeof error === 'string' && error) return error;
+  const { error, details } = (data ?? {}) as { error?: unknown; details?: { message?: unknown }[] };
+  if (typeof error === 'string' && error) {
+    // 表单校验失败时，details 里才有具体原因
+    const reason = Array.isArray(details) ? details[0]?.message : null;
+    return typeof reason === 'string' ? `${error}: ${reason}` : error;
+  }
   const message = (error as { message?: unknown } | null | undefined)?.message;
   return typeof message === 'string' && message ? message : fallback;
 }

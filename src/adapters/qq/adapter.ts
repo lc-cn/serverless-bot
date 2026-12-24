@@ -62,12 +62,11 @@ export class QQAdapter extends Adapter {
       namespace: 'qq',
       sectionTitleKey: 'getCredentialsTitle',
       steps: [
-        { titleKey: 'step1Title', border: 'green', body: { kind: 'rich', messageKey: 'step1Body' } },
-        { titleKey: 'step2Title', border: 'green', body: { kind: 'plain', messageKey: 'step2Body' } },
-        { titleKey: 'step3Title', border: 'green', body: { kind: 'rich', messageKey: 'step3Body' } },
+        { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
+        { titleKey: 'step2Title', body: { kind: 'plain', messageKey: 'step2Body' } },
+        { titleKey: 'step3Title', body: { kind: 'rich', messageKey: 'step3Body' } },
         {
           titleKey: 'step4Title',
-          border: 'green',
           body: {
             kind: 'paragraphAndCodeBlock',
             paragraphKey: 'step4Body',
@@ -76,7 +75,6 @@ export class QQAdapter extends Adapter {
         },
         {
           titleKey: 'step5Title',
-          border: 'green',
           body: {
             kind: 'paragraphAndList',
             paragraphKey: 'step5Body',
@@ -86,19 +84,6 @@ export class QQAdapter extends Adapter {
       ],
       tipKey: 'tip',
       warns: [{ titleKey: 'warnTitle', listKeys: ['warnPassive', 'warnActive'] }],
-      usage: {
-        lines: [
-          { kind: 'lead', key: 'usage1' },
-          { kind: 'lead', key: 'usage2' },
-          { kind: 'lead', key: 'usage3' },
-          { kind: 'lead', key: 'usage4' },
-          { kind: 'field', key: 'usage4AppId' },
-          { kind: 'field', key: 'usage4Secret' },
-          { kind: 'lead', key: 'usage5' },
-          { kind: 'lead', key: 'usage6' },
-          { kind: 'lead', key: 'usage7' },
-        ],
-      },
     };
   }
 

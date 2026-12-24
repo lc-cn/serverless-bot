@@ -1,55 +1,63 @@
+import { getTranslations } from 'next-intl/server';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { ArrowLeft } from 'lucide-react';
-import { getAccessibleBot } from '@/lib/auth/permissions';
-import { toPublicBot } from '@/lib/bots/bot-secrets';
+import { BotConnection } from '@/components/bot/bot-connection';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
+import { BotNotFound } from '@/components/bot/bot-not-found';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { hasAnyPermission } from '@/lib/persistence';
 import '@/adapters';
 
 interface BotPageProps {
-  params: Promise<{ platform: string; bot_id: string }>; 
+  params: Promise<{ platform: string; bot_id: string }>;
 }
 
 export default async function BotPage({ params }: BotPageProps) {
   const { platform, bot_id } = await params;
-
+  const session = await requireAuth();
   const bot = await getAccessibleBot(bot_id);
+  if (!bot || bot.platform !== platform) return <BotNotFound />;
 
-  if (!bot) {
-    return (
-      <div className="text-center py-8">
-        <h1 className="text-2xl font-bold mb-4">机器人未找到</h1>
-        <Link href={`/adapter/${platform}`}>
-          <Button variant="outline">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            返回列表
-          </Button>
-        </Link>
-      </div>
-    );
-  }
+  const [t, ui] = await Promise.all([getTranslations('BotPage'), getTranslations('Ui')]);
+  const canEdit = hasAnyPermission(session.user.permissions || [], [
+    'bots:update',
+    'bots:manage',
+    'adapters:manage',
+  ]);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Link href={`/adapter/${platform}`}>
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button asChild variant="ghost" size="icon">
+          <Link href={`/adapter/${platform}`} aria-label={ui('back')}>
+            <ArrowLeft className="size-4" />
           </Link>
-          <div>
-            <h1 className="text-2xl font-bold">{bot.name}</h1>
-            <p className="text-muted-foreground">ID: {bot.id}</p>
-          </div>
-        </div>
-        <Badge variant={bot.enabled ? 'success' : 'secondary'}>
-          {bot.enabled ? '已启用' : '未启用'}
-        </Badge>
+        </Button>
+        <h1 className="min-w-0 truncate text-2xl font-bold">{bot.name}</h1>
+        <Badge variant={bot.enabled ? 'success' : 'secondary'}>{ui(bot.enabled ? 'enabled' : 'disabled')}</Badge>
+        {canEdit ? (
+          <Button asChild variant="outline" size="sm" className="ml-auto">
+            <Link href={`/adapter/${platform}/${bot.id}/edit`}>
+              <Pencil className="mr-2 size-4" aria-hidden />
+              {ui('editConfig')}
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
-      <BotHomeClient platform={platform} bot={toPublicBot(bot)} />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t('connection')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <BotConnection platform={platform} botId={bot.id} enabled={bot.enabled} canEdit={canEdit} />
+        </CardContent>
+      </Card>
+
+      <BotHomeClient platform={platform} botId={bot.id} canSend={canEdit} />
     </div>
   );
 }

@@ -1,8 +1,7 @@
 import type { User } from '@/types/auth';
 
 /**
- * 仅依据「枢纽入门」`onboarding_completed_at`：与分板块进度 `onboarding_sections_json` 无关。
- * 具备搭建类权限且枢纽未毕业时，首访控制台进 `/onboarding`；各业务路由不因单板块未完成而拦截。
+ * 还没看过或跳过新手引导的用户，能创建机器人或流程时先进 `/onboarding`。
  */
 export function shouldRedirectToOnboarding(
   user: Pick<User, 'onboardingCompletedAt'> | null,

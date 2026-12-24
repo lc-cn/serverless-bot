@@ -37,13 +37,12 @@ export class DiscordAdapter extends Adapter {
       namespace: 'discord',
       sectionTitleKey: 'getCredentialsTitle',
       steps: [
-        { titleKey: 'step1Title', border: 'indigo', body: { kind: 'rich', messageKey: 'step1Body' } },
-        { titleKey: 'step2Title', border: 'indigo', body: { kind: 'plain', messageKey: 'step2Body' } },
-        { titleKey: 'step3Title', border: 'indigo', body: { kind: 'plain', messageKey: 'step3Body' } },
-        { titleKey: 'step4Title', border: 'indigo', body: { kind: 'plain', messageKey: 'step4Body' } },
+        { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
+        { titleKey: 'step2Title', body: { kind: 'plain', messageKey: 'step2Body' } },
+        { titleKey: 'step3Title', body: { kind: 'plain', messageKey: 'step3Body' } },
+        { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
         {
           titleKey: 'step5Title',
-          border: 'indigo',
           body: {
             kind: 'beforeCodeAfter',
             beforeKey: 'step5Before',
@@ -51,21 +50,9 @@ export class DiscordAdapter extends Adapter {
             afterKey: 'step5After',
           },
         },
-        { titleKey: 'step6Title', border: 'green', body: { kind: 'rich', messageKey: 'step6Body' } },
+        { titleKey: 'step6Title', body: { kind: 'rich', messageKey: 'step6Body' } },
       ],
       tipKey: 'tip',
-      usage: {
-        lines: [
-          { kind: 'lead', key: 'usage1' },
-          { kind: 'lead', key: 'usage2' },
-          { kind: 'lead', key: 'usage3' },
-          { kind: 'lead', key: 'usage4' },
-          { kind: 'field', key: 'usage4BotToken' },
-          { kind: 'field', key: 'usage4PublicKey' },
-          { kind: 'lead', key: 'usage5' },
-          { kind: 'lead', key: 'usage6' },
-        ],
-      },
     };
   }
 

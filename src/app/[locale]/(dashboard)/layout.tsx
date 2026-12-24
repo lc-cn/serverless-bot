@@ -19,7 +19,7 @@ export default async function DashboardLayout({
   }
 
   const dbUser = await storage.getUser(session!.user!.id);
-  // 仅枢纽毕业门禁；分板块 onboarding_sections_json 不拦截子路由
+  // 首次登录先进新手引导
   if (shouldRedirectToOnboarding(dbUser, session!.user!.permissions || [])) {
     await localizedRedirect('/onboarding');
   }

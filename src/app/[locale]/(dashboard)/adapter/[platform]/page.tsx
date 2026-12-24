@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation';
 import { AdapterPlatformView } from '@/components/adapter/adapter-platform-view';
 import { adapterRegistry } from '@/core';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
-import { listAccessibleBots } from '@/lib/auth/permissions';
+import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
+import { hasAnyPermission } from '@/lib/persistence';
 
 // 确保适配器被注册
 import '@/adapters';
@@ -19,6 +20,7 @@ export default async function AdapterPlatformPage({ params }: PageProps) {
     notFound();
   }
 
+  const permissions = (await requireAuth()).user.permissions || [];
   const adapterInfo = adapter.getInfo();
   const bots = (await listAccessibleBots(platform)).map(toPublicBot);
   const botConfigUISchema = adapter.getBotConfigUISchema();
@@ -35,6 +37,8 @@ export default async function AdapterPlatformPage({ params }: PageProps) {
       initialBots={bots}
       botConfigSchema={botConfigUISchema}
       guide={guide}
+      canCreate={hasAnyPermission(permissions, ['bots:create', 'bots:manage'])}
+      canEdit={hasAnyPermission(permissions, ['bots:update', 'bots:manage', 'adapters:manage'])}
     />
   );
 }

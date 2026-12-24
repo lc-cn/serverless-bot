@@ -863,8 +863,6 @@ function mapUserRow(row: Record<string, unknown>, roleIds: string[]): User {
     lastLoginAt: row.last_login_at != null ? String(row.last_login_at) : undefined,
     onboardingCompletedAt:
       row.onboarding_completed_at != null ? Number(row.onboarding_completed_at) : null,
-    onboardingSectionsJson:
-      row.onboarding_sections_json != null ? String(row.onboarding_sections_json) : null,
   };
 }
 
@@ -1221,11 +1219,6 @@ export async function updateUser(id: string, updates: Partial<User>): Promise<Us
       updates.onboardingCompletedAt != null ? Number(updates.onboardingCompletedAt) : null,
     );
   }
-  if ('onboardingSectionsJson' in updates) {
-    fields.push('onboarding_sections_json = ?');
-    values.push(updates.onboardingSectionsJson ?? null);
-  }
-
   if (fields.length > 0) {
     fields.push('updated_at = ?');
     values.push(now);

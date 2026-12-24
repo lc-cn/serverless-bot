@@ -5,12 +5,9 @@ import { useTranslations } from 'next-intl';
 import { Lightbulb, AlertTriangle } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Separator } from '@/components/ui/separator';
-import { cn } from '@/lib/shared/utils';
 import type {
   AdapterSetupGuideDefinition,
   SetupGuideBody,
-  SetupGuideStepBorder,
 } from '@/core/adapter-setup-guide';
 
 const linkClass = 'text-primary underline underline-offset-2 hover:text-primary/90';
@@ -18,19 +15,6 @@ const linkClass = 'text-primary underline underline-offset-2 hover:text-primary/
 const codeInline = (chunks: React.ReactNode) => (
   <code className="rounded bg-muted px-2 py-1 text-xs">{chunks}</code>
 );
-
-const usageBoxClass = cn(
-  'space-y-2 rounded-lg border border-border bg-muted/40 p-4',
-  'dark:bg-muted/25',
-);
-
-const usageLead = 'font-medium text-foreground';
-
-const STEP_BORDER: Record<SetupGuideStepBorder, string> = {
-  blue: 'border-blue-500',
-  indigo: 'border-indigo-500',
-  green: 'border-green-500',
-};
 
 /** portal 目标由 namespace 决定，与文案中 <portal> 标签一致 */
 const PORTAL_BY_NS: Record<string, string> = {
@@ -42,17 +26,9 @@ const PORTAL_BY_NS: Record<string, string> = {
   wechat_mp: 'https://developers.weixin.qq.com/doc/offiaccount/Getting_Started/Overview.html',
 };
 
-function GuideStep({
-  borderClassName,
-  title,
-  children,
-}: {
-  borderClassName: string;
-  title: string;
-  children: ReactNode;
-}) {
+function GuideStep({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className={cn('border-l-4 pl-4', borderClassName)}>
+    <div className="border-l-2 border-primary/60 pl-4">
       <p className="font-medium">{title}</p>
       <div className="mt-1">{children}</div>
     </div>
@@ -77,8 +53,7 @@ function richPartsForNamespace(ns: string) {
         {chunks}
       </a>
     ),
-    lead: (chunks: React.ReactNode) => <span className={usageLead}>{chunks}</span>,
-    field: (chunks: React.ReactNode) => <strong className="text-foreground">{chunks}</strong>,
+    lead: (chunks: React.ReactNode) => <strong className="text-foreground">{chunks}</strong>,
   };
 }
 
@@ -135,7 +110,7 @@ function SetupGuidePanel({ guide, t }: { guide: AdapterSetupGuideDefinition; t: 
       <h3 className="font-semibold">{sectionTitle}</h3>
       <div className="space-y-3">
         {guide.steps.map((step) => (
-          <GuideStep key={`${ns}-${step.titleKey}`} borderClassName={STEP_BORDER[step.border]} title={t(keyNs(ns, step.titleKey) as 'telegram.step1Title')}>
+          <GuideStep key={`${ns}-${step.titleKey}`} title={t(keyNs(ns, step.titleKey) as 'telegram.step1Title')}>
             <StepBody ns={ns} body={step.body} t={t} />
           </GuideStep>
         ))}
@@ -161,29 +136,6 @@ function SetupGuidePanel({ guide, t }: { guide: AdapterSetupGuideDefinition; t: 
           </AlertDescription>
         </Alert>
       ))}
-      {guide.usage ? (
-        <>
-          <Separator className="my-4" />
-          <h3 className="font-semibold">{t('usageSectionTitle')}</h3>
-          <div className={usageBoxClass}>
-            {guide.usage.lines.map((line, idx) => {
-              const path = keyNs(ns, line.key);
-              if (line.kind === 'lead') {
-                return (
-                  <p key={`${line.key}-${idx}`} className="text-sm text-foreground/90">
-                    {t.rich(path as 'telegram.usage1', { lead: richPartsForNamespace(ns).lead })}
-                  </p>
-                );
-              }
-              return (
-                <p key={`${line.key}-${idx}`} className="ml-4 text-sm text-foreground/90">
-                  {t.rich(path as 'discord.usage4BotToken', { field: richPartsForNamespace(ns).field })}
-                </p>
-              );
-            })}
-          </div>
-        </>
-      ) : null}
     </>
   );
 }

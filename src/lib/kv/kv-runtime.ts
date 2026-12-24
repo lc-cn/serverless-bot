@@ -369,8 +369,10 @@ class MemoryKvRedis implements KvRedisLike {
   }
 }
 
-let _kv: KvRedisLike | null = null;
-let _backend: KvBackendKind | null = null;
+/** 放在 globalThis：页面和接口分开打包，模块级变量会各有一份，内存模式下就互相看不到数据 */
+const holder = globalThis as typeof globalThis & {
+  __serverlessBotKv?: { kv: KvRedisLike; backend: KvBackendKind };
+};
 
 /**
  * 单例：Redis REST（Upstash 协议）或内存。
@@ -379,7 +381,7 @@ let _backend: KvBackendKind | null = null;
  * - 未配置 REST：内存（开发环境会打日志）。
  */
 export function getKvRedis(): KvRedisLike {
-  if (_kv) return _kv;
+  if (holder.__serverlessBotKv) return holder.__serverlessBotKv.kv;
 
   const forceMemory = process.env.KV_BACKEND === 'memory';
   const rest = resolveKvRestConfig();
@@ -391,11 +393,9 @@ export function getKvRedis(): KvRedisLike {
       token: rest.token,
       automaticDeserialization: false,
     });
-    _kv = new UpstashKvAdapter(redis);
-    _backend = 'redis-rest';
+    holder.__serverlessBotKv = { kv: new UpstashKvAdapter(redis), backend: 'redis-rest' };
   } else {
-    _kv = new MemoryKvRedis();
-    _backend = 'memory';
+    holder.__serverlessBotKv = { kv: new MemoryKvRedis(), backend: 'memory' };
     if (process.env.NODE_ENV === 'development' && !forceMemory) {
       console.info(
         '[KV] 使用内存后端（未配置 KV_REST_API_URL + KV_REST_API_TOKEN，亦无 UPSTASH_REDIS_REST_*）。聊天/日志重启后丢失。',
@@ -403,16 +403,15 @@ export function getKvRedis(): KvRedisLike {
     }
   }
 
-  return _kv;
+  return holder.__serverlessBotKv.kv;
 }
 
 /** 仅供测试：丢弃单例，让下次调用按当前环境变量重建 */
 export function resetKvForTests(): void {
-  _kv = null;
-  _backend = null;
+  delete holder.__serverlessBotKv;
 }
 
 export function getKvBackendKind(): KvBackendKind {
   getKvRedis();
-  return _backend ?? 'memory';
+  return holder.__serverlessBotKv!.backend;
 }

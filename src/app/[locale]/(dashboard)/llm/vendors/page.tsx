@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Layers, Edit, Trash2 } from 'lucide-react';
 import type { LlmVendorProfile } from '@/types';
-import { FirstVisitOnboardingHint } from '@/components/onboarding/first-visit-onboarding-hint';
+import { toast } from 'sonner';
 
 export default function LlmVendorsPage() {
   const tu = useTranslations('Ui');
@@ -37,7 +37,7 @@ export default function LlmVendorsPage() {
       method: 'DELETE',
     });
     if (r.ok) setProfiles((prev) => prev.filter((p) => p.id !== id));
-    else alert(tu('deleteFailed'));
+    else toast.error(tu('deleteFailed'));
   };
 
   if (loading) {
@@ -51,8 +51,7 @@ export default function LlmVendorsPage() {
 
   return (
     <div>
-      <FirstVisitOnboardingHint sectionId="llm_runtime" />
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">{tv('title')}</h1>
           <p className="text-muted-foreground mt-1 max-w-2xl">{tv('description')}</p>

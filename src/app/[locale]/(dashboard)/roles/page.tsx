@@ -1,11 +1,11 @@
 import { getTranslations } from 'next-intl/server';
 import { requirePermission } from '@/lib/auth/permissions';
-import { storage } from '@/lib/persistence';
+import { hasPermission, storage } from '@/lib/persistence';
 import { RoleListClient } from '@/components/roles/role-list-client';
 import { PERMISSIONS } from '@/types/auth';
 
 export default async function RolesPage() {
-  await requirePermission('roles:read');
+  const session = await requirePermission('roles:read');
   const t = await getTranslations('Dashboard.roles');
 
   // 服务端获取数据
@@ -22,6 +22,7 @@ export default async function RolesPage() {
       <RoleListClient
         initialRoles={roles}
         availablePermissions={availablePermissions}
+        canManage={hasPermission(session.user.permissions || [], ['roles:update'])}
       />
     </div>
   );

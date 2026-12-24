@@ -19,6 +19,8 @@ function now(): number {
 export async function runSandboxChatPipeline(opts: {
   userId: string;
   text: string;
+  /** 以这个机器人的身份运行，限定了机器人的触发器才会匹配；调用方须先核对归属 */
+  botId?: string;
   /** 若省略则内部生成，便于路由提前下发 start 事件 */
   traceId?: string;
 }): Promise<{
@@ -28,8 +30,9 @@ export async function runSandboxChatPipeline(opts: {
   outbound: SandboxOutboundCapture[];
 }> {
   const traceId = opts.traceId ?? randomUUID();
+  const botId = opts.botId ?? SANDBOX_CHAT_BOT_ID;
   const cfg: BotConfig = {
-    id: SANDBOX_CHAT_BOT_ID,
+    id: botId,
     platform: 'sandbox',
     name: 'Chat',
     enabled: true,
@@ -39,7 +42,7 @@ export async function runSandboxChatPipeline(opts: {
     updatedAt: now(),
   };
   const bot = new SandboxBot(cfg);
-  const event = buildSandboxChatMessageEvent(SANDBOX_CHAT_BOT_ID, {
+  const event = buildSandboxChatMessageEvent(botId, {
     text: opts.text,
     subType: 'private',
     // 每个用户各用一份聊天记录
@@ -48,14 +51,14 @@ export async function runSandboxChatPipeline(opts: {
   });
 
   try {
-    await cacheWebhookChatDirectory({ platform: 'sandbox', botId: SANDBOX_CHAT_BOT_ID, event });
+    await cacheWebhookChatDirectory({ platform: 'sandbox', botId, event });
   } catch (e) {
     console.warn('[sandbox chat] cacheWebhookChatDirectory', e);
   }
 
   const flowResults = await runWebhookFlowPipeline({
     platform: 'sandbox',
-    botId: SANDBOX_CHAT_BOT_ID,
+    botId,
     event,
     bot,
     traceId,

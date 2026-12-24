@@ -25,7 +25,8 @@
       "INVALID_MESSAGE_CONTENT": "message.content 须为字符串",
       "EMPTY_MESSAGE": "message.content 不能为空",
       "INVALID_META_NOT_OBJECT": "meta 须为对象",
-      "INVALID_META_CLIENT_REQUEST_ID": "meta.clientRequestId 须为字符串"
+      "INVALID_META_CLIENT_REQUEST_ID": "meta.clientRequestId 须为字符串",
+      "INVALID_META_BOT_ID": "meta.botId 须为字符串"
     },
     "tooManyRequests": "操作太频繁，请一分钟后再试",
     "botDisabled": "机器人已停用，请先启用",
@@ -42,6 +43,22 @@
       "ownRoles": "不能修改自己的角色，也不能停用或删除自己",
       "lastSuperAdmin": "至少要保留一个启用的超级管理员",
       "systemRole": "内置角色不能修改或删除，请新建角色"
+    },
+    "quickStart": {
+      "invalid": "请把必填项填完整，并检查接口地址是否正确",
+      "notOwner": "只能给自己的机器人设置自动回复",
+      "catchAllExists": "流程「{name}」已经在回复这个机器人收到的所有消息。请先停用它，或者改为填写关键词",
+      "modelMissing": "所选模型不存在，请刷新后重试",
+      "modelFailed": "模型没有正常回答，请检查接口地址、密钥和模型名称。模型服务返回：{reason}",
+      "failed": "没有设置成功，已撤销刚才的改动，请重试",
+      "keywordName": "{bot}：关键词「{keyword}」",
+      "allName": "{bot}：自动回复"
+    },
+    "schedule": {
+      "invalidCron": "执行时间写得不对：{reason}",
+      "jobMissing": "所选步骤流水线不存在",
+      "botMissing": "所选机器人不存在或已停用",
+      "incomplete": "请填写名称、执行时间、步骤流水线和机器人"
     }
   },
   "Common": {
@@ -53,7 +70,9 @@
     "themeDark": "深色",
     "themeSystem": "跟随系统",
     "localeZh": "中文",
-    "localeEn": "English"
+    "localeEn": "English",
+    "copy": "复制",
+    "copied": "已复制"
   },
   "Sponsor": {
     "supportProject": "赞助项目",
@@ -96,8 +115,6 @@
     "selectAll": "全选",
     "deselectAll": "取消全选",
     "editConfig": "编辑配置",
-    "copyWebhookUrl": "复制 Webhook URL",
-    "viewChat": "查看聊天",
     "jsonInvalid": "须为合法 JSON",
     "yes": "是",
     "no": "否",
@@ -157,7 +174,6 @@
     "triggerCountBadge": "触发器：{count}",
     "jobCountBadge": "流水线数：{count}",
     "agentUnset": "未设置",
-    "alwaysMatch": "总是匹配",
     "badgeEnabledShort": "启用",
     "badgeDisabledShort": "禁用",
     "flowTargetAgent": "绑定 Agent",
@@ -198,7 +214,9 @@
     "fieldRoleDescription": "描述",
     "placeholderRoleDescription": "角色描述（可选）",
     "fieldPermissions": "权限",
-    "none": "无"
+    "none": "无",
+    "openBot": "打开",
+    "readOnly": "预设，只读"
   },
   "DashboardLayout": {
     "openMenu": "打开导航菜单",
@@ -224,7 +242,7 @@
     "navDashboard": "仪表盘",
     "navOnboarding": "新手引导",
     "navAdapter": "适配器",
-    "navChat": "对话",
+    "navChat": "试一试",
     "navTrigger": "触发器",
     "navFlow": "事件路由",
     "navJob": "步骤流水线",
@@ -254,7 +272,7 @@
     "satori": "Satori",
     "milky": "Milky",
     "wechat_mp": "微信公众号",
-    "chat": "对话",
+    "chat": "试一试",
     "step": "步骤类型说明",
     "agents": "Agent",
     "users": "用户管理",
@@ -272,7 +290,15 @@
     "auth": "认证",
     "platform": "平台参数",
     "billing": "套餐与购买",
-    "dashboard": "仪表盘"
+    "dashboard": "仪表盘",
+    "telegram": "Telegram",
+    "message": "消息",
+    "request": "请求",
+    "notice": "通知",
+    "commands": "斜杠命令",
+    "new": "新建",
+    "edit": "编辑",
+    "detail": "详情"
   },
   "UnauthorizedPage": {
     "title": "权限不足",
@@ -281,7 +307,7 @@
   },
   "DashboardPage": {
     "title": "仪表盘",
-    "subtitle": "汇总你名下的机器人、流程与自动化资源；点击卡片可进入对应模块。后续可在此扩展图表与运行报表。",
+    "subtitle": "查看机器人的运行情况，管理流程和自动化。",
     "statsHeading": "资源数量",
     "cardLink": "前往管理",
     "cardBotsTitle": "机器人",
@@ -301,13 +327,7 @@
     "cardSchedulesSub": "启用 {on} / 共 {total}",
     "cardAgentsTitle": "LLM Agent",
     "cardAgentsDesc": "大模型对话体配置",
-    "healthTitle": "启用率一览",
-    "healthDesc": "已启用项占总创建项的比例，便于快速发现未上线的配置。",
-    "healthFlows": "事件路由",
-    "healthTriggers": "触发器",
-    "healthBots": "机器人",
-    "healthSchedules": "定时任务",
-    "quickSandbox": "对话",
+    "quickSandbox": "试一试",
     "quickDocs": "查看文档",
     "quickOnboarding": "新手引导",
     "serverOverview": {
@@ -352,7 +372,13 @@
         "sqlite": "SQLite",
         "mysql": "MySQL"
       }
-    }
+    },
+    "startTitle": "接入第一个机器人",
+    "startDesc": "三步就能让机器人自动回复：接入机器人、选回复方式、试一试。",
+    "startCta": "开始",
+    "activityTitle": "最近动态",
+    "activityDesc": "机器人最近收到的消息，以及流程有没有处理。",
+    "activityFailed": "暂时读不到最近动态，请稍后刷新。"
   },
   "HomePage": {
     "title": "Serverless Bot",
@@ -448,28 +474,25 @@
     "searchNoResults": "没有匹配的消息。",
     "sessionTitle": "当前对话",
     "sessionPreviewEmpty": "暂无消息",
-    "headerTitle": "对话",
-    "emptyThread": "还没有消息。发一条试试——会按你的消息触发器与流程执行，回复会显示在这里。",
+    "headerTitle": "试一试",
+    "emptyThread": "在这里试你的流程，消息不会发到聊天平台。",
     "assistantTitle": "助手",
     "copyMessage": "复制",
     "composerPlaceholder": "输入消息…",
-    "targetGroup": "群 {id}",
-    "targetPrivate": "私聊 {id}",
-    "noOutbound": "没有收到回复。",
+    "noOutbound": "流程已运行，但没有发送回复。",
     "nonPlainText": "（非文本内容）",
     "errorPrefix": "出错了：",
-    "errExpectedSse": "返回格式异常（{contentType}）。",
-    "contentTypeEmpty": "（空）",
     "unknownError": "未知错误",
-    "streamNoTerminal": "回复未完整结束。",
     "networkError": "网络错误",
     "title": "对话",
     "statusSending": "发送中…",
     "statusReady": "在线",
     "clearHistory": "清空",
-    "botLabel": "机器人",
+    "botLabel": "以哪个机器人的身份试",
     "inputPlaceholder": "输入消息…",
-    "send": "发送"
+    "send": "发送",
+    "noBot": "不指定机器人",
+    "noMatch": "没有流程匹配这条消息。请检查触发器的关键词，以及它限定的机器人。"
   },
   "SignInPage": {
     "title": "登录",
@@ -717,9 +740,8 @@
     "signingOut": "正在退出登录…"
   },
   "AdapterSetupGuide": {
-    "title": "🚀 快速开始",
+    "title": "接入步骤",
     "description": "在平台侧取得凭证后，在下方「机器人」中完成接入。",
-    "usageSectionTitle": "如何在系统中使用?",
     "tipScreenReader": "提示",
     "warnScreenReader": "注意",
     "tabsAriaLabel": "选择平台查看接入说明",
@@ -737,13 +759,7 @@
       "step3Body": "BotFather 会返回你的 Bot Token，格式为 <code>123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11</code>。",
       "step4Title": "步骤 4: 粘贴 Token 并保存",
       "step4Body": "新建机器人时粘贴 Token 并保存。系统会核对 Token，并自动告诉 Telegram 把消息发到这里，不需要再设置 Webhook。",
-      "tip": "妥善保管你的 Bot Token，不要在公开场合分享。",
-      "usage1": "<lead>1. 复制 Bot Token</lead>：从 BotFather 复制获取到的 Token",
-      "usage2": "<lead>2. 点击下方「Telegram」适配器卡片</lead>",
-      "usage3": "<lead>3. 点击「查看机器人」按钮</lead>",
-      "usage4": "<lead>4. 在打开的页面中找到「Bot Token」字段，粘贴你的 Token</lead>",
-      "usage5": "<lead>5. 点击「保存」或「启用」按钮</lead>",
-      "usage6": "<lead>6. 完成！在 Telegram 里给机器人发一条消息试试</lead>"
+      "tip": "妥善保管你的 Bot Token，不要在公开场合分享。"
     },
     "discord": {
       "getCredentialsTitle": "获取 Discord Bot Token 和 Public Key",
@@ -760,15 +776,7 @@
       "step5After": "）。",
       "step6Title": "可选: 添加 Bot 到服务器",
       "step6Body": "在「OAuth2」→「URL Generator」中选择 <code>bot</code> 和需要的权限，然后使用生成的链接邀请 Bot 加入你的服务器。",
-      "tip": "Bot Token 和 Public Key 是敏感信息，请勿在代码中硬编码或公开分享。",
-      "usage1": "<lead>1. 复制 Bot Token 和 Public Key</lead>：从 Developer Portal 复制这两个值",
-      "usage2": "<lead>2. 点击下方「Discord」适配器卡片</lead>",
-      "usage3": "<lead>3. 点击「查看机器人」按钮</lead>",
-      "usage4": "<lead>4. 在打开的页面中找到表单，分别填入：</lead>",
-      "usage4BotToken": "• <field>Bot Token</field>：粘贴你的 Discord Bot Token",
-      "usage4PublicKey": "• <field>Public Key</field>：粘贴你的 Public Key",
-      "usage5": "<lead>5. 点击「保存」或「启用」按钮</lead>",
-      "usage6": "<lead>6. 完成！现在你可以开始接收 Discord 消息了</lead>"
+      "tip": "Bot Token 和 Public Key 是敏感信息，请勿在代码中硬编码或公开分享。"
     },
     "qq": {
       "getCredentialsTitle": "获取 QQ 机器人 AppID 和 AppSecret",
@@ -790,16 +798,7 @@
       "tip": "AppSecret 是敏感信息，用于签名验证，请勿泄露。配置回调地址后，QQ 会发送验证请求，系统会自动处理。",
       "warnTitle": "QQ 机器人目前有消息发送限制：",
       "warnPassive": "被动回复：收到消息后 5 分钟内可回复，限 5 条",
-      "warnActive": "主动消息：需要用户主动触发后才能推送",
-      "usage1": "<lead>1. 复制 AppID 和 AppSecret</lead>：从 QQ 开放平台复制这两个值",
-      "usage2": "<lead>2. 点击下方「QQ」适配器卡片</lead>",
-      "usage3": "<lead>3. 点击「查看机器人」按钮</lead>",
-      "usage4": "<lead>4. 在打开的页面中找到表单，分别填入：</lead>",
-      "usage4AppId": "• <field>AppID</field>：粘贴你的 QQ 机器人 AppID",
-      "usage4Secret": "• <field>AppSecret</field>：粘贴你的 AppSecret",
-      "usage5": "<lead>5. 点击「保存」或「启用」按钮</lead>",
-      "usage6": "<lead>6. 复制生成的 Webhook URL，配置到 QQ 开放平台</lead>",
-      "usage7": "<lead>7. 完成！现在你可以开始接收 QQ 消息了</lead>"
+      "warnActive": "主动消息：需要用户主动触发后才能推送"
     },
     "onebot11": {
       "setupTitle": "通过 OneBot 11（HTTP）接入",
@@ -812,15 +811,7 @@
       "step3ExampleUrl": "https://你的域名/api/webhook/onebot11/你的-bot-id",
       "step4Title": "步骤 4：Webhook 密钥（必填）",
       "step4Body": "在客户端的 HTTP 上报里设置 token / secret，并在机器人表单「Webhook 密钥」填写相同值，系统会按标准 X-Signature 校验。也可以改用请求头 X-OneBot-Secret。未填写或不一致时，上报会被拒绝。",
-      "tip": "「HTTP API 根地址」是实现端提供 send_private_msg / send_group_msg 的根 URL，通常与桥接进程的 HTTP 端口一致。",
-      "usage1": "<lead>1. 在本适配器下创建机器人</lead>",
-      "usage2": "<lead>2. 填写</lead> HTTP API 根地址（若桥开启了 Token 一并填写）",
-      "usage3": "<lead>3. 鉴权设置：</lead>",
-      "usageFieldApi": "• <field>HTTP API 根地址</field>：如 http://127.0.0.1:5700",
-      "usageFieldToken": "• <field>API Token</field>：与实现端 access_token / Bearer 一致",
-      "usageFieldSecret": "• <field>Webhook 密钥</field>：必填，与上报端的 token / secret 一致",
-      "usage4": "<lead>4. 将控制台 Webhook URL</lead>填到桥接的「事件上报」配置中",
-      "usage5": "<lead>5. 保存后测试</lead>—在 QQ 发消息，看触发器与流程是否执行"
+      "tip": "「HTTP API 根地址」是实现端提供 send_private_msg / send_group_msg 的根 URL，通常与桥接进程的 HTTP 端口一致。"
     },
     "satori": {
       "setupTitle": "通过 Satori 协议（HTTP Webhook）接入",
@@ -833,16 +824,7 @@
       "step3ExampleUrl": "https://你的域名/api/webhook/satori/你的-bot-id",
       "step4Title": "步骤 4：反向鉴权（必填）",
       "step4Body": "在 SDK 侧为 Webhook 请求设置 Authorization: Bearer 令牌，并在本系统「Webhook 密钥」填写相同值。未填写或不一致时，推送会被拒绝。",
-      "tip": "发消息需调用 SDK 的 HTTP API（如 message.create），请填写正确的 API 根地址，以及请求头中的 Satori-Platform、Satori-User-ID（与当前登录机器人一致）。",
-      "usage1": "<lead>1. 在本适配器下创建机器人</lead>",
-      "usage2": "<lead>2. 填写表单：</lead>",
-      "usageFieldApi": "• <field>SDK HTTP 根地址</field>：如 http://127.0.0.1:5140",
-      "usageFieldPlatform": "• <field>Satori-Platform</field>：与 bridge 登录平台一致（如 qq）",
-      "usageFieldUserId": "• <field>Satori-User-ID</field>：机器人该平台账号 ID",
-      "usageFieldToken": "• <field>API Token</field>：若 SDK 要求鉴权，与 Bearer 一致",
-      "usageFieldSecret": "• <field>Webhook 密钥</field>：必填，与 SDK 发往本站的 Bearer 一致",
-      "usage3": "<lead>3. 将上方 Webhook URL</lead> 配入 Satori 的 Webhook 列表并保存",
-      "usage4": "<lead>4. 测试</lead>：发一条消息，确认事件路由与流程是否触发"
+      "tip": "发消息需调用 SDK 的 HTTP API（如 message.create），请填写正确的 API 根地址，以及请求头中的 Satori-Platform、Satori-User-ID（与当前登录机器人一致）。"
     },
     "milky": {
       "setupTitle": "通过 Milky 协议接入 QQ",
@@ -855,14 +837,7 @@
       "step3ExampleUrl": "https://你的域名/api/webhook/milky/你的-bot-id",
       "step4Title": "步骤 4：鉴权（必填）",
       "step4Body": "在协议端为 WebHook 配置 access_token，并在本系统「Webhook 密钥」填写相同值；协议端 POST 时会带 <lead>Authorization: Bearer …</lead>。未填写或不一致时，推送会被拒绝。调用 /api 发消息时使用「access_token」字段，与协议端一致。",
-      "tip": "发消息使用 <lead>POST /api/send_private_message</lead> 与 <lead>send_group_message</lead>；HTTP 根地址为协议端根 URL（无尾斜杠），与 <portal>通信说明</portal> 一致。",
-      "usage1": "<lead>1. 创建机器人</lead> 并填写协议端地址",
-      "usage2": "<lead>2. 表单说明：</lead>",
-      "usageFieldApi": "• <field>协议端 HTTP 根地址</field>：如 http://127.0.0.1:8080",
-      "usageFieldToken": "• <field>access_token</field>：调用 /api 时的 Bearer（若协议端启用）",
-      "usageFieldSecret": "• <field>Webhook 密钥</field>：必填，与协议端推送 WebHook 时的 Bearer 一致",
-      "usage3": "<lead>3. 保存后</lead> 在协议端触发一条消息，检查控制台是否收到",
-      "usage4": "<lead>4. 绑定流程 / 触发器</lead> 即可自动回复（支持好友、群、临时会话 message_receive）"
+      "tip": "发消息使用 <lead>POST /api/send_private_message</lead> 与 <lead>send_group_message</lead>；HTTP 根地址为协议端根 URL（无尾斜杠），与 <portal>通信说明</portal> 一致。"
     },
     "wechat_mp": {
       "setupTitle": "接入微信公众平台",
@@ -875,15 +850,7 @@
       "step3ExampleUrl": "https://你的域名/api/webhook/wechat_mp/你的-bot-id",
       "step4Title": "步骤 4：保存并启用",
       "step4Body": "点击「提交」时，微信会向这个地址发一次校验请求。校验失败时，请核对 Token 和 EncodingAESKey 是否与机器人表单一致。",
-      "tip": "微信最多等 5 秒。5 秒内能完成的回复不需要额外权限；更慢的回复（例如大模型）和超过 2048 字节的长回复要通过客服消息接口补发，需要公众号有这个接口的权限，并把本站服务器的 IP 加入公众平台的 IP 白名单。",
-      "usage1": "<lead>1. 在本适配器下创建机器人</lead>",
-      "usage2": "<lead>2. 填写：</lead>",
-      "usageFieldAppId": "• <field>AppID</field>：基本配置中的开发者 ID",
-      "usageFieldSecret": "• <field>AppSecret</field>：用于获取 access_token，勿泄露",
-      "usageFieldToken": "• <field>服务器配置 Token</field>：与公众平台「服务器配置」Token 一致，用于签名校验",
-      "usageFieldEncodingAESKey": "• <field>EncodingAESKey</field>：安全/兼容模式填 43 位；明文模式留空",
-      "usage3": "<lead>3. 将上方 Webhook URL</lead> 填入公众平台并提交验证",
-      "usage4": "<lead>4. 保存后</lead> 在公众号会话发一条文字，检查触发器与流程是否执行"
+      "tip": "微信最多等 5 秒。5 秒内能完成的回复不需要额外权限；更慢的回复（例如大模型）和超过 2048 字节的长回复要通过客服消息接口补发，需要公众号有这个接口的权限，并把本站服务器的 IP 加入公众平台的 IP 白名单。"
     }
   },
   "AgentFormPage": {
@@ -993,18 +960,6 @@
     "confirmDeleteModel": "删除该预置模型？引用它的 Agent 将解除关联。",
     "alertDeleteFailed": "删除失败"
   },
-  "AdapterConfigForm": {
-    "cardAdapterInfo": "适配器信息",
-    "labelName": "名称",
-    "placeholderName": "适配器显示名称（可自定义）",
-    "labelDescription": "描述",
-    "placeholderDescription": "适配器用途或备注",
-    "cardBasic": "基本设置",
-    "enableTitle": "启用适配器",
-    "enableHint": "启用后可以接收该平台的 Webhook 事件",
-    "cardConfig": "适配器配置",
-    "saveConfig": "保存配置"
-  },
   "DiscordCommandCreator": {
     "labelBot": "选择 Bot",
     "labelCommandName": "命令名称",
@@ -1019,47 +974,10 @@
     "labelOptionsJson": "Options（JSON 数组，可留空）",
     "submitLoading": "提交中…",
     "submitCreate": "创建 Slash Command",
-    "requestFailed": "请求失败"
-  },
-  "BotHomeClient": {
-    "ariaMessages": "消息",
-    "ariaContacts": "联系人",
-    "ariaGroups": "群组",
-    "ariaSettings": "设置",
-    "navConversations": "会话",
-    "navContacts": "联系人",
-    "navGroups": "群组",
-    "navSettings": "设置",
-    "sectionGroupChats": "群聊",
-    "sectionContacts": "联系人",
-    "emptyConversations": "暂无会话",
-    "emptyContactsList": "暂无联系人",
-    "emptyGroupsList": "暂无群组",
-    "noChatSelected": "未选择会话",
-    "noMessages": "暂无消息",
-    "inputPlaceholder": "输入要发送的消息",
-    "sending": "发送中…",
-    "send": "发送",
-    "sideTitleGroup": "群聊信息",
-    "sideTitleSession": "会话信息",
-    "groupNoticeTitle": "群公告",
-    "groupNoticeSample": "（示例）这是一个群公告区域。",
-    "groupMembersTitle": "群聊成员",
-    "emptyMembers": "暂无成员",
-    "contactLine": "联系人：{name}",
-    "contactNoteSample": "（示例）这里可显示备注等信息。",
-    "selectConversationHint": "请选择会话",
-    "eventLogTitle": "事件日志",
-    "collapse": "收起",
-    "expand": "展开",
-    "refresh": "刷新",
-    "emptyLogs": "暂无日志",
-    "ariaEmoji": "表情",
-    "ariaScissors": "剪刀",
-    "ariaFile": "文件",
-    "ariaImage": "图片",
-    "ariaMail": "邮件",
-    "ariaVoice": "语音"
+    "requestFailed": "请求失败",
+    "pageTitle": "Discord 斜杠命令",
+    "pageDescription": "创建或更新斜杠命令。限定服务器的命令很快生效，全局命令可能要等几分钟。",
+    "noBots": "还没有 Discord 机器人，请先在「适配器」里添加。"
   },
   "Dashboard": {
     "users": {
@@ -1078,33 +996,16 @@
       "username": "用户名",
       "loginMethod": "登录方式",
       "loginCredentialsHint": "管理您的登录凭证",
-      "githubLinked": "已关联",
-      "githubNotLinked": "未关联",
-      "githubLinkedHint": "已绑定 GitHub。",
-      "githubNotLinkedHint": "未绑定；可点右侧按钮关联。",
-      "bindGithub": "绑定 GitHub",
-      "unlinkGithub": "解除绑定",
-      "googleLinked": "已关联",
-      "googleNotLinked": "未关联",
-      "googleLinkedHint": "已绑定 Google。",
-      "googleNotLinkedHint": "未绑定；可点右侧按钮关联。",
-      "bindGoogle": "绑定 Google",
-      "unlinkGoogle": "解除绑定",
-      "gitlabLinked": "已关联",
-      "gitlabNotLinked": "未关联",
-      "gitlabLinkedHint": "已绑定 GitLab。",
-      "gitlabNotLinkedHint": "未绑定；可点右侧按钮关联。",
-      "bindGitlab": "绑定 GitLab",
-      "unlinkGitlab": "解除绑定",
-      "profilehubLinked": "已关联",
-      "profilehubNotLinked": "未关联",
-      "profilehubLinkedHint": "已绑定 ProfileHub。",
-      "profilehubNotLinkedHint": "未绑定；可点右侧按钮关联。",
-      "bindProfilehub": "绑定 ProfileHub",
-      "unlinkProfilehub": "解除绑定",
       "passkeysTitle": "Passkey",
       "addPasskey": "添加 Passkey",
-      "noPasskeys": "尚未添加 Passkey"
+      "noPasskeys": "尚未添加 Passkey",
+      "linked": "已关联",
+      "notLinked": "未关联",
+      "bind": "关联",
+      "unlink": "解除关联",
+      "bindFailed": "关联失败，请重试",
+      "unlinkFailed": "解除关联失败，请重试",
+      "passkeyFailed": "添加 Passkey 失败，请重试"
     },
     "adapter": {
       "title": "适配器管理",
@@ -1225,14 +1126,41 @@
     },
     "schedule": {
       "title": "定时任务",
-      "description": "按 Cron 周期执行已有步骤流水线中的步骤序列（与事件路由共用同一套步骤类型）。需在环境中配置 CRON_TICK_SECRET，并由 Vercel Cron 等调度器定期请求 POST /api/internal/cron/tick（请求头 x-cron-tick-secret）。",
+      "description": "到时间自动执行一条步骤流水线，例如每天早上发一条通知。",
       "newTask": "新建定时任务",
-      "empty": "暂无定时任务。先准备好「步骤流水线」与「机器人」，再在此绑定 Cron 表达式。",
+      "empty": "暂无定时任务。先准备好步骤流水线和机器人，再来这里设置执行时间。",
       "badgeOn": "启用",
       "badgeOff": "停用",
       "jobLabel": "流水线：",
       "botLabel": "机器人：",
-      "lastRun": "上次运行：{datetime}"
+      "lastRun": "上次运行：<datetime></datetime>",
+      "editTask": "编辑定时任务",
+      "name": "名称",
+      "namePlaceholder": "例如：每天早上发日报",
+      "note": "说明（可选）",
+      "when": "执行时间",
+      "preset": {
+        "hourly": "每小时整点",
+        "daily": "每天 9:00",
+        "weekdays": "工作日 9:00",
+        "weekly": "每周一 9:00",
+        "monthly": "每月 1 日 9:00",
+        "custom": "自定义"
+      },
+      "timezone": "时区",
+      "cron": "Cron 表达式",
+      "cronHint": "依次是：分 时 日 月 周。例如 30 8 * * * 表示每天 8:30。",
+      "job": "步骤流水线",
+      "jobHint": "到时间执行的步骤。发消息的步骤要写明发给谁。没有合适的可以<link>新建步骤流水线</link>。",
+      "bot": "机器人",
+      "botHint": "由哪个机器人执行。没有的话先<link>添加机器人</link>。",
+      "enable": "启用",
+      "runs": "最近执行",
+      "refresh": "刷新",
+      "noRuns": "还没有执行过。",
+      "outcomeOk": "成功",
+      "outcomeError": "失败",
+      "outcomeOther": "执行中"
     },
     "job": {
       "title": "步骤流水线",
@@ -1241,8 +1169,7 @@
       "empty": "暂无步骤流水线",
       "createFirst": "创建第一条流水线",
       "stepCount": "步骤数：{count}",
-      "createdAt": "创建时间：{datetime}",
-      "updatedAt": "更新时间：{datetime}"
+      "updatedAt": "更新时间：<datetime></datetime>"
     },
     "jobEditor": {
       "editTitle": "编辑步骤流水线",
@@ -1385,182 +1312,6 @@
       "createNoticeFlow": "创建通知流程"
     }
   },
-  "Onboarding": {
-    "firstVisit": {
-      "titlePrefix": "新手引导 ·",
-      "dismissNever": "本机不再提示",
-      "openGuide": "打开板块引导"
-    },
-    "sections": {
-      "overview": {
-        "title": "概览",
-        "description": "控制台能做什么、各模块如何配合。"
-      },
-      "bot_access": {
-        "title": "机器人接入",
-        "description": "适配器、平台密钥与机器人实例，以及用「对话」试发消息。"
-      },
-      "automation": {
-        "title": "事件与自动化",
-        "description": "触发器、事件路由、步骤流水线与定时任务的关系与创建入口。"
-      },
-      "step_ref": {
-        "title": "编排参考",
-        "description": "步骤类型速查，便于设计 Job / 工具链。"
-      },
-      "llm_runtime": {
-        "title": "LLM · 对话体",
-        "description": "模型连接（厂商、密钥、预置模型）与 Agent 配置。"
-      },
-      "llm_assets": {
-        "title": "LLM · 提示词与工具",
-        "description": "Skills、Tools、MCP 服务与 Agent 的衔接方式。"
-      },
-      "rbac": {
-        "title": "系统与权限",
-        "description": "用户、角色与权限串；如何分配控制台能力。"
-      },
-      "profile": {
-        "title": "个人账户",
-        "description": "个人资料、访问令牌等与账号安全相关项。"
-      },
-      "platform_ext": {
-        "title": "平台扩展",
-        "description": "Discord 命令、QQ 等平台专属能力入口。"
-      }
-    },
-    "hub": {
-      "title": "新手引导 · 枢纽",
-      "subtitle": "按侧栏板块分步了解控制台。完成或跳过单板块仅影响进度展示；进入主控制台需点击下方「完成枢纽入门」。",
-      "pendingNone": "各板块均已处理",
-      "pendingSome": "尚有 {count} 个板块未标记完成/跳过",
-      "finishCta": "完成枢纽入门",
-      "finishedCta": "已进入控制台",
-      "statusDone": "已完成",
-      "statusSkipped": "已跳过",
-      "statusPending": "未开始",
-      "startSection": "开始本板块",
-      "noPermission": "当前账号权限不足"
-    },
-    "sectionClient": {
-      "errors": {
-        "patchProgress": "更新失败",
-        "noRolesCreate": "无 roles:create 权限",
-        "genericFail": "失败",
-        "noBotsCreate": "无 bots:create 权限",
-        "platformRequired": "请填写平台",
-        "configMustBeJson": "config 须为合法 JSON",
-        "noFlowsCreate": "无 flows:create 权限",
-        "needBotDraft": "请先在「机器人接入」创建机器人，或在本机已完成过（草稿丢失时去适配器页创建后再试）。",
-        "createJobFailed": "创建流水线失败",
-        "triggerFailed": "触发器失败",
-        "flowFailed": "Flow 失败",
-        "needAgentAndFlowPerms": "需要 agents:manage 与 flows:create 权限",
-        "needBotDraftShort": "需要机器人草稿：请先在「机器人接入」创建机器人。",
-        "selectPresetModel": "请选择预置模型",
-        "agentFailed": "Agent 失败",
-        "unknownAdapter": "所选适配器不可用，请刷新页面后重试",
-        "botFieldRequired": "请填写：{label}"
-      },
-      "defaults": {
-        "roleName": "协作者（示例）",
-        "botName": "我的第一个机器人",
-        "botFallbackName": "机器人"
-      },
-      "roleDescription": "由新手引导创建。",
-      "deniedDescription": "当前账号无权访问该板块引导。",
-      "backHub": "返回枢纽",
-      "backHubArrow": "← 枢纽",
-      "markComplete": "标记本板块完成",
-      "skipSection": "跳过本板块",
-      "overview": {
-        "cardTitle": "控制台地图",
-        "cardDescription": "机器人接入负责平台与 Bot 凭证；事件与自动化把「触发器 → 事件路由 → 步骤流水线/Agent」串起来；LLM 板块配置模型与工具链；系统与权限管理谁能进控制台。",
-        "hint": "建议按枢纽卡片顺序浏览；实操可在各业务页完成，再回到此处标记进度。"
-      },
-      "bot_access": {
-        "cardTitle": "适配器与机器人",
-        "cardDescription": "在适配器页填写平台级配置后，在此创建属于你的 Bot 实例；在「对话」里可试发消息。",
-        "openAdapter": "打开适配器",
-        "sandboxChat": "对话",
-        "placeholderPlatform": "平台 platform",
-        "placeholderDisplayName": "显示名称",
-        "labelAdapter": "适配器",
-        "labelBotName": "机器人显示名称",
-        "chooseAdapter": "选择平台…",
-        "adapterNotConfiguredHint": "该平台尚未在适配器页保存过配置；可先创建机器人。若需平台级设置，请先通过上方「打开适配器」完成。",
-        "noAdaptersHint": "未检测到已注册适配器，请确认后端已加载适配器模块。",
-        "createBotCta": "创建机器人并标记完成",
-        "draftHint": "若仅浏览文档，可直接点下方「标记完成」；清除草稿：",
-        "clearDraft": "清除本地机器人草稿"
-      },
-      "automation": {
-        "cardTitle": "事件与自动化",
-        "cardDescription": "四者关系：触发器筛选事件 → 事件路由决定交给 Agent 还是步骤流水线 → 流水线内为有序步骤；定时任务按 Cron 执行某条流水线。",
-        "tabTrigger": "触发器",
-        "tabFlow": "事件路由",
-        "tabJob": "步骤流水线",
-        "tabSchedule": "定时任务",
-        "triggerIntro": "触发器定义「在什么消息/通知上动手」。",
-        "openTrigger": "打开触发器",
-        "flowIntro": "事件路由绑定触发器与目标（一条或多条流水线，或 Agent）。",
-        "openFlow": "打开事件路由",
-        "jobIntro": "步骤流水线即有序步骤列表，可被多条路由或定时任务复用。",
-        "openJob": "打开步骤流水线",
-        "oneClickSample": "一键创建示例（流水线+触发器+路由）",
-        "scheduleIntro": "定时任务将 Cron 与已有步骤流水线、机器人绑定。",
-        "openSchedule": "打开定时任务"
-      },
-      "step_ref": {
-        "cardTitle": "步骤类型",
-        "cardDescription": "查阅各步骤适用场景，再回到流水线或工具链中编排。",
-        "openStepDoc": "打开步骤说明"
-      },
-      "llm_runtime": {
-        "cardTitle": "模型与 Agent",
-        "cardDescription": "先在模型连接配置厂商与预置模型，再创建 Agent；Flow 中可选择 Agent 目标。",
-        "linkVendors": "模型连接",
-        "linkAgents": "Agent",
-        "oneClickAgentFlow": "一键创建示例 Agent + Flow（关键词 onboarding-ai）"
-      },
-      "llm_assets": {
-        "cardTitle": "Skills / Tools / MCP",
-        "cardDescription": "提示词片段、OpenAI 风格工具定义、以及 MCP 服务接入。",
-        "linkMcp": "MCP 服务"
-      },
-      "rbac": {
-        "cardTitle": "用户与角色",
-        "cardDescription": "角色是权限的集合；用户可绑定多个角色。",
-        "linkUsers": "用户管理",
-        "linkRoles": "角色管理",
-        "placeholderRoleName": "角色名称",
-        "createSampleRole": "创建示例角色并标记完成"
-      },
-      "profile": {
-        "cardTitle": "个人账户",
-        "cardDescription": "资料、登录方式与访问令牌等。",
-        "openProfile": "打开个人设置"
-      },
-      "platform_ext": {
-        "cardTitle": "平台扩展",
-        "cardDescription": "各 IM 平台的附加能力入口。",
-        "linkDiscord": "Discord 命令",
-        "linkQq": "QQ 设置"
-      },
-      "api": {
-        "jobName": "新手引导 · 日志流水线",
-        "jobDescription": "示例步骤流水线",
-        "stepLogName": "记录日志",
-        "stepLogMessage": "新手引导流水线型事件路由已执行",
-        "triggerJobName": "新手引导 · 流水线触发器",
-        "flowJobName": "新手引导 · 流水线型路由",
-        "agentName": "新手引导 Agent",
-        "agentPrompt": "你是简洁友好的助手。",
-        "triggerAgentName": "新手引导 · Agent 触发器",
-        "flowAgentName": "新手引导 · Agent 型 Flow"
-      }
-    }
-  },
   "FlowTemplateHint": {
     "summary": "可用变量与 $'{'...'}' 插值说明",
     "liStepVars": "前文步骤变量：在各步骤「保存到变量」等字段里定义的名字，用点路径取子字段，例如 $'{'userInfo'}'、$'{'apiResult.data'}'。",
@@ -1585,7 +1336,10 @@
     "limitGroup": "群聊：主动消息每月 4 条；被动回复 5 分钟内有效，最多 5 次",
     "limitGuild": "频道：主动消息每天 20 条/子频道；被动回复 5 分钟内有效",
     "limitDeprecated": "主动消息于 2025/4/21 起已停止提供",
-    "openConsole": "前往 QQ 开放平台配置"
+    "openConsole": "前往 QQ 开放平台配置",
+    "pageTitle": "QQ 机器人设置",
+    "pageDescription": "查看回调地址和需要订阅的事件。",
+    "noBots": "还没有 QQ 机器人，请先在「适配器」里添加。"
   },
   "StepTypes": {
     "pageTitle": "步骤类型说明",
@@ -1647,6 +1401,162 @@
       "base64_decode": "Base64 转回 UTF-8 文本",
       "url_encode": "encodeURIComponent，拼查询参数或路径时常用",
       "url_decode": "decodeURIComponent，还原编码后的查询值"
+    }
+  },
+  "LlmAssetForms": {
+    "notFound": "未找到",
+    "newSkill": "新建技能",
+    "editSkill": "编辑技能",
+    "name": "名称 *",
+    "skillNameExample": "例如：订单查询说明",
+    "summary": "简介（可选）",
+    "summaryHint": "显示在列表里",
+    "skillContent": "技能正文 *",
+    "skillContentHint": "写给模型看的说明、规则和示例对话，会加进系统提示词",
+    "newMcp": "新建 MCP 服务",
+    "editMcp": "编辑 MCP 服务",
+    "mcpNameExample": "例如：订单系统",
+    "mcpUrlHint": "填写公网可以访问的 HTTP 地址",
+    "headers": "额外请求头（JSON，可选）",
+    "newTool": "新建工具",
+    "editTool": "编辑工具",
+    "toolHint": "「定义」告诉模型这个工具做什么、需要哪些参数；「实现步骤」是模型调用时实际执行的内容。",
+    "displayName": "显示名称 *",
+    "toolNameExample": "例如：查天气",
+    "definition": "定义（JSON，单个工具）*",
+    "definitionHint": "<code>function.name</code> 只能用英文字母、数字、下划线和短横线。",
+    "headersKeepHint": "例如 {example}。清空后保存会删除已存的请求头"
+  },
+  "BotPage": {
+    "notFound": "没有找到这个机器人",
+    "backToAdapters": "返回机器人列表",
+    "connection": "接通状态",
+    "editTitle": "编辑机器人：{name}"
+  },
+  "BotConnection": {
+    "where": {
+      "discord": "复制下面的地址，填到 Discord Developer Portal 应用页面的「Interactions Endpoint URL」，保存时 Discord 会当场核对。",
+      "qq": "复制下面的地址，填到 QQ 开放平台「开发设置」里的回调地址。",
+      "wechat_mp": "复制下面的地址，填到公众平台「服务器配置」的 URL，Token 和加解密密钥要与这里填的一致。",
+      "other": "复制下面的地址，填到平台的消息推送设置里。"
+    },
+    "copyAddress": "复制地址",
+    "checking": "正在查询",
+    "check": "重新检查",
+    "reconnect": "重新接通",
+    "checkFailed": "暂时查不到接通状态，请稍后再试",
+    "botDisabled": "机器人已停用，不会收到消息。",
+    "platformSays": "Telegram 返回：{detail}",
+    "pending": "还有 {count} 条消息等待送达",
+    "state": {
+      "connected": "已接通",
+      "not_connected": "未接通",
+      "elsewhere": "接到了别处",
+      "failing": "消息送达出错",
+      "unknown": "状态未知"
+    },
+    "hint": {
+      "connected": "Telegram 会把消息发到这里，现在就可以去聊天里试。",
+      "not_connected": "Telegram 还没有把消息发到这里，点「重新接通」即可。",
+      "elsewhere": "这个机器人的消息正发往另一个地址。重新接通后，那边将不再收到消息。",
+      "failing": "Telegram 最近一次送达消息失败。可以重新接通，仍然失败时请联系管理员。",
+      "unknown": "没能联系上 Telegram，请稍后再检查。"
+    }
+  },
+  "BotHomeClient": {
+    "tabChat": "聊天",
+    "tabLog": "运行记录",
+    "logHint": "最近 50 条收到的消息，以及流程有没有处理。",
+    "refresh": "刷新",
+    "loadFailed": "加载失败，请重试",
+    "sendFailed": "发送失败，请重试",
+    "backToList": "返回会话列表",
+    "noMessages": "暂无消息",
+    "inputPlaceholder": "输入要发送的消息",
+    "sending": "发送中",
+    "send": "发送",
+    "emptyPeers": "有人给机器人发消息后，会话会出现在这里。",
+    "section": {
+      "group": "群聊",
+      "contact": "私聊"
+    },
+    "selectPeer": "选择一个会话查看消息"
+  },
+  "RunLog": {
+    "empty": "还没有收到消息。",
+    "type": {
+      "message": "消息",
+      "request": "请求",
+      "notice": "通知"
+    },
+    "from": "来自 {id}",
+    "noMatch": "没有流程处理",
+    "done": "已处理",
+    "failed": "出错",
+    "deletedFlow": "流程已删除",
+    "seconds": "{value} 秒"
+  },
+  "Onboarding": {
+    "title": "让机器人开始自动回复",
+    "subtitle": "三步完成，几分钟就能用上。",
+    "skip": "跳过，直接进控制台",
+    "leaveFailed": "没有保存成功，请再试一次",
+    "readOnly": "你的账号只能查看，不能添加机器人。需要的话请联系管理员。",
+    "steps": {
+      "connect": "接入机器人",
+      "reply": "选回复方式",
+      "try": "试一试"
+    },
+    "connect": {
+      "title": "接入机器人",
+      "using": "机器人「{name}」已保存。",
+      "chooseAnother": "换一个机器人",
+      "next": "下一步",
+      "existing": "使用已有的机器人",
+      "orNew": "或者新接入一个",
+      "platform": "平台",
+      "howTo": "怎么取得 {platform} 的凭据？",
+      "more": "更多设置",
+      "name": "机器人名称",
+      "submit": "保存并接入",
+      "failed": "没有保存成功，请重试"
+    },
+    "reply": {
+      "title": "选回复方式",
+      "keyword": "收到什么消息时回复",
+      "keywordPlaceholder": "留空则回复所有消息",
+      "keywordHint": "填写关键词后，只回复包含它的消息。",
+      "keywordHintDiscord": "Discord 只会把斜杠命令发给机器人，先在「Discord 命令」页面创建命令，这里可以填命令名，例如 /help。",
+      "kindText": "固定内容",
+      "kindAi": "AI 回答",
+      "text": "回复内容",
+      "textPlaceholder": "例如：你好，客服在线时间是 9:00 到 18:00。",
+      "defaultPrompt": "你是一个友好的客服助手。用简短、清楚的话回答，不确定的事情直接说不知道。",
+      "model": "模型",
+      "newModel": "添加新的模型",
+      "bringKey": "AI 回答需要你自己的大模型密钥，费用由模型厂商向你收取。",
+      "vendor": "模型厂商",
+      "modelName": "模型名称",
+      "modelNamePlaceholder": "以厂商文档为准",
+      "apiBaseUrl": "接口地址",
+      "apiKey": "API 密钥",
+      "prompt": "告诉 AI 怎么回答",
+      "failed": "没有设置成功，请重试",
+      "sample": "你好",
+      "back": "上一步",
+      "submit": "保存",
+      "testingModel": "正在测试模型"
+    },
+    "try": {
+      "title": "试一试",
+      "sandboxHint": "在这里发一条消息，看看机器人会怎么回复。这里的消息不会发到聊天平台。",
+      "message": "输入消息",
+      "send": "发送",
+      "waiting": "等待回复",
+      "failed": "没有收到回复，请重试",
+      "noReply": "机器人没有回复这条消息。",
+      "realTitle": "再到真实的聊天里试一次",
+      "finish": "完成，进入控制台"
     }
   }
 }

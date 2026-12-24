@@ -5,68 +5,21 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
-import { readApiErrorMessage, API_WIRE_VERSION } from '@/lib/http/api-wire-error';
-import { parseSandboxSseBlock, SANDBOX_SSE_EVENTS } from '@/lib/sandbox/sandbox-chat-wire';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { runSandboxMessage } from '@/lib/sandbox/sandbox-client';
 import { ArrowUp, Bot, Copy, MessageSquarePlus, Search } from 'lucide-react';
 import { cn } from '@/lib/shared/utils';
 
 type ChatMsg =
   | { role: 'user'; text: string; at: number }
-  | { role: 'bot'; text: string; at: number; target?: string }
+  | { role: 'bot'; text: string; at: number }
   | { role: 'system'; text: string; at: number };
-
-type ApiResult = {
-  traceId: string;
-  outbound: Array<{
-    at: number;
-    target: { type: string; userId?: string; groupId?: string };
-    text: string;
-    success: boolean;
-  }>;
-  flowResults: Array<{
-    flowId: string;
-    matched: boolean;
-    executed: boolean;
-    duration: number;
-    error?: string;
-  }>;
-};
-
-function asApiResult(p: Record<string, unknown>): ApiResult | null {
-  if (typeof p.traceId !== 'string') return null;
-  if (!Array.isArray(p.outbound) || !Array.isArray(p.flowResults)) return null;
-  return {
-    traceId: p.traceId,
-    outbound: p.outbound as ApiResult['outbound'],
-    flowResults: p.flowResults as ApiResult['flowResults'],
-  };
-}
-
-async function consumeSandboxSse(
-  response: Response,
-  onFrame: (args: { event: string | null; payload: Record<string, unknown> }) => void,
-  noBodyMessage: string,
-): Promise<void> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error(noBodyMessage);
-  const decoder = new TextDecoder();
-  let buffer = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    for (;;) {
-      const sep = buffer.indexOf('\n\n');
-      if (sep < 0) break;
-      const block = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      const { event, payload } = parseSandboxSseBlock(block);
-      if (payload) {
-        onFrame({ event, payload });
-      }
-    }
-  }
-}
 
 function initialsFromLabel(label: string): string {
   const parts = label.trim().split(/\s+/).filter(Boolean);
@@ -75,11 +28,21 @@ function initialsFromLabel(label: string): string {
   return label.slice(0, 2).toUpperCase() || '?';
 }
 
-export function SandboxChatClient({ userDisplayName }: { userDisplayName: string }) {
+/** 下拉框的值不能为空，用它表示不指定机器人 */
+const NO_BOT = 'none';
+
+export function SandboxChatClient({
+  userDisplayName,
+  bots,
+}: {
+  userDisplayName: string;
+  bots: { id: string; name: string }[];
+}) {
   const t = useTranslations('SandboxChat');
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [botId, setBotId] = useState(bots[0]?.id ?? NO_BOT);
   const [searchQuery, setSearchQuery] = useState('');
   /** 与 Tailwind `md` 一致：仅 ≥768px 时启用搜索过滤（手机端不展示搜索框） */
   const [searchFilterEnabled, setSearchFilterEnabled] = useState(false);
@@ -101,33 +64,6 @@ export function SandboxChatClient({ userDisplayName }: { userDisplayName: string
   const append = useCallback((m: ChatMsg) => {
     setMessages((prev) => [...prev, m]);
   }, []);
-
-  const appendFlowResultMessages = useCallback(
-    (add: (m: ChatMsg) => void, r: ApiResult) => {
-      const targetLabel = (o: ApiResult['outbound'][0]) =>
-        o.target.type === 'group'
-          ? t('targetGroup', { id: o.target.groupId ?? '?' })
-          : t('targetPrivate', { id: o.target.userId ?? '?' });
-
-      if (r.outbound.length === 0) {
-        add({
-          role: 'system',
-          text: t('noOutbound', { traceId: r.traceId }),
-          at: Date.now(),
-        });
-      } else {
-        for (const o of r.outbound) {
-          add({
-            role: 'bot',
-            text: o.text || t('nonPlainText'),
-            at: o.at,
-            target: targetLabel(o),
-          });
-        }
-      }
-    },
-    [t],
-  );
 
   const newChat = useCallback(() => {
     if (sending) return;
@@ -160,78 +96,22 @@ export function SandboxChatClient({ userDisplayName }: { userDisplayName: string
     append({ role: 'user', text: content, at: Date.now() });
     setInput('');
     try {
-      const r = await fetch('/api/chat/sandbox', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify({
-          schemaVersion: API_WIRE_VERSION,
-          message: { type: 'text', content },
-          meta: { clientRequestId: crypto.randomUUID() },
-        }),
+      const reply = await runSandboxMessage(content, botId === NO_BOT ? undefined : botId, {
+        networkError: t('networkError'),
+        unknownError: t('unknownError'),
       });
-      const ct = r.headers.get('content-type') ?? '';
-
-      if (!r.ok) {
-        if (ct.includes('application/json')) {
-          try {
-            const data: unknown = await r.json();
-            const msg = readApiErrorMessage(data) ?? `HTTP ${r.status}`;
-            append({ role: 'system', text: `${t('errorPrefix')}${msg}`, at: Date.now() });
-          } catch {
-            append({ role: 'system', text: `${t('errorPrefix')}HTTP ${r.status}`, at: Date.now() });
-          }
-        } else {
-          append({ role: 'system', text: `${t('errorPrefix')}HTTP ${r.status}`, at: Date.now() });
-        }
-        return;
+      for (const o of reply.outbound) {
+        append({ role: 'bot', text: o.text || t('nonPlainText'), at: o.at });
       }
-
-      if (!ct.includes('text/event-stream')) {
-        append({
-          role: 'system',
-          text: t('errExpectedSse', {
-            contentType: ct || t('contentTypeEmpty'),
-          }),
-          at: Date.now(),
-        });
-        return;
+      for (const error of reply.errors) {
+        append({ role: 'system', text: `${t('errorPrefix')}${error}`, at: Date.now() });
       }
-
-      let terminal: 'result' | 'error' | 'none' = 'none';
-      await consumeSandboxSse(
-        r,
-        ({ event, payload }) => {
-          const ev = event ?? '';
-          if (ev === SANDBOX_SSE_EVENTS.START) {
-            return;
-          }
-          if (ev === SANDBOX_SSE_EVENTS.RESULT) {
-            const res = asApiResult(payload);
-            if (res) {
-              terminal = 'result';
-              appendFlowResultMessages(append, res);
-            }
-            return;
-          }
-          if (ev === SANDBOX_SSE_EVENTS.ERROR) {
-            terminal = 'error';
-            const code = typeof payload.code === 'string' ? `[${payload.code}] ` : '';
-            const message =
-              typeof payload.message === 'string' ? payload.message : t('unknownError');
-            append({ role: 'system', text: `${t('errorPrefix')}${code}${message}`, at: Date.now() });
-            return;
-          }
-        },
-        t('networkError'),
-      );
-      if (terminal === 'none') {
-        append({ role: 'system', text: t('streamNoTerminal'), at: Date.now() });
+      if (reply.outbound.length === 0 && reply.errors.length === 0) {
+        append({ role: 'system', text: t(reply.matched ? 'noOutbound' : 'noMatch'), at: Date.now() });
       }
-    } catch {
-      append({ role: 'system', text: t('networkError'), at: Date.now() });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : t('unknownError');
+      append({ role: 'system', text: `${t('errorPrefix')}${reason}`, at: Date.now() });
     } finally {
       setSending(false);
       requestAnimationFrame(() => textareaRef.current?.focus());
@@ -304,6 +184,21 @@ export function SandboxChatClient({ userDisplayName }: { userDisplayName: string
               {sending ? t('statusSending') : t('statusReady')}
             </p>
           </div>
+          {bots.length > 0 ? (
+            <Select value={botId} onValueChange={setBotId} disabled={sending}>
+              <SelectTrigger className="h-9 w-40 shrink-0 sm:w-56" aria-label={t('botLabel')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {bots.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+                <SelectItem value={NO_BOT}>{t('noBot')}</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : null}
         </header>
 
         <div className="relative min-h-0 flex-1 bg-gradient-to-b from-background/40 to-muted/15">

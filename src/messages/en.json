@@ -25,7 +25,8 @@
       "INVALID_MESSAGE_CONTENT": "message.content must be a string",
       "EMPTY_MESSAGE": "message.content cannot be empty",
       "INVALID_META_NOT_OBJECT": "meta must be an object",
-      "INVALID_META_CLIENT_REQUEST_ID": "meta.clientRequestId must be a string"
+      "INVALID_META_CLIENT_REQUEST_ID": "meta.clientRequestId must be a string",
+      "INVALID_META_BOT_ID": "meta.botId must be a string"
     },
     "tooManyRequests": "Too many requests. Try again in a minute.",
     "botDisabled": "This bot is turned off. Turn it on first.",
@@ -42,6 +43,22 @@
       "ownRoles": "You cannot change your own roles, or disable or delete yourself",
       "lastSuperAdmin": "At least one active super admin is required",
       "systemRole": "Built-in roles cannot be changed or deleted. Create a new role instead."
+    },
+    "quickStart": {
+      "invalid": "Fill in every required field and check the API address",
+      "notOwner": "You can only set up replies for your own bots",
+      "catchAllExists": "The flow \"{name}\" already replies to every message this bot receives. Turn it off first, or enter a keyword",
+      "modelMissing": "That model no longer exists. Refresh and try again",
+      "modelFailed": "The model did not answer. Check the API address, key and model name. The service returned: {reason}",
+      "failed": "Setup failed and the changes were undone. Try again",
+      "keywordName": "{bot}: keyword \"{keyword}\"",
+      "allName": "{bot}: auto reply"
+    },
+    "schedule": {
+      "invalidCron": "The schedule is not valid: {reason}",
+      "jobMissing": "That step pipeline does not exist",
+      "botMissing": "That bot does not exist or is turned off",
+      "incomplete": "Fill in the name, schedule, step pipeline and bot"
     }
   },
   "Common": {
@@ -53,7 +70,9 @@
     "themeDark": "Dark",
     "themeSystem": "System",
     "localeZh": "中文",
-    "localeEn": "English"
+    "localeEn": "English",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "Sponsor": {
     "supportProject": "Sponsor the project",
@@ -96,8 +115,6 @@
     "selectAll": "Select all",
     "deselectAll": "Clear selection",
     "editConfig": "Edit settings",
-    "copyWebhookUrl": "Copy webhook URL",
-    "viewChat": "Open chat",
     "jsonInvalid": "Must be valid JSON",
     "yes": "Yes",
     "no": "No",
@@ -157,7 +174,6 @@
     "triggerCountBadge": "Triggers: {count}",
     "jobCountBadge": "Pipelines: {count}",
     "agentUnset": "Not set",
-    "alwaysMatch": "always",
     "badgeEnabledShort": "On",
     "badgeDisabledShort": "Off",
     "flowTargetAgent": "Bound Agent",
@@ -198,7 +214,9 @@
     "fieldRoleDescription": "Description",
     "placeholderRoleDescription": "Description (optional)",
     "fieldPermissions": "Permissions",
-    "none": "None"
+    "none": "None",
+    "openBot": "Open",
+    "readOnly": "Preset, read-only"
   },
   "DashboardLayout": {
     "openMenu": "Open navigation menu",
@@ -224,7 +242,7 @@
     "navDashboard": "Dashboard",
     "navOnboarding": "Getting started",
     "navAdapter": "Adapters",
-    "navChat": "Chat",
+    "navChat": "Try it",
     "navTrigger": "Triggers",
     "navFlow": "Event routing",
     "navJob": "Step pipelines",
@@ -254,7 +272,7 @@
     "satori": "Satori",
     "milky": "Milky",
     "wechat_mp": "WeChat Official Account",
-    "chat": "Chat",
+    "chat": "Try it",
     "step": "Step types",
     "agents": "Agents",
     "users": "Users",
@@ -272,7 +290,15 @@
     "auth": "Auth",
     "platform": "Platform",
     "billing": "Plans",
-    "dashboard": "Dashboard"
+    "dashboard": "Dashboard",
+    "telegram": "Telegram",
+    "message": "Messages",
+    "request": "Requests",
+    "notice": "Notices",
+    "commands": "Slash commands",
+    "new": "New",
+    "edit": "Edit",
+    "detail": "Details"
   },
   "UnauthorizedPage": {
     "title": "Access denied",
@@ -281,7 +307,7 @@
   },
   "DashboardPage": {
     "title": "Dashboard",
-    "subtitle": "Roll-up of bots, flows, and automation you own—jump into each module from the cards. Charts and run-level reports can grow here over time.",
+    "subtitle": "See how your bots are doing and manage your automations.",
     "statsHeading": "Resource counts",
     "cardLink": "Open",
     "cardBotsTitle": "Bots",
@@ -301,13 +327,7 @@
     "cardSchedulesSub": "{on} enabled · {total} total",
     "cardAgentsTitle": "LLM agents",
     "cardAgentsDesc": "Model agents you configured",
-    "healthTitle": "Enablement snapshot",
-    "healthDesc": "Share of resources switched on—spot configs that are still off.",
-    "healthFlows": "Event routing",
-    "healthTriggers": "Triggers",
-    "healthBots": "Bots",
-    "healthSchedules": "Schedules",
-    "quickSandbox": "Chat",
+    "quickSandbox": "Try it",
     "quickDocs": "Documentation",
     "quickOnboarding": "Getting started",
     "serverOverview": {
@@ -352,7 +372,13 @@
         "sqlite": "SQLite",
         "mysql": "MySQL"
       }
-    }
+    },
+    "startTitle": "Connect your first bot",
+    "startDesc": "Three steps to automatic replies: connect a bot, choose how it replies, try it.",
+    "startCta": "Start",
+    "activityTitle": "Recent activity",
+    "activityDesc": "Messages your bots received and whether a flow handled them.",
+    "activityFailed": "Recent activity is unavailable right now. Refresh later."
   },
   "HomePage": {
     "title": "Serverless Bot",
@@ -448,28 +474,25 @@
     "searchNoResults": "No messages match your search.",
     "sessionTitle": "This chat",
     "sessionPreviewEmpty": "No messages yet",
-    "headerTitle": "Chat",
-    "emptyThread": "No messages yet. Send one to run your message triggers and flows—they’ll answer here.",
+    "headerTitle": "Try it",
+    "emptyThread": "Try your flows here. Messages are not sent to any chat platform.",
     "assistantTitle": "Assistant",
     "copyMessage": "Copy",
     "composerPlaceholder": "Write a message…",
-    "targetGroup": "Group {id}",
-    "targetPrivate": "DM {id}",
-    "noOutbound": "No reply was sent for this message.",
+    "noOutbound": "The flow ran but sent no reply.",
     "nonPlainText": "(Non-text content)",
     "errorPrefix": "Something went wrong: ",
-    "errExpectedSse": "Unexpected response format ({contentType}).",
-    "contentTypeEmpty": "(empty)",
     "unknownError": "Unknown error",
-    "streamNoTerminal": "The response was incomplete.",
     "networkError": "Network error",
     "title": "Chat",
     "statusSending": "Sending…",
     "statusReady": "Online",
     "clearHistory": "Clear",
-    "botLabel": "Bot",
+    "botLabel": "Try as this bot",
     "inputPlaceholder": "Type a message…",
-    "send": "Send"
+    "send": "Send",
+    "noBot": "No specific bot",
+    "noMatch": "No flow matched this message. Check the trigger keyword and which bots it applies to."
   },
   "SignInPage": {
     "title": "Sign in",
@@ -717,9 +740,8 @@
     "signingOut": "Signing out…"
   },
   "AdapterSetupGuide": {
-    "title": "🚀 Quick start",
+    "title": "How to connect",
     "description": "Get credentials from the platform and wire them into bots below.",
-    "usageSectionTitle": "How to use in this app",
     "tipScreenReader": "Tip",
     "warnScreenReader": "Notice",
     "tabsAriaLabel": "Choose a platform to see setup steps",
@@ -737,13 +759,7 @@
       "step3Body": "BotFather returns your bot token, e.g. <code>123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11</code>.",
       "step4Title": "Step 4: Paste the token and save",
       "step4Body": "Paste the token when you create the bot, then save. The token is checked and Telegram is told to send messages here automatically, so there is no webhook to set up.",
-      "tip": "Keep your bot token secret—do not share it publicly.",
-      "usage1": "<lead>1. Copy the bot token</lead> from BotFather",
-      "usage2": "<lead>2. Click the “Telegram” adapter card</lead> below",
-      "usage3": "<lead>3. Click “View bot”</lead>",
-      "usage4": "<lead>4. Paste the token</lead> into the “Bot Token” field",
-      "usage5": "<lead>5. Click “Save” or “Enable”</lead>",
-      "usage6": "<lead>6. Done! Send your bot a message in Telegram to try it</lead>"
+      "tip": "Keep your bot token secret—do not share it publicly."
     },
     "discord": {
       "getCredentialsTitle": "Get Discord Bot Token and Public Key",
@@ -760,15 +776,7 @@
       "step5After": ").",
       "step6Title": "Optional: Invite the bot to a server",
       "step6Body": "Under “OAuth2” → “URL Generator”, select <code>bot</code> and the scopes you need, then use the URL to invite the bot.",
-      "tip": "Bot Token and Public Key are sensitive—do not hard-code or leak them.",
-      "usage1": "<lead>1. Copy Bot Token and Public Key</lead> from the Developer Portal",
-      "usage2": "<lead>2. Click the “Discord” adapter card</lead> below",
-      "usage3": "<lead>3. Click “View bot”</lead>",
-      "usage4": "<lead>4. In the form, fill in:</lead>",
-      "usage4BotToken": "• <field>Bot Token</field>: paste your Discord bot token",
-      "usage4PublicKey": "• <field>Public Key</field>: paste your public key",
-      "usage5": "<lead>5. Click “Save” or “Enable”</lead>",
-      "usage6": "<lead>6. Done</lead>—you can now receive Discord events"
+      "tip": "Bot Token and Public Key are sensitive—do not hard-code or leak them."
     },
     "qq": {
       "getCredentialsTitle": "Get QQ bot AppID and AppSecret",
@@ -790,16 +798,7 @@
       "tip": "AppSecret is used for signature verification—keep it private. After you set the callback, QQ sends a verification request; the app handles it automatically.",
       "warnTitle": "QQ bots have message sending limits:",
       "warnPassive": "Passive replies: within 5 minutes of a message, up to 5 replies",
-      "warnActive": "Active pushes: only after the user has triggered interaction",
-      "usage1": "<lead>1. Copy AppID and AppSecret</lead> from the open platform",
-      "usage2": "<lead>2. Click the “QQ” adapter card</lead> below",
-      "usage3": "<lead>3. Click “View bot”</lead>",
-      "usage4": "<lead>4. In the form, fill in:</lead>",
-      "usage4AppId": "• <field>AppID</field>: paste your QQ bot AppID",
-      "usage4Secret": "• <field>AppSecret</field>: paste your AppSecret",
-      "usage5": "<lead>5. Click “Save” or “Enable”</lead>",
-      "usage6": "<lead>6. Copy the generated Webhook URL</lead> into the QQ open platform",
-      "usage7": "<lead>7. Done</lead>—you can now receive QQ events"
+      "warnActive": "Active pushes: only after the user has triggered interaction"
     },
     "onebot11": {
       "setupTitle": "Connect via OneBot 11 (HTTP)",
@@ -812,15 +811,7 @@
       "step3ExampleUrl": "https://your-domain.com/api/webhook/onebot11/your-bot-id",
       "step4Title": "Step 4: Webhook secret (required)",
       "step4Body": "Set a token / secret for HTTP reporting on the client and enter the same value as “Webhook secret” in the bot form. It is checked with the standard X-Signature header; the X-OneBot-Secret header also works. Events are rejected if the secret is missing or different.",
-      "tip": "HTTP API base URL is where send_private_msg / send_group_msg live—often the same host as your bridge’s HTTP API port.",
-      "usage1": "<lead>1. Create a bot</lead> under this adapter",
-      "usage2": "<lead>2. Fill in</lead> the HTTP API base URL (and token if enabled on the bridge)",
-      "usage3": "<lead>3. Authentication:</lead>",
-      "usageFieldApi": "• <field>HTTP API 根地址</field>: e.g. http://127.0.0.1:5700",
-      "usageFieldToken": "• <field>API Token</field>: must match the bridge Authorization if required",
-      "usageFieldSecret": "• <field>Webhook secret</field>: required, same as the token / secret on the reporting side",
-      "usage4": "<lead>4. Copy the webhook URL</lead> into your bridge’s event/report configuration",
-      "usage5": "<lead>5. Save and test</lead>—send a message through the bridge and watch triggers fire"
+      "tip": "HTTP API base URL is where send_private_msg / send_group_msg live—often the same host as your bridge’s HTTP API port."
     },
     "satori": {
       "setupTitle": "Connect via Satori (HTTP Webhook)",
@@ -833,16 +824,7 @@
       "step3ExampleUrl": "https://your-domain.com/api/webhook/satori/your-bot-id",
       "step4Title": "Step 4: Reverse auth (required)",
       "step4Body": "Configure the SDK to send Authorization: Bearer with a token, and enter the same token as “Webhook secret” here. Events are rejected if it is missing or different.",
-      "tip": "Sending messages uses the SDK HTTP API (e.g. message.create). Set the API base URL plus Satori-Platform and Satori-User-ID headers to match the logged-in bot.",
-      "usage1": "<lead>1. Create a bot</lead> under this adapter",
-      "usage2": "<lead>2. Fill in:</lead>",
-      "usageFieldApi": "• <field>SDK HTTP base URL</field>: e.g. http://127.0.0.1:5140",
-      "usageFieldPlatform": "• <field>Satori-Platform</field>: matches the bridge login (e.g. qq)",
-      "usageFieldUserId": "• <field>Satori-User-ID</field>: the bot’s user id on that platform",
-      "usageFieldToken": "• <field>API Token</field>: Bearer for /v1 RPC when the SDK requires it",
-      "usageFieldSecret": "• <field>Webhook secret</field>: required, the Bearer the SDK sends to this app",
-      "usage3": "<lead>3. Register the webhook URL</lead> in the Satori SDK and save",
-      "usage4": "<lead>4. Test</lead>—send a message and verify flows run"
+      "tip": "Sending messages uses the SDK HTTP API (e.g. message.create). Set the API base URL plus Satori-Platform and Satori-User-ID headers to match the logged-in bot."
     },
     "milky": {
       "setupTitle": "Connect via Milky (QQ)",
@@ -855,14 +837,7 @@
       "step3ExampleUrl": "https://your-domain.com/api/webhook/milky/your-bot-id",
       "step4Title": "Step 4: Auth (required)",
       "step4Body": "Set an access_token for WebHook POSTs on the server and enter the same value as “Webhook secret”; requests carry <lead>Authorization: Bearer …</lead>. Events are rejected if it is missing or different. Use the “access_token” field for outbound /api calls.",
-      "tip": "Outbound calls use <lead>POST /api/send_private_message</lead> and <lead>send_group_message</lead>. Base URL is the server root (no trailing slash), per the <portal>communication guide</portal>.",
-      "usage1": "<lead>1. Create a bot</lead> and set the server base URL",
-      "usage2": "<lead>2. Form fields:</lead>",
-      "usageFieldApi": "• <field>Protocol HTTP base URL</field>: e.g. http://127.0.0.1:8080",
-      "usageFieldToken": "• <field>access_token</field>: Bearer for /api when the server requires it",
-      "usageFieldSecret": "• <field>Webhook secret</field>: required, the Bearer the server sends to this app",
-      "usage3": "<lead>3. After saving</lead>, trigger a message and check the console",
-      "usage4": "<lead>4. Wire triggers / flows</lead> for auto-replies (friend, group, temp message_receive)"
+      "tip": "Outbound calls use <lead>POST /api/send_private_message</lead> and <lead>send_group_message</lead>. Base URL is the server root (no trailing slash), per the <portal>communication guide</portal>."
     },
     "wechat_mp": {
       "setupTitle": "Connect a WeChat Official Account",
@@ -875,15 +850,7 @@
       "step3ExampleUrl": "https://your-domain.com/api/webhook/wechat_mp/your-bot-id",
       "step4Title": "Step 4: Save and enable",
       "step4Body": "When you submit, WeChat sends one check request to this address. If it fails, make sure the Token and EncodingAESKey match the bot form.",
-      "tip": "WeChat waits at most 5 seconds. Replies finished in time need no extra permission. Slower replies (such as AI answers) and replies over 2048 bytes are sent through the customer service message API, which your account must have access to, and this server’s IP must be on your account’s IP allowlist.",
-      "usage1": "<lead>1. Create a bot</lead> under this adapter",
-      "usage2": "<lead>2. Fill in:</lead>",
-      "usageFieldAppId": "• <field>AppID</field>: from Basic configuration",
-      "usageFieldSecret": "• <field>AppSecret</field>: for access_token; keep secret",
-      "usageFieldToken": "• <field>Server config Token</field>: same as MP “Server configuration” for signature checks",
-      "usageFieldEncodingAESKey": "• <field>EncodingAESKey</field>: 43 chars for secure/compatible; leave empty for plain only",
-      "usage3": "<lead>3. Paste the webhook URL</lead> into the MP console and complete verification",
-      "usage4": "<lead>4. Test</lead>—send a text in the chat and confirm triggers and flows"
+      "tip": "WeChat waits at most 5 seconds. Replies finished in time need no extra permission. Slower replies (such as AI answers) and replies over 2048 bytes are sent through the customer service message API, which your account must have access to, and this server’s IP must be on your account’s IP allowlist."
     }
   },
   "AgentFormPage": {
@@ -993,18 +960,6 @@
     "confirmDeleteModel": "Delete this preset model? Agents using it will be unlinked.",
     "alertDeleteFailed": "Delete failed"
   },
-  "AdapterConfigForm": {
-    "cardAdapterInfo": "Adapter details",
-    "labelName": "Name",
-    "placeholderName": "Display name (customizable)",
-    "labelDescription": "Description",
-    "placeholderDescription": "Purpose or notes",
-    "cardBasic": "Basics",
-    "enableTitle": "Enable adapter",
-    "enableHint": "When enabled, webhook events for this platform are accepted",
-    "cardConfig": "Adapter configuration",
-    "saveConfig": "Save configuration"
-  },
   "DiscordCommandCreator": {
     "labelBot": "Bot",
     "labelCommandName": "Command name",
@@ -1019,47 +974,10 @@
     "labelOptionsJson": "Options (JSON array, optional)",
     "submitLoading": "Submitting…",
     "submitCreate": "Create slash command",
-    "requestFailed": "Request failed"
-  },
-  "BotHomeClient": {
-    "ariaMessages": "Messages",
-    "ariaContacts": "Contacts",
-    "ariaGroups": "Groups",
-    "ariaSettings": "Settings",
-    "navConversations": "Chats",
-    "navContacts": "Contacts",
-    "navGroups": "Groups",
-    "navSettings": "Settings",
-    "sectionGroupChats": "Group chats",
-    "sectionContacts": "Contacts",
-    "emptyConversations": "No conversations yet",
-    "emptyContactsList": "No contacts",
-    "emptyGroupsList": "No groups",
-    "noChatSelected": "No chat selected",
-    "noMessages": "No messages yet",
-    "inputPlaceholder": "Type a message",
-    "sending": "Sending…",
-    "send": "Send",
-    "sideTitleGroup": "Group info",
-    "sideTitleSession": "Chat info",
-    "groupNoticeTitle": "Group notice",
-    "groupNoticeSample": "(Sample) Group notice area.",
-    "groupMembersTitle": "Members",
-    "emptyMembers": "No members",
-    "contactLine": "Contact: {name}",
-    "contactNoteSample": "(Sample) Notes could appear here.",
-    "selectConversationHint": "Select a conversation",
-    "eventLogTitle": "Event log",
-    "collapse": "Collapse",
-    "expand": "Expand",
-    "refresh": "Refresh",
-    "emptyLogs": "No logs",
-    "ariaEmoji": "Emoji",
-    "ariaScissors": "Scissors",
-    "ariaFile": "File",
-    "ariaImage": "Image",
-    "ariaMail": "Mail",
-    "ariaVoice": "Voice"
+    "requestFailed": "Request failed",
+    "pageTitle": "Discord slash commands",
+    "pageDescription": "Create or update slash commands. Server commands take effect quickly. Global ones can take a few minutes.",
+    "noBots": "No Discord bots yet. Add one under Adapters first."
   },
   "Dashboard": {
     "users": {
@@ -1078,33 +996,16 @@
       "username": "Username",
       "loginMethod": "Sign-in methods",
       "loginCredentialsHint": "How you access the console",
-      "githubLinked": "Linked",
-      "githubNotLinked": "Not linked",
-      "githubLinkedHint": "GitHub linked.",
-      "githubNotLinkedHint": "Not linked — use the button to link.",
-      "bindGithub": "Link GitHub",
-      "unlinkGithub": "Unlink",
-      "googleLinked": "Linked",
-      "googleNotLinked": "Not linked",
-      "googleLinkedHint": "Google linked.",
-      "googleNotLinkedHint": "Not linked — use the button to link.",
-      "bindGoogle": "Link Google",
-      "unlinkGoogle": "Unlink",
-      "gitlabLinked": "Linked",
-      "gitlabNotLinked": "Not linked",
-      "gitlabLinkedHint": "GitLab linked.",
-      "gitlabNotLinkedHint": "Not linked — use the button to link.",
-      "bindGitlab": "Link GitLab",
-      "unlinkGitlab": "Unlink",
-      "profilehubLinked": "Linked",
-      "profilehubNotLinked": "Not linked",
-      "profilehubLinkedHint": "ProfileHub is linked.",
-      "profilehubNotLinkedHint": "Not linked. Use the button to link it.",
-      "bindProfilehub": "Link ProfileHub",
-      "unlinkProfilehub": "Unlink",
       "passkeysTitle": "Passkeys",
       "addPasskey": "Add passkey",
-      "noPasskeys": "No passkeys yet"
+      "noPasskeys": "No passkeys yet",
+      "linked": "Linked",
+      "notLinked": "Not linked",
+      "bind": "Link",
+      "unlink": "Unlink",
+      "bindFailed": "Could not link. Try again",
+      "unlinkFailed": "Could not unlink. Try again",
+      "passkeyFailed": "Could not add the passkey. Try again"
     },
     "adapter": {
       "title": "Adapters",
@@ -1225,14 +1126,41 @@
     },
     "schedule": {
       "title": "Scheduled tasks",
-      "description": "Run a step pipeline on a Cron schedule (same step types as event routing). Set CRON_TICK_SECRET and call POST /api/internal/cron/tick on a schedule (header x-cron-tick-secret).",
+      "description": "Run a step pipeline at set times, such as sending a notice every morning.",
       "newTask": "New scheduled task",
-      "empty": "No tasks yet. Prepare a step pipeline and a bot, then bind a Cron expression here.",
+      "empty": "No scheduled tasks yet. Prepare a step pipeline and a bot, then set a time here.",
       "badgeOn": "On",
       "badgeOff": "Off",
       "jobLabel": "Pipeline:",
       "botLabel": "Bot:",
-      "lastRun": "Last run: {datetime}"
+      "lastRun": "Last run: <datetime></datetime>",
+      "editTask": "Edit scheduled task",
+      "name": "Name",
+      "namePlaceholder": "e.g. Morning report",
+      "note": "Description (optional)",
+      "when": "When",
+      "preset": {
+        "hourly": "Every hour",
+        "daily": "Every day at 9:00",
+        "weekdays": "Weekdays at 9:00",
+        "weekly": "Mondays at 9:00",
+        "monthly": "1st of each month at 9:00",
+        "custom": "Custom"
+      },
+      "timezone": "Time zone",
+      "cron": "Cron expression",
+      "cronHint": "In order: minute, hour, day, month, weekday. For example, 30 8 * * * means 8:30 every day.",
+      "job": "Step pipeline",
+      "jobHint": "The steps to run. Steps that send messages must say who to send to. You can <link>create a step pipeline</link>.",
+      "bot": "Bot",
+      "botHint": "The bot that runs the steps. If you have none, <link>add a bot</link>.",
+      "enable": "Enabled",
+      "runs": "Recent runs",
+      "refresh": "Refresh",
+      "noRuns": "Has not run yet.",
+      "outcomeOk": "Succeeded",
+      "outcomeError": "Failed",
+      "outcomeOther": "Running"
     },
     "job": {
       "title": "Step pipelines",
@@ -1241,8 +1169,7 @@
       "empty": "No step pipelines yet",
       "createFirst": "Create the first pipeline",
       "stepCount": "Steps: {count}",
-      "createdAt": "Created: {datetime}",
-      "updatedAt": "Updated: {datetime}"
+      "updatedAt": "Updated: <datetime></datetime>"
     },
     "jobEditor": {
       "editTitle": "Edit step pipeline",
@@ -1385,182 +1312,6 @@
       "createNoticeFlow": "Create notice routing"
     }
   },
-  "Onboarding": {
-    "firstVisit": {
-      "titlePrefix": "Onboarding · ",
-      "dismissNever": "Don’t show again on this device",
-      "openGuide": "Open section guide"
-    },
-    "sections": {
-      "overview": {
-        "title": "Overview",
-        "description": "What the console does and how modules fit together."
-      },
-      "bot_access": {
-        "title": "Bot access",
-        "description": "Adapters, platform credentials, bot instances, and Chat for test messages."
-      },
-      "automation": {
-        "title": "Events & automation",
-        "description": "Triggers, routing, pipelines, and scheduled jobs."
-      },
-      "step_ref": {
-        "title": "Orchestration reference",
-        "description": "Step types at a glance for jobs and tool chains."
-      },
-      "llm_runtime": {
-        "title": "LLM · runtime",
-        "description": "Model connections and Agent setup."
-      },
-      "llm_assets": {
-        "title": "LLM · prompts & tools",
-        "description": "Skills, Tools, MCP, and how they attach to Agents."
-      },
-      "rbac": {
-        "title": "System & access",
-        "description": "Users, roles, and permissions."
-      },
-      "profile": {
-        "title": "Profile",
-        "description": "Profile data, tokens, and account security."
-      },
-      "platform_ext": {
-        "title": "Platform extensions",
-        "description": "Discord commands, QQ, and other platform features."
-      }
-    },
-    "hub": {
-      "title": "Getting started · Hub",
-      "subtitle": "Walk through each sidebar area. Completing or skipping a section only updates progress; to enter the main console, click “Finish hub” below.",
-      "pendingNone": "All sections handled",
-      "pendingSome": "{count} section(s) not marked done or skipped",
-      "finishCta": "Finish hub",
-      "finishedCta": "Console unlocked",
-      "statusDone": "Done",
-      "statusSkipped": "Skipped",
-      "statusPending": "Not started",
-      "startSection": "Open this section",
-      "noPermission": "Insufficient permissions"
-    },
-    "sectionClient": {
-      "errors": {
-        "patchProgress": "Could not update progress",
-        "noRolesCreate": "Missing roles:create",
-        "genericFail": "Failed",
-        "noBotsCreate": "Missing bots:create",
-        "platformRequired": "Enter a platform",
-        "configMustBeJson": "config must be valid JSON",
-        "noFlowsCreate": "Missing flows:create",
-        "needBotDraft": "Create a bot under “Bot access” first (if you already did but lost the local draft, create one on the adapters page and try again).",
-        "createJobFailed": "Could not create pipeline",
-        "triggerFailed": "Trigger request failed",
-        "flowFailed": "Flow request failed",
-        "needAgentAndFlowPerms": "Requires agents:manage and flows:create",
-        "needBotDraftShort": "Bot draft required: create a bot under “Bot access” first.",
-        "selectPresetModel": "Select a preset model",
-        "agentFailed": "Agent request failed",
-        "unknownAdapter": "This adapter is not available. Refresh and try again.",
-        "botFieldRequired": "Please fill in: {label}"
-      },
-      "defaults": {
-        "roleName": "Collaborator (sample)",
-        "botName": "My first bot",
-        "botFallbackName": "Bot"
-      },
-      "roleDescription": "Created from onboarding.",
-      "deniedDescription": "Your account cannot open this onboarding section.",
-      "backHub": "Back to hub",
-      "backHubArrow": "← Hub",
-      "markComplete": "Mark section done",
-      "skipSection": "Skip this section",
-      "overview": {
-        "cardTitle": "Console map",
-        "cardDescription": "Bot access: platform credentials and bot instances. Automation: triggers → event routing → pipelines or Agents. LLM: models and toolchains. System: who can use the console.",
-        "hint": "Follow the hub cards in order; do real work on each page, then return here to update progress."
-      },
-      "bot_access": {
-        "cardTitle": "Adapters & bots",
-        "cardDescription": "Configure adapters, then create your bot instance here; use Chat to try messages end-to-end.",
-        "openAdapter": "Open adapters",
-        "sandboxChat": "Chat",
-        "placeholderPlatform": "platform",
-        "placeholderDisplayName": "Display name",
-        "labelAdapter": "Adapter",
-        "labelBotName": "Bot display name",
-        "chooseAdapter": "Choose platform…",
-        "adapterNotConfiguredHint": "This adapter has not been saved on the adapters page yet; you can still create a bot. For platform-level settings, use Open adapters above first.",
-        "noAdaptersHint": "No registered adapters were found. Check that adapter modules are loaded.",
-        "createBotCta": "Create bot and mark done",
-        "draftHint": "If you only read the docs, you can mark complete below. Clear local draft:",
-        "clearDraft": "Clear local bot draft"
-      },
-      "automation": {
-        "cardTitle": "Events & automation",
-        "cardDescription": "Triggers filter events → routing picks Agent vs pipelines → pipelines are ordered steps; schedules run a pipeline on Cron.",
-        "tabTrigger": "Triggers",
-        "tabFlow": "Event routing",
-        "tabJob": "Pipelines",
-        "tabSchedule": "Schedules",
-        "triggerIntro": "Triggers decide which messages/notifications to handle.",
-        "openTrigger": "Open triggers",
-        "flowIntro": "Routing binds triggers to targets (pipelines or an Agent).",
-        "openFlow": "Open event routing",
-        "jobIntro": "Pipelines are ordered steps, reusable from multiple routes or schedules.",
-        "openJob": "Open pipelines",
-        "oneClickSample": "Create sample (pipeline + trigger + route)",
-        "scheduleIntro": "Schedules bind Cron to an existing pipeline and bot.",
-        "openSchedule": "Open schedules"
-      },
-      "step_ref": {
-        "cardTitle": "Step types",
-        "cardDescription": "Skim step types, then design jobs or toolchains.",
-        "openStepDoc": "Open step reference"
-      },
-      "llm_runtime": {
-        "cardTitle": "Models & Agents",
-        "cardDescription": "Add vendor profiles and preset models, then create Agents; flows can target an Agent.",
-        "linkVendors": "Model connections",
-        "linkAgents": "Agents",
-        "oneClickAgentFlow": "Create sample Agent + flow (keyword onboarding-ai)"
-      },
-      "llm_assets": {
-        "cardTitle": "Skills / Tools / MCP",
-        "cardDescription": "Prompt snippets, OpenAI-style tools, and MCP servers.",
-        "linkMcp": "MCP servers"
-      },
-      "rbac": {
-        "cardTitle": "Users & roles",
-        "cardDescription": "Roles bundle permissions; users can have multiple roles.",
-        "linkUsers": "Users",
-        "linkRoles": "Roles",
-        "placeholderRoleName": "Role name",
-        "createSampleRole": "Create sample role and mark done"
-      },
-      "profile": {
-        "cardTitle": "Your account",
-        "cardDescription": "Profile, sign-in methods, tokens.",
-        "openProfile": "Open profile"
-      },
-      "platform_ext": {
-        "cardTitle": "Platform extensions",
-        "cardDescription": "Platform-specific features.",
-        "linkDiscord": "Discord commands",
-        "linkQq": "QQ settings"
-      },
-      "api": {
-        "jobName": "Onboarding · log pipeline",
-        "jobDescription": "Sample pipeline",
-        "stepLogName": "Log line",
-        "stepLogMessage": "Onboarding job-route executed",
-        "triggerJobName": "Onboarding · job trigger",
-        "flowJobName": "Onboarding · job route",
-        "agentName": "Onboarding Agent",
-        "agentPrompt": "You are a concise, friendly assistant.",
-        "triggerAgentName": "Onboarding · Agent trigger",
-        "flowAgentName": "Onboarding · Agent route"
-      }
-    }
-  },
   "FlowTemplateHint": {
     "summary": "Available variables and $'{'...'}' interpolation",
     "liStepVars": "Prior-step variables: names from fields like “save as variable”; use dot paths, e.g. $'{'userInfo'}', $'{'apiResult.data'}'.",
@@ -1585,7 +1336,10 @@
     "limitGroup": "Group: 4 proactive messages/month; passive replies valid 5 minutes, up to 5 times",
     "limitGuild": "Guild: 20 proactive messages/day per sub-channel; passive replies valid 5 minutes",
     "limitDeprecated": "Proactive messages were discontinued as of 2025-04-21",
-    "openConsole": "Open QQ Open Platform"
+    "openConsole": "Open QQ Open Platform",
+    "pageTitle": "QQ bot settings",
+    "pageDescription": "Callback address and the events to subscribe to.",
+    "noBots": "No QQ bots yet. Add one under Adapters first."
   },
   "StepTypes": {
     "pageTitle": "Step types",
@@ -1647,6 +1401,162 @@
       "base64_decode": "Decode Base64 to UTF-8 text",
       "url_encode": "encodeURIComponent for query strings and paths",
       "url_decode": "decodeURIComponent to restore encoded values"
+    }
+  },
+  "LlmAssetForms": {
+    "notFound": "Not found",
+    "newSkill": "New skill",
+    "editSkill": "Edit skill",
+    "name": "Name *",
+    "skillNameExample": "e.g. How to look up orders",
+    "summary": "Summary (optional)",
+    "summaryHint": "Shown in the list",
+    "skillContent": "Content *",
+    "skillContentHint": "Instructions, rules and sample conversations for the model. Added to the system prompt.",
+    "newMcp": "New MCP server",
+    "editMcp": "Edit MCP server",
+    "mcpNameExample": "e.g. Order system",
+    "mcpUrlHint": "An HTTP address reachable from the internet",
+    "headers": "Extra headers (JSON, optional)",
+    "newTool": "New tool",
+    "editTool": "Edit tool",
+    "toolHint": "The definition tells the model what the tool does and which arguments it needs. The steps are what actually runs when the model calls it.",
+    "displayName": "Display name *",
+    "toolNameExample": "e.g. Check the weather",
+    "definition": "Definition (JSON, one tool) *",
+    "definitionHint": "<code>function.name</code> may only contain letters, digits, underscores and hyphens.",
+    "headersKeepHint": "e.g. {example}. Save it empty to remove the stored headers"
+  },
+  "BotPage": {
+    "notFound": "Bot not found",
+    "backToAdapters": "Back to bots",
+    "connection": "Connection",
+    "editTitle": "Edit bot: {name}"
+  },
+  "BotConnection": {
+    "where": {
+      "discord": "Copy this address into \"Interactions Endpoint URL\" on your app page in the Discord Developer Portal. Discord checks it when you save.",
+      "qq": "Copy this address into the callback setting on the QQ Open Platform.",
+      "wechat_mp": "Copy this address into the URL field under server configuration. The token and AES key must match what you entered here.",
+      "other": "Copy this address into the platform's webhook setting."
+    },
+    "copyAddress": "Copy address",
+    "checking": "Checking",
+    "check": "Check again",
+    "reconnect": "Reconnect",
+    "checkFailed": "Could not check the connection. Try again later",
+    "botDisabled": "This bot is turned off and will not receive messages.",
+    "platformSays": "Telegram says: {detail}",
+    "pending": "{count} messages waiting to be delivered",
+    "state": {
+      "connected": "Connected",
+      "not_connected": "Not connected",
+      "elsewhere": "Connected elsewhere",
+      "failing": "Delivery failing",
+      "unknown": "Unknown"
+    },
+    "hint": {
+      "connected": "Telegram sends messages here. Go try it in a chat.",
+      "not_connected": "Telegram is not sending messages here yet. Choose Reconnect.",
+      "elsewhere": "This bot's messages go to another address. If you reconnect, that address stops receiving them.",
+      "failing": "Telegram's last delivery failed. Try reconnecting. If it keeps failing, contact your administrator.",
+      "unknown": "Could not reach Telegram. Check again later."
+    }
+  },
+  "BotHomeClient": {
+    "tabChat": "Chat",
+    "tabLog": "Run log",
+    "logHint": "The last 50 messages received and whether a flow handled them.",
+    "refresh": "Refresh",
+    "loadFailed": "Could not load. Try again",
+    "sendFailed": "Could not send. Try again",
+    "backToList": "Back to conversations",
+    "noMessages": "No messages yet",
+    "inputPlaceholder": "Type a message",
+    "sending": "Sending",
+    "send": "Send",
+    "emptyPeers": "Conversations appear here once someone messages the bot.",
+    "section": {
+      "group": "Groups",
+      "contact": "Direct messages"
+    },
+    "selectPeer": "Choose a conversation"
+  },
+  "RunLog": {
+    "empty": "No messages received yet.",
+    "type": {
+      "message": "Message",
+      "request": "Request",
+      "notice": "Notice"
+    },
+    "from": "From {id}",
+    "noMatch": "No flow handled it",
+    "done": "Handled",
+    "failed": "Failed",
+    "deletedFlow": "Deleted flow",
+    "seconds": "{value} s"
+  },
+  "Onboarding": {
+    "title": "Get your bot replying",
+    "subtitle": "Three steps, a few minutes.",
+    "skip": "Skip to the console",
+    "leaveFailed": "Could not save. Try again",
+    "readOnly": "Your account is read-only and cannot add bots. Contact your administrator if you need to.",
+    "steps": {
+      "connect": "Connect a bot",
+      "reply": "Choose replies",
+      "try": "Try it"
+    },
+    "connect": {
+      "title": "Connect a bot",
+      "using": "The bot \"{name}\" is saved.",
+      "chooseAnother": "Choose another bot",
+      "next": "Next",
+      "existing": "Use an existing bot",
+      "orNew": "Or connect a new one",
+      "platform": "Platform",
+      "howTo": "Where do I get the {platform} credentials?",
+      "more": "More settings",
+      "name": "Bot name",
+      "submit": "Save and connect",
+      "failed": "Could not save. Try again"
+    },
+    "reply": {
+      "title": "Choose how it replies",
+      "keyword": "Which messages to reply to",
+      "keywordPlaceholder": "Leave empty to reply to everything",
+      "keywordHint": "With a keyword, only messages containing it get a reply.",
+      "keywordHintDiscord": "Discord only sends slash commands to bots. Create one on the Discord commands page first. You can enter the command here, such as /help.",
+      "kindText": "Fixed text",
+      "kindAi": "AI answer",
+      "text": "Reply",
+      "textPlaceholder": "e.g. Hi! Support is available from 9:00 to 18:00.",
+      "defaultPrompt": "You are a friendly support assistant. Answer briefly and clearly. If you are not sure, say you do not know.",
+      "model": "Model",
+      "newModel": "Add a new model",
+      "bringKey": "AI answers use your own model API key. The model provider bills you directly.",
+      "vendor": "Provider",
+      "modelName": "Model name",
+      "modelNamePlaceholder": "See the provider's docs",
+      "apiBaseUrl": "API address",
+      "apiKey": "API key",
+      "prompt": "Tell the AI how to answer",
+      "failed": "Setup failed. Try again",
+      "sample": "Hello",
+      "back": "Back",
+      "submit": "Save",
+      "testingModel": "Testing the model"
+    },
+    "try": {
+      "title": "Try it",
+      "sandboxHint": "Send a message here to see how the bot replies. Nothing is sent to the chat platform.",
+      "message": "Type a message",
+      "send": "Send",
+      "waiting": "Waiting for a reply",
+      "failed": "No reply. Try again",
+      "noReply": "The bot did not reply to this message.",
+      "realTitle": "Then try it in a real chat",
+      "finish": "Done, open the console"
     }
   }
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireBotAccess } from '@/lib/auth/permissions';
 import {
   runSandboxChatPipeline,
   serializeFlowResultsForWire,
@@ -46,6 +46,10 @@ export async function POST(req: NextRequest) {
   }
 
   const userId = session!.user.id;
+  if (parsed.botId) {
+    const gate = await apiRequireBotAccess(parsed.botId, 'read');
+    if (gate.error) return gate.error;
+  }
   const traceId = randomUUID();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -57,6 +61,7 @@ export async function POST(req: NextRequest) {
         const { event, flowResults, outbound } = await runSandboxChatPipeline({
           userId,
           text: parsed.content,
+          botId: parsed.botId,
           traceId,
         });
         controller.enqueue(

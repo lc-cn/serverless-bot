@@ -2,6 +2,7 @@
 
 import { useState, useEffect, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,8 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft } from 'lucide-react';
 import type { LlmMcpServer } from '@/types';
+import { toast } from 'sonner';
 
 export default function EditMcpPage() {
+  const t = useTranslations('LlmAssetForms');
+  const ui = useTranslations('Ui');
   const params = useParams();
   const id = decodeURIComponent(params.id as string);
   const [loading, setLoading] = useState(true);
@@ -54,7 +58,7 @@ export default function EditMcpPage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || '保存失败');
+        toast.error(d.error || ui('saveFailed'));
         return;
       }
       const reload = await fetch(`/api/llm/mcp-servers/${encodeURIComponent(id)}`);
@@ -68,19 +72,19 @@ export default function EditMcpPage() {
           headersJson: s.headersJson?.trim() ? s.headersJson : '',
         });
       }
-      alert('已保存');
+      toast.success(ui('saved'));
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <p className="text-muted-foreground">加载中...</p>;
+  if (loading) return <p className="text-muted-foreground">{ui('loading')}</p>;
   if (notFound) {
     return (
       <div>
-        <p className="text-destructive mb-4">未找到</p>
+        <p className="text-destructive mb-4">{t('notFound')}</p>
         <Link href="/llm/mcp">
-          <Button variant="outline">返回</Button>
+          <Button variant="outline">{ui('back')}</Button>
         </Link>
       </div>
     );
@@ -93,17 +97,17 @@ export default function EditMcpPage() {
         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4"
       >
         <ArrowLeft className="w-4 h-4 mr-1" />
-        返回列表
+        {ui('backToList')}
       </Link>
       <Card className="max-w-xl">
         <CardHeader>
-          <CardTitle>编辑 MCP</CardTitle>
+          <CardTitle>{t('editMcp')}</CardTitle>
           <p className="text-xs font-mono text-muted-foreground break-all">{id}</p>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="text-sm font-medium">名称 *</label>
+              <label className="text-sm font-medium">{t('name')}</label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -120,17 +124,17 @@ export default function EditMcpPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">请求头 JSON</label>
+              <label className="text-sm font-medium">{t('headers')}</label>
               <Textarea
                 value={form.headersJson}
                 onChange={(e) => setForm({ ...form, headersJson: e.target.value })}
                 rows={3}
-                placeholder='例如 {"Authorization":"Bearer …"}；清空后保存将移除已存请求头'
+                placeholder={t('headersKeepHint', { example: '{"Authorization":"Bearer …"}' })}
                 className="font-mono text-sm"
               />
             </div>
             <Button type="submit" disabled={saving}>
-              {saving ? '保存中…' : '保存'}
+              {saving ? ui('saving') : ui('save')}
             </Button>
           </form>
         </CardContent>

@@ -11,15 +11,18 @@ import { Badge } from '@/components/ui/badge';
 import { Overlay } from '@/components/ui/overlay';
 import { Plus, Trash2, Edit, Shield, Lock } from 'lucide-react';
 import { Role, Permission } from '@/types/auth';
+import { sendJson } from '@/lib/http/send-json';
 
 interface RoleListClientProps {
   initialRoles: Role[];
   availablePermissions: Permission[];
+  canManage: boolean;
 }
 
 export function RoleListClient({
   initialRoles,
   availablePermissions,
+  canManage,
 }: RoleListClientProps) {
   const t = useTranslations('Ui');
   const router = useRouter();
@@ -63,65 +66,27 @@ export function RoleListClient({
     }
   };
 
-  const handleCreate = async () => {
-    try {
-      const res = await fetch('/api/roles', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowCreateOverlay(false);
-        setFormData({ name: '', description: '', permissions: [] });
-        refreshRoles();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to create role:', error);
-    }
+  const closeForm = () => {
+    setShowCreateOverlay(false);
+    setShowEditOverlay(false);
+    setShowDeleteOverlay(false);
+    setSelectedRole(null);
+    setFormData({ name: '', description: '', permissions: [] });
   };
 
-  const handleUpdate = async () => {
-    if (!selectedRole) return;
-
-    try {
-      const res = await fetch(`/api/roles/${selectedRole.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowEditOverlay(false);
-        setSelectedRole(null);
-        setFormData({ name: '', description: '', permissions: [] });
-        refreshRoles();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to update role:', error);
-    }
+  const submit = async (url: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown) => {
+    if (!(await sendJson(url, method, body, t(method === 'DELETE' ? 'deleteFailed' : 'saveFailed')))) return;
+    closeForm();
+    await refreshRoles();
+    router.refresh();
   };
 
-  const handleDelete = async () => {
-    if (!selectedRole) return;
+  const handleSave = () =>
+    selectedRole
+      ? submit(`/api/roles/${selectedRole.id}`, 'PUT', formData)
+      : submit('/api/roles', 'POST', formData);
 
-    try {
-      const res = await fetch(`/api/roles/${selectedRole.id}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setShowDeleteOverlay(false);
-        setSelectedRole(null);
-        refreshRoles();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to delete role:', error);
-    }
-  };
+  const handleDelete = () => selectedRole && submit(`/api/roles/${selectedRole.id}`, 'DELETE');
 
   const openEditOverlay = (role: Role) => {
     setSelectedRole(role);
@@ -156,12 +121,14 @@ export function RoleListClient({
 
   return (
     <>
-      <div className="flex justify-end mb-6">
-        <Button onClick={() => setShowCreateOverlay(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          {t('addRole')}
-        </Button>
-      </div>
+      {canManage ? (
+        <div className="flex justify-end mb-6">
+          <Button onClick={() => setShowCreateOverlay(true)}>
+            <Plus className="w-4 h-4 mr-2" />
+            {t('addRole')}
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid md:grid-cols-2 gap-4">
         {roles.map((role) => (
@@ -178,18 +145,20 @@ export function RoleListClient({
                     </Badge>
                   )}
                 </div>
-                <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => openEditOverlay(role)}
-                  >
-                    <Edit className="w-4 h-4" />
-                  </Button>
-                  {!role.isSystem && (
+                {canManage && !role.isSystem ? (
+                  <div className="flex gap-1">
                     <Button
                       variant="ghost"
                       size="icon"
+                      aria-label={t('edit')}
+                      onClick={() => openEditOverlay(role)}
+                    >
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t('delete')}
                       onClick={() => {
                         setSelectedRole(role);
                         setShowDeleteOverlay(true);
@@ -197,8 +166,8 @@ export function RoleListClient({
                     >
                       <Trash2 className="w-4 h-4 text-destructive" />
                     </Button>
-                  )}
-                </div>
+                  </div>
+                ) : null}
               </div>
             </CardHeader>
             <CardContent>
@@ -225,12 +194,7 @@ export function RoleListClient({
       {/* 创建/编辑角色 Overlay */}
       <Overlay
         isOpen={showCreateOverlay || showEditOverlay}
-        onClose={() => {
-          setShowCreateOverlay(false);
-          setShowEditOverlay(false);
-          setSelectedRole(null);
-          setFormData({ name: '', description: '', permissions: [] });
-        }}
+        onClose={closeForm}
         title={showEditOverlay ? t('editRole') : t('addRole')}
         className="max-w-2xl"
       >
@@ -243,7 +207,6 @@ export function RoleListClient({
                 setFormData({ ...formData, name: e.target.value })
               }
               placeholder={t('placeholderRoleName')}
-              disabled={selectedRole?.isSystem}
             />
           </div>
           <div>
@@ -254,7 +217,6 @@ export function RoleListClient({
                 setFormData({ ...formData, description: e.target.value })
               }
               placeholder={t('placeholderRoleDescription')}
-              disabled={selectedRole?.isSystem}
             />
           </div>
           <div>
@@ -298,16 +260,11 @@ export function RoleListClient({
           <div className="flex gap-2 justify-end pt-4 border-t">
             <Button
               variant="outline"
-              onClick={() => {
-                setShowCreateOverlay(false);
-                setShowEditOverlay(false);
-                setSelectedRole(null);
-                setFormData({ name: '', description: '', permissions: [] });
-              }}
+              onClick={closeForm}
             >
               {t('cancel')}
             </Button>
-            <Button onClick={showEditOverlay ? handleUpdate : handleCreate}>
+            <Button onClick={handleSave}>
               {showEditOverlay ? t('save') : t('create')}
             </Button>
           </div>

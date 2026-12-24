@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ArrowLeft } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function NewVendorProfilePage() {
   const t = useTranslations('VendorProfilePage');
@@ -53,7 +54,7 @@ export default function NewVendorProfilePage() {
         try {
           JSON.parse(trimmedExtra);
         } catch {
-          alert(t('alertJsonInvalid'));
+          toast.error(t('alertJsonInvalid'));
           return;
         }
       }
@@ -70,7 +71,7 @@ export default function NewVendorProfilePage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        alert(d.error || tUi('createFailed'));
+        toast.error(d.error || tUi('createFailed'));
         return;
       }
       router.push(`/llm/vendors/${encodeURIComponent(d.profile.id)}`);

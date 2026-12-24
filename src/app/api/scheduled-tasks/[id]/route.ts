@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import type { ScheduledTask } from '@/types';
 
@@ -38,19 +39,19 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const timezone = body.timezone != null ? String(body.timezone).trim() : existing.timezone;
     const cronOk = validateCronExpression(cronExpr, timezone || 'UTC');
     if (!cronOk.ok) {
-      return NextResponse.json({ error: 'invalid_cron', detail: cronOk.error }, { status: 400 });
+      return NextResponse.json({ error: await apiMessage('schedule.invalidCron', { reason: cronOk.error }) }, { status: 400 });
     }
 
     const jobId = body.jobId != null ? String(body.jobId).trim() : existing.jobId;
     const botId = body.botId != null ? String(body.botId).trim() : existing.botId;
 
     const job = await storage.getJobForUser(jobId, userId);
-    if (!job) return NextResponse.json({ error: 'job_not_found' }, { status: 404 });
+    if (!job) return NextResponse.json({ error: await apiMessage('schedule.jobMissing') }, { status: 404 });
 
     const bot = await storage.getBot(botId);
-    if (!bot?.enabled) return NextResponse.json({ error: 'bot_not_found' }, { status: 404 });
+    if (!bot?.enabled) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
     if (!userCanAccessBot(session!, bot)) {
-      return NextResponse.json({ error: 'bot_forbidden' }, { status: 403 });
+      return NextResponse.json({ error: await apiMessage('botInaccessible') }, { status: 403 });
     }
 
     const updated: ScheduledTask = {
