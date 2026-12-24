@@ -215,7 +215,8 @@
     "placeholderRoleDescription": "Description (optional)",
     "fieldPermissions": "Permissions",
     "none": "None",
-    "openBot": "Open"
+    "openBot": "Open",
+    "readOnly": "Preset, read-only"
   },
   "DashboardLayout": {
     "openMenu": "Open navigation menu",

@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
+import { Badge } from '@/components/ui/badge';
+import { isPresetLibraryOwner } from '@/lib/preset-library';
 import { Button } from '@/components/ui/button';
 import { Plus, Briefcase, Edit, Trash2 } from 'lucide-react';
 import { Job } from '@/types';
@@ -112,28 +114,32 @@ export default function JobPage() {
                       </CardDescription>
                     )}
                   </div>
-                  <div className="flex gap-2">
-                    <Link href={`/job/${job.id}`}>
-                      <Button variant="outline" size="sm">
-                        <Edit className="w-4 h-4 mr-2" />
-                        {t('edit')}
+                  {isPresetLibraryOwner(job.ownerId) ? (
+                    <Badge variant="secondary" className="shrink-0 self-start">{t('readOnly')}</Badge>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Link href={`/job/${job.id}`}>
+                        <Button variant="outline" size="sm">
+                          <Edit className="w-4 h-4 mr-2" />
+                          {t('edit')}
+                        </Button>
+                      </Link>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDelete(job.id)}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        {t('delete')}
                       </Button>
-                    </Link>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDelete(job.id)}
-                    >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      {t('delete')}
-                    </Button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
                   <span>{tJob('stepCount', { count: job.steps.length })}</span>
-                  {job.ownerId && (
+                  {!isPresetLibraryOwner(job.ownerId) && (
                     <span>
                       {tJob.rich('updatedAt', {
                         datetime: () => <LocalTime value={job.updatedAt ?? job.createdAt} />,

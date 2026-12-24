@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { isPresetLibraryOwner } from '@/lib/preset-library';
 import { Button } from '@/components/ui/button';
 import { Plus, Wrench, Edit, Trash2 } from 'lucide-react';
 import type { LlmTool } from '@/types';
@@ -88,16 +90,20 @@ export default function LlmToolsPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex gap-2 shrink-0">
-                    <Link href={`/llm/tools/${encodeURIComponent(tool.id)}`}>
-                      <Button variant="outline" size="sm">
-                        <Edit className="w-4 h-4" />
+                  {isPresetLibraryOwner(tool.ownerId) ? (
+                    <Badge variant="secondary" className="shrink-0">{tu('readOnly')}</Badge>
+                  ) : (
+                    <div className="flex gap-2 shrink-0">
+                      <Link href={`/llm/tools/${encodeURIComponent(tool.id)}`}>
+                        <Button variant="outline" size="sm">
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                      </Link>
+                      <Button variant="destructive" size="sm" onClick={() => handleDelete(tool.id)}>
+                        <Trash2 className="w-4 h-4" />
                       </Button>
-                    </Link>
-                    <Button variant="destructive" size="sm" onClick={() => handleDelete(tool.id)}>
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>

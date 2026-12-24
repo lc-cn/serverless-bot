@@ -215,7 +215,8 @@
     "placeholderRoleDescription": "角色描述（可选）",
     "fieldPermissions": "权限",
     "none": "无",
-    "openBot": "打开"
+    "openBot": "打开",
+    "readOnly": "预设，只读"
   },
   "DashboardLayout": {
     "openMenu": "打开导航菜单",
