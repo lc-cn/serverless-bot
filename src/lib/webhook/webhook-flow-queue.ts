@@ -25,6 +25,8 @@ export type WebhookFlowQueuePayload = {
   attempt?: number;
   /** 重试时只运行上次失败的流程 */
   onlyFlowIds?: string[];
+  /** 之前几次执行里已经回复过对方 */
+  replied?: boolean;
 };
 
 export type FlowWorkerDlqEntry =
@@ -79,6 +81,7 @@ function normalizePayload(p: WebhookFlowQueuePayload): WebhookFlowQueuePayload {
     enqueuedAt: p.enqueuedAt,
     attempt: p.attempt ?? 1,
     ...(p.onlyFlowIds?.length ? { onlyFlowIds: p.onlyFlowIds } : {}),
+    ...(p.replied ? { replied: true } : {}),
   };
 }
 

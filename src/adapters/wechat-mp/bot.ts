@@ -59,6 +59,10 @@ export class WechatMpBot extends Bot {
     return parts.join('').trim();
   }
 
+  isGreeting(event: BotEvent): boolean {
+    return (event.raw as { Event?: string } | undefined)?.Event === 'subscribe';
+  }
+
   /** 关注、点菜单等事件也能回复，不只是消息 */
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
     const openid = (event.raw as { FromUserName?: string } | undefined)?.FromUserName;

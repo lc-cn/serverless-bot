@@ -4,9 +4,12 @@ import { Link } from '@/i18n/navigation';
 import { BotConnection } from '@/components/bot/bot-connection';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
 import { BotNotFound } from '@/components/bot/bot-not-found';
+import { FailureNotice } from '@/components/bot/failure-notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { getLastFailure } from '@/lib/bots/failure-alert';
+import { getReplyOptions } from '@/lib/bots/reply-options';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
 import { hasAnyPermission } from '@/lib/persistence';
 import '@/adapters';
@@ -22,6 +25,10 @@ export default async function BotPage({ params }: BotPageProps) {
   if (!bot || bot.platform !== platform) return <BotNotFound />;
 
   const [t, ui] = await Promise.all([getTranslations('BotPage'), getTranslations('Ui')]);
+  const [failure, replyOptions] = await Promise.all([
+    getLastFailure(bot.id).catch(() => null),
+    getReplyOptions(session.user),
+  ]);
   const canEdit = hasAnyPermission(session.user.permissions || [], [
     'bots:update',
     'bots:manage',
@@ -57,7 +64,19 @@ export default async function BotPage({ params }: BotPageProps) {
         </CardContent>
       </Card>
 
-      <BotHomeClient platform={platform} botId={bot.id} canSend={canEdit} />
+      {failure ? <FailureNotice failure={failure} /> : null}
+
+      <BotHomeClient
+        platform={platform}
+        botId={bot.id}
+        canSend={canEdit}
+        canEditReplies={
+          canEdit &&
+          bot.ownerId === session.user.id &&
+          hasAnyPermission(session.user.permissions || [], ['flows:update', 'flows:manage'])
+        }
+        replyOptions={replyOptions}
+      />
     </div>
   );
 }

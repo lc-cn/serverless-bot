@@ -2,6 +2,8 @@ import type { ComponentType } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
+import { FailureNotice } from '@/components/bot/failure-notice';
+import { getLastFailure } from '@/lib/bots/failure-alert';
 import { getRunLog } from '@/lib/kv/run-log';
 import { hasPermission, storage } from '@/lib/persistence';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -83,6 +85,9 @@ export default async function DashboardPage() {
   const schedOn = schedules.filter((s) => s.enabled).length;
   const jobsOn = jobs.filter((j) => j.enabled).length;
 
+  const failures = (
+    await Promise.all(bots.map(async (bot) => ({ bot, failure: await getLastFailure(bot.id).catch(() => null) })))
+  ).flatMap(({ bot, failure }) => (failure ? [{ bot, failure }] : []));
   const activity = await getRunLog(bots, 8).catch((e) => {
     // 运行记录在 KV 里，读不到时不影响仪表盘其他内容
     console.error('[dashboard] run log unavailable', e);
@@ -112,6 +117,10 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      {failures.map(({ bot, failure }) => (
+        <FailureNotice key={bot.id} bot={bot} failure={failure} />
+      ))}
 
       {bots.length > 0 ? (
         <Card>

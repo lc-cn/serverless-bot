@@ -109,6 +109,7 @@ export const storage = {
   saveLlmSkill: data.saveLlmSkill,
   deleteLlmSkill: data.deleteLlmSkill,
   getLlmToolsByOwner: data.getLlmToolsByOwner,
+  getAgentIdsUsedByTools: data.getAgentIdsUsedByTools,
   getLlmToolForOwner: data.getLlmToolForOwner,
   saveLlmTool: data.saveLlmTool,
   deleteLlmTool: data.deleteLlmTool,

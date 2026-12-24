@@ -39,7 +39,7 @@ export async function recordBotMessage(
   }
 }
 
-function peerOfTarget(target: SendTarget): { peerType: PeerType; peerId: string } | null {
+export function peerOfTarget(target: SendTarget): { peerType: PeerType; peerId: string } | null {
   const id = target.type === 'group' ? target.groupId : target.userId;
   return id ? { peerType: target.type === 'group' ? 'group' : 'contact', peerId: String(id) } : null;
 }

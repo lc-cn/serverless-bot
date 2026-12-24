@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getChatStore, type PeerType } from '@/lib/persistence';
+import { getChatPausedUntil } from '@/lib/bots/bot-settings';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 
 export async function GET(req: NextRequest) {
@@ -19,7 +20,11 @@ export async function GET(req: NextRequest) {
 
     const store = getChatStore();
     const messages = await store.listMessages({ platform, botId, peerId, peerType: peerType as PeerType | null });
-    return NextResponse.json({ messages });
+    const pausedUntil =
+      peerId && (peerType === 'contact' || peerType === 'group')
+        ? await getChatPausedUntil(botId, { peerType, peerId }).catch(() => null)
+        : null;
+    return NextResponse.json({ messages, pausedUntil });
   } catch (error) {
     console.error('Failed to get messages', error);
     return NextResponse.json({ error: 'Failed to get messages' }, { status: 500 });

@@ -12,7 +12,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/http/api-wire-error';
 import type { RunLogEntry } from '@/lib/kv/run-log';
 import { cn } from '@/lib/shared/utils';
+import { sendJson } from '@/lib/http/send-json';
+import { AutoReplies, type ReplyOptions } from './auto-replies';
+import { BotSettingsForm } from './bot-settings-form';
 import { RunLogList } from './run-log-list';
+
+/** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
+const PAUSE_FOREVER = 253402300799000;
 
 type Peer = { type: 'group' | 'contact'; id: string; name: string };
 type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number };
@@ -25,6 +31,20 @@ async function getJson<T>(url: string, fallback: string): Promise<T> {
 }
 
 const reason = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+/** 页面可见时定时刷新 */
+function usePoll(run: (quiet: boolean) => Promise<void>, ms: number) {
+  useEffect(() => {
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      await run(true);
+      busy = false;
+    }, ms);
+    return () => clearInterval(timer);
+  }, [run, ms]);
+}
 
 function ErrorLine({ text }: { text: string }) {
   return text ? (
@@ -88,30 +108,52 @@ function Conversation({
 }) {
   const t = useTranslations('BotHomeClient');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [pausedUntil, setPausedUntil] = useState<number | null>(null);
+  const [pausing, setPausing] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const bottom = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  // quiet：定时刷新，不显示加载状态，偶尔失败也不提示
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const query = new URLSearchParams({ platform, bot_id: botId, peer_id: peer.id, peer_type: peer.type });
-      const data = await getJson<{ messages: Message[] }>(`/api/chat/messages?${query}`, t('loadFailed'));
+      const data = await getJson<{ messages: Message[]; pausedUntil: number | null }>(
+        `/api/chat/messages?${query}`,
+        t('loadFailed'),
+      );
+      setPausedUntil(data.pausedUntil);
       // 接口返回新的在前，聊天里旧的在上面
       setMessages((data.messages ?? []).toReversed().sort((a, b) => a.timestamp - b.timestamp));
     } catch (e) {
-      setError(reason(e, t('loadFailed')));
+      if (!quiet) setError(reason(e, t('loadFailed')));
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [platform, botId, peer.id, peer.type, t]);
 
   useEffect(() => {
     void load();
   }, [load]);
+  usePoll(load, 5_000);
+
+  const setPaused = async (paused: boolean) => {
+    setPausing(true);
+    const data = await sendJson<{ pausedUntil: number | null }>(
+      '/api/chat/pause',
+      'PUT',
+      { bot_id: botId, peer_id: peer.id, peer_type: peer.type, paused },
+      t('pauseFailed'),
+    );
+    if (data) setPausedUntil(data.pausedUntil);
+    setPausing(false);
+  };
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'nearest' });
@@ -131,6 +173,7 @@ function Conversation({
       const data = await res.json().catch(() => null);
       if (res.ok) {
         setMessages((prev) => [...prev, data.message]);
+        setPausedUntil(data.pausedUntil);
         setText('');
       } else {
         setError(errorText(data, t('sendFailed')));
@@ -149,7 +192,7 @@ function Conversation({
           <ArrowLeft className="size-4" />
         </Button>
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{peer.name}</span>
-        <Button type="button" variant="ghost" size="icon" disabled={loading} aria-label={t('refresh')} title={t('refresh')} onClick={load}>
+        <Button type="button" variant="ghost" size="icon" disabled={loading} aria-label={t('refresh')} title={t('refresh')} onClick={() => void load()}>
           <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
         </Button>
       </div>
@@ -176,6 +219,20 @@ function Conversation({
       <div className="space-y-2 border-t border-border p-3">
         <ErrorLine text={error} />
         {canSend ? (
+          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span>
+              {pausedUntil === null
+                ? t(peer.type === 'contact' ? 'autoOnContact' : 'autoOn')
+                : pausedUntil >= PAUSE_FOREVER
+                  ? t('autoOff')
+                  : t.rich('autoOffUntil', { time: () => <LocalTime value={pausedUntil} /> })}
+            </span>
+            <Button type="button" variant="outline" size="sm" disabled={pausing} onClick={() => void setPaused(pausedUntil === null)}>
+              {t(pausedUntil === null ? 'pause' : 'resume')}
+            </Button>
+          </div>
+        ) : null}
+        {canSend ? (
           <form onSubmit={send} className="flex gap-2">
             <Input
               value={text}
@@ -197,10 +254,14 @@ export function BotHomeClient({
   platform,
   botId,
   canSend,
+  canEditReplies,
+  replyOptions,
 }: {
   platform: string;
   botId: string;
   canSend: boolean;
+  canEditReplies: boolean;
+  replyOptions: ReplyOptions;
 }) {
   const t = useTranslations('BotHomeClient');
   const [peers, setPeers] = useState<Peer[] | null>(null);
@@ -208,34 +269,45 @@ export function BotHomeClient({
   const [selected, setSelected] = useState<Peer | null>(null);
   const query = new URLSearchParams({ platform, bot_id: botId }).toString();
 
-  useEffect(() => {
-    let stale = false;
-    (async () => {
+  const loadPeers = useCallback(
+    async (quiet = false) => {
       try {
         const [c, g] = await Promise.all([
           getJson<{ contacts: { id: string; name: string }[] }>(`/api/chat/contacts?${query}`, t('loadFailed')),
           getJson<{ groups: { id: string; name: string }[] }>(`/api/chat/groups?${query}`, t('loadFailed')),
         ]);
-        if (stale) return;
         setPeers([
           ...(g.groups ?? []).map(({ id, name }): Peer => ({ type: 'group', id, name })),
           ...(c.contacts ?? []).map(({ id, name }): Peer => ({ type: 'contact', id, name })),
         ]);
       } catch (e) {
-        if (!stale) setError(reason(e, t('loadFailed')));
+        if (!quiet) setError(reason(e, t('loadFailed')));
       }
-    })();
-    return () => {
-      stale = true;
-    };
-  }, [query, t]);
+    },
+    [query, t],
+  );
+
+  useEffect(() => {
+    void loadPeers();
+  }, [loadPeers]);
+  usePoll(loadPeers, 20_000);
 
   return (
-    <Tabs defaultValue="chat">
+    <Tabs defaultValue="replies">
       <TabsList>
+        <TabsTrigger value="replies">{t('tabReplies')}</TabsTrigger>
         <TabsTrigger value="chat">{t('tabChat')}</TabsTrigger>
         <TabsTrigger value="log">{t('tabLog')}</TabsTrigger>
+        <TabsTrigger value="settings">{t('tabSettings')}</TabsTrigger>
       </TabsList>
+
+      <TabsContent value="replies">
+        <AutoReplies bot={{ id: botId, platform }} options={replyOptions} canEdit={canEditReplies} />
+      </TabsContent>
+
+      <TabsContent value="settings">
+        <BotSettingsForm bot={{ id: botId, platform }} canEdit={canSend} />
+      </TabsContent>
 
       <TabsContent value="chat" className="space-y-3">
         <ErrorLine text={error} />

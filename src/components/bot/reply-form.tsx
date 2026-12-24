@@ -17,22 +17,26 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { errorText } from '@/lib/http/api-wire-error';
-import type { QuickStartBot, QuickStartVendor } from './quick-start';
 
 const NEW_MODEL = 'new';
 
-export function ReplyStep({
+export type ReplyModel = { id: string; name: string };
+export type ReplyVendor = { id: string; label: string; baseUrl: string };
+
+export function ReplyForm({
   bot,
   models,
   vendors,
   canUseAi,
+  backLabel,
   onBack,
   onDone,
 }: {
-  bot: QuickStartBot;
-  models: { id: string; name: string }[];
-  vendors: QuickStartVendor[];
+  bot: { id: string; platform: string };
+  models: ReplyModel[];
+  vendors: ReplyVendor[];
   canUseAi: boolean;
+  backLabel?: string;
   onBack: () => void;
   /** 参数是适合拿来试的一句话 */
   onDone: (sample: string) => void;
@@ -63,11 +67,10 @@ export function ReplyStep({
       model,
     };
     try {
-      const res = await fetch('/api/onboarding/quick-start', {
+      const res = await fetch(`/api/bots/${encodeURIComponent(bot.id)}/replies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          botId: bot.id,
           keyword,
           reply:
             kind === 'text'
@@ -194,7 +197,7 @@ export function ReplyStep({
       ) : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
-          {t('back')}
+          {backLabel ?? t('back')}
         </Button>
         <Button type="submit" disabled={busy}>
           {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}

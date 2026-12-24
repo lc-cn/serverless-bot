@@ -10,6 +10,8 @@ export type RunLogEntry = {
   timestamp: number;
   sender?: string;
   text?: string;
+  /** 没有交给流程：正在人工接手，或发送欢迎语 */
+  handledBy?: 'paused' | 'welcome';
   /** 只列匹配到的流程；为空表示没有流程处理这条消息 */
   runs: { flowId: string; name: string | null; error?: string; duration: number }[];
 };
@@ -31,7 +33,7 @@ export async function getRunLog(
   return logs
     .flatMap((entries, i) =>
       entries.map((entry) => {
-        const summary = entry.summary as { text?: string; flowResults?: FlowSummary[] } | undefined;
+        const summary = entry.summary as { text?: string; handledBy?: RunLogEntry['handledBy']; flowResults?: FlowSummary[] } | undefined;
         return {
           id: entry.id,
           botId: bots[i].id,
@@ -40,6 +42,7 @@ export async function getRunLog(
           timestamp: entry.timestamp,
           sender: entry.sender?.userId,
           text: summary?.text,
+          handledBy: summary?.handledBy,
           runs: (summary?.flowResults ?? [])
             .filter((r) => r.matched)
             .map(({ flowId, error, duration }) => ({
