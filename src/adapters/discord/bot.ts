@@ -173,9 +173,9 @@ export class DiscordBot extends Bot {
     const known = this.guildOfChannel.get(id);
     if (known) return known;
     const channel = await this.callApi<{ guild_id?: string }>('GET', `/channels/${id}`).catch(() => null);
-    const guildId = channel?.guild_id ?? id;
-    this.guildOfChannel.set(id, guildId);
-    return guildId;
+    if (!channel?.guild_id) return id;
+    this.guildOfChannel.set(id, channel.guild_id);
+    return channel.guild_id;
   }
 
   async getUserList(groupId?: string): Promise<User[]> {
