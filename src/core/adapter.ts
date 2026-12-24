@@ -121,6 +121,12 @@ export abstract class Adapter {
   // ==================== 事件处理 ====================
 
   /**
+   * 平台等待响应的时间上限（毫秒）。流程超过这个时间还没跑完时先响应，剩下的在后台继续；
+   * 0 表示先响应再运行，不设表示一直等到流程跑完。
+   */
+  readonly ackWithinMs?: number;
+
+  /**
    * 解析原始 Webhook 数据为统一事件格式
    * @param botId Bot ID
    * @param rawData 原始请求数据

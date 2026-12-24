@@ -11,6 +11,7 @@ import { Bot } from '../bot';
 import { Matcher } from './matcher';
 import { PermissionChecker } from './permission-checker';
 import { TriggerScopeChecker } from './trigger-scope-checker';
+import { withHistory } from '@/lib/chat/record-history';
 import { StepExecutor } from './step-executor';
 import type { FlowExecutionResult, FlowPlatformRuntimeOptions, JobContext, JobResult } from './types';
 import { shouldStopProcessingMoreFlows } from './flow-run-policy';
@@ -248,7 +249,7 @@ export class FlowProcessor {
           duration: Date.now() - startTime,
         };
       }
-      const pseudoJob = this.buildFlowInlineAgentJob(flow, agentId);
+      const pseudoJob = this.buildFlowInlineAgentJob(flow, agentId, event.type === 'message');
       const jobResult = await this.executeJob(
         pseudoJob,
         flow,
@@ -331,9 +332,10 @@ export class FlowProcessor {
   }
 
   /**
-   * 流程直接绑定 Agent 时使用的内存 Job：单步 llm_agent，用户提示由事件内容插值
+   * 流程直接绑定 Agent 时使用的内存 Job：先问 Agent（用户提示由事件内容插值），
+   * 消息事件再把答案回复给对方。Agent 只调用工具、没有给出文字时不回复。
    */
-  private buildFlowInlineAgentJob(flow: Flow, agentId: string): Job {
+  private buildFlowInlineAgentJob(flow: Flow, agentId: string, reply: boolean): Job {
     const now = Date.now();
     return {
       id: `__flow_agent:${flow.id}`,
@@ -352,6 +354,24 @@ export class FlowProcessor {
             saveAs: 'llmReply',
           },
         },
+        ...(reply
+          ? [
+              {
+                id: `llm_has_reply_${flow.id}`,
+                type: 'conditional' as const,
+                name: '是否有回答',
+                order: 1,
+                config: { condition: 'llmReply.trim() !== ""', skipNext: 1 },
+              },
+              {
+                id: `llm_reply_${flow.id}`,
+                type: 'send_message' as const,
+                name: '回复消息',
+                order: 2,
+                config: { content: '${llmReply}' },
+              },
+            ]
+          : []),
       ],
       createdAt: now,
       updatedAt: now,
@@ -393,7 +413,7 @@ export class FlowProcessor {
     // 创建 Job 执行上下文
     const context: JobContext = {
       event,
-      bot,
+      bot: withHistory(bot),
       flow,
       job,
       variables: { ...inheritedVariables },

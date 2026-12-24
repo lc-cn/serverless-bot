@@ -30,3 +30,11 @@ export function readApiErrorMessage(data: unknown): string | null {
   if (!msg) return null;
   return code ? `[${code}] ${msg}` : msg;
 }
+
+/** 取接口返回的错误说明，兼容 `{ error: '…' }` 和标准错误体；都没有时用 fallback */
+export function errorText(data: unknown, fallback: string): string {
+  const error = (data as { error?: unknown } | null)?.error;
+  if (typeof error === 'string' && error) return error;
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' && message ? message : fallback;
+}

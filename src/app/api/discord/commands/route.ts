@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'botId is required' }, { status: 400 });
     }
 
-    const gatePost = await apiRequireBotAccess(String(botId), 'admin');
+    const gatePost = await apiRequireBotAccess(String(botId), 'write');
     if (gatePost.error) return gatePost.error;
 
     const bot = await getBot(botId);
@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'botId is required' }, { status: 400 });
     }
 
-    const gateGet = await apiRequireBotAccess(botId, 'admin');
+    const gateGet = await apiRequireBotAccess(botId, 'read');
     if (gateGet.error) return gateGet.error;
 
     const bot = await getBot(botId);

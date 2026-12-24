@@ -2,7 +2,11 @@ import { Bot } from '@/core/bot';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import type { BotConfig, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
-import { buildWechatMpPassiveTextXml } from './passive-reply';
+import type { BotEvent } from '@/types';
+import { splitText, utf8Bytes } from '@/lib/shared/split-text';
+
+/** 微信文本消息的长度上限（字节） */
+const MAX_TEXT_BYTES = 2048;
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
@@ -26,7 +30,9 @@ export class WechatMpBot extends Bot {
       throw new Error('appId / appSecret missing');
     }
     const now = Date.now();
-    const hit = tokenCache.get(this.appId);
+    // 密钥也要算进键里，否则填错密钥的机器人会用上别人的凭证
+    const key = `${this.appId}:${this.appSecret}`;
+    const hit = tokenCache.get(key);
     if (hit && hit.expiresAt > now + 60_000) {
       return hit.token;
     }
@@ -37,7 +43,7 @@ export class WechatMpBot extends Bot {
       throw new Error(j.errmsg || `WeChat token error ${j.errcode}`);
     }
     const expiresIn = Number(j.expires_in) || 7200;
-    tokenCache.set(this.appId, { token: j.access_token, expiresAt: now + expiresIn * 1000 });
+    tokenCache.set(key, { token: j.access_token, expiresAt: now + expiresIn * 1000 });
     return j.access_token;
   }
 
@@ -53,6 +59,13 @@ export class WechatMpBot extends Bot {
     return parts.join('').trim();
   }
 
+  /** 关注、点菜单等事件也能回复，不只是消息 */
+  async reply(event: BotEvent, message: Message): Promise<SendResult> {
+    const openid = (event.raw as { FromUserName?: string } | undefined)?.FromUserName;
+    if (!openid) return super.reply(event, message);
+    return this.sendMessage({ type: 'private', userId: openid }, message);
+  }
+
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
       if (target.type !== 'private' || !target.userId) {
@@ -64,29 +77,37 @@ export class WechatMpBot extends Bot {
       }
 
       const passive = wechatMpPassiveReplyStorage.getStore();
-      if (
-        passive?.useEncryptedPassiveReply &&
-        passive.encodingAESKey &&
-        target.userId === passive.inboundFields.FromUserName
-      ) {
-        passive.bufferedPlainXml = buildWechatMpPassiveTextXml(passive.inboundFields, content);
-        return { success: true };
+      if (passive?.open && target.userId === passive.inboundFields.FromUserName) {
+        // 一次响应只能带一条消息，多条回复合并成一条；放不下时改走客服消息接口
+        const merged = passive.text ? `${passive.text}\n${content}` : content;
+        if (utf8Bytes(merged) <= MAX_TEXT_BYTES) {
+          passive.text = merged;
+          return { success: true };
+        }
       }
 
       const accessToken = await this.getAccessToken();
       const url = `https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=${encodeURIComponent(accessToken)}`;
-      const res = await outboundFetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({
-          touser: target.userId,
-          msgtype: 'text',
-          text: { content },
-        }),
-      });
-      const j = (await res.json()) as { errcode?: number; errmsg?: string };
-      if (j.errcode != null && j.errcode !== 0) {
-        return { success: false, error: j.errmsg || `errcode ${j.errcode}` };
+      for (const part of splitText(content, MAX_TEXT_BYTES, utf8Bytes)) {
+        const res = await outboundFetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({
+            touser: target.userId,
+            msgtype: 'text',
+            text: { content: part },
+          }),
+        });
+        const j = (await res.json()) as { errcode?: number; errmsg?: string };
+        if (j.errcode === 48001) {
+          return {
+            success: false,
+            error: '回复超过了微信 5 秒的等待时间或长度上限，需要客服消息接口才能补发，这个公众号没有该权限（48001）',
+          };
+        }
+        if (j.errcode != null && j.errcode !== 0) {
+          return { success: false, error: j.errmsg || `errcode ${j.errcode}` };
+        }
       }
       return { success: true };
     } catch (e) {

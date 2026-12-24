@@ -199,7 +199,7 @@ async function handleOAuthAccountSignIn(
       emailVerified: p.email && p.emailVerified ? new Date().toISOString() : undefined,
       image: p.image,
       oauthLinks: [{ provider, providerAccountId: p.externalId, email: p.email }],
-      roleIds: [SYSTEM_ROLES.VIEWER.id],
+      roleIds: [SYSTEM_ROLES.MEMBER.id],
       isActive: true,
     });
   }
@@ -342,7 +342,7 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
     return true;
   },
 
-  async jwt({ token, user, trigger, session }) {
+  async jwt({ token, user, account, profile, trigger }) {
     type J = ExtendedJWT & { userCheckedAt?: number; signedInAt?: number; revoked?: boolean };
     const extToken = token as unknown as J;
     if (user) {
@@ -352,7 +352,9 @@ const sharedCallbacks: NextAuthConfig['callbacks'] = {
       extToken.permissions = extUser.permissions;
       extToken.revoked = false;
       extToken.userCheckedAt = Date.now();
-      extToken.signedInAt = Math.floor(Date.now() / 1000);
+      // 停用通知的时间来自 ProfileHub，登录时间也用它签发的，避免两边时钟不一致
+      const issuedAt = account?.provider === 'profilehub' ? Number(profile?.iat) : NaN;
+      extToken.signedInAt = Number.isFinite(issuedAt) ? issuedAt : Math.floor(Date.now() / 1000);
     }
 
     const pl = await getPlatformSettings();

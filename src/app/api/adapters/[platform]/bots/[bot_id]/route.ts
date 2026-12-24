@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
+import { prepareTelegram } from '@/lib/bots/prepare-telegram';
+import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
 
 interface RouteParams {
@@ -43,7 +46,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('bots', 'update');
     if (error) return error;
 
     const { platform, bot_id: botId } = await params;
@@ -81,8 +84,21 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       updatedAt: Date.now(),
     };
 
+    const isTelegram = existing.platform === 'telegram';
+    const tokenChanged = existing.config.accessToken !== config.accessToken;
+    if (isTelegram && botConfig.enabled && config.accessToken) {
+      const invalid = await prepareTelegram(botConfig, tokenChanged || !existing.enabled);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
+
     if (!(await storage.updateBot(botConfig))) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
+    }
+
+    let connection = null;
+    if (isTelegram) {
+      if (existing.enabled && (tokenChanged || !botConfig.enabled)) await disconnectTelegram(existing);
+      if (botConfig.enabled && botConfig.config.accessToken) connection = await connectTelegram(botConfig);
     }
 
     await writeAuditLog({
@@ -94,7 +110,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       request,
     });
 
-    return NextResponse.json({ success: true, bot: toPublicBot(botConfig) });
+    return NextResponse.json({ success: true, bot: toPublicBot(botConfig), connection });
   } catch (error) {
     console.error('Failed to update bot:', error);
     return NextResponse.json(
@@ -109,7 +125,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('bots', 'delete');
     if (error) return error;
 
     const { bot_id: botId } = await params;
@@ -124,6 +140,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (existing.platform === 'telegram' && existing.enabled) await disconnectTelegram(existing);
     await storage.deleteBot(botId);
 
     await writeAuditLog({

@@ -36,6 +36,8 @@ function qqEventId(payload: { id?: unknown; t?: unknown; d?: { timestamp?: unkno
  * - Webhook 回调使用 Ed25519 签名验证
  */
 export class QQAdapter extends Adapter {
+  readonly ackWithinMs = 4500;
+
   constructor() {
     super('qq', 'QQ', 'QQ 机器人 API v2 适配器', '🐧');
   }

@@ -1,4 +1,6 @@
 import { Bot } from '@/core/bot';
+import { splitText } from '@/lib/shared/split-text';
+import type { BotEvent } from '@/types';
 import {
   Message,
   SendResult,
@@ -10,12 +12,23 @@ import {
   BotConfig,
 } from '@/types';
 
+/** Discord 单条消息的字符上限 */
+const MAX_CONTENT = 2000;
+
+interface DiscordInteraction {
+  id?: string;
+  token?: string;
+  application_id?: string;
+}
+
 /**
  * Discord Bot 实现
  */
 export class DiscordBot extends Bot {
   private token: string;
   private apiBase: string = 'https://discord.com/api/v10';
+  /** 已经回复过的交互；进程内记录，用来决定是修改“正在思考”还是追加一条 */
+  private answered = new Set<string>();
 
   constructor(config: BotConfig) {
     super(config.id, 'discord', config.name, config.config, config.ownerId);
@@ -43,24 +56,96 @@ export class DiscordBot extends Bot {
         throw new Error(`Discord API error: ${response.status} ${errorText}`);
       }
 
-      const data = await response.json();
-      return data as T;
+      const text = await response.text();
+      return (text ? JSON.parse(text) : undefined) as T;
     } catch (error) {
-      console.error('[Discord] API call failed', { method, path, error });
+      // 交互接口的路径里带有令牌，不写进日志
+      const safePath = path.replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1***');
+      console.error('[Discord] API call failed', { method, path: safePath, error });
       throw error;
     }
   }
 
+  private toContent(message: Message): string {
+    let content = '';
+    for (const segment of message) {
+      if (segment.type === 'text') {
+        content += segment.data.text;
+      } else if (segment.type === 'at') {
+        content += `<@${segment.data.userId || segment.data.name}>`;
+      }
+    }
+    return content;
+  }
+
+  private async sendToChannel(channelId: string, content: string): Promise<SendResult> {
+    let messageId: string | undefined;
+    for (const part of splitText(content, MAX_CONTENT)) {
+      const result = await this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, {
+        content: part,
+      });
+      messageId = result.id;
+    }
+    return { success: true, messageId };
+  }
+
+  /**
+   * 回复斜杠命令和按钮。收到时已先应答“正在思考”，第一条回复要改写它，之后的才是新消息。
+   * 参考 https://docs.discord.com/developers/interactions/receiving-and-responding
+   */
+  async reply(event: BotEvent, message: Message): Promise<SendResult> {
+    const it = event.raw as DiscordInteraction | undefined;
+    if (event.type !== 'message' || !it?.token || !it.application_id || !it.id) {
+      return super.reply(event, message);
+    }
+    const content = this.toContent(message);
+    if (!content) return { success: false, error: '没有可发送的文字内容' };
+    const base = `/webhooks/${it.application_id}/${it.token}`;
+    try {
+      let messageId: string | undefined;
+      for (const part of splitText(content, MAX_CONTENT)) {
+        const first = !this.answered.has(it.id);
+        const result = first
+          ? await this.editOriginal(base, part)
+          : await this.callApi<{ id: string }>('POST', base, { content: part });
+        this.markAnswered(it.id);
+        messageId = result?.id;
+      }
+      return { success: true, messageId };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  }
+
+  /** “正在思考”刚发出、Discord 还没处理完时会返回 404，稍等再试一次 */
+  private async editOriginal(base: string, content: string): Promise<{ id: string }> {
+    const path = `${base}/messages/@original`;
+    try {
+      return await this.callApi('PATCH', path, { content });
+    } catch (error) {
+      if (!String(error).includes('Discord API error: 404')) throw error;
+      await new Promise((r) => setTimeout(r, 1000));
+      return this.callApi('PATCH', path, { content });
+    }
+  }
+
+  private markAnswered(id: string) {
+    this.answered.add(id);
+    // 令牌 15 分钟后失效，不需要一直记着
+    if (this.answered.size > 500) this.answered.delete(this.answered.values().next().value!);
+  }
+
+  /** 没有流程回复时撤掉“正在思考”，否则会一直显示 */
+  async finishEvent(event: BotEvent): Promise<void> {
+    const it = event.raw as DiscordInteraction | undefined;
+    if (!it?.token || !it.application_id || !it.id || this.answered.has(it.id)) return;
+    this.markAnswered(it.id);
+    await this.callApi('DELETE', `/webhooks/${it.application_id}/${it.token}/messages/@original`).catch(() => {});
+  }
+
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
-      let content = '';
-      for (const segment of message) {
-        if (segment.type === 'text') {
-          content += segment.data.text;
-        } else if (segment.type === 'at') {
-          content += `<@${segment.data.userId || segment.data.name}>`;
-        }
-      }
+      const content = this.toContent(message);
 
       if (!content) {
         return { success: false, error: 'No text content' };
@@ -70,15 +155,9 @@ export class DiscordBot extends Bot {
         const dmChannel = await this.callApi<any>('POST', '/users/@me/channels', {
           recipient_id: target.userId,
         });
-        const result = await this.callApi<any>('POST', `/channels/${dmChannel.id}/messages`, {
-          content,
-        });
-        return { success: true, messageId: result.id };
+        return await this.sendToChannel(dmChannel.id, content);
       } else if (target.type === 'group') {
-        const result = await this.callApi<any>('POST', `/channels/${target.groupId}/messages`, {
-          content,
-        });
-        return { success: true, messageId: result.id };
+        return await this.sendToChannel(String(target.groupId), content);
       }
 
       return { success: false, error: 'Invalid target type' };

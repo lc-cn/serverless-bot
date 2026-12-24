@@ -42,7 +42,8 @@ export async function runSandboxChatPipeline(opts: {
   const event = buildSandboxChatMessageEvent(SANDBOX_CHAT_BOT_ID, {
     text: opts.text,
     subType: 'private',
-    senderUserId: 'chat_user',
+    // 每个用户各用一份聊天记录
+    senderUserId: opts.userId,
     senderNickname: '我',
   });
 

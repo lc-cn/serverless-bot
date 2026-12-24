@@ -26,6 +26,22 @@
       "EMPTY_MESSAGE": "message.content 不能为空",
       "INVALID_META_NOT_OBJECT": "meta 须为对象",
       "INVALID_META_CLIENT_REQUEST_ID": "meta.clientRequestId 须为字符串"
+    },
+    "tooManyRequests": "操作太频繁，请一分钟后再试",
+    "botDisabled": "机器人已停用，请先启用",
+    "sendFailed": "发送失败：{reason}",
+    "nameRequired": "请填写名称",
+    "emailTaken": "这个邮箱已被其他用户使用",
+    "botFieldsMissing": "请填写：{fields}",
+    "telegramTokenInvalid": "Telegram 不认可这个 Bot Token，请从 @BotFather 重新复制",
+    "telegramSecretInvalid": "Webhook Secret 只能用字母、数字、下划线和短横线，最长 256 位",
+    "roleGuard": {
+      "rolesInvalid": "所选角色不存在，请刷新后重试",
+      "rolesTooHigh": "不能授予或修改超出你自己权限的角色",
+      "userTooHigh": "这个用户的权限比你高，你不能修改",
+      "ownRoles": "不能修改自己的角色，也不能停用或删除自己",
+      "lastSuperAdmin": "至少要保留一个启用的超级管理员",
+      "systemRole": "内置角色不能修改或删除，请新建角色"
     }
   },
   "Common": {
@@ -692,7 +708,10 @@
     "firstAdminTitle": "创建管理员",
     "firstAdminSubmit": "创建管理员",
     "noAdminPrefix": "还没有管理员？",
-    "noAdminLink": "创建管理员"
+    "noAdminLink": "创建管理员",
+    "errUseProfilehub": "请使用 ProfileHub 注册",
+    "profilehubSignUp": "使用 ProfileHub 注册",
+    "profilehubSignUpHint": "账号由 ProfileHub 统一管理。注册后会自动回到这里并登录。"
   },
   "LogoutPage": {
     "signingOut": "正在退出登录…"
@@ -716,15 +735,15 @@
       "step2Body": "发送 <code>/newbot</code> 命令，按照提示输入机器人名称和用户名。",
       "step3Title": "步骤 3: 获取 Token",
       "step3Body": "BotFather 会返回你的 Bot Token，格式为 <code>123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11</code>。",
-      "step4Title": "设置 Webhook 和密钥",
-      "step4Body": "自定义一个 Webhook Secret（只能用字母、数字、下划线和短横线），填入机器人表单，再请求 <code>https://api.telegram.org/bot你的Token/setWebhook?url=你的Webhook地址&secret_token=你的Secret</code>。未填写或不一致时，消息会被拒绝。",
+      "step4Title": "步骤 4: 粘贴 Token 并保存",
+      "step4Body": "新建机器人时粘贴 Token 并保存。系统会核对 Token，并自动告诉 Telegram 把消息发到这里，不需要再设置 Webhook。",
       "tip": "妥善保管你的 Bot Token，不要在公开场合分享。",
       "usage1": "<lead>1. 复制 Bot Token</lead>：从 BotFather 复制获取到的 Token",
       "usage2": "<lead>2. 点击下方「Telegram」适配器卡片</lead>",
       "usage3": "<lead>3. 点击「查看机器人」按钮</lead>",
       "usage4": "<lead>4. 在打开的页面中找到「Bot Token」字段，粘贴你的 Token</lead>",
       "usage5": "<lead>5. 点击「保存」或「启用」按钮</lead>",
-      "usage6": "<lead>6. 完成！现在你可以开始接收 Telegram 消息了</lead>"
+      "usage6": "<lead>6. 完成！在 Telegram 里给机器人发一条消息试试</lead>"
     },
     "discord": {
       "getCredentialsTitle": "获取 Discord Bot Token 和 Public Key",
@@ -846,17 +865,17 @@
       "usage4": "<lead>4. 绑定流程 / 触发器</lead> 即可自动回复（支持好友、群、临时会话 message_receive）"
     },
     "wechat_mp": {
-      "setupTitle": "接入微信公众平台（服务器配置 + 客服消息）",
+      "setupTitle": "接入微信公众平台",
       "step1Title": "步骤 1：准备公众平台凭据",
       "step1Body": "登录 <portal>微信公众平台</portal>，在「开发」→「基本配置」取得 AppID、AppSecret；在「服务器配置」填写 URL 前，先在本系统创建机器人并记下 Webhook 地址。Token 须与表单「服务器配置 Token」完全一致。",
-      "step2Title": "步骤 2：消息模式与能力说明",
-      "step2Body": "支持<lead>明文</lead>、<lead>安全模式</lead>与<lead>兼容模式</lead>：公众平台选择对应模式后，将生成的 <lead>EncodingAESKey（43 位）</lead>填入机器人表单。POST 若含密文包则先用 AES 解密再解析内层 XML；兼容模式下若本次推送为明文则仍按明文验签。仅把用户<lead>文本</lead>消息（MsgType=text）转为事件；订阅等事件类推送暂不处理。回复走 <lead>客服消息</lead>接口发文本。",
+      "step2Title": "步骤 2：选择消息模式",
+      "step2Body": "<lead>明文模式</lead>、<lead>兼容模式</lead>和<lead>安全模式</lead>都支持。兼容模式和安全模式需要把公众平台生成的 <lead>EncodingAESKey（43 位）</lead>填进机器人表单。用户发来的消息、关注和菜单点击都能触发流程。",
       "step3Title": "步骤 3：服务器 URL（GET 验证 + POST 收消息）",
       "step3Body": "将公众平台「服务器配置」中的 URL 设为（域名须已备案且可 HTTPS）：",
       "step3ExampleUrl": "https://你的域名/api/webhook/wechat_mp/你的-bot-id",
       "step4Title": "步骤 4：保存并启用",
-      "step4Body": "点击「提交」时微信会发起 GET 校验：明文为 signature；安全/兼容且启用加解密时为 <lead>msg_signature</lead>，并对加密 echostr 解密后原样返回明文。POST 使用相同 Token 规则（密文为 token+timestamp+nonce+Encrypt 四元组排序后 SHA1）。",
-      "tip": "access_token 由本系统用 AppID/AppSecret 自动刷新并缓存。密文模式下必须与公众平台 EncodingAESKey、AppID 完全一致。已配置 EncodingAESKey 且未开启平台「Webhook 异步」时，流程里发往当前用户的文本会经 HTTP 被动回复密文；异步或发往其他 openid 时仍走客服消息接口。被动回复单次请求以最后一次发送为准。若收不到消息，请核对模式、密钥与是否仅为订阅等事件（当前不处理事件推送）。",
+      "step4Body": "点击「提交」时，微信会向这个地址发一次校验请求。校验失败时，请核对 Token 和 EncodingAESKey 是否与机器人表单一致。",
+      "tip": "微信最多等 5 秒。5 秒内能完成的回复不需要额外权限；更慢的回复（例如大模型）和超过 2048 字节的长回复要通过客服消息接口补发，需要公众号有这个接口的权限，并把本站服务器的 IP 加入公众平台的 IP 白名单。",
       "usage1": "<lead>1. 在本适配器下创建机器人</lead>",
       "usage2": "<lead>2. 填写：</lead>",
       "usageFieldAppId": "• <field>AppID</field>：基本配置中的开发者 ID",

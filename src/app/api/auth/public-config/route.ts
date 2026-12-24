@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthSettings } from '@/lib/auth';
+import { signUpUsesProfilehub } from '@/lib/auth/auth-settings';
 import { isRelationalDatabaseConfigured } from '@/lib/data-layer';
 import { storage } from '@/lib/persistence';
 import { getSponsorPublicPayload } from '@/lib/sponsor-config';
@@ -29,6 +30,7 @@ export async function GET() {
     registrationEnabled: settings.registrationEnabled,
     needsFirstAdmin: isRelationalDatabaseConfigured() && !(await storage.hasActiveSuperAdmin()),
     passwordLoginEnabled: true,
+    signUpUsesProfilehub: signUpUsesProfilehub(settings),
     github: {
       enabled: gh.enabled && githubConfigured,
       allowBind: gh.allowBind,

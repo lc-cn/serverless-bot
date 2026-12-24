@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { storage } from '@/lib/persistence';
 import { getAuthSettings } from '@/lib/auth';
+import { signUpUsesProfilehub } from '@/lib/auth/auth-settings';
 import { hashPassword } from '@/lib/auth';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
 import { allowRegistration } from '@/lib/security/rate-limit';
@@ -53,6 +54,8 @@ export async function POST(req: NextRequest) {
     }
   } else if (!settings.registrationEnabled) {
     return NextResponse.json({ error: 'registration_disabled' }, { status: 403 });
+  } else if (signUpUsesProfilehub(settings)) {
+    return NextResponse.json({ error: 'use_profilehub' }, { status: 403 });
   }
 
   if (await storage.getUserByUsername(usernameNorm)) {
@@ -62,7 +65,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'email_taken' }, { status: 409 });
   }
 
-  const roleIds = needsFirstAdmin ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.VIEWER.id];
+  const roleIds = needsFirstAdmin ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.MEMBER.id];
   const passwordHash = await hashPassword(password);
 
   try {

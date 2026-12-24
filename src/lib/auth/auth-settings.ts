@@ -89,6 +89,12 @@ export const authSettingsSchema = z.object({
 
 export type AuthSettings = z.infer<typeof authSettingsSchema>;
 
+/** 开放 ProfileHub 注册后，账号统一由它管理，不再接受本站的密码注册 */
+export function signUpUsesProfilehub(settings: AuthSettings): boolean {
+  const ph = settings.providers.profilehub;
+  return ph.enabled && ph.allowSignup && Boolean(ph.clientId?.trim() && ph.clientSecret?.trim() && ph.baseUrl?.trim());
+}
+
 const emptyTemplate = (): z.infer<typeof emailTemplateSchema> => ({
   subject: '',
   html: '',

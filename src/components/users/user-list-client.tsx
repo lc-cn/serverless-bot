@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, Edit, Shield, Key, Github, Gitlab, CircleUser, Chrome } from 'lucide-react';
-import { Role } from '@/types/auth';
+import { errorText } from '@/lib/http/api-wire-error';
+import { SYSTEM_ROLES, type Role } from '@/types/auth';
 
 interface UserInfo {
   id: string;
@@ -33,6 +34,8 @@ interface UserListClientProps {
   roles: Role[];
 }
 
+const EMPTY_FORM = { name: '', email: '', roleIds: [SYSTEM_ROLES.MEMBER.id] };
+
 export function UserListClient({ initialUsers, roles }: UserListClientProps) {
   const t = useTranslations('Ui');
   const router = useRouter();
@@ -41,11 +44,9 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
   const [showEditOverlay, setShowEditOverlay] = useState(false);
   const [showDeleteOverlay, setShowDeleteOverlay] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserInfo | null>(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    roleIds: [] as string[],
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const refreshUsers = async () => {
     try {
@@ -57,81 +58,52 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
     }
   };
 
-  const handleCreate = async () => {
+  /** 成功后刷新列表并返回 true，失败时显示原因 */
+  const submit = async (url: string, method: string, body?: unknown): Promise<boolean> => {
+    setError(null);
+    setBusy(true);
     try {
-      const res = await fetch('/api/users', {
-        method: 'POST',
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: body === undefined ? undefined : JSON.stringify(body),
       });
-
-      if (res.ok) {
-        setShowCreateOverlay(false);
-        setFormData({ name: '', email: '', roleIds: [] });
-        refreshUsers();
-        router.refresh();
+      if (!res.ok) {
+        setError(errorText(await res.json().catch(() => null), t('saveFailed')));
+        return false;
       }
-    } catch (error) {
-      console.error('Failed to create user:', error);
+      await refreshUsers();
+      router.refresh();
+      return true;
+    } catch {
+      setError(t('saveFailed'));
+      return false;
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleUpdate = async () => {
-    if (!selectedUser) return;
-
-    try {
-      const res = await fetch(`/api/users/${selectedUser.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (res.ok) {
-        setShowEditOverlay(false);
-        setSelectedUser(null);
-        setFormData({ name: '', email: '', roleIds: [] });
-        refreshUsers();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to update user:', error);
-    }
+  const closeForm = () => {
+    setShowCreateOverlay(false);
+    setShowEditOverlay(false);
+    setShowDeleteOverlay(false);
+    setSelectedUser(null);
+    setFormData(EMPTY_FORM);
+    setError(null);
   };
 
-  const handleToggleActive = async (user: UserInfo) => {
-    try {
-      const res = await fetch(`/api/users/${user.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: !user.isActive }),
-      });
-
-      if (res.ok) {
-        refreshUsers();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to toggle user:', error);
-    }
+  const handleSave = async () => {
+    const ok = selectedUser
+      ? await submit(`/api/users/${selectedUser.id}`, 'PUT', formData)
+      : await submit('/api/users', 'POST', formData);
+    if (ok) closeForm();
   };
+
+  const handleToggleActive = (user: UserInfo) =>
+    submit(`/api/users/${user.id}`, 'PUT', { isActive: !user.isActive });
 
   const handleDelete = async () => {
-    if (!selectedUser) return;
-
-    try {
-      const res = await fetch(`/api/users/${selectedUser.id}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        setShowDeleteOverlay(false);
-        setSelectedUser(null);
-        refreshUsers();
-        router.refresh();
-      }
-    } catch (error) {
-      console.error('Failed to delete user:', error);
-    }
+    if (selectedUser && (await submit(`/api/users/${selectedUser.id}`, 'DELETE'))) closeForm();
   };
 
   const openEditOverlay = (user: UserInfo) => {
@@ -155,6 +127,11 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
 
   return (
     <>
+      {error && !showCreateOverlay && !showEditOverlay && !showDeleteOverlay && (
+        <p role="alert" className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <div className="flex justify-end mb-6">
         <Button onClick={() => setShowCreateOverlay(true)}>
           <Plus className="w-4 h-4 mr-2" />
@@ -171,8 +148,8 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
           {users.map((user) => (
             <Card key={user.id}>
               <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                     {user.image ? (
                       <img
                         src={user.image}
@@ -220,6 +197,7 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
                   <div className="flex items-center gap-2">
                     <Switch
                       checked={user.isActive}
+                      disabled={busy}
                       onChange={() => handleToggleActive(user)}
                     />
                     <Button
@@ -250,12 +228,7 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
       {/* 创建/编辑用户 Overlay */}
       <Overlay
         isOpen={showCreateOverlay || showEditOverlay}
-        onClose={() => {
-          setShowCreateOverlay(false);
-          setShowEditOverlay(false);
-          setSelectedUser(null);
-          setFormData({ name: '', email: '', roleIds: [] });
-        }}
+        onClose={closeForm}
         title={showEditOverlay ? t('editUser') : t('addUser')}
       >
         <div className="space-y-4">
@@ -303,19 +276,15 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
               ))}
             </div>
           </div>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex gap-2 justify-end">
             <Button
               variant="outline"
-              onClick={() => {
-                setShowCreateOverlay(false);
-                setShowEditOverlay(false);
-                setSelectedUser(null);
-                setFormData({ name: '', email: '', roleIds: [] });
-              }}
+              onClick={closeForm}
             >
               {t('cancel')}
             </Button>
-            <Button onClick={showEditOverlay ? handleUpdate : handleCreate}>
+            <Button onClick={handleSave} disabled={busy}>
               {showEditOverlay ? t('save') : t('create')}
             </Button>
           </div>
@@ -325,16 +294,17 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
       {/* 删除确认 Overlay */}
       <Overlay
         isOpen={showDeleteOverlay}
-        onClose={() => setShowDeleteOverlay(false)}
+        onClose={closeForm}
         title={t('titleDeleteUser')}
       >
         <div className="space-y-4">
           <p>{t('confirmDeleteNamed', { name: selectedUser?.name ?? '' })}</p>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex gap-2 justify-end">
-            <Button variant="outline" onClick={() => setShowDeleteOverlay(false)}>
+            <Button variant="outline" onClick={closeForm}>
               {t('cancel')}
             </Button>
-            <Button variant="destructive" onClick={handleDelete}>
+            <Button variant="destructive" onClick={handleDelete} disabled={busy}>
               {t('delete')}
             </Button>
           </div>

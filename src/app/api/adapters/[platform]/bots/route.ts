@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteBot, getBotsByPlatform, saveBot } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
-import { toPublicBot } from '@/lib/bots/bot-secrets';
+import { missingBotFields, toPublicBot } from '@/lib/bots/bot-secrets';
+import { connectTelegram } from '@/lib/bots/telegram-connect';
+import { prepareTelegram } from '@/lib/bots/prepare-telegram';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { generateId } from '@/lib/shared/utils';
 import { createWithinLimit } from '@/lib/security/resource-limits';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite } from '@/lib/auth/permissions';
 
 interface RouteParams {
   params: Promise<{ platform: string }>;
@@ -36,7 +39,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('bots', 'create');
     if (error) return error;
 
     const { platform } = await params;
@@ -58,6 +61,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       updatedAt: now,
     };
 
+    if (platform === 'telegram') {
+      const invalid = await prepareTelegram(botConfig);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
+    const missing = missingBotFields(botConfig);
+    if (missing.length > 0) {
+      const error = await apiMessage('botFieldsMissing', { fields: missing.join('、') });
+      return NextResponse.json({ error }, { status: 400 });
+    }
+
     const limited = await createWithinLimit({
       user: session!.user,
       resource: 'bots',
@@ -66,7 +79,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
     if (limited) return limited;
 
-    return NextResponse.json({ success: true, bot: toPublicBot(botConfig) });
+    const connection =
+      platform === 'telegram' && botConfig.enabled ? await connectTelegram(botConfig) : null;
+
+    return NextResponse.json({ success: true, bot: toPublicBot(botConfig), connection });
   } catch (error) {
     console.error('Failed to create bot:', error);
     return NextResponse.json(

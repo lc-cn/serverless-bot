@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
-import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import type { ScheduledTask } from '@/types';
@@ -25,7 +25,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'update');
     if (error) return error;
     const userId = session!.user.id;
     const { id } = await params;
@@ -86,7 +86,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(req: NextRequest, { params }: RouteParams) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'delete');
     if (error) return error;
     const userId = session!.user.id;
     const { id } = await params;

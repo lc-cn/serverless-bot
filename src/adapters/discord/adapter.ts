@@ -10,6 +10,9 @@ import { DiscordEd25519 } from '@/lib/crypto/ed25519';
 const DISCORD_SETUP_WEBHOOK_EXAMPLE = 'https://yourserver.com/api/webhooks/discord';
 
 export class DiscordAdapter extends Adapter {
+  /** Discord 要求 3 秒内响应：先回“正在思考”，再运行流程 */
+  readonly ackWithinMs = 0;
+
   constructor() {
     super('discord', 'Discord', 'Discord Bot API 适配器', '🎮');
   }
@@ -165,7 +168,8 @@ export class DiscordAdapter extends Adapter {
       },
       content: [{ type: 'text', data: { text: rawContent } }],
       rawContent,
-      groupId: isGroup ? interaction.guild_id : undefined,
+      // 发消息用的是频道编号，不是服务器编号
+      groupId: isGroup ? interaction.channel_id : undefined,
       messageId: interaction.id,
       raw: interaction,
     };
@@ -194,7 +198,8 @@ export class DiscordAdapter extends Adapter {
       },
       content: [{ type: 'text', data: { text: rawContent } }],
       rawContent,
-      groupId: isGroup ? interaction.guild_id : undefined,
+      // 发消息用的是频道编号，不是服务器编号
+      groupId: isGroup ? interaction.channel_id : undefined,
       messageId: interaction.id,
       raw: interaction,
     };
@@ -217,7 +222,8 @@ export class DiscordAdapter extends Adapter {
       },
       content: [{ type: 'text', data: { text: interaction.data?.custom_id || '' } }],
       rawContent: interaction.data?.custom_id || '',
-      groupId: isGroup ? interaction.guild_id : undefined,
+      // 发消息用的是频道编号，不是服务器编号
+      groupId: isGroup ? interaction.channel_id : undefined,
       messageId: interaction.id,
       raw: interaction,
     };
@@ -250,9 +256,15 @@ export class DiscordAdapter extends Adapter {
   getWebhookResponse(interaction?: any): WebhookResponse {
     // PING 返回 PONG (type: 1)；其他交互返回延迟响应 (type: 5)
     // 参考: https://discord.com/developers/docs/interactions/receiving-and-responding#responding-to-an-interaction
+    let body: object = { type: interaction?.type === 1 ? 1 : 5 };
+    // 不会运行流程的交互要直接答复，否则会一直显示“正在思考”
+    if (interaction?.type === 4) body = { type: 8, data: { choices: [] } };
+    if (interaction?.type === 2 && interaction.data?.type !== 1) {
+      body = { type: 4, data: { content: '暂不支持这种命令', flags: 64 } };
+    }
     return {
       status: 200,
-      body: { type: interaction?.type === 1 ? 1 : 5 },
+      body,
       headers: { 'Content-Type': 'application/json' },
     };
   }

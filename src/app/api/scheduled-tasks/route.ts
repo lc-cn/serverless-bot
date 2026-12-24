@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { createWithinLimit } from '@/lib/security/resource-limits';
-import { apiRequireAuth, userCanAccessBot } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
 import { generateId } from '@/lib/shared/utils';
@@ -29,7 +29,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'create');
     if (error) return error;
 
     const userId = session!.user.id;

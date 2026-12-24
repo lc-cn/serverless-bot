@@ -3,7 +3,7 @@ import { storage } from '@/lib/persistence';
 import { generateId } from '@/lib/shared/utils';
 import { FlowSchema, type FlowTargetKind } from '@/types';
 import { createWithinLimit } from '@/lib/security/resource-limits';
-import { apiRequireAuth } from '@/lib/auth/permissions';
+import { apiRequireAuth, apiRequireWrite } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 
 /**
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const { error, session } = await apiRequireAuth();
+    const { error, session } = await apiRequireWrite('flows', 'create');
     if (error) return error;
 
     const body = await request.json();

@@ -7,6 +7,9 @@ import type { Bot } from '@/core/bot';
 import en from '@/messages/en.json';
 import zh from '@/messages/zh-CN.json';
 import type { BotEvent, Job } from '@/types';
+import { SYSTEM_ROLES } from '@/types/auth';
+
+const member = SYSTEM_ROLES.MEMBER.permissions;
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-limits-'));
 const state = vi.hoisted(() => ({ user: { id: 'alice', permissions: [] as string[] } }));
@@ -14,6 +17,10 @@ const state = vi.hoisted(() => ({ user: { id: 'alice', permissions: [] as string
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: state.user }) }));
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
+// Telegram 接口：核对 Token、设置接收地址都成功
+vi.mock('@/lib/http/outbound-fetch', () => ({
+  outboundFetch: async () => Response.json({ ok: true, result: { first_name: 'b', url: '' } }),
+}));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 const safeFetch = vi.hoisted(() => vi.fn(async () => new Response('ok')));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
@@ -65,7 +72,7 @@ beforeAll(async () => {
   };
   // 流程必须关联一条步骤流水线，用没有归属的，不占用户的数量
   await data.saveJob({ id: 'shared', name: 's', enabled: true, steps: [], ownerId: null, createdAt: 0, updatedAt: 0 });
-  create = async (kind, body = { name: 'x', jobIds: ['shared'] }) => {
+  create = async (kind, body = { name: 'x', jobIds: ['shared'], config: { accessToken: 't' } }) => {
     const req = new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) });
     const ctx = { params: Promise.resolve({ platform: 'telegram' }) };
     const res = await (routes[kind].POST as (r: NextRequest, c: object) => Promise<Response>)(req, ctx);
@@ -79,7 +86,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  state.user = { id: 'alice', permissions: [] };
+  state.user = { id: 'alice', permissions: member };
   // 次数按自然分钟计算，固定时间，避免测试跨过整分钟
   vi.useFakeTimers({ toFake: ['Date'] });
 });
@@ -97,7 +104,7 @@ it.each(['bots', 'flows', 'triggers', 'jobs'] as const)('%s 到上限后不能�
 });
 
 it('同时创建也不会超过上限，别人的数量不受影响', async () => {
-  state.user = { id: 'bob', permissions: [] };
+  state.user = { id: 'bob', permissions: member };
   await Promise.all(Array.from({ length: 10 }, () => create('flows')));
   expect(await data.countOwned('flows', 'bob')).toBeLessThanOrEqual(2);
   await create('flows');
@@ -117,7 +124,7 @@ it('定时任务到上限后不能再创建', async () => {
 });
 
 it('能修改平台设置的管理员不受数量限制', async () => {
-  state.user = { id: 'admin', permissions: ['system:platform_settings'] };
+  state.user = { id: 'admin', permissions: SYSTEM_ROLES.SUPER_ADMIN.permissions };
   for (let i = 0; i < 4; i++) expect((await create('jobs')).status).toBe(200);
 });
 
@@ -196,7 +203,7 @@ it('连接 MCP 服务、大模型的每一轮和每次 MCP 调用都计数', asy
 });
 
 it('保存中途失败不留下数据', async () => {
-  state.user = { id: 'carol', permissions: [] };
+  state.user = { id: 'carol', permissions: member };
   const bad = { name: 'x', steps: [{ type: 'log', config: {} }] };
   const twice = { name: 'x', jobIds: ['shared', 'shared'] };
   const results = await Promise.all(

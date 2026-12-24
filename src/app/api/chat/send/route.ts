@@ -1,128 +1,54 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
-import { storage } from '@/lib/persistence';
-import { getChatStore, type ChatMessage, type PeerType } from '@/lib/persistence';
-import { type MessageEvent } from '@/types';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
-import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
-import { runWebhookFlowPipeline } from '@/lib/webhook/process-webhook-flows';
+import { recordBotMessage } from '@/lib/chat/record-history';
+import { apiMessage } from '@/lib/i18n/api-message';
+import type { ChatMessage } from '@/lib/persistence';
+import { allowBotAction } from '@/lib/security/rate-limit';
+import type { Message, SendTarget } from '@/types';
 
-export const maxDuration = 300;
+import '@/adapters';
 
+/** 在控制台里以机器人的身份发一条消息。只发送，不触发流程 */
 export async function POST(req: NextRequest) {
   try {
-    const traceId = getOrCreateTraceId(req.headers);
     const body = await req.json();
-    const { platform, bot_id: botId, text, peer_id: peerId, peer_type: peerType } = body;
-    console.info(`[trace:${traceId}] [ChatSend] Incoming`, { platform, botId, peerId, peerType, textLen: String(text || '').length });
-
-    if (!platform || !botId || !text) {
-      return NextResponse.json({ error: 'platform, bot_id and text required' }, { status: 400 });
+    const text = String(body.text ?? '').trim();
+    const peerId = String(body.peer_id ?? '');
+    const peerType = body.peer_type === 'group' ? 'group' : 'contact';
+    if (!body.bot_id || !text || !peerId) {
+      return NextResponse.json({ error: 'bot_id, peer_id and text required' }, { status: 400 });
     }
 
-    const gate = await apiRequireBotAccess(String(botId), 'write');
-    if (gate.error) return gate.error;
+    const { error, bot: botConfig } = await apiRequireBotAccess(String(body.bot_id), 'write');
+    if (error) return error;
+    const adapter = adapterRegistry.get(botConfig!.platform);
+    if (!adapter || !botConfig!.enabled) {
+      return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
+    }
+    if (!(await allowBotAction(botConfig!.ownerId || 'global'))) {
+      return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
+    }
 
-    const store = getChatStore();
-    const maxCount = peerType === 'group' ? 1000 : 500;
+    const bot = adapter.getOrCreateBot(botConfig!);
+    const target: SendTarget =
+      peerType === 'group' ? { type: 'group', groupId: peerId } : { type: 'private', userId: peerId };
+    const content: Message = [{ type: 'text', data: { text } }];
+    const result = await bot.sendMessage(target, content);
+    if (!result.success) {
+      const reason = result.error ?? '';
+      return NextResponse.json({ error: await apiMessage('sendFailed', { reason }) }, { status: 502 });
+    }
+    await recordBotMessage(bot, { peerType, peerId }, content);
+
     const message: ChatMessage = {
-      id: `${Date.now()}`,
-      role: 'user',
-      text: String(text),
+      id: result.messageId || crypto.randomUUID(),
+      role: 'bot',
+      text,
       timestamp: Date.now(),
-      peerId: peerId || undefined,
-      peerType: (peerType as PeerType | undefined) || undefined,
+      peerId,
+      peerType,
     };
-
-    await store.appendMessage({ platform, botId, peerId, peerType: (peerType as PeerType | null) ?? null, message, cap: maxCount });
-    console.debug(`[trace:${traceId}] [ChatSend] User message persisted`);
-
-    // 直接发送到目标会话（快速直发通道），不中断后续 Flow 触发
-    if (peerId && peerType) {
-      try {
-        const adapter = adapterRegistry.get(platform);
-        const botConfig = await storage.getBot(botId);
-        if (adapter && botConfig && botConfig.enabled) {
-          const bot = adapter.getOrCreateBot(botConfig);
-          const target = peerType === 'group'
-            ? { type: 'group' as const, groupId: peerId }
-            : { type: 'private' as const, userId: peerId };
-          const segments = [{ type: 'text', data: { text: String(text) } }] as MessageEvent['content'];
-          const sendResult = await bot.sendMessage(target, segments);
-          if (sendResult.success) {
-            const botMessage: ChatMessage = {
-              id: `${Date.now()}`,
-              role: 'bot',
-              text: String(text),
-              timestamp: Date.now(),
-              peerId: peerId || undefined,
-              peerType: (peerType as PeerType | undefined) || undefined,
-            };
-            await store.appendMessage({ platform, botId, peerId, peerType: (peerType as PeerType | null) ?? null, message: botMessage, cap: maxCount });
-            console.debug(`[trace:${traceId}] [ChatSend] Direct send persisted`);
-          } else {
-            console.warn(`[trace:${traceId}] [ChatSend] Direct send failed`, sendResult.error);
-          }
-        }
-      } catch (directErr) {
-        console.warn(`[trace:${traceId}] [ChatSend] Direct send exception`, directErr);
-      }
-    }
-
-    // Trigger flows for a synthetic message event
-    try {
-      const adapter = adapterRegistry.get(platform);
-      const botConfig = await storage.getBot(botId);
-      if (adapter && botConfig && botConfig.enabled) {
-        const bot = adapter.getOrCreateBot(botConfig);
-        const event: MessageEvent = {
-          id: `${Date.now()}`,
-          type: 'message',
-          subType: peerType === 'group' ? 'group' : 'private',
-          platform,
-          botId,
-          timestamp: Date.now(),
-          sender: {
-            userId: peerType === 'group' ? 'web' : peerId || 'web',
-            role: 'normal',
-          },
-          content: [{ type: 'text', data: { text: String(text) } }],
-          rawContent: String(text),
-          messageId: message.id,
-          groupId: peerType === 'group' ? peerId : undefined,
-        };
-        const flowResults = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId });
-        console.info(`[trace:${traceId}] [ChatSend] Flow processed`, { count: flowResults.length });
-
-        // Persist bot replies based on send_message action outputs
-        try {
-          for (const fr of flowResults) {
-            for (const job of fr.jobs) {
-              for (const step of job.steps) {
-                const data: any = step.data;
-                if (step.success && data && data.type === 'send_message' && typeof data.text === 'string') {
-                  const botMessage: ChatMessage = {
-                    id: `${Date.now()}`,
-                    role: 'bot',
-                    text: data.text,
-                    timestamp: Date.now(),
-                    peerId: peerId || undefined,
-                    peerType: (peerType as PeerType | undefined) || undefined,
-                  };
-                  await store.appendMessage({ platform, botId, peerId, peerType: (peerType as PeerType | null) ?? null, message: botMessage, cap: maxCount });
-                  console.debug(`[trace:${traceId}] [ChatSend] Bot reply persisted`);
-                }
-              }
-            }
-          }
-        } catch (persistErr) {
-          console.warn('Persisting bot replies failed:', persistErr);
-        }
-      }
-    } catch (e) {
-      console.warn(`[trace:${traceId}] Flow processing failed in chat/send:`, e);
-    }
-
     return NextResponse.json({ success: true, message });
   } catch (error) {
     console.error('Failed to send message', error);

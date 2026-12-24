@@ -1,4 +1,5 @@
 import { Bot } from '@/core/bot';
+import type { BotEvent } from '@/types';
 import {
   Message,
   SendResult,
@@ -9,6 +10,18 @@ import {
   GroupDetail,
   BotConfig,
 } from '@/types';
+
+interface QQMessageData {
+  id?: string;
+  author?: { user_openid?: string };
+  group_openid?: string;
+  guild_id?: string;
+  channel_id?: string;
+}
+
+function nextMsgSeq(): number {
+  return Math.floor(Math.random() * 1_000_000) + 1;
+}
 
 /**
  * QQ 机器人 API v2
@@ -96,21 +109,65 @@ export class QQBot extends Bot {
     }
   }
 
+  private toContent(message: Message): string {
+    let content = '';
+    for (const segment of message) {
+      if (segment.type === 'text') {
+        content += segment.data.text;
+      } else if (segment.type === 'at') {
+        // QQ @格式
+        content += `<@${segment.data.userId}>`;
+      }
+    }
+    return content;
+  }
+
+  /**
+   * 回复收到的消息。必须带上原消息的编号，否则会被当成主动推送而受限；
+   * 单聊、群聊、频道和频道私信的发送地址各不相同。
+   */
+  async reply(event: BotEvent, message: Message): Promise<SendResult> {
+    const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
+    if (event.type !== 'message' || !t || !d?.id) return super.reply(event, message);
+
+    let path: string;
+    let v2 = true;
+    if (t === 'C2C_MESSAGE_CREATE') {
+      path = `/v2/users/${d.author?.user_openid ?? event.sender.userId}/messages`;
+    } else if (t.startsWith('GROUP_') && d.group_openid) {
+      path = `/v2/groups/${d.group_openid}/messages`;
+    } else if (t === 'DIRECT_MESSAGE_CREATE' && d.guild_id) {
+      path = `/dms/${d.guild_id}/messages`;
+      v2 = false;
+    } else if ((t === 'AT_MESSAGE_CREATE' || t === 'MESSAGE_CREATE') && d.channel_id) {
+      path = `/channels/${d.channel_id}/messages`;
+      v2 = false;
+    } else {
+      return super.reply(event, message);
+    }
+
+    const content = this.toContent(message);
+    if (!content) return { success: false, error: '没有可发送的文字内容' };
+    try {
+      const result = await this.callApi<{ id?: string }>('POST', path, {
+        content,
+        msg_id: d.id,
+        // 同一条消息回复多次时序号不能重复
+        ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
+      });
+      return { success: true, messageId: result?.id };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  }
+
   /**
    * 发送消息
    * 支持：单聊、群聊、频道子频道
    */
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
-      let content = '';
-      for (const segment of message) {
-        if (segment.type === 'text') {
-          content += segment.data.text;
-        } else if (segment.type === 'at') {
-          // QQ @格式
-          content += `<@${segment.data.userId}>`;
-        }
-      }
+      const content = this.toContent(message);
 
       if (!content) {
         return { success: false, error: 'No text content' };
@@ -131,6 +188,7 @@ export class QQBot extends Bot {
       
       if (msgId) {
         msgBody.msg_id = msgId;
+        msgBody.msg_seq = nextMsgSeq();
       }
       if (eventId) {
         msgBody.event_id = eventId;

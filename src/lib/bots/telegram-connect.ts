@@ -1,0 +1,80 @@
+import { randomBytes } from 'node:crypto';
+import { TelegramBot } from '@/adapters/telegram/bot';
+import { getPublicAppUrl } from '@/lib/runtime/runtime';
+import type { BotConfig } from '@/types';
+
+export type BotConnection = {
+  /** connected 已接通；not_connected 没有设置接收地址；elsewhere 接收地址指向别处；failing 平台投递出错；unknown 查不到 */
+  state: 'connected' | 'not_connected' | 'elsewhere' | 'failing' | 'unknown';
+  /** 平台返回的原因 */
+  detail?: string;
+  /** 平台上还没投递的消息数 */
+  pending?: number;
+  username?: string;
+};
+
+/** Telegram 只接受这些字符，最长 256 位 */
+const SECRET_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+/** 平台最近一次投递失败在这段时间内，才算正在出错 */
+const FAILING_WINDOW_MS = 10 * 60_000;
+
+const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function webhookUrl(botId: string): string {
+  return `${getPublicAppUrl()}/api/webhook/telegram/${botId}`;
+}
+
+export function newWebhookSecret(): string {
+  return randomBytes(24).toString('base64url');
+}
+
+export function isValidWebhookSecret(secret: string): boolean {
+  return SECRET_PATTERN.test(secret);
+}
+
+/** Token 是否有效。只有 Telegram 明确拒绝时才算无效，网络不通时返回 unknown */
+export async function checkTelegramToken(bot: BotConfig): Promise<'valid' | 'invalid' | 'unknown'> {
+  try {
+    await new TelegramBot(bot).getMe();
+    return 'valid';
+  } catch (e) {
+    return /unauthorized|not found/i.test(errorMessage(e)) ? 'invalid' : 'unknown';
+  }
+}
+
+/** 让 Telegram 把消息发到本站 */
+export async function connectTelegram(bot: BotConfig): Promise<BotConnection> {
+  try {
+    await new TelegramBot(bot).setWebhook(webhookUrl(bot.id), String(bot.config.secret ?? ''));
+    return { state: 'connected' };
+  } catch (e) {
+    return { state: 'not_connected', detail: errorMessage(e) };
+  }
+}
+
+/** 停用或删除机器人时，不再让 Telegram 往本站发消息；接收地址已经改到别处的不动 */
+export async function disconnectTelegram(bot: BotConfig): Promise<void> {
+  if (!bot.config.accessToken) return;
+  try {
+    const client = new TelegramBot(bot);
+    if ((await client.getWebhook()).url === webhookUrl(bot.id)) await client.deleteWebhook();
+  } catch (e) {
+    console.warn('[Telegram] disconnect failed', { botId: bot.id, error: errorMessage(e) });
+  }
+}
+
+export async function telegramConnection(bot: BotConfig): Promise<BotConnection> {
+  try {
+    const client = new TelegramBot(bot);
+    const [me, hook] = await Promise.all([client.getMe(), client.getWebhook()]);
+    const base = { username: me.username, pending: hook.pending };
+    if (!hook.url) return { ...base, state: 'not_connected' };
+    if (hook.url !== webhookUrl(bot.id)) return { ...base, state: 'elsewhere' };
+    if (hook.lastError && Date.now() - (hook.lastErrorAt ?? 0) < FAILING_WINDOW_MS) {
+      return { ...base, state: 'failing', detail: hook.lastError };
+    }
+    return { ...base, state: 'connected' };
+  } catch (e) {
+    return { state: 'unknown', detail: errorMessage(e) };
+  }
+}

@@ -26,6 +26,22 @@
       "EMPTY_MESSAGE": "message.content cannot be empty",
       "INVALID_META_NOT_OBJECT": "meta must be an object",
       "INVALID_META_CLIENT_REQUEST_ID": "meta.clientRequestId must be a string"
+    },
+    "tooManyRequests": "Too many requests. Try again in a minute.",
+    "botDisabled": "This bot is turned off. Turn it on first.",
+    "sendFailed": "Could not send: {reason}",
+    "nameRequired": "Enter a name",
+    "emailTaken": "Another user already has this email",
+    "botFieldsMissing": "Fill in: {fields}",
+    "telegramTokenInvalid": "Telegram rejected this bot token. Copy it again from @BotFather.",
+    "telegramSecretInvalid": "Webhook Secret can only use letters, digits, underscores and hyphens, up to 256 characters",
+    "roleGuard": {
+      "rolesInvalid": "A selected role no longer exists. Refresh and try again.",
+      "rolesTooHigh": "You cannot grant or change a role with more permissions than you have",
+      "userTooHigh": "This user has more permissions than you, so you cannot change them",
+      "ownRoles": "You cannot change your own roles, or disable or delete yourself",
+      "lastSuperAdmin": "At least one active super admin is required",
+      "systemRole": "Built-in roles cannot be changed or deleted. Create a new role instead."
     }
   },
   "Common": {
@@ -692,7 +708,10 @@
     "firstAdminTitle": "Create the admin account",
     "firstAdminSubmit": "Create admin",
     "noAdminPrefix": "No admin yet? ",
-    "noAdminLink": "Create one"
+    "noAdminLink": "Create one",
+    "errUseProfilehub": "Sign up with ProfileHub instead",
+    "profilehubSignUp": "Sign up with ProfileHub",
+    "profilehubSignUpHint": "Accounts are managed by ProfileHub. You will come back here signed in."
   },
   "LogoutPage": {
     "signingOut": "Signing out…"
@@ -716,15 +735,15 @@
       "step2Body": "Send the <code>/newbot</code> command and follow the prompts for display name and username.",
       "step3Title": "Step 3: Copy the token",
       "step3Body": "BotFather returns your bot token, e.g. <code>123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11</code>.",
-      "step4Title": "Set the webhook and its secret",
-      "step4Body": "Choose a webhook secret (letters, digits, underscores and hyphens only), enter it in the bot form, then request <code>https://api.telegram.org/botYOUR_TOKEN/setWebhook?url=YOUR_WEBHOOK_URL&secret_token=YOUR_SECRET</code>. Updates are rejected if the secret is missing or different.",
+      "step4Title": "Step 4: Paste the token and save",
+      "step4Body": "Paste the token when you create the bot, then save. The token is checked and Telegram is told to send messages here automatically, so there is no webhook to set up.",
       "tip": "Keep your bot token secret—do not share it publicly.",
       "usage1": "<lead>1. Copy the bot token</lead> from BotFather",
       "usage2": "<lead>2. Click the “Telegram” adapter card</lead> below",
       "usage3": "<lead>3. Click “View bot”</lead>",
       "usage4": "<lead>4. Paste the token</lead> into the “Bot Token” field",
       "usage5": "<lead>5. Click “Save” or “Enable”</lead>",
-      "usage6": "<lead>6. Done</lead>—you can now receive Telegram events"
+      "usage6": "<lead>6. Done! Send your bot a message in Telegram to try it</lead>"
     },
     "discord": {
       "getCredentialsTitle": "Get Discord Bot Token and Public Key",
@@ -846,17 +865,17 @@
       "usage4": "<lead>4. Wire triggers / flows</lead> for auto-replies (friend, group, temp message_receive)"
     },
     "wechat_mp": {
-      "setupTitle": "WeChat Official Account (server config + customer service messages)",
+      "setupTitle": "Connect a WeChat Official Account",
       "step1Title": "Step 1: Prepare MP credentials",
       "step1Body": "In the <portal>WeChat Official Accounts platform</portal>, open Development → Basic configuration for AppID and AppSecret. Before saving server URL, create a bot here and copy its webhook URL. The Token must match “Server config Token” in the bot form exactly.",
-      "step2Title": "Step 2: Modes and capabilities",
-      "step2Body": "Supports <lead>plain</lead>, <lead>secure</lead>, and <lead>compatible</lead> modes: after you pick a mode in MP, paste the generated <lead>EncodingAESKey (43 chars)</lead> into the bot form. If POST carries an Encrypt packet, we AES-decrypt then parse inner XML; in compatible mode a plain packet still uses plain signature checks. Only user <lead>text</lead> (MsgType=text) becomes events; subscribe-style events are not handled. Replies use the <lead>customer service</lead> message API.",
+      "step2Title": "Step 2: Choose a message mode",
+      "step2Body": "<lead>Plain</lead>, <lead>compatible</lead> and <lead>secure</lead> modes all work. For compatible and secure modes, copy the <lead>EncodingAESKey (43 characters)</lead> into the bot form. Messages, new followers and menu clicks can all start a flow.",
       "step3Title": "Step 3: Server URL (GET verify + POST messages)",
       "step3Body": "Set the server URL in MP “Server configuration” to (HTTPS, ICP-compliant domain as required by WeChat):",
       "step3ExampleUrl": "https://your-domain.com/api/webhook/wechat_mp/your-bot-id",
       "step4Title": "Step 4: Save and enable",
-      "step4Body": "Submit runs a GET check: plain mode uses signature; secure/compatible uses <lead>msg_signature</lead> and you decrypt echostr and return the plaintext echo. POST follows the same token rules (cipher uses SHA1 over sorted token, timestamp, nonce, Encrypt).",
-      "tip": "access_token is cached via AppID/AppSecret; EncodingAESKey and AppID must match MP in cipher mode. With EncodingAESKey set and platform webhook async OFF, flow steps that text-reply to the current user use one encrypted passive HTTP reply; async mode or other openids still use the customer-service API. Only the last outbound text in a single webhook wins. If nothing arrives, check mode, keys, and subscribe-only traffic (events not handled yet).",
+      "step4Body": "When you submit, WeChat sends one check request to this address. If it fails, make sure the Token and EncodingAESKey match the bot form.",
+      "tip": "WeChat waits at most 5 seconds. Replies finished in time need no extra permission. Slower replies (such as AI answers) and replies over 2048 bytes are sent through the customer service message API, which your account must have access to, and this server’s IP must be on your account’s IP allowlist.",
       "usage1": "<lead>1. Create a bot</lead> under this adapter",
       "usage2": "<lead>2. Fill in:</lead>",
       "usageFieldAppId": "• <field>AppID</field>: from Basic configuration",

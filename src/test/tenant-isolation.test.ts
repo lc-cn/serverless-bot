@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SYSTEM_ROLES } from '@/types/auth';
 
 /** 用真实数据库和真实接口代码，验证两个普通账号互相读不到、改不了对方的数据 */
 
@@ -16,11 +17,15 @@ vi.mock('@/lib/auth/next-auth', () => ({
 }));
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
+// Telegram 接口：核对 Token、设置接收地址都成功
+vi.mock('@/lib/http/outbound-fetch', () => ({
+  outboundFetch: async () => Response.json({ ok: true, result: { first_name: 'b', url: '' } }),
+}));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 
-const viewer = ['adapters:read', 'bots:read', 'flows:read', 'agents:read'];
-const alice = { id: 'alice', permissions: viewer };
-const bob = { id: 'bob', permissions: viewer };
+const member = SYSTEM_ROLES.MEMBER.permissions;
+const alice = { id: 'alice', permissions: member };
+const bob = { id: 'bob', permissions: member };
 const admin = { id: 'admin', permissions: ['adapters:manage', 'bots:manage', 'flows:manage'] };
 
 type Handler = (req: NextRequest, ctx: { params: Promise<any> }) => Promise<Response>;
@@ -135,7 +140,7 @@ describe('机器人', () => {
     const read = () =>
       db.queryOne<{ config: string }>('SELECT config FROM bots WHERE id = ?', [created.id]);
     expect((await read())?.config).toContain('sb1:');
-    expect((await data.getBot(created.id))?.config).toEqual({ accessToken: 'alice-token' });
+    expect((await data.getBot(created.id))?.config).toMatchObject({ accessToken: 'alice-token' });
 
     await db.execute('UPDATE bots SET config = ? WHERE id = ?', ['{"accessToken":"old"}', created.id]);
     const old = await data.getBot(created.id);
@@ -153,7 +158,7 @@ describe('机器人', () => {
     const list = await call(bots.GET, 'GET', undefined, telegram);
     const detail = await call(adapter.GET, 'GET', undefined, telegram);
     expect(JSON.stringify([created, seen, put, list, detail])).not.toContain('alice-token');
-    expect((await data.getBot(created.id))?.config).toEqual({ accessToken: 'alice-token' });
+    expect((await data.getBot(created.id))?.config).toMatchObject({ accessToken: 'alice-token' });
   });
 
   it('没有归属的机器人只给管理员，也不执行用户的流程', async () => {
@@ -191,12 +196,12 @@ describe('机器人', () => {
       expect(await data.getBot(created.id)).toMatchObject({ configUnreadable: true, enabled: false });
 
       vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
-      expect((await data.getBot(created.id))?.config).toEqual({ accessToken: 'alice-token' });
+      expect((await data.getBot(created.id))?.config).toMatchObject({ accessToken: 'alice-token' });
 
       vi.stubEnv('NEXTAUTH_SECRET', 'another-secret');
       await call(bot.PUT, 'PUT', { config: { accessToken: 'again' } }, params);
       const saved = await data.getBot(created.id);
-      expect(saved?.config).toEqual({ accessToken: 'again' });
+      expect(saved?.config).toMatchObject({ accessToken: 'again' });
       expect(saved?.configUnreadable).toBeUndefined();
       expect((await call(bot.DELETE, 'DELETE', undefined, params)).status).toBe(200);
     } finally {
@@ -503,7 +508,7 @@ it('删除用户时一并删除其数据，不会变成所有人可见', async (
     "INSERT INTO users (id, name, is_active, created_at, updated_at) VALUES ('leaver', 'l', 1, '2026-01-01', '2026-01-01')",
     []
   );
-  state.user = { id: 'leaver', permissions: viewer };
+  state.user = { id: 'leaver', permissions: member };
   const created = await createBot();
   const jobId = await createJob();
   const flow = (await call(owned.flows.list.POST, 'POST', { name: 'f', jobIds: [jobId] })).body.flow;

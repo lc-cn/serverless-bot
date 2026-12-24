@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { SYSTEM_ROLES } from '@/types/auth';
 
 const h = vi.hoisted(() => ({ session: null as unknown }));
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => h.session }));
@@ -29,6 +30,7 @@ const botsPost = (await import('@/app/api/adapters/[platform]/bots/route')).POST
 const botRoute = await import('@/app/api/adapters/[platform]/bots/[bot_id]/route');
 const adaptersRoute = await import('@/app/api/adapters/route');
 const adapterRoute = await import('@/app/api/adapters/[platform]/route');
+const userRoute = await import('@/app/api/users/[id]/route');
 const flowsPost = (await import('@/app/api/flows/route')).POST;
 
 const req = (body?: unknown, headers: Record<string, string> = {}) =>
@@ -70,10 +72,10 @@ describe('注册', () => {
     expect(await second.json()).toEqual({ error: 'registration_disabled' });
   });
 
-  it('打开注册后，新用户只有查看者角色', async () => {
+  it('打开注册后，新用户是普通用户', async () => {
     await saveAuthSettings({ ...(await getAuthSettings()), registrationEnabled: true });
     const r = await register(req(account('third'), { 'x-install-secret': 'install-secret' }));
-    expect((await r.json()).user.roleIds).toEqual(['viewer']);
+    expect((await r.json()).user.roleIds).toEqual(['member']);
   });
 });
 
@@ -135,7 +137,7 @@ describe('凭据入库', () => {
 
 describe('归属与权限', () => {
   it('不能用已有的 ID 覆盖别人的机器人或流程', async () => {
-    as('mallory');
+    as('mallory', SYSTEM_ROLES.MEMBER.permissions);
     const r = await botsPost(req({ id: 'enc', name: 'x' }), { params: Promise.resolve({ platform: 'telegram' }) });
     expect((await r.json()).bot?.id).not.toBe('enc');
     expect((await storage.getBot('enc'))?.name).toBe('enc');
@@ -150,8 +152,16 @@ describe('归属与权限', () => {
        VALUES ('tr', 't', 1, 'message', 'always', '', '[]', '[]', ?, '', '')`,
       [owner],
     );
-    as('mallory');
+    as('mallory', ['flows:create']);
     expect((await flowsPost(req({ name: 'f', triggerIds: ['tr'] }))).status).toBe(400);
+  });
+
+  it('只读角色不能创建、修改或删除', async () => {
+    as('mallory', SYSTEM_ROLES.VIEWER.permissions);
+    expect((await flowsPost(req({ name: 'f' }))).status).toBe(403);
+    expect((await botsPost(req({ name: 'b' }), botParams(''))).status).toBe(403);
+    expect((await botRoute.PUT(req({ name: 'b' }), botParams('enc'))).status).toBe(403);
+    expect((await botRoute.DELETE(req(), botParams('enc'))).status).toBe(403);
   });
 
   it('别人的机器人和无主的旧机器人都不能读', async () => {
@@ -210,4 +220,48 @@ it('保存过的认证设置不合格时报错并保留原样，不会被默认�
   await write(JSON.stringify({ providers: { github: { clientId: null } } }));
   expect((await getAuthSettings()).registrationEnabled).toBe(false);
   await write(good);
+});
+
+describe('用户与角色', () => {
+  const put = async (id: string, body: object) => {
+    const r = await userRoute.PUT(req(body), { params: Promise.resolve({ id }) });
+    return r.status;
+  };
+  const roles = async (id: string) => (await storage.getUser(id))!.roleIds.sort();
+  let boss: string;
+  let user: string;
+
+  beforeAll(async () => {
+    boss = (await storage.getUsers()).find((u) => u.roleIds.includes('super_admin'))!.id;
+    user = (await storage.createUser({ name: 'u', roleIds: ['viewer'], isActive: true })).id;
+  });
+
+  it('修改角色会保存', async () => {
+    as(boss, SYSTEM_ROLES.SUPER_ADMIN.permissions);
+    expect(await put(user, { roleIds: ['member', 'operator', 'member'] })).toBe(200);
+    expect(await roles(user)).toEqual(['member', 'operator']);
+    expect(await put(user, { name: 'renamed' })).toBe(200);
+    expect(await roles(user)).toEqual(['member', 'operator']);
+    expect(await put(user, { roleIds: ['nope'] })).toBe(403);
+  });
+
+  it('不能授予或处置超出自己权限的角色', async () => {
+    as('helper', ['users:update', 'bots:manage', 'flows:manage', 'agents:manage', 'adapters:manage']);
+    expect(await put(user, { roleIds: ['viewer'] })).toBe(200);
+    expect(await put(user, { roleIds: ['super_admin'] })).toBe(403);
+    expect(await put(boss, { email: 'x@example.com' })).toBe(403);
+    expect(await put(boss, { isActive: false })).toBe(403);
+    expect(await roles(user)).toEqual(['viewer']);
+  });
+
+  it('不能改自己的角色，也不能去掉最后一个超级管理员', async () => {
+    as(boss, SYSTEM_ROLES.SUPER_ADMIN.permissions);
+    expect(await put(boss, { roleIds: ['viewer'] })).toBe(403);
+    expect(await put(boss, { name: 'boss', roleIds: ['super_admin'] })).toBe(200);
+    as('other', SYSTEM_ROLES.SUPER_ADMIN.permissions);
+    expect(await put(boss, { roleIds: ['viewer'] })).toBe(403);
+    expect(await put(user, { roleIds: ['super_admin'] })).toBe(200);
+    expect(await put(boss, { roleIds: ['viewer'] })).toBe(200);
+    expect(await put(user, { isActive: false })).toBe(403);
+  });
 });

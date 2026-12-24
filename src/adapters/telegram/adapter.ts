@@ -35,7 +35,7 @@ export class TelegramAdapter extends Adapter {
   getBotConfigSchema(): z.ZodSchema {
     return z.object({
       accessToken: z.string().min(1, 'Access Token 不能为空'),
-      secret: z.string().min(1, 'Webhook Secret 不能为空'),
+      secret: z.string().optional(),
     });
   }
 
@@ -82,10 +82,9 @@ export class TelegramAdapter extends Adapter {
           name: 'secret',
           label: 'Webhook Secret',
           type: 'password',
-          required: true,
-          placeholder: '自定义，只能用字母、数字、下划线和短横线',
-          description:
-            '调用 setWebhook 时把 secret_token 设为相同的值；不一致或未填写时，请求会被拒绝',
+          required: false,
+          placeholder: '可不填，系统会自动生成',
+          description: '用来确认消息确实来自 Telegram。只能用字母、数字、下划线和短横线。',
         },
       ],
     };

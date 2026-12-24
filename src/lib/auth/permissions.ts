@@ -110,6 +110,11 @@ export async function apiRequireAnyPermission(permissions: string[]) {
   return { error: null, session };
 }
 
+/** API 路由写操作检查：需要该资源对应的权限，或管理权限 */
+export function apiRequireWrite(resource: 'bots' | 'flows', action: 'create' | 'update' | 'delete') {
+  return apiRequireAnyPermission([`${resource}:${action}`, `${resource}:manage`]);
+}
+
 /**
  * Bot 多租户：归属于自己的 Bot 可操作；owner_id 为空的遗留数据仅允许具备 bots/adapters 管理类权限的用户。
  */
