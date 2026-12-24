@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "Next.js multi-platform bot console and webhook framework"
+    "description": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI."
   },
   "Api": {
     "unauthorized": "Not signed in or session expired",
@@ -70,6 +70,11 @@
       "invalid": "Enter a name and content. One document can hold up to 100,000 characters.",
       "full": "No room left: each bot holds up to 100 documents and 200,000 characters in total",
       "missing": "This document does not exist. It may have been deleted."
+    },
+    "account": {
+      "wrongPassword": "Wrong password",
+      "wrongName": "The name doesn’t match",
+      "failed": "Couldn’t delete the account. Try again."
     }
   },
   "Common": {
@@ -271,7 +276,8 @@
     "navBillingSettings": "Plans",
     "navProfile": "Profile",
     "navDiscord": "Discord commands",
-    "navQq": "QQ settings"
+    "navQq": "QQ settings",
+    "navHelp": "Help"
   },
   "Breadcrumb": {
     "job": "Step pipelines",
@@ -393,66 +399,89 @@
   },
   "HomePage": {
     "title": "Serverless Bot",
-    "heroBadge": "Next.js · Multi-platform · Flow & LLM",
-    "heroTitle": "Turn chat platforms into orchestrated automations",
-    "heroSubtitle": "One dashboard for Telegram, Discord, QQ, and WeChat Official Accounts—triggers, flows, schedules, and LLM agents in one pipeline. Built for teams that want speed without giving up control.",
-    "heroHighlight": "Create an account in minutes and try message-driven flows in chat before you wire a real bot.",
-    "heroTrust": "Signing up lets you persist configs, collaborate with RBAC, and move from testing to production webhooks when you're ready.",
     "ctaSignIn": "Sign in",
-    "ctaSignUp": "Sign up",
-    "ctaDashboard": "Open dashboard",
-    "ctaDocs": "Documentation",
-    "stat1Value": "4",
-    "stat1Label": "Built-in adapters",
-    "stat2Value": "Flow",
-    "stat2Label": "visual orchestration",
-    "stat3Value": "LLM",
-    "stat3Label": "agents & tools",
-    "capabilitiesTitle": "What you get",
-    "capabilitiesDesc": "From inbound events to HTTP calls, agent turns, and cron—use modules alone or chain them into one automation story.",
-    "cardAdapterTitle": "Adapters & bots",
-    "cardAdapterDesc": "Connect through official platform APIs, with credentials and webhooks in one place.",
-    "cardFlowTitle": "Flow builder",
-    "cardFlowDesc": "Compose steps with branches, HTTP actions, outbound messages, and more.",
-    "cardTriggerTitle": "Triggers",
-    "cardTriggerDesc": "Match keywords, sources, and finer rules to route events into the right pipeline.",
-    "cardAgentTitle": "LLM agents",
-    "cardAgentDesc": "Wire vendors and tools so models run in a governed, observable loop.",
-    "cardScheduleTitle": "Schedules",
-    "cardScheduleDesc": "Run flows on a cadence—digests, reminders, and batch jobs.",
-    "cardSandboxTitle": "Chat",
-    "cardSandboxDesc": "Send messages like a normal chat to drive triggers and flows—great for quick iteration.",
-    "cardDocsTitle": "Docs & API",
-    "cardDocsDesc": "Webhook shapes, schemas, and troubleshooting guides.",
-    "cardCta": "Explore",
-    "previewTitle": "Live snapshot",
-    "previewFlowLabel": "Support triage flow",
-    "previewFlowStatus": "Matched",
-    "previewAdapterLabel": "Webhook · multi-platform",
-    "stepsTitle": "Ship in three moves",
-    "stepsSubtitle": "After you sign up, follow the console in order—the first automation clicks together quickly.",
-    "step1Title": "Sign up & connect",
-    "step1Desc": "Create your account, paste bot credentials in adapters, or start in Chat with test messages.",
-    "step2Title": "Design triggers & flows",
-    "step2Desc": "Define what should fire, link flows to agents or step chains, and iterate with traces.",
-    "step3Title": "Go live together",
-    "step3Desc": "Use RBAC for your team, point webhooks to production, and keep improving safely.",
-    "platformsTitle": "Built-in adapters",
-    "platformTelegram": "Telegram",
-    "platformDiscord": "Discord",
-    "platformQq": "QQ Open Platform",
-    "platformWechatMp": "WeChat Official Account",
-    "quickStart": "Webhook at a glance",
-    "quickStartDesc": "Events arrive via HTTP POST to a stable route; adapters verify and normalize payloads.",
-    "webhookFormatTitle": "# Webhook URL format",
-    "webhookExampleTitle": "# Examples",
-    "webhookExamplePosts": "POST /api/webhook/telegram/my-bot\nPOST /api/webhook/discord/my-bot\nPOST /api/webhook/qq/my-bot\nPOST /api/webhook/wechat_mp/mp-bot",
-    "ctaBandEyebrow": "Ready when you are",
-    "ctaBandTitle": "Sign up today, run your first flow today",
-    "ctaBandSubtitle": "Self-service sign-up unlocks saved bots and flows; GitHub or Passkeys can complement passwords when your admin enables them.",
-    "ctaBandPrimary": "Create your account",
-    "ctaBandSecondary": "Sign in instead",
-    "footerTagline": "Serverless Bot — multi-platform bot console & event orchestration"
+    "ctaSignUp": "Sign up free",
+    "ctaDashboard": "Open console",
+    "ctaDocs": "Help",
+    "heroTitle": "Customers write, your bot replies",
+    "heroSubtitle": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI. Step in from the console when you need to.",
+    "heroNote": "No code. Three steps to get going.",
+    "closed": "Sign-up is closed for now. If you have an account, you can sign in.",
+    "demo": {
+      "label": "Sample conversation",
+      "bot": "Shop support",
+      "q1": "Hi, if I order today, when does it ship?",
+      "a1": "Within 24 hours of payment. Most orders arrive in two days.",
+      "q2": "Is it cheaper if I buy two?",
+      "a2": "Two items get 10% off, applied at checkout.",
+      "human": "The owner took over. Auto replies are paused",
+      "a3": "Owner here. I can do better for three or more. How many do you need?"
+    },
+    "featuresTitle": "What it does",
+    "features": {
+      "ai": {
+        "title": "AI that uses your content",
+        "desc": "Add product details and FAQs. The AI looks there first, and says so when it isn’t sure."
+      },
+      "keyword": {
+        "title": "Fixed replies by keyword",
+        "desc": "Opening hours, address, prices: the same answer every time, at no model cost."
+      },
+      "human": {
+        "title": "Take over when needed",
+        "desc": "See every conversation in the console. When you reply in a private chat, the bot pauses there."
+      },
+      "alert": {
+        "title": "It tells you when it breaks",
+        "desc": "If your model runs out of credit or a key expires, the console shows the reason and the fix. You can also set a message for the customer."
+      },
+      "stats": {
+        "title": "See the results",
+        "desc": "Messages and automatic replies per day, and how many people wrote in the last 7 or 30 days."
+      },
+      "advanced": {
+        "title": "Room to grow",
+        "desc": "Scheduled messages, conditions and calls to your own API, built from step pipelines."
+      }
+    },
+    "stepsTitle": "Three steps",
+    "steps": {
+      "connect": {
+        "title": "Connect a bot",
+        "desc": "Enter the token from your platform. Telegram connects by itself. Others need one address copied over."
+      },
+      "reply": {
+        "title": "Choose how to reply",
+        "desc": "Write a fixed answer, or add your model API key and let the AI reply."
+      },
+      "try": {
+        "title": "Try it",
+        "desc": "Send messages on the web page first, then use it in real chats."
+      }
+    },
+    "faqTitle": "Questions",
+    "faq": {
+      "code": {
+        "q": "Do I need to code?",
+        "a": "No. You set up connections, replies and knowledge on web pages."
+      },
+      "cost": {
+        "q": "What do AI answers cost?",
+        "a": "They use your own model API key, and the provider bills you directly. You can cap the questions per person per day."
+      },
+      "wechat": {
+        "q": "Does it work with personal WeChat?",
+        "a": "No. It only supports platforms with an official API: WeChat Official Accounts, QQ, Telegram and Discord. That keeps your account safe from bans."
+      },
+      "data": {
+        "q": "Is my data safe?",
+        "a": "Tokens and keys are stored encrypted, and other users can’t see your content. You can delete a bot or your account at any time, and the data goes with it."
+      }
+    },
+    "moreFaq": "See all help",
+    "ctaBandTitle": "Connect your first bot",
+    "ctaBandSecondary": "Have an account? Sign in",
+    "footerTagline": "Serverless Bot: automatic replies for chat platforms"
   },
   "InstallWizard": {
     "title": "Install Serverless Bot",
@@ -808,8 +837,8 @@
       "eventAt": "AT_MESSAGE_CREATE — channel @ mentions",
       "tip": "AppSecret is used for signature verification—keep it private. After you set the callback, QQ sends a verification request; the app handles it automatically.",
       "warnTitle": "QQ bots have message sending limits:",
-      "warnPassive": "Passive replies: within 5 minutes of a message, up to 5 replies",
-      "warnActive": "Active pushes: only after the user has triggered interaction"
+      "warnPassive": "Replies: within 60 minutes of a message in private and group chats, 5 minutes in channels, and only a few per message",
+      "warnActive": "After that, a message counts as sent by the bot, which the platform limits"
     },
     "onebot11": {
       "setupTitle": "Connect via OneBot 11 (HTTP)",
@@ -1343,8 +1372,8 @@
     "intentDirectMessage": "Guild DMs",
     "intentInteraction": "Interactions (buttons, etc.)",
     "limitsHeading": "Messaging limits",
-    "limitDm": "DM: 4 proactive messages/month; passive replies valid 60 minutes, up to 5 times",
-    "limitGroup": "Group: 4 proactive messages/month; passive replies valid 5 minutes, up to 5 times",
+    "limitDm": "Private: up to 4 replies per message within 60 minutes. Later messages are limited by the platform",
+    "limitGroup": "Group: up to 5 replies per message within 60 minutes. Later messages are limited by the platform",
     "limitGuild": "Guild: 20 proactive messages/day per sub-channel; passive replies valid 5 minutes",
     "limitDeprecated": "Proactive messages were discontinued as of 2025-04-21",
     "openConsole": "Open QQ Open Platform",
@@ -1712,5 +1741,49 @@
     "peak": "Busiest day: {value}",
     "dayDetail": "{date}: {received} received, {replied} auto replies",
     "date": "Date"
+  },
+  "DeleteAccount": {
+    "title": "Delete account",
+    "description": "Delete your account and everything in it. This can’t be undone.",
+    "open": "Delete account",
+    "warning": "Your bots stop replying right away. Your bots, chats, documents, flows and model keys are all deleted and can’t be restored.",
+    "password": "Enter your password to confirm",
+    "typeName": "Type your name “{name}” to confirm",
+    "cancel": "Cancel",
+    "submit": "Delete everything",
+    "failed": "Couldn’t delete the account. Try again."
+  },
+  "Docs": {
+    "title": "Help",
+    "home": "Back to home",
+    "next": "Next: {title}",
+    "developerTitle": "Deployment and development",
+    "developerHint": "For people who host this project themselves. Chinese only.",
+    "help": {
+      "getting-started": {
+        "title": "Getting started",
+        "desc": "Connect Telegram, WeChat, QQ or Discord and set up your first reply"
+      },
+      "replies": {
+        "title": "Set up auto replies",
+        "desc": "Keywords, AI answers, knowledge, welcome message and limits"
+      },
+      "daily-use": {
+        "title": "Daily use",
+        "desc": "Take over a chat, failure notices, stats and scheduled messages"
+      },
+      "faq": {
+        "title": "FAQ",
+        "desc": "No reply, costs, your data and deleting your account"
+      }
+    },
+    "developer": {
+      "deployment": "Deploy and upgrade",
+      "server": "Run on your own server",
+      "cloudflare": "Run on Cloudflare",
+      "chainedFlows": "Chained flows",
+      "discord": "Discord troubleshooting",
+      "audit": "Audit log"
+    }
   }
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "Next.js 多平台机器人控制台与 Webhook 框架"
+    "description": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
   },
   "Api": {
     "unauthorized": "未登录或会话已失效",
@@ -70,6 +70,11 @@
       "invalid": "请填写名称和内容，单份内容不超过 10 万字",
       "full": "资料放不下了：每个机器人最多 100 份，总共 20 万字",
       "missing": "这份资料不存在，可能已经删除"
+    },
+    "account": {
+      "wrongPassword": "密码不对",
+      "wrongName": "名称不一致",
+      "failed": "没有注销成功，请重试"
     }
   },
   "Common": {
@@ -271,7 +276,8 @@
     "navBillingSettings": "套餐与购买",
     "navProfile": "个人设置",
     "navDiscord": "Discord 命令",
-    "navQq": "QQ 设置"
+    "navQq": "QQ 设置",
+    "navHelp": "使用帮助"
   },
   "Breadcrumb": {
     "job": "步骤流水线",
@@ -393,66 +399,89 @@
   },
   "HomePage": {
     "title": "Serverless Bot",
-    "heroBadge": "Next.js · 多平台 · Flow 与 LLM",
-    "heroTitle": "把机器人消息变成可编排的自动化",
-    "heroSubtitle": "统一管理 Telegram、Discord、QQ、微信公众号机器人：触发器、流程、定时任务与 LLM Agent 可串联运行。专为想快速上线、又需要可控编排的团队打造。",
-    "heroHighlight": "几分钟创建账号，先在对话里试跑消息流再接到真实平台也可以。",
-    "heroTrust": "注册后可保存配置、协作管理权限，并在生产 Webhook 与控制台之间无缝切换。",
     "ctaSignIn": "登录",
-    "ctaSignUp": "注册",
+    "ctaSignUp": "免费注册",
     "ctaDashboard": "进入控制台",
-    "ctaDocs": "文档",
-    "stat1Value": "4",
-    "stat1Label": "内置适配器",
-    "stat2Value": "Flow",
-    "stat2Label": "可视化编排",
-    "stat3Value": "LLM",
-    "stat3Label": "Agent 与工具",
-    "capabilitiesTitle": "能力全景",
-    "capabilitiesDesc": "从消息进线到调用外部 API、跑 Agent、定时巡检——模块可独立启用，也可串成一条链路。",
-    "cardAdapterTitle": "适配器与机器人",
-    "cardAdapterDesc": "接入各平台的官方接口，集中管理凭据与 Webhook。",
-    "cardFlowTitle": "流程编排",
-    "cardFlowDesc": "用 Flow 组合步骤：条件分支、HTTP、消息发送与更多。",
-    "cardTriggerTitle": "触发器",
-    "cardTriggerDesc": "按关键词、来源或更细规则决定事件进入哪条流水线。",
-    "cardAgentTitle": "LLM Agent",
-    "cardAgentDesc": "连接厂商与工具，让大模型在受控上下文中调用你的能力。",
-    "cardScheduleTitle": "定时任务",
-    "cardScheduleDesc": "按计划触达流程或巡检，适合日报、提醒与批处理。",
-    "cardSandboxTitle": "对话",
-    "cardSandboxDesc": "像聊天一样发消息，驱动触发器与流程，快速验证逻辑。",
-    "cardDocsTitle": "文档与 API",
-    "cardDocsDesc": "Webhook 协议、字段约定与排错指南。",
-    "cardCta": "了解详情",
-    "previewTitle": "运行概览",
-    "previewFlowLabel": "客服工单分流",
-    "previewFlowStatus": "已匹配",
-    "previewAdapterLabel": "Webhook · 多平台就绪",
-    "stepsTitle": "三步开始交付",
-    "stepsSubtitle": "注册后按顺序点几下，就能跑通第一条自动化。",
-    "step1Title": "注册并接入",
-    "step1Desc": "创建账号，在适配器里填好机器人凭据，或先在「对话」里用测试消息跑通流程。",
-    "step2Title": "设计触发与流程",
-    "step2Desc": "写触发规则，把 Flow 接到 Agent 或步骤链上，边改边看日志。",
-    "step3Title": "上线与协作",
-    "step3Desc": "用 RBAC 分配控制台权限，把 Webhook 指到生产环境，持续迭代。",
-    "platformsTitle": "已内置适配器",
-    "platformTelegram": "Telegram",
-    "platformDiscord": "Discord",
-    "platformQq": "QQ 开放平台",
-    "platformWechatMp": "微信公众号",
-    "quickStart": "Webhook 速览",
-    "quickStartDesc": "事件以 HTTP POST 进入协议化路由，适配器负责验签与解析。",
-    "webhookFormatTitle": "# Webhook URL 格式",
-    "webhookExampleTitle": "# 示例",
-    "webhookExamplePosts": "POST /api/webhook/telegram/my-bot\nPOST /api/webhook/discord/my-bot\nPOST /api/webhook/qq/my-bot\nPOST /api/webhook/wechat_mp/mp-bot",
-    "ctaBandEyebrow": "准备动手？",
-    "ctaBandTitle": "今天注册，今天就跑通第一条 Flow",
-    "ctaBandSubtitle": "自助注册开通后即可保存机器人与流程配置；需要 SSO 时可由管理员接入 GitHub 或 Passkey。",
-    "ctaBandPrimary": "立即注册",
+    "ctaDocs": "使用帮助",
+    "heroTitle": "客户发来消息，机器人马上回复",
+    "heroSubtitle": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
+    "heroNote": "不用写代码，三步就能用上。",
+    "closed": "目前不开放自助注册，已有账号可以直接登录。",
+    "demo": {
+      "label": "对话示例",
+      "bot": "小店客服",
+      "q1": "你好，今天下单什么时候发货？",
+      "a1": "付款后 24 小时内发货，江浙沪一般第二天到。",
+      "q2": "买两件能便宜吗？",
+      "a2": "两件打九折，下单时自动减。",
+      "human": "店主已接手，自动回复暂停",
+      "a3": "我是店主，三件以上可以再优惠，您要几件？"
+    },
+    "featuresTitle": "能做什么",
+    "features": {
+      "ai": {
+        "title": "AI 按你的资料回答",
+        "desc": "放进产品介绍和常见问题，AI 从中查找答案；资料里没有的，会说不确定。"
+      },
+      "keyword": {
+        "title": "关键词固定回复",
+        "desc": "营业时间、地址、价格这类问题，每次都回同一段话，不花模型费用。"
+      },
+      "human": {
+        "title": "需要时人工接手",
+        "desc": "在控制台里看到每个会话。你在私聊里一回复，机器人就在这个会话里暂停。"
+      },
+      "alert": {
+        "title": "出错会告诉你",
+        "desc": "模型额度用完、密钥失效时，页面会显示原因和处理办法。还可以给对方回一句说明。"
+      },
+      "stats": {
+        "title": "看得到效果",
+        "desc": "每天收到多少消息、自动回复了多少，近 7 天或 30 天有多少人来问，一目了然。"
+      },
+      "advanced": {
+        "title": "复杂需求也能做",
+        "desc": "定时发送、条件分支、调用你自己的接口，用步骤流水线组合。"
+      }
+    },
+    "stepsTitle": "三步开始",
+    "steps": {
+      "connect": {
+        "title": "接入机器人",
+        "desc": "填写平台给你的令牌。Telegram 保存后自动接通，其他平台按提示复制一个地址。"
+      },
+      "reply": {
+        "title": "选回复方式",
+        "desc": "写一段固定内容，或者填写你的模型密钥，让 AI 回答。"
+      },
+      "try": {
+        "title": "试一试",
+        "desc": "先在网页里发消息看效果，满意了再到真实聊天里用。"
+      }
+    },
+    "faqTitle": "常见问题",
+    "faq": {
+      "code": {
+        "q": "需要会写代码吗？",
+        "a": "不需要。接入、自动回复、资料库都在网页上填写。"
+      },
+      "cost": {
+        "q": "AI 回答的费用怎么算？",
+        "a": "使用你自己的模型密钥，费用由模型厂商直接向你收取。你可以限制每个人每天最多问几次。"
+      },
+      "wechat": {
+        "q": "个人微信能用吗？",
+        "a": "不能。只支持官方开放接口的平台：微信公众号、QQ、Telegram 和 Discord，避免账号被封。"
+      },
+      "data": {
+        "q": "我的数据安全吗？",
+        "a": "令牌和密钥加密保存，其他用户看不到你的内容。你可以随时删除机器人或注销账号，数据会一起删除。"
+      }
+    },
+    "moreFaq": "查看全部帮助",
+    "ctaBandTitle": "现在就接入第一个机器人",
     "ctaBandSecondary": "已有账号？登录",
-    "footerTagline": "Serverless Bot — 多平台机器人控制台与事件编排框架"
+    "footerTagline": "Serverless Bot：聊天平台自动回复"
   },
   "InstallWizard": {
     "title": "安装 Serverless Bot",
@@ -808,8 +837,8 @@
       "eventAt": "AT_MESSAGE_CREATE - 频道 @ 消息",
       "tip": "AppSecret 是敏感信息，用于签名验证，请勿泄露。配置回调地址后，QQ 会发送验证请求，系统会自动处理。",
       "warnTitle": "QQ 机器人目前有消息发送限制：",
-      "warnPassive": "被动回复：收到消息后 5 分钟内可回复，限 5 条",
-      "warnActive": "主动消息：需要用户主动触发后才能推送"
+      "warnPassive": "被动回复：单聊和群聊在收到消息后 60 分钟内、频道在 5 分钟内可回复，每条消息只能回复几次",
+      "warnActive": "超过时间后算主动消息，次数受平台限制"
     },
     "onebot11": {
       "setupTitle": "通过 OneBot 11（HTTP）接入",
@@ -1343,8 +1372,8 @@
     "intentDirectMessage": "频道私信",
     "intentInteraction": "互动事件（按钮等）",
     "limitsHeading": "消息发送限制",
-    "limitDm": "单聊：主动消息每月 4 条；被动回复 60 分钟内有效，最多 5 次",
-    "limitGroup": "群聊：主动消息每月 4 条；被动回复 5 分钟内有效，最多 5 次",
+    "limitDm": "单聊：60 分钟内可回复，每条消息最多 4 次；之后算主动消息，次数受平台限制",
+    "limitGroup": "群聊：60 分钟内可回复，每条消息最多 5 次；之后算主动消息，次数受平台限制",
     "limitGuild": "频道：主动消息每天 20 条/子频道；被动回复 5 分钟内有效",
     "limitDeprecated": "主动消息于 2025/4/21 起已停止提供",
     "openConsole": "前往 QQ 开放平台配置",
@@ -1712,5 +1741,49 @@
     "peak": "最多一天 {value} 条",
     "dayDetail": "{date}：收到 {received} 条，自动回复 {replied} 条",
     "date": "日期"
+  },
+  "DeleteAccount": {
+    "title": "注销账号",
+    "description": "删除你的账号和全部内容，不能恢复。",
+    "open": "注销账号",
+    "warning": "你的机器人会马上停止回复。机器人、聊天记录、资料、流程和模型密钥都会删除，不能恢复。",
+    "password": "输入登录密码确认",
+    "typeName": "输入你的名称「{name}」确认",
+    "cancel": "取消",
+    "submit": "注销并删除",
+    "failed": "没有注销成功，请重试"
+  },
+  "Docs": {
+    "title": "使用帮助",
+    "home": "返回首页",
+    "next": "下一篇：{title}",
+    "developerTitle": "部署和开发",
+    "developerHint": "给自己部署这个项目的人看，只有中文。",
+    "help": {
+      "getting-started": {
+        "title": "开始使用",
+        "desc": "接入 Telegram、微信公众号、QQ、Discord，设置第一条回复"
+      },
+      "replies": {
+        "title": "设置自动回复",
+        "desc": "关键词、AI 回答、资料库、欢迎语和次数限制"
+      },
+      "daily-use": {
+        "title": "日常使用",
+        "desc": "人工接手、出错提醒、统计和定时发送"
+      },
+      "faq": {
+        "title": "常见问题",
+        "desc": "没有回复怎么办、费用、数据和注销"
+      }
+    },
+    "developer": {
+      "deployment": "部署和升级",
+      "server": "部署到自己的服务器",
+      "cloudflare": "部署到 Cloudflare",
+      "chainedFlows": "链式流程",
+      "discord": "Discord 排错",
+      "audit": "审计日志"
+    }
   }
 }

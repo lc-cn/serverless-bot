@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
 import { PlanCard } from '@/components/billing/plan-card';
+import { DeleteAccount } from '@/components/auth/delete-account';
 import { ProfileClient } from '@/components/auth/profile-client';
 import { listCredentialsForUser } from '@/lib/webauthn/repo';
 
@@ -21,6 +22,7 @@ export default async function ProfilePage() {
 
   const oauth = await storage.listOAuthAccountsForUser(userId);
   const linked = oauth.map((a) => a.provider);
+  const hasPassword = Boolean(await storage.getPasswordHash(userId));
   const creds = await listCredentialsForUser(userId);
 
   const userData = {
@@ -54,6 +56,7 @@ export default async function ProfilePage() {
         <PlanCard userId={userId} linked={linked.includes('profilehub')} />
       </Suspense>
       <ProfileClient user={userData} passkeys={passkeys} />
+      <DeleteAccount name={user.name} hasPassword={hasPassword} />
     </div>
   );
 }

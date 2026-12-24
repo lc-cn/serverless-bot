@@ -4,6 +4,7 @@ import { apiRequirePermission } from '@/lib/auth/permissions';
 import { checkUserChange } from '@/lib/auth/role-guard';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
+import { removeAccount } from '@/lib/bots/remove-bot';
 import type { User } from '@/types/auth';
 
 interface Params {
@@ -131,7 +132,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: await apiMessage(`roleGuard.${denied}`) }, { status: 403 });
     }
 
-    const success = await storage.deleteUser(id);
+    const success = await removeAccount(id);
     if (!success) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }

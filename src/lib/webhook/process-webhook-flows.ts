@@ -195,6 +195,12 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
   }
 
+  try {
+    await bot.noteIncoming(event);
+  } catch (e) {
+    console.warn(`[trace:${traceId}] [Webhook] noteIncoming failed`, e);
+  }
+
   /** 配置错误、次数上限这类失败不会重试 */
   const willRetry = (r: FlowExecutionResult[]) => Boolean(params.willRetry) && r.some(isFailedFlowResult);
   let results: Awaited<ReturnType<typeof flowProcessor.process>> = [];
@@ -233,7 +239,8 @@ export async function runWebhookFlowPipeline(params: {
     await bot.finishEvent(event);
   }
 
-  try {
+  // “试一试”的结果直接显示在页面上，不写运行记录
+  if (platform !== 'sandbox') try {
     await appendEventLog(platform, botId, {
       id: event.id,
       type: event.type,

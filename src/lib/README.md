@@ -14,7 +14,7 @@
 | **`steps/`** | Flow 步骤：`step-schemas`、`step-type-groups`、模板变量提示 |
 | **`trigger/`** | 触发器：`trigger-scope`、`trigger-ui-presets` |
 | **`onboarding/`** | 新手引导：首次登录跳转 |
-| **`bots/`** | 单个机器人：接通检查、自动回复的增删改、机器人设置（欢迎语、出错回复、群聊规则）、暂停自动回复、出错提醒、资料库、消息统计、每人每日 AI 次数 |
+| **`bots/`** | 单个机器人：删除和清理、接通检查、自动回复的增删改、机器人设置（欢迎语、出错回复、群聊规则）、暂停自动回复、出错提醒、资料库、消息统计、每人每日 AI 次数 |
 | **`runtime/`** | 运行环境与任务：`runtime`、`env-validation`、`request-trace`、Cron 相关、`scheduled-task-runner` |
 | **`http/`** | HTTP/API 辅助：`api-wire-error`（统一错误体、客户端解析） |
 | **`audit/`** | 审计日志写入与查询 |

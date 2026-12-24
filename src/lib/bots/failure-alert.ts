@@ -11,18 +11,22 @@ export type BotFailure = { at: number; flowId: string; error: string };
 const SHOW_SEC = 24 * 60 * 60;
 const EMAIL_INTERVAL_SEC = 6 * 60 * 60;
 
-const failureKey = (botId: string) => `bots:last-failure:${botId}`;
+export const failureKey = (botId: string) => `bots:last-failure:${botId}`;
 
 /** 24 小时内最近一次自动回复失败；同一个流程恢复正常后会清除 */
 export async function getLastFailure(botId: string): Promise<BotFailure | null> {
   return getKvRedis().get<BotFailure>(failureKey(botId));
 }
 
+async function clearLastFailure(botId: string): Promise<void> {
+  await getKvRedis().del(failureKey(botId));
+}
+
 /** 流程成功运行后调用：之前就是它出的错，说明已经修好 */
 export async function clearFailure(botId: string, succeededFlowIds: string[]): Promise<void> {
   if (succeededFlowIds.length === 0) return;
   const last = await getLastFailure(botId);
-  if (last && succeededFlowIds.includes(last.flowId)) await getKvRedis().del(failureKey(botId));
+  if (last && succeededFlowIds.includes(last.flowId)) await clearLastFailure(botId);
 }
 
 /** 记下这次失败，并给机器人的主人发邮件（每人 6 小时最多一封） */

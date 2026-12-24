@@ -1249,6 +1249,12 @@ async function setUserRoles(userId: string, roleIds: string[]): Promise<void> {
   }
 }
 
+/** User 对象不带密码摘要，需要核对密码时单独读 */
+export async function getPasswordHash(userId: string): Promise<string | null> {
+  const row = await db.queryOne<{ password_hash: string | null }>('SELECT password_hash FROM users WHERE id = ?', [userId]);
+  return row?.password_hash || null;
+}
+
 /**
  * 管理员创建、从未登录、也没有任何登录方式的账号。
  * 直接查表：User 对象不带 passwordHash，不能用它判断。
@@ -1840,7 +1846,13 @@ export interface SaveLlmAgentInput {
   mcpServerIds?: string[];
 }
 
+/** 账号注销后，其他设备上的登录还会有效几分钟；这些表没有外键，不能再存进无主的内容 */
+async function requireOwner(ownerId: string): Promise<void> {
+  if (!(await db.queryOne('SELECT id FROM users WHERE id = ?', [ownerId]))) throw new Error('Account not found');
+}
+
 export async function saveLlmAgent(ownerId: string, input: SaveLlmAgentInput): Promise<LlmAgent> {
+  await requireOwner(ownerId);
   const id =
     input.id ||
     `llm_agent_${generateId()}`;
@@ -2054,6 +2066,7 @@ export interface SaveLlmMcpServerInput {
 }
 
 export async function saveLlmMcpServer(ownerId: string, input: SaveLlmMcpServerInput): Promise<LlmMcpServer> {
+  await requireOwner(ownerId);
   const id =
     input.id ||
     `llm_mcp_${generateId()}`;
@@ -2185,6 +2198,7 @@ export async function saveLlmVendorProfile(
   ownerId: string,
   input: SaveLlmVendorProfileInput
 ): Promise<LlmVendorProfile> {
+  await requireOwner(ownerId);
   const id =
     input.id ||
     `llm_vprof_${generateId()}`;
@@ -2462,6 +2476,7 @@ export interface SaveLlmSkillInput {
 }
 
 export async function saveLlmSkill(ownerId: string, input: SaveLlmSkillInput): Promise<LlmSkill> {
+  await requireOwner(ownerId);
   const id =
     input.id ||
     `llm_skill_${generateId()}`;
@@ -2545,6 +2560,7 @@ export interface SaveLlmToolInput {
 }
 
 export async function saveLlmTool(ownerId: string, input: SaveLlmToolInput): Promise<LlmTool> {
+  await requireOwner(ownerId);
   JSON.parse(input.definitionJson);
   const isNew = !input.id;
   const id =
