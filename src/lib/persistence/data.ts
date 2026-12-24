@@ -1305,8 +1305,9 @@ export async function deleteUser(id: string): Promise<boolean> {
     await db.execute(`DELETE FROM ${table} WHERE owner_id = ?`, [id]);
   }
   await db.execute('DELETE FROM llm_usage_ledger WHERE user_id = ?', [id]);
-  await db.execute('DELETE FROM ai_usage_unlinked WHERE user_id = ?', [id]);
   await db.execute('DELETE FROM users WHERE id = ?', [id]);
+  // 在用户之后删，正在运行的流程不会看到用户还在、解绑记录却没了
+  await db.execute('DELETE FROM ai_usage_unlinked WHERE user_id = ?', [id]);
   return true;
 }
 

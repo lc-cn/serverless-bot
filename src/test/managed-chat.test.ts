@@ -194,6 +194,8 @@ it('注销后用同一个登录账号重新注册，额度不会重新计算', a
   expect(await data.unlinkOAuthAccount('oa-alice', 'alice')).toBe(true);
   await chat.managedChat('alice', REF, request);
   await data.deleteUser('alice');
+  // 注销时还在运行的流程不能继续用
+  await expect(chat.managedChat('alice', REF, request)).rejects.toThrow('暂时不可用');
   expect(await db.query("SELECT id FROM llm_usage_ledger WHERE user_id = 'alice'")).toEqual([]);
   await db.execute('DELETE FROM oauth_accounts');
   await link('bob');

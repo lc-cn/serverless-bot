@@ -37,6 +37,8 @@ async function subjectsOf(userId: string): Promise<string[]> {
   const unlinked = await db.query<{ subject: string }>('SELECT subject FROM ai_usage_unlinked WHERE user_id = ?', [
     userId,
   ]);
+  // 注销时绑定也会删除，所以最后确认用户还在，前面读到的才完整
+  if (!(await db.queryOne('SELECT id FROM users WHERE id = ?', [userId]))) throw new Error('Account not found');
   return [...new Set([`user:${userId}`, ...linked, ...unlinked.map((r) => r.subject)])];
 }
 
