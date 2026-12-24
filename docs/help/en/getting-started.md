@@ -17,15 +17,16 @@ The bot connects by itself. You don’t need to enter an address anywhere.
 
 1. Sign in to the WeChat Official Accounts platform. Get the AppID and AppSecret from Development > Basic configuration.
 2. Enter them here with a Token of your choice, and save.
-3. Copy the address on the bot page into the URL field of the platform’s server configuration. The Token must match the one you entered here.
+3. Copy the address on the bot page into the URL field of the platform’s server configuration. The Token must match the one you entered here. In compatible or secure mode, enter the EncodingAESKey here too.
 
-WeChat waits up to 5 seconds. AI answers often take longer. Later replies need the customer service message API, so your account must have access to it.
+WeChat waits up to 5 seconds. AI answers often take longer. Later replies need the customer service message API, so your account must have access to it and this server’s IP on its allowlist.
 
 ### QQ
 
 1. Create a bot on the QQ Open Platform and get its AppID and AppSecret.
 2. Enter them here and save.
 3. Copy the address on the bot page into the callback address in the platform’s development settings.
+4. Under event subscriptions, select private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE). Without them the bot receives nothing.
 
 ### Discord
 

@@ -1,4 +1,6 @@
 import { Bot } from '@/core/bot';
+import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
+import { getKvRedis } from '@/lib/data-layer';
 import type { BotEvent } from '@/types';
 import {
   Message,
@@ -17,6 +19,43 @@ interface QQMessageData {
   group_openid?: string;
   guild_id?: string;
   channel_id?: string;
+}
+
+/** 回复一条消息要用的地址和消息编号 */
+interface ReplyAddress {
+  path: string;
+  /** 单聊和群聊用新版接口，频道用旧版 */
+  v2: boolean;
+  id?: string;
+  at: number;
+}
+
+// 平台只允许在这段时间内回复一条消息，过后算主动推送
+const REPLY_MS = 60 * 60 * 1000;
+const CHANNEL_REPLY_MS = 5 * 60 * 1000;
+const LAST_MESSAGE_SEC = 7 * 24 * 60 * 60;
+
+const lastMessageKey = (botId: string, group: boolean, peerId: string) =>
+  `bots:qq-last-message:${botId}:${group ? 'group' : 'private'}:${peerId}`;
+
+/** 单聊、群聊、频道和频道私信的发送地址各不相同；不能回复的事件返回 null */
+function replyAddress(event: BotEvent): ReplyAddress | null {
+  const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
+  if (event.type !== 'message' || !t || !d?.id) return null;
+  const base = { id: d.id, at: Date.now() };
+  if (t === 'C2C_MESSAGE_CREATE') {
+    return { ...base, path: `/v2/users/${d.author?.user_openid ?? event.sender.userId}/messages`, v2: true };
+  }
+  if (t.startsWith('GROUP_') && d.group_openid) {
+    return { ...base, path: `/v2/groups/${d.group_openid}/messages`, v2: true };
+  }
+  if (t === 'DIRECT_MESSAGE_CREATE' && d.guild_id) {
+    return { ...base, path: `/dms/${d.guild_id}/messages`, v2: false };
+  }
+  if ((t === 'AT_MESSAGE_CREATE' || t === 'MESSAGE_CREATE') && d.channel_id) {
+    return { ...base, path: `/channels/${d.channel_id}/messages`, v2: false };
+  }
+  return null;
 }
 
 function nextMsgSeq(): number {
@@ -123,35 +162,28 @@ export class QQBot extends Bot {
   }
 
   /**
-   * 回复收到的消息。必须带上原消息的编号，否则会被当成主动推送而受限；
-   * 单聊、群聊、频道和频道私信的发送地址各不相同。
+   * 回复收到的消息。必须带上原消息的编号，否则会被当成主动推送而受限。
    */
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
-    const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
-    if (event.type !== 'message' || !t || !d?.id) return super.reply(event, message);
+    const to = replyAddress(event);
+    return to ? this.sendAsReply(to, message) : super.reply(event, message);
+  }
 
-    let path: string;
-    let v2 = true;
-    if (t === 'C2C_MESSAGE_CREATE') {
-      path = `/v2/users/${d.author?.user_openid ?? event.sender.userId}/messages`;
-    } else if (t.startsWith('GROUP_') && d.group_openid) {
-      path = `/v2/groups/${d.group_openid}/messages`;
-    } else if (t === 'DIRECT_MESSAGE_CREATE' && d.guild_id) {
-      path = `/dms/${d.guild_id}/messages`;
-      v2 = false;
-    } else if ((t === 'AT_MESSAGE_CREATE' || t === 'MESSAGE_CREATE') && d.channel_id) {
-      path = `/channels/${d.channel_id}/messages`;
-      v2 = false;
-    } else {
-      return super.reply(event, message);
-    }
+  /** 记下每个会话最近一条消息，之后在控制台人工回复时要用 */
+  async noteIncoming(event: BotEvent): Promise<void> {
+    const to = replyAddress(event);
+    const peer = resolveChatMemoryPeer(event);
+    if (!to || !peer) return;
+    await getKvRedis().set(lastMessageKey(this.id, peer.peerType === 'group', peer.peerId), to, { ex: LAST_MESSAGE_SEC });
+  }
 
+  private async sendAsReply({ path, v2, id }: ReplyAddress, message: Message): Promise<SendResult> {
     const content = this.toContent(message);
     if (!content) return { success: false, error: '没有可发送的文字内容' };
     try {
       const result = await this.callApi<{ id?: string }>('POST', path, {
         content,
-        msg_id: d.id,
+        msg_id: id,
         // 同一条消息回复多次时序号不能重复
         ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
       });
@@ -167,6 +199,15 @@ export class QQBot extends Bot {
    */
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
+      const peerId = target.type === 'group' ? target.groupId : target.userId;
+      const last = peerId
+        ? await getKvRedis().get<ReplyAddress>(lastMessageKey(this.id, target.type === 'group', peerId))
+        : null;
+      if (last) {
+        const fresh = Date.now() - last.at < (last.v2 ? REPLY_MS : CHANNEL_REPLY_MS);
+        return this.sendAsReply(fresh ? last : { ...last, id: undefined }, message);
+      }
+
       const content = this.toContent(message);
 
       if (!content) {

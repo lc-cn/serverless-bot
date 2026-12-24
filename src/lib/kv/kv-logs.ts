@@ -11,20 +11,18 @@ export interface EventLogEntry {
   summary?: Record<string, unknown>;
 }
 
+export const eventLogKey = (platform: string, botId: string) => `logs:events:${platform}:${botId}`;
+
 export async function appendEventLog(platform: string, botId: string, entry: EventLogEntry, max = 200) {
   const kv = getKvRedis();
-  const key = `logs:events:${platform}:${botId}`;
+  const key = eventLogKey(platform, botId);
   await kv.lpush(key, entry);
   await kv.ltrim(key, 0, max - 1);
 }
 
 export async function getEventLogs(platform: string, botId: string, limit = 50): Promise<EventLogEntry[]> {
   const kv = getKvRedis();
-  const key = `logs:events:${platform}:${botId}`;
+  const key = eventLogKey(platform, botId);
   const logs = (await kv.lrange<EventLogEntry>(key, 0, limit - 1)) || [];
   return logs;
-}
-
-export async function deleteEventLogs(platform: string, botId: string): Promise<void> {
-  await getKvRedis().del(`logs:events:${platform}:${botId}`);
 }

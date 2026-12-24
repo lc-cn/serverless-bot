@@ -1785,5 +1785,11 @@
       "discord": "Discord troubleshooting",
       "audit": "Audit log"
     }
-  }
+  },
+  "HomePage.features.human.desc": "See every conversation in the console. When you reply in a private chat, the bot pauses there.",
+  "HomePage.features.alert.desc": "If your model runs out of credit or a key expires, the console shows the reason and the fix. You can also set a message for the customer.",
+  "HomePage.features.stats.desc": "Messages and automatic replies per day, and how many people wrote in the last 7 or 30 days.",
+  "HomePage.heroSubtitle": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI. Step in from the console when you need to.",
+  "HomePage.features.human.title": "Take over when needed",
+  "meta.description": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI."
 }

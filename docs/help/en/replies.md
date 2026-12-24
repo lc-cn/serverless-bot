@@ -4,7 +4,7 @@ Open the bot page. The “Auto replies” tab lists all its replies. You can add
 
 ## Which reply is used
 
-The bot checks the list from top to bottom and uses the first match. Replies with a keyword come first, and “All other messages” comes last.
+The bot checks the list from top to bottom and uses the first match. Replies with a keyword come first, and “All other messages” comes last. Flows you build under “Events & automation” don’t stop the ones after them by default, so both may reply.
 
 ## Let the AI answer from your content
 

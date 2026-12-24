@@ -1785,5 +1785,11 @@
       "discord": "Discord 排错",
       "audit": "审计日志"
     }
-  }
+  },
+  "HomePage.features.human.desc": "在控制台里看到每个会话。你在私聊里一回复，机器人就在这个会话里暂停。",
+  "HomePage.features.alert.desc": "模型额度用完、密钥失效时，页面会显示原因和处理办法。还可以给对方回一句说明。",
+  "HomePage.features.stats.desc": "每天收到多少消息、自动回复了多少，近 7 天或 30 天有多少人来问，一目了然。",
+  "HomePage.heroSubtitle": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
+  "HomePage.features.human.title": "需要时人工接手",
+  "meta.description": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
 }

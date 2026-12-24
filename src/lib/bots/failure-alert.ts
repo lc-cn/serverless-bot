@@ -11,14 +11,14 @@ export type BotFailure = { at: number; flowId: string; error: string };
 const SHOW_SEC = 24 * 60 * 60;
 const EMAIL_INTERVAL_SEC = 6 * 60 * 60;
 
-const failureKey = (botId: string) => `bots:last-failure:${botId}`;
+export const failureKey = (botId: string) => `bots:last-failure:${botId}`;
 
 /** 24 小时内最近一次自动回复失败；同一个流程恢复正常后会清除 */
 export async function getLastFailure(botId: string): Promise<BotFailure | null> {
   return getKvRedis().get<BotFailure>(failureKey(botId));
 }
 
-export async function clearLastFailure(botId: string): Promise<void> {
+async function clearLastFailure(botId: string): Promise<void> {
   await getKvRedis().del(failureKey(botId));
 }
 

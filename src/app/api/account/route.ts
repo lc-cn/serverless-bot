@@ -34,7 +34,11 @@ export async function DELETE(request: NextRequest) {
     if (!others) return fail(403, 'roleGuard.lastSuperAdmin');
   }
 
-  if (!(await removeAccount(user.id))) return fail(500, 'account.failed');
+  const removed = await removeAccount(user.id).catch((e) => {
+    console.error('[DELETE /api/account]', e);
+    return false;
+  });
+  if (!removed) return fail(500, 'account.failed');
   await writeAuditLog({
     actorUserId: user.id,
     action: 'user.delete',

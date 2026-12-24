@@ -45,7 +45,7 @@ beforeAll(async () => {
   const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
   expect((await runSqliteMigrations(db)).errors).toEqual([]);
   data = await import('@/lib/persistence/data');
-  for (const id of ['alice', 'bob', 'carol', 'admin']) {
+  for (const id of ['alice', 'bob', 'carol', 'admin', 'erin']) {
     await db.execute(
       'INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
       [id, `${id}@test.local`, id, '2026-01-01', '2026-01-01']

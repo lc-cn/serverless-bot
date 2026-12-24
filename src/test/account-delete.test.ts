@@ -87,7 +87,18 @@ it('注销后机器人、聊天、资料和缓存都清掉，不影响别人', a
   };
 
   expect(await left('alice')).toEqual([1, 1, 1, 1, 1, 1]);
+  const kv = getKvRedis();
+  await kv.rpush('chat:messages:sandbox:sandbox_chat:contact:alice', { text: '试一试' });
+  // 缓存清理失败时不删机器人，可以再试一次
+  const del = vi.spyOn(kv, 'del').mockRejectedValueOnce(new Error('down'));
+  expect(await remove('alice', 'password1')).toBe(500);
+  del.mockRestore();
+  expect(await left('alice')).toEqual([1, 1, 1, 1, 1, 1]);
   expect(await remove('alice', 'password1')).toBe(200);
+  expect(await kv.lrange('chat:messages:sandbox:sandbox_chat:contact:alice', 0, -1)).toEqual([]);
+  await expect(
+    data.saveLlmVendorProfile('alice', { vendorKind: 'openai', name: 'n', apiBaseUrl: 'https://llm.test', apiKey: 'k' }),
+  ).rejects.toThrow('Account not found');
   expect(await data.getUser('alice')).toBeNull();
   expect(await left('alice')).toEqual([0, 0, 0, 0, 0, 0]);
   expect(await left('oauth')).toEqual([1, 1, 1, 1, 1, 1]);

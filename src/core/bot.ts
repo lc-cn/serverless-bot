@@ -160,6 +160,9 @@ export abstract class Bot {
     );
   }
 
+  /** 收到事件、运行流程之前调用，供平台记下之后主动发消息时要用的信息 */
+  async noteIncoming(_event: BotEvent): Promise<void> {}
+
   /** 一条事件的所有流程都运行完后调用，供平台收尾（如结束“正在思考”的提示） */
   async finishEvent(_event: BotEvent): Promise<void> {}
 
