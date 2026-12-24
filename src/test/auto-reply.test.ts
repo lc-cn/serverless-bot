@@ -51,7 +51,7 @@ beforeAll(async () => {
   const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
   expect((await runSqliteMigrations(db)).errors).toEqual([]);
   data = await import('@/lib/persistence/data');
-  for (const id of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'grace']) {
+  for (const id of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'grace', 'heidi']) {
     await db.execute(
       'INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
       [id, `${id}@test.local`, id, '2026-01-01', '2026-01-01'],
@@ -377,4 +377,107 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
   });
   expect(await receive({ text: '你好' })).toEqual(['有人找', initial.failureReply]);
   expect(await receive({ text: '你好' }, false, true)).toEqual(['有人找']);
+});
+
+it('AI 按资料回答，每个人每天的次数有上限，统计收发数量', async () => {
+  state.user = { id: 'heidi', permissions: member };
+  const { TelegramBot } = await import('@/adapters/telegram/bot');
+  const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
+  const { runWebhookFlowPipeline } = await import('@/lib/webhook/process-webhook-flows');
+  const { getRunLog } = await import('@/lib/kv/run-log');
+  const settings = await import('@/lib/bots/bot-settings');
+  const documents = await import('@/app/api/bots/[bot_id]/documents/route');
+  const document = await import('@/app/api/bots/[bot_id]/documents/[document_id]/route');
+  const { GET: getStats } = await import('@/app/api/bots/[bot_id]/stats/route');
+
+  const request = (body?: object) =>
+    new NextRequest('http://test.local/api', body ? { method: 'POST', body: JSON.stringify(body) } : {});
+  const params = { params: Promise.resolve({ bot_id: 'heidi-1' }) };
+  const list = async () => (await (await documents.GET(request(), params)).json()).documents;
+  const one = (document_id: string) => ({ params: Promise.resolve({ bot_id: 'heidi-1', document_id }) });
+
+  expect((await documents.POST(request({ name: '常见问题', content: '' }), params)).status).toBe(400);
+  expect((await documents.POST(request({ name: '常见问题', content: '多久发货？\n付款后一天' }), params)).status).toBe(200);
+  const [faq] = await list();
+  expect((await document.PUT(request({ name: '常见问题', content: '多久发货？\n付款后 ${sys.date} 两天' }), one(faq.id))).status).toBe(200);
+  // 总字数上限
+  const long = 'x'.repeat(99_990);
+  expect((await documents.POST(request({ name: 'a', content: long }), params)).status).toBe(200);
+  expect((await documents.POST(request({ name: 'b', content: long }), params)).status).toBe(403);
+  const extra = (await list()).find((d: { name: string }) => d.name === 'a');
+  expect((await document.DELETE(request(), one(extra.id))).status).toBe(200);
+
+  // 别人看不到也改不了；用自己的机器人也拿不到别人的资料
+  state.user = { id: 'dave', permissions: member };
+  expect((await documents.GET(request(), params)).status).toBe(403);
+  expect((await document.GET(request(), one(faq.id))).status).toBe(403);
+  expect((await getStats(request(), params)).status).toBe(403);
+  const mine = { params: Promise.resolve({ bot_id: 'dave-1', document_id: faq.id }) };
+  expect((await document.GET(request(), mine)).status).toBe(404);
+  state.user = { id: 'heidi', permissions: member };
+
+  safeFetch.mockImplementation(answer('OK'));
+  expect((await start({ botId: 'heidi-1', reply: { kind: 'ai', prompt: '你是客服', connection } })).status).toBe(200);
+  await settings.saveBotSettings('heidi-1', { ...settings.DEFAULT_BOT_SETTINGS, aiDailyLimit: 1, aiLimitReply: '明天再来' });
+  const tg = new TelegramBot({ ...bot('heidi-1', 'heidi'), config: { accessToken: '43:abc' } });
+  const sent: string[] = [];
+  vi.spyOn(tg, 'sendMessage').mockImplementation(async (_to, message) => {
+    sent.push(message.map((m) => m.data.text).join(''));
+    return { success: true };
+  });
+  let n = 0;
+  const receive = async (content: string, from = 7, sameEvent = false) => {
+    sent.length = 0;
+    if (!sameEvent) n++;
+    const update = {
+      update_id: n,
+      message: { message_id: n, date: 1, from: { id: from }, chat: { id: from, type: 'private' }, text: content },
+    };
+    const event = (await new TelegramAdapter().parseEvent('heidi-1', update, {}))!;
+    await runWebhookFlowPipeline({ platform: 'telegram', botId: 'heidi-1', event, bot: tg, traceId: 't' });
+    return [...sent];
+  };
+
+  safeFetch.mockReset().mockImplementation(answer('两天内'));
+  expect(await receive('多久发货')).toEqual(['两天内']);
+  const { messages } = JSON.parse(safeFetch.mock.calls[0][1].body);
+  expect(messages[0].role).toBe('system');
+  expect(messages[0].content).toContain('你是客服');
+  // 资料里的 ${} 原样保留，不当成变量
+  expect(messages[0].content).toContain('付款后 ${sys.date} 两天');
+
+  // 同一条消息重试不多算一次
+  expect(await receive('多久发货', 7, true)).toEqual(['两天内']);
+  expect(await receive('还有呢')).toEqual(['明天再来']);
+  expect(await receive('多久发货', 8)).toEqual(['两天内']);
+
+  const [, limited] = await getRunLog([bot('heidi-1', 'heidi')], 10);
+  expect(limited).toMatchObject({ handledBy: 'limited', runs: [] });
+  const stats = await (await getStats(request(), params)).json();
+  expect(stats.chatters).toEqual({ active: 2, new: 2 });
+  const total = (key: string) => stats.slots.reduce((sum: number, h: Record<string, number>) => sum + h[key], 0);
+  expect(['received', 'replied', 'ai', 'failed'].map(total)).toEqual([4, 3, 3, 0]);
+
+  // 主人调高上限后当天就能继续问；被拒绝的不累加
+  expect(await receive('还有呢')).toEqual(['明天再来']);
+  const base = { ...(await settings.getBotSettings('heidi-1')) };
+  await settings.saveBotSettings('heidi-1', { ...base, aiDailyLimit: 2 });
+  expect(await receive('还有呢')).toEqual(['两天内']);
+
+  // 次数用完不会盖住另一个流程的真实错误
+  const { getLastFailure } = await import('@/lib/bots/failure-alert');
+  const [flow] = await data.listFlowsForUser('heidi');
+  const common = { ownerId: 'heidi', enabled: true, createdAt: 1, updatedAt: 1 };
+  await data.saveJob({
+    ...common,
+    id: 'broken',
+    name: '坏的',
+    steps: [{ id: 'broken-step', type: 'send_message', name: '坏的', order: 0, config: { target: { type: 'nope' } } }],
+  });
+  await data.saveFlow({
+    ...flow, ...common, id: 'broken-flow', name: '坏的', priority: 1, targetKind: 'job', llmAgentId: null,
+    jobIds: ['broken'], haltLowerPriorityAfterMatch: false,
+  });
+  expect(await receive('还有呢')).toEqual(['明天再来']);
+  expect((await getLastFailure('heidi-1'))?.flowId).toBe('broken-flow');
 });

@@ -28,6 +28,8 @@ export interface JobContext {
   platform?: FlowPlatformRuntimeOptions;
 }
 
+export type RateLimitScope = 'owner' | 'chatter';
+
 /**
  * Step 执行结果
  */
@@ -36,8 +38,8 @@ export interface StepResult {
   success: boolean;
   data?: unknown;
   error?: string;
-  /** 用户这一分钟的请求次数已用完 */
-  rateLimited?: boolean;
+  /** 次数用完：owner 是机器人主人的每分钟上限，chatter 是主人给每个聊天的人设的每日上限 */
+  rateLimited?: RateLimitScope;
   duration: number;
 }
 
@@ -52,7 +54,7 @@ export interface JobResult {
   /** 因配置问题没有运行（如 Job 被停用或删除），重试也不会成功 */
   configError?: boolean;
   /** 因频率上限中断，不重试：重试会从头执行，重复发送前面的消息 */
-  rateLimited?: boolean;
+  rateLimited?: RateLimitScope;
   duration: number;
 }
 
@@ -70,6 +72,6 @@ export interface FlowExecutionResult {
   /** 因流程配置不完整没有运行，重试也不会成功 */
   configError?: boolean;
   /** 因频率上限中断，不重试 */
-  rateLimited?: boolean;
+  rateLimited?: RateLimitScope;
   duration: number;
 }
