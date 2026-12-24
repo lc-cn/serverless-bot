@@ -44,6 +44,12 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
   const [busy, setBusy] = useState<string | null>(null);
   const [cfg, setCfg] = useState<Record<Provider | 'passkey', Capability> | null>(null);
 
+  // 没有开放的登录方式不显示；已经关联的仍要能解除
+  const providers = PROVIDERS.filter(
+    ({ id }) => user.linked.includes(id) || (cfg?.[id].enabled && cfg[id].allowBind),
+  );
+  const showPasskeys = Boolean(cfg?.passkey.enabled) || passkeys.length > 0;
+
   const refreshPasskeys = useCallback(async () => {
     const r = await fetch('/api/webauthn/credentials');
     if (!r.ok) return;
@@ -155,17 +161,15 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
         </CardContent>
       </Card>
 
+      {providers.length > 0 || showPasskeys ? (
       <Card>
         <CardHeader>
           <CardTitle>{tProfile('loginMethod')}</CardTitle>
           <CardDescription>{tProfile('loginCredentialsHint')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {PROVIDERS.map(({ id, name, icon: Icon }) => {
+          {providers.map(({ id, name, icon: Icon }) => {
             const linked = user.linked.includes(id);
-            const canBind = !linked && cfg?.[id].enabled && cfg[id].allowBind;
-            // 没有开放的登录方式不显示；已经关联的仍要能解除
-            if (!linked && !canBind) return null;
             return (
               <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                 <div className="flex items-center gap-3">
@@ -189,7 +193,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
             );
           })}
 
-          {cfg?.passkey.enabled || passkeys.length > 0 ? (
+          {showPasskeys ? (
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex items-center gap-2 font-medium">
               <Fingerprint className="w-5 h-5" />
@@ -225,6 +229,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
           ) : null}
         </CardContent>
       </Card>
+      ) : null}
 
       <Card>
         <CardContent className="pt-6">

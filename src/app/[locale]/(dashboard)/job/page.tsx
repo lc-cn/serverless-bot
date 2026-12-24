@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { LocalTime } from '@/components/ui/local-time';
 import { Button } from '@/components/ui/button';
 import { Plus, Briefcase, Edit, Trash2 } from 'lucide-react';
 import { Job } from '@/types';
@@ -64,7 +65,7 @@ export default function JobPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">{tJob('title')}</h1>
           <p className="text-muted-foreground mt-1">{tJob('description')}</p>
@@ -95,9 +96,9 @@ export default function JobPage() {
           {jobs.map((job) => (
             <Card key={job.id}>
               <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="flex items-center gap-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="flex flex-wrap items-center gap-2">
                       {job.name}
                       {!job.enabled && (
                         <span className="text-xs px-2 py-1 rounded bg-muted text-muted-foreground">
@@ -132,9 +133,12 @@ export default function JobPage() {
               <CardContent>
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
                   <span>{tJob('stepCount', { count: job.steps.length })}</span>
-                  <span>{tJob('createdAt', { datetime: new Date(job.createdAt).toLocaleString() })}</span>
-                  {job.updatedAt && (
-                    <span>{tJob('updatedAt', { datetime: new Date(job.updatedAt).toLocaleString() })}</span>
+                  {job.ownerId && (
+                    <span>
+                      {tJob.rich('updatedAt', {
+                        datetime: () => <LocalTime value={job.updatedAt ?? job.createdAt} />,
+                      })}
+                    </span>
                   )}
                 </div>
               </CardContent>

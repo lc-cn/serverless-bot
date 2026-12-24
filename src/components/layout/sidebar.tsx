@@ -311,7 +311,8 @@ export function Breadcrumb({ className }: { className?: string }) {
     const labelKey = segmentLabelKeys.includes(decoded as (typeof segmentLabelKeys)[number])
       ? (decoded as (typeof segmentLabelKeys)[number])
       : null;
-    const label = labelKey ? tb(labelKey) : decoded;
+    // 其余是记录的 id，对用户没有意义
+    const label = tb(labelKey ?? 'detail');
 
     return { href, label };
   });

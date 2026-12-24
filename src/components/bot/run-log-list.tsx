@@ -1,5 +1,6 @@
 import { useFormatter, useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
+import { LocalTime } from '@/components/ui/local-time';
 import type { RunLogEntry } from '@/lib/kv/run-log';
 
 const TYPES = ['message', 'request', 'notice'] as const;
@@ -20,9 +21,7 @@ export function RunLogList({ entries, showBot = false }: { entries: RunLogEntry[
         return (
           <li key={`${entry.botId}-${entry.id}-${entry.timestamp}`} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <time dateTime={new Date(entry.timestamp).toISOString()}>
-                {format.dateTime(entry.timestamp, { dateStyle: 'short', timeStyle: 'medium' })}
-              </time>
+              <LocalTime value={entry.timestamp} seconds />
               <span>{type ? t(`type.${type}`) : entry.type}</span>
               {showBot ? <span className="max-w-48 truncate">{entry.botName}</span> : null}
               {entry.sender ? <span className="max-w-48 truncate">{t('from', { id: entry.sender })}</span> : null}

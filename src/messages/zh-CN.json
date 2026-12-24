@@ -174,7 +174,6 @@
     "triggerCountBadge": "触发器：{count}",
     "jobCountBadge": "流水线数：{count}",
     "agentUnset": "未设置",
-    "alwaysMatch": "总是匹配",
     "badgeEnabledShort": "启用",
     "badgeDisabledShort": "禁用",
     "flowTargetAgent": "绑定 Agent",
@@ -297,7 +296,8 @@
     "notice": "通知",
     "commands": "斜杠命令",
     "new": "新建",
-    "edit": "编辑"
+    "edit": "编辑",
+    "detail": "详情"
   },
   "UnauthorizedPage": {
     "title": "权限不足",
@@ -1131,7 +1131,7 @@
       "badgeOff": "停用",
       "jobLabel": "流水线：",
       "botLabel": "机器人：",
-      "lastRun": "上次运行：{datetime}",
+      "lastRun": "上次运行：<datetime></datetime>",
       "editTask": "编辑定时任务",
       "name": "名称",
       "namePlaceholder": "例如：每天早上发日报",
@@ -1167,8 +1167,7 @@
       "empty": "暂无步骤流水线",
       "createFirst": "创建第一条流水线",
       "stepCount": "步骤数：{count}",
-      "createdAt": "创建时间：{datetime}",
-      "updatedAt": "更新时间：{datetime}"
+      "updatedAt": "更新时间：<datetime></datetime>"
     },
     "jobEditor": {
       "editTitle": "编辑步骤流水线",

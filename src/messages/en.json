@@ -174,7 +174,6 @@
     "triggerCountBadge": "Triggers: {count}",
     "jobCountBadge": "Pipelines: {count}",
     "agentUnset": "Not set",
-    "alwaysMatch": "always",
     "badgeEnabledShort": "On",
     "badgeDisabledShort": "Off",
     "flowTargetAgent": "Bound Agent",
@@ -297,7 +296,8 @@
     "notice": "Notices",
     "commands": "Slash commands",
     "new": "New",
-    "edit": "Edit"
+    "edit": "Edit",
+    "detail": "Details"
   },
   "UnauthorizedPage": {
     "title": "Access denied",
@@ -1131,7 +1131,7 @@
       "badgeOff": "Off",
       "jobLabel": "Pipeline:",
       "botLabel": "Bot:",
-      "lastRun": "Last run: {datetime}",
+      "lastRun": "Last run: <datetime></datetime>",
       "editTask": "Edit scheduled task",
       "name": "Name",
       "namePlaceholder": "e.g. Morning report",
@@ -1167,8 +1167,7 @@
       "empty": "No step pipelines yet",
       "createFirst": "Create the first pipeline",
       "stepCount": "Steps: {count}",
-      "createdAt": "Created: {datetime}",
-      "updatedAt": "Updated: {datetime}"
+      "updatedAt": "Updated: <datetime></datetime>"
     },
     "jobEditor": {
       "editTitle": "Edit step pipeline",

@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { LocalTime } from '@/components/ui/local-time';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/http/api-wire-error';
 import type { RunLogEntry } from '@/lib/kv/run-log';
@@ -86,7 +87,6 @@ function Conversation({
   onBack: () => void;
 }) {
   const t = useTranslations('BotHomeClient');
-  const format = useFormatter();
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -100,7 +100,8 @@ function Conversation({
     try {
       const query = new URLSearchParams({ platform, bot_id: botId, peer_id: peer.id, peer_type: peer.type });
       const data = await getJson<{ messages: Message[] }>(`/api/chat/messages?${query}`, t('loadFailed'));
-      setMessages(data.messages ?? []);
+      // 接口返回新的在前，聊天里旧的在上面
+      setMessages((data.messages ?? []).toReversed().sort((a, b) => a.timestamp - b.timestamp));
     } catch (e) {
       setError(reason(e, t('loadFailed')));
     } finally {
@@ -166,7 +167,7 @@ function Conversation({
           >
             <p className="whitespace-pre-wrap break-words text-sm">{m.text}</p>
             <p className="mt-1 text-[11px] opacity-70">
-              {format.dateTime(m.timestamp, { dateStyle: 'short', timeStyle: 'short' })}
+              <LocalTime value={m.timestamp} />
             </p>
           </div>
         ))}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { LocalTime } from '@/components/ui/local-time';
 import { Button } from '@/components/ui/button';
 import { Plus, Clock, Edit, Trash2 } from 'lucide-react';
 import type { ScheduledTask } from '@/types';
@@ -108,7 +109,7 @@ export default function SchedulePage() {
                   {ts('botLabel')} <span className="text-foreground/90">{names.get(task.botId) ?? task.botId}</span>
                 </p>
                 {task.lastRunAt != null && (
-                  <p>{ts('lastRun', { datetime: new Date(task.lastRunAt).toLocaleString() })}</p>
+                  <p>{ts.rich('lastRun', { datetime: () => <LocalTime value={task.lastRunAt!} /> })}</p>
                 )}
                 <div className="flex gap-2 pt-3">
                   <Link href={`/schedule/${task.id}`}>

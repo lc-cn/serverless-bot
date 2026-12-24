@@ -77,8 +77,11 @@
     0 36px 72px -24px color-mix(in hsl, hsl(186 58% 40%) 30%, hsl(0 0% 0% / 0.58));
 }
 
-* {
-  border-color: var(--color-border);
+/* 放在 base 层，border-primary 这类颜色才能覆盖它 */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
 }
 
 html {

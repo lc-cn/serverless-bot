@@ -47,7 +47,7 @@ export default function LlmSkillsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">{ts('title')}</h1>
           <p className="text-muted-foreground mt-1">{ts('description')}</p>

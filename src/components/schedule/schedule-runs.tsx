@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LocalTime } from '@/components/ui/local-time';
 import { errorText } from '@/lib/http/api-wire-error';
 import type { ScheduledTaskRun } from '@/types';
 
@@ -13,7 +14,6 @@ const VARIANT = { ok: 'success', error: 'destructive' } as const;
 export function ScheduleRuns({ taskId }: { taskId: string }) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
-  const format = useFormatter();
   const [runs, setRuns] = useState<ScheduledTaskRun[] | null>(null);
   const [error, setError] = useState('');
 
@@ -47,7 +47,7 @@ export function ScheduleRuns({ taskId }: { taskId: string }) {
                 <Badge variant={VARIANT[run.outcome as keyof typeof VARIANT] ?? 'secondary'}>
                   {run.outcome === 'ok' ? t('outcomeOk') : run.outcome === 'error' ? t('outcomeError') : t('outcomeOther')}
                 </Badge>
-                <span>{format.dateTime(run.startedAt, { dateStyle: 'short', timeStyle: 'medium' })}</span>
+                <LocalTime value={run.startedAt} seconds />
               </div>
               {run.errorMessage ? <p className="break-words text-destructive">{run.errorMessage}</p> : null}
             </li>

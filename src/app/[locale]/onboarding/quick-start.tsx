@@ -64,7 +64,7 @@ export function QuickStart({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{t('title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
         {step < 2 ? (
@@ -82,7 +82,7 @@ export function QuickStart({
             aria-current={i === step ? 'step' : undefined}
             className={cn(
               'flex min-w-0 flex-1 items-center gap-2 border-t-2 pt-2 text-xs sm:text-sm',
-              i <= step ? 'border-primary font-medium' : 'border-border text-muted-foreground',
+              i <= step ? 'border-primary font-medium' : 'text-muted-foreground',
             )}
           >
             {i < step ? <Check className="size-4 shrink-0" aria-hidden /> : <span>{i + 1}.</span>}

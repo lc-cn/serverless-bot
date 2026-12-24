@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { MATCH_LABEL } from '@/components/trigger/match-label';
 import { Overlay } from '@/components/ui/overlay';
 import { ArrowLeft, Plus, Trash2, Edit, Zap } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
@@ -556,9 +557,9 @@ export function TriggerListClient({
           {triggers.map((trigger) => (
             <Card key={trigger.id}>
               <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="flex items-center gap-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="flex flex-wrap items-center gap-2">
                       {trigger.name}
                       {!trigger.enabled && <Badge variant="secondary">{ui('disabledBadge')}</Badge>}
                     </CardTitle>
@@ -566,7 +567,7 @@ export function TriggerListClient({
                       <CardDescription className="mt-2">{trigger.description}</CardDescription>
                     )}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <Switch
                       checked={trigger.enabled}
                       onChange={() => handleToggleEnabled(trigger)}
@@ -593,7 +594,7 @@ export function TriggerListClient({
                 <div className="flex flex-wrap gap-2 text-sm">
                   <Badge variant="outline">
                     {te('matchPrefix')}:{' '}
-                    {trigger.match.type === 'always' ? ui('alwaysMatch') : trigger.match.type}
+                    {te(MATCH_LABEL[trigger.match.type])}
                   </Badge>
                   {trigger.match.pattern && (
                     <Badge variant="outline">
@@ -601,7 +602,9 @@ export function TriggerListClient({
                     </Badge>
                   )}
                   <Badge variant="outline">
-                    {te('envPrefix')}: {trigger.permission.allowEnvironments.join(', ')}
+                    {te('envPrefix')}: {trigger.permission.allowEnvironments
+                      .map((env) => te(env === 'private' ? 'privateChat' : 'groupChat'))
+                      .join(' / ')}
                   </Badge>
                   {(trigger.permission.allowUsers?.length ||
                     trigger.permission.denyUsers?.length ||

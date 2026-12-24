@@ -40,7 +40,7 @@ function StatLinkCard({
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <div className="space-y-1">
           <CardTitle className="text-sm font-medium leading-none">{title}</CardTitle>
-          <CardDescription className="text-xs">{description}</CardDescription>
+          <CardDescription className="hidden text-xs sm:block">{description}</CardDescription>
         </div>
         <div className="rounded-lg bg-primary/10 p-2 text-primary">
           <Icon className="size-4" aria-hidden />
@@ -109,11 +109,23 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
+      {bots.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t('activityTitle')}</CardTitle>
+            <CardDescription>{t('activityDesc')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <RunLogList entries={activity} showBot />
+          </CardContent>
+        </Card>
+      ) : null}
+
       <section aria-labelledby="dash-stats-heading">
         <h2 id="dash-stats-heading" className="sr-only">
           {t('statsHeading')}
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           <StatLinkCard
             href="/adapter"
             title={t('cardBotsTitle')}
@@ -169,18 +181,6 @@ export default async function DashboardPage() {
           />
         </div>
       </section>
-
-      {bots.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">{t('activityTitle')}</CardTitle>
-            <CardDescription>{t('activityDesc')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <RunLogList entries={activity} showBot />
-          </CardContent>
-        </Card>
-      ) : null}
 
       <section className="flex flex-wrap gap-3">
         <Button asChild variant="outline" size="sm">
