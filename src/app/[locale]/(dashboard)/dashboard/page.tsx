@@ -83,7 +83,11 @@ export default async function DashboardPage() {
   const schedOn = schedules.filter((s) => s.enabled).length;
   const jobsOn = jobs.filter((j) => j.enabled).length;
 
-  const activity = await getRunLog(bots, 8);
+  const activity = await getRunLog(bots, 8).catch((e) => {
+    // 运行记录在 KV 里，读不到时不影响仪表盘其他内容
+    console.error('[dashboard] run log unavailable', e);
+    return null;
+  });
   const canSeeServer = hasPermission(session.user.permissions || [], ['system:platform_settings']);
 
   const linkLabel = t('cardLink');
@@ -116,7 +120,11 @@ export default async function DashboardPage() {
             <CardDescription>{t('activityDesc')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <RunLogList entries={activity} showBot />
+            {activity ? (
+              <RunLogList entries={activity} showBot />
+            ) : (
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('activityFailed')}</p>
+            )}
           </CardContent>
         </Card>
       ) : null}

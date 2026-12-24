@@ -5,7 +5,8 @@ import { apiMessage } from '@/lib/i18n/api-message';
 import {
   buildRecords,
   createAgent,
-  findCatchAllFlow,
+  findCatchAllFlows,
+  pickPriority,
   QuickStartSchema,
   tryModel,
 } from '@/lib/onboarding/quick-start';
@@ -35,9 +36,10 @@ export async function POST(request: NextRequest) {
   // 流程按机器人归属的用户加载，替别人建的流程不会运行
   if (bot.ownerId !== user.id) return fail(400, 'quickStart.notOwner');
 
-  if (!keyword) {
-    const existing = await findCatchAllFlow(bot, user.id);
-    if (existing) return fail(409, 'quickStart.catchAllExists', { name: existing.name });
+  const flows = await storage.listFlowsForUser(user.id, 'message');
+  const catchAll = await findCatchAllFlows(bot, flows);
+  if (!keyword && catchAll.length > 0) {
+    return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
   }
 
   if (reply.kind === 'ai') {
@@ -66,10 +68,12 @@ export async function POST(request: NextRequest) {
   };
 
   try {
-    const name = await apiMessage(keyword ? 'quickStart.keywordName' : 'quickStart.allName', {
+    const fullName = await apiMessage(keyword ? 'quickStart.keywordName' : 'quickStart.allName', {
       bot: bot.name,
       keyword,
     });
+    // 数据库里名称最长 255 个字符
+    const name = Array.from(fullName).slice(0, 200).join('');
     const agentId = reply.kind === 'ai' ? await createAgent(user.id, reply, name, undo) : null;
     const { trigger, job, flow } = buildRecords({
       bot,
@@ -78,6 +82,7 @@ export async function POST(request: NextRequest) {
       keyword,
       text: reply.kind === 'text' ? reply.text : null,
       agentId,
+      priority: pickPriority(keyword, flows, catchAll),
     });
 
     const steps = [

@@ -21,10 +21,10 @@ export async function getRunLog(
   bots: Pick<BotConfig, 'id' | 'name' | 'platform' | 'ownerId'>[],
   limit: number,
 ): Promise<RunLogEntry[]> {
-  const owners = [...new Set(bots.map((b) => b.ownerId).filter((id): id is string => Boolean(id)))];
+  const owners = [...new Set(bots.map((b) => b.ownerId))];
   const [logs, flows] = await Promise.all([
     Promise.all(bots.map((bot) => getEventLogs(bot.platform, bot.id, limit))),
-    Promise.all(owners.map((id) => storage.listFlowsForUser(id))),
+    Promise.all(owners.map((id) => storage.getFlowsForWebhookBot(id))),
   ]);
   const names = new Map(flows.flat().map((f) => [f.id, f.name]));
 

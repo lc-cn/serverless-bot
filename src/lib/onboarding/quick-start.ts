@@ -35,27 +35,35 @@ export const QuickStartSchema = z.object({
 export type QuickStartInput = z.infer<typeof QuickStartSchema>;
 type AiReply = Extract<QuickStartInput['reply'], { kind: 'ai' }>;
 
-/** 关键词流程排在回复所有消息的流程前面 */
-const PRIORITY = { keyword: 50, all: 100 };
+/** 数字小的先运行。控制台新建流程默认是 100，回复所有消息的要排在它们后面，否则会把它们全部拦下 */
+const PRIORITY = { keyword: 50, all: 1000 };
 
-/** 已经在回复这个机器人所有消息的流程；再建一个也轮不到它运行 */
-export async function findCatchAllFlow(bot: BotConfig, userId: string): Promise<Flow | null> {
-  const [flows, triggers] = await Promise.all([
-    storage.listFlowsForUser(userId, 'message'),
-    storage.listTriggersForUser(userId, 'message'),
-  ]);
+/** 已经在回复这个机器人所有消息的流程，按运行顺序排列 */
+export async function findCatchAllFlows(bot: BotConfig, flows: Flow[]): Promise<Flow[]> {
+  const triggers = await storage.listTriggersForUser(bot.ownerId!, 'message');
   const event = { type: 'message', subType: 'private', platform: bot.platform, botId: bot.id } as MessageEvent;
   const catchAll = new Set(
     triggers
       .filter(
-        (t) =>
-          t.enabled &&
-          t.match.type === 'always' &&
-          TriggerScopeChecker.passes(event, bot as unknown as Bot, t.scope),
+        ({ enabled, match, permission: p, scope }) =>
+          enabled &&
+          match.type === 'always' &&
+          p.allowRoles.includes('normal') &&
+          p.allowEnvironments.includes('private') &&
+          !p.allowUsers?.length &&
+          TriggerScopeChecker.passes(event, bot as unknown as Bot, scope),
       )
       .map((t) => t.id),
   );
-  return flows.find((f) => f.enabled && f.triggerIds.some((id) => catchAll.has(id))) ?? null;
+  return flows
+    .filter((f) => f.enabled && f.triggerIds.some((id) => catchAll.has(id)))
+    .sort((a, b) => a.priority - b.priority);
+}
+
+/** 关键词流程不能排在会拦下后续流程的“回复所有消息”后面；优先级相同时新建的先运行 */
+export function pickPriority(keyword: string, flows: Flow[], catchAll: Flow[]): number {
+  if (!keyword) return Math.max(PRIORITY.all, ...flows.map((f) => f.priority + 1));
+  return Math.min(PRIORITY.keyword, ...catchAll.filter((f) => f.haltLowerPriorityAfterMatch).map((f) => f.priority));
 }
 
 /** 用一句话试一下模型，地址、密钥或模型名不对时抛出模型服务返回的原因 */
@@ -112,6 +120,7 @@ export function buildRecords(input: {
   keyword: string;
   text: string | null;
   agentId: string | null;
+  priority: number;
 }) {
   const now = Date.now();
   const base = { name: input.name, enabled: true, ownerId: input.userId, createdAt: now, updatedAt: now };
@@ -145,7 +154,7 @@ export function buildRecords(input: {
     ...base,
     id: generateId(),
     eventType: 'message',
-    priority: input.keyword ? PRIORITY.keyword : PRIORITY.all,
+    priority: input.priority,
     triggerIds: [trigger.id],
     targetKind: input.agentId ? 'agent' : 'job',
     llmAgentId: input.agentId,

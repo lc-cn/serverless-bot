@@ -377,7 +377,8 @@
     "startDesc": "三步就能让机器人自动回复：接入机器人、选回复方式、试一试。",
     "startCta": "开始",
     "activityTitle": "最近动态",
-    "activityDesc": "机器人最近收到的消息，以及流程有没有处理。"
+    "activityDesc": "机器人最近收到的消息，以及流程有没有处理。",
+    "activityFailed": "暂时读不到最近动态，请稍后刷新。"
   },
   "HomePage": {
     "title": "Serverless Bot",

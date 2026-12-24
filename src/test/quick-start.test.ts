@@ -49,7 +49,7 @@ beforeAll(async () => {
   const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
   expect((await runSqliteMigrations(db)).errors).toEqual([]);
   data = await import('@/lib/persistence/data');
-  for (const id of ['alice', 'bob', 'carol', 'dave']) {
+  for (const id of ['alice', 'bob', 'carol', 'dave', 'erin']) {
     await db.execute(
       'INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
       [id, `${id}@test.local`, id, '2026-01-01', '2026-01-01'],
@@ -142,6 +142,35 @@ it('不能用别人的机器人和模型，只读用户不能设置', async () =
   state.user = { id: 'dave', permissions: SYSTEM_ROLES.VIEWER.permissions };
   expect((await start({ botId: 'dave-1', reply: text() })).status).toBe(403);
   expect(await counts('dave')).toEqual([0, 0, 0, 0, 0, 0]);
+});
+
+it('不影响已有的流程，名称过长时截短', async () => {
+  state.user = { id: 'erin', permissions: member };
+  const add = (over: Parameters<typeof buildRecords>[0], halt = true) => {
+    const { trigger, job, flow } = buildRecords(over);
+    return Promise.all([data.saveTrigger(trigger), data.saveJob(job!)]).then(() =>
+      data.saveFlow({ ...flow, haltLowerPriorityAfterMatch: halt }),
+    );
+  };
+  const { buildRecords } = await import('@/lib/onboarding/quick-start');
+  const own = (id: string) => ({ bot: bot(id, 'erin'), userId: 'erin', name: 'x', agentId: null });
+  const say = async (content: string, botId: string) =>
+    (await sandbox({ userId: 'erin', text: content, botId })).outbound.map((o) => o.text);
+
+  // 控制台新建的流程默认优先级 100
+  await add({ ...own('erin-1'), keyword: '/f1', text: '旧流程', priority: 100 });
+  expect((await start({ botId: 'erin-1', reply: text('都回') })).status).toBe(200);
+  expect(await say('/f1', 'erin-1')).toEqual(['旧流程']);
+  expect(await say('你好', 'erin-1')).toEqual(['都回']);
+
+  const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
+  await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxFlowsPerUser: 0 });
+  await add({ ...own('erin-2'), keyword: '', text: '拦下', priority: 10 });
+  const long = '长'.repeat(200);
+  expect((await start({ botId: 'erin-2', keyword: long, reply: text('关键词') })).status).toBe(200);
+  expect(await say(long, 'erin-2')).toEqual(['关键词']);
+  const names = (await data.listFlowsForUser('erin')).map((f) => f.name.length);
+  expect(Math.max(...names)).toBe(200);
 });
 
 it('运行记录写明哪个流程处理了消息', async () => {

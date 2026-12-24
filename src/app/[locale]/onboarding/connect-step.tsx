@@ -45,12 +45,14 @@ export function ConnectStep({
   bots,
   bot,
   onBot,
+  onCreated,
   onNext,
 }: {
   platforms: QuickStartPlatform[];
   bots: QuickStartBot[];
   bot: QuickStartBot | null;
   onBot: (bot: QuickStartBot | null) => void;
+  onCreated: (bot: QuickStartBot) => void;
   onNext: () => void;
 }) {
   const t = useTranslations('Onboarding.connect');
@@ -94,7 +96,10 @@ export function ConnectStep({
         return;
       }
       const { id, name: savedName, platform: savedPlatform, enabled } = data.bot as QuickStartBot;
-      onBot({ id, name: savedName, platform: savedPlatform, enabled });
+      // 清空凭证，返回后不会用同一个 Token 再建一个
+      setConfig({});
+      setName('');
+      onCreated({ id, name: savedName, platform: savedPlatform, enabled });
     } catch {
       setError(t('failed'));
     } finally {

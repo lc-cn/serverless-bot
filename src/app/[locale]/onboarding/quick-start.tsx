@@ -24,7 +24,7 @@ const STEPS = ['connect', 'reply', 'try'] as const;
 
 export function QuickStart({
   platforms,
-  bots,
+  bots: initialBots,
   models,
   vendors,
   canCreate,
@@ -40,6 +40,7 @@ export function QuickStart({
   const t = useTranslations('Onboarding');
   const router = useRouter();
   const [step, setStep] = useState(0);
+  const [bots, setBots] = useState(initialBots);
   const [bot, setBot] = useState<QuickStartBot | null>(null);
   const [sample, setSample] = useState('');
   const [leaving, setLeaving] = useState(false);
@@ -104,6 +105,10 @@ export function QuickStart({
               bots={bots}
               bot={bot}
               onBot={setBot}
+              onCreated={(created) => {
+                setBots((list) => [...list, created]);
+                setBot(created);
+              }}
               onNext={() => setStep(1)}
             />
           ) : step === 1 && bot ? (

@@ -377,7 +377,8 @@
     "startDesc": "Three steps to automatic replies: connect a bot, choose how it replies, try it.",
     "startCta": "Start",
     "activityTitle": "Recent activity",
-    "activityDesc": "Messages your bots received and whether a flow handled them."
+    "activityDesc": "Messages your bots received and whether a flow handled them.",
+    "activityFailed": "Recent activity is unavailable right now. Refresh later."
   },
   "HomePage": {
     "title": "Serverless Bot",

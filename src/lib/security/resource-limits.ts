@@ -35,12 +35,7 @@ export async function createWithinLimit({
 }: CreateInput): Promise<NextResponse | null> {
   const key = LIMIT_SETTING[resource];
   const limit = ((await getPaidLimits(user.id)) ?? (await getPlatformSettings()))[key];
-  if (limit === 0 || hasPermission(user.permissions ?? [], ['system:platform_settings'])) {
-    await save();
-    return null;
-  }
-
-  if ((await storage.countOwned(resource, user.id)) < limit) {
+  const saveOrUndo = async () => {
     try {
       await save();
     } catch (error) {
@@ -48,6 +43,14 @@ export async function createWithinLimit({
       await undo();
       throw error;
     }
+  };
+  if (limit === 0 || hasPermission(user.permissions ?? [], ['system:platform_settings'])) {
+    await saveOrUndo();
+    return null;
+  }
+
+  if ((await storage.countOwned(resource, user.id)) < limit) {
+    await saveOrUndo();
     if ((await storage.countOwned(resource, user.id)) <= limit) return null;
     await undo();
   }
