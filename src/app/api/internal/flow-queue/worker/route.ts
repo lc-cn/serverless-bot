@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
     const attempt = job.attempt ?? 1;
     const t0 = Date.now();
     let failedFlowIds: string[] | undefined;
+    let replied = job.replied ?? false;
 
     const finishSkip = async (reason: string) => {
       errors.push(reason);
@@ -118,6 +119,10 @@ export async function POST(request: NextRequest) {
         traceId: job.traceId,
         onlyFlowIds: job.onlyFlowIds,
         willRetry: attempt < maxA,
+        replied,
+        onReplied: () => {
+          replied = true;
+        },
       });
 
       // 步骤出错只体现在返回结果里，不会抛异常；这里转成异常，才能进入重试和死信
@@ -165,6 +170,7 @@ export async function POST(request: NextRequest) {
           v: 2,
           attempt: attempt + 1,
           onlyFlowIds: failedFlowIds ?? job.onlyFlowIds,
+          replied,
         };
         await scheduleWebhookFlowRetry(next);
         retried++;

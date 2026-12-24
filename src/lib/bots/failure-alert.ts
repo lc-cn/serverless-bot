@@ -25,7 +25,7 @@ export async function clearFailure(botId: string, succeededFlowIds: string[]): P
   if (last && succeededFlowIds.includes(last.flowId)) await getKvRedis().del(failureKey(botId));
 }
 
-/** 记下这次失败，并给机器人的主人发邮件（同一个机器人 6 小时最多一封） */
+/** 记下这次失败，并给机器人的主人发邮件（每人 6 小时最多一封） */
 export async function reportFailure(bot: Bot, failure: BotFailure, email: boolean): Promise<void> {
   const kv = getKvRedis();
   const error = failure.error.slice(0, 500);
@@ -36,18 +36,19 @@ export async function reportFailure(bot: Bot, failure: BotFailure, email: boolea
   if (getSmtpReadyError(settings)) return;
   const to = (await storage.getUser(bot.ownerId))?.email;
   if (!to) return;
-  if ((await kv.set(`bots:failure-email:${bot.id}`, 1, { nx: true, ex: EMAIL_INTERVAL_SEC })) == null) return;
+  if ((await kv.set(`bots:failure-email:${bot.ownerId}`, 1, { nx: true, ex: EMAIL_INTERVAL_SEC })) == null) return;
 
-  const url = `${getPublicAppUrl()}/zh-CN/adapter/${bot.platform}/${encodeURIComponent(bot.id)}`;
   const send = () =>
     sendSmtpMail(settings, {
       to,
-      subject: `机器人「${bot.name.replace(/[\r\n]/g, ' ')}」自动回复出错`,
+      // 注册邮箱不一定验证过，机器人名称和错误原文都由用户填写，不放进邮件，避免被拿来给别人发垃圾内容
+      subject: 'Serverless Bot：自动回复出错 / An auto reply failed',
       text: [
-        `机器人「${bot.name}」刚才有一条消息没有处理成功。`,
-        `原因：${error}`,
-        `查看运行记录：${url}`,
-        '问题没有解决时，每 6 小时最多提醒一次。可以在机器人的“设置”里关闭邮件提醒。',
+        '你的机器人刚才有一条消息没有处理成功。原因和处理办法在仪表盘里：',
+        'Your bot failed to handle a message. See the reason on the dashboard:',
+        `${getPublicAppUrl()}/dashboard`,
+        '6 小时内最多提醒一次，可以在机器人的“设置”里关闭。',
+        'Sent at most once every 6 hours. You can turn this off in the bot settings.',
       ].join('\n\n'),
     }).catch((e) => console.error('[FailureAlert] email failed', e));
   // 发信可能要几秒，不耽误给平台的响应

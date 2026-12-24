@@ -1511,7 +1511,8 @@
     "deletedFlow": "流程已删除",
     "seconds": "{value} 秒",
     "paused": "人工接手中，没有自动回复",
-    "welcome": "已发送欢迎语"
+    "welcome": "已发送欢迎语",
+    "welcomeName": "欢迎语"
   },
   "Onboarding": {
     "title": "让机器人开始自动回复",
@@ -1608,7 +1609,7 @@
     },
     "alertEmail": {
       "label": "出错时发邮件提醒我",
-      "hint": "发到你的账号邮箱，同一个机器人 6 小时最多一封。需要管理员先配置好发信邮箱。"
+      "hint": "发到你的账号邮箱，6 小时最多一封。需要管理员先配置好发信邮箱。"
     }
   },
   "AutoReplies": {

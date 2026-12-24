@@ -5,7 +5,7 @@ import { getChatStore, storage } from '@/lib/persistence';
 import type { ChatMessage } from '@/lib/persistence/chat-store';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import type { Bot } from '@/core/bot';
-import type { BotEvent, MessageEvent } from '@/types';
+import type { BotEvent, Message, MessageEvent, SendTarget } from '@/types';
 import { markWebhookFlowDedupeAfterSuccess } from '@/lib/webhook/webhook-flow-queue';
 import type { FlowExecutionResult } from '@/core/flow/types';
 import {
@@ -15,7 +15,7 @@ import {
   type BotSettings,
 } from '@/lib/bots/bot-settings';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
-import { withHistory } from '@/lib/chat/record-history';
+import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 
 /** Webhook 收到消息事件时预热联系人/群组缓存（与面板一致） */
@@ -80,15 +80,20 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
   });
 }
 
-/** 统计成功发出的消息数，用来判断对方有没有收到回复 */
-function countSends(bot: Bot): { bot: Bot; sentCount: () => number } {
-  let sent = 0;
-  const counted = new Proxy(bot, {
+/** 机器人在这个会话里成功发出消息时通知；发到别处（例如通知主人）的不算 */
+function watchReplies(bot: Bot, event: BotEvent, onReplied: () => void): Bot {
+  const here = resolveChatMemoryPeer(event);
+  const isHere = (to: BotEvent | SendTarget) => {
+    if (to === event) return true;
+    const peer = 'platform' in to ? resolveChatMemoryPeer(to) : peerOfTarget(to);
+    return Boolean(here && peer && peer.peerType === here.peerType && peer.peerId === here.peerId);
+  };
+  return new Proxy(bot, {
     get(target, prop) {
       if (prop === 'sendMessage' || prop === 'reply') {
-        return async (...args: Parameters<Bot['reply']>) => {
-          const result = await (target[prop] as Bot['reply'])(...args);
-          if (result.success) sent++;
+        return async (to: BotEvent & SendTarget, message: Message) => {
+          const result = await target[prop](to, message);
+          if (result.success && isHere(to)) onReplied();
           return result;
         };
       }
@@ -96,7 +101,6 @@ function countSends(bot: Bot): { bot: Bot; sentCount: () => number } {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  return { bot: counted, sentCount: () => sent };
 }
 
 async function isPaused(event: BotEvent): Promise<boolean> {
@@ -155,9 +159,17 @@ export async function runWebhookFlowPipeline(params: {
   onlyFlowIds?: string[];
   /** 出错后还会重试，先不告诉对方和主人 */
   willRetry?: boolean;
+  /** 之前几次执行里已经回复过对方 */
+  replied?: boolean;
+  /** 这次执行里回复了对方 */
+  onReplied?: () => void;
 }): Promise<Awaited<ReturnType<typeof flowProcessor.process>>> {
   const { platform, botId, event, traceId, onlyFlowIds } = params;
-  const { bot, sentCount } = countSends(params.bot);
+  let replied = params.replied ?? false;
+  const bot = watchReplies(params.bot, event, () => {
+    replied = true;
+    params.onReplied?.();
+  });
   const owner = bot.ownerId ?? null;
   const settings = await getBotSettings(botId).catch((e) => {
     // 刚升级、还没执行数据库迁移时没有这张表，按默认设置继续回复
@@ -179,13 +191,24 @@ export async function runWebhookFlowPipeline(params: {
     } else if (event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event))) {
       return [];
     } else if (settings.welcome && bot.isGreeting(event)) {
+      const started = Date.now();
       const sent = await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.welcome } }]);
       handledBy = 'welcome';
-      if (!sent.success) console.warn(`[trace:${traceId}] [Webhook] welcome message failed`, sent.error);
+      const result: FlowExecutionResult = {
+        flowId: 'welcome',
+        matched: true,
+        executed: true,
+        jobs: [],
+        error: sent.success ? undefined : sent.error || 'send failed',
+        duration: Date.now() - started,
+      };
+      // 没发出去时和流程出错一样处理：重试，并提醒主人
+      if (result.error) results = [result];
+      await followUp({ event, bot, results: [result], settings, replied: true, willRetry: params.willRetry });
     } else {
       const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(owner);
       results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
-      await followUp({ event, bot, results, settings, replied: sentCount() > 0, willRetry: params.willRetry });
+      await followUp({ event, bot, results, settings, replied, willRetry: params.willRetry });
     }
   } finally {
     await bot.finishEvent(event);

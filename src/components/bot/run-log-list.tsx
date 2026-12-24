@@ -33,7 +33,7 @@ export function RunLogList({ entries, showBot = false }: { entries: RunLogEntry[
               entry.runs.map((run) => (
                 <div key={run.flowId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <Badge variant={run.error ? 'destructive' : 'success'}>{t(run.error ? 'failed' : 'done')}</Badge>
-                  <span className="min-w-0 break-words">{run.name ?? t('deletedFlow')}</span>
+                  <span className="min-w-0 break-words">{run.name ?? t(entry.handledBy === 'welcome' ? 'welcomeName' : 'deletedFlow')}</span>
                   <span className="text-xs text-muted-foreground">
                     {t('seconds', { value: format.number(run.duration / 1000, { maximumFractionDigits: 1 }) })}
                   </span>

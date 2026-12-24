@@ -77,9 +77,9 @@ export async function findCatchAllFlows(bot: BotConfig, flows: Flow[]): Promise<
 }
 
 /** 关键词流程不能排在会拦下后续流程的“回复所有消息”后面；优先级相同时新建的先运行 */
-export function pickPriority(keyword: string, flows: Flow[], catchAll: Flow[]): number {
+export function pickPriority(keyword: string, flows: Flow[], catchAll: Flow[], createdAt = Infinity): number {
   if (!keyword) return Math.max(PRIORITY.all, ...flows.map((f) => f.priority + 1));
-  return Math.min(PRIORITY.keyword, ...catchAll.filter((f) => f.haltLowerPriorityAfterMatch).map((f) => f.priority));
+  return Math.min(PRIORITY.keyword, ...catchAll.filter((f) => f.haltLowerPriorityAfterMatch).map((f) => (f.createdAt < createdAt ? f.priority : f.priority - 1)));
 }
 
 /** 用一句话试一下模型，地址、密钥或模型名不对时抛出模型服务返回的原因 */
@@ -233,12 +233,13 @@ function simpleParts(
 /** 会作用于这个机器人的消息流程，按运行顺序排列 */
 async function loadReplies(bot: BotConfig) {
   const owner = bot.ownerId!;
-  const [flows, triggers, jobs, agents, tasks] = await Promise.all([
+  const [flows, triggers, jobs, agents, tasks, toolAgentIds] = await Promise.all([
     storage.listFlowsForUser(owner),
     storage.listTriggersForUser(owner),
     storage.listJobsForUser(owner),
     storage.getLlmAgentsByOwner(owner),
     storage.listScheduledTasksForUser(owner),
+    storage.getAgentIdsUsedByTools(owner),
   ]);
   const all = { flows, triggers, jobs, agents, scheduledJobIds: new Set(tasks.map((t) => t.jobId)) };
   const byId = new Map(triggers.map((t) => [t.id, t]));
@@ -258,7 +259,8 @@ async function loadReplies(bot: BotConfig) {
     .map((flow) => ({ flow, parts: simpleParts(bot, flow, all) }));
   const agentUses = (id: string) =>
     flows.filter((f) => f.llmAgentId === id).length +
-    jobs.filter((j) => j.steps.some((s) => s.type === 'llm_agent' && s.config.agentId === id)).length;
+    jobs.filter((j) => j.steps.some((s) => s.type === 'llm_agent' && s.config.agentId === id)).length +
+    toolAgentIds.filter((x) => x === id).length;
   return { items, agentUses };
 }
 
@@ -306,10 +308,12 @@ export async function updateAutoReply(
     const [step] = job.steps;
     await storage.updateJob({ ...job, name, steps: [{ ...step, config: { ...step.config, content: change.text } }] });
   }
-  if (agent && (change.prompt !== undefined || change.modelId !== undefined)) {
+  // Agent 的名称和流程一致，说明是一起建的，继续保持一致
+  const agentName = agent?.name === flow.name ? name : agent?.name;
+  if (agent && (change.prompt !== undefined || change.modelId !== undefined || agentName !== agent.name)) {
     await storage.saveLlmAgent(agent.ownerId, {
       id: agent.id,
-      name: autoNamed ? name : agent.name,
+      name: agentName!,
       configuredModelId: change.modelId ?? agent.configuredModelId,
       presetSystemPrompt: (change.prompt ?? agent.presetSystemPrompt) || undefined,
       extraJson: agent.extraJson,
@@ -330,12 +334,12 @@ export async function updateAutoReply(
   });
 }
 
-/** 连同只为它建的触发器、步骤和 Agent 一起删除 */
-export async function deleteAutoReply({ flow, trigger, job, agent }: Parts, shared: boolean): Promise<void> {
+/** 连同只为它建的触发器和步骤一起删除；keepAgent 时留下 Agent */
+export async function deleteAutoReply({ flow, trigger, job, agent }: Parts, keepAgent: boolean): Promise<void> {
   await storage.deleteFlow(flow.id, flow.ownerId);
   await storage.deleteTrigger(trigger.id, trigger.ownerId);
   if (job) await storage.deleteJob(job.id, job.ownerId);
   const plainAgent = agent && !agent.toolIds.length && !agent.mcpServerIds.length && !agent.skillIds.length;
-  // 配了技能或工具的 Agent 是用户专门准备的，留着
-  if (plainAgent && !shared) await storage.deleteLlmAgent(agent.id, agent.ownerId);
+  // 在 Agent 页面建的、改过名称的、配了技能或工具的，都是用户专门准备的，留着
+  if (plainAgent && agent.name === flow.name && !keepAgent) await storage.deleteLlmAgent(agent.id, agent.ownerId);
 }

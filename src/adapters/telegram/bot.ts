@@ -179,7 +179,9 @@ export class TelegramBot extends Bot {
       const name = text.slice(e.offset, e.offset + e.length).split('@')[1];
       // 没写名字的命令（/help）是发给群里所有机器人的
       if (!name) return true;
-      if (name.toLowerCase() === (await this.getUsername())) return true;
+      const own = await this.getUsername();
+      // 查不到自己的名字时宁可多回一条，也不漏掉找它的人
+      if (!own || name.toLowerCase() === own) return true;
     }
     return false;
   }

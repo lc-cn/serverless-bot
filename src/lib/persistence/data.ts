@@ -2506,6 +2506,23 @@ export async function getLlmToolsByOwner(ownerId: string): Promise<LlmTool[]> {
   return rows.map(mapToolRow);
 }
 
+/** 被工具的步骤用到的 Agent */
+export async function getAgentIdsUsedByTools(ownerId: string): Promise<string[]> {
+  const rows = await db.query<{ config: string }>(
+    `SELECT s.config FROM llm_tool_steps s JOIN llm_tools t ON t.id = s.tool_id
+     WHERE s.type = 'llm_agent' AND t.owner_id = ?`,
+    [ownerId]
+  );
+  return rows.flatMap((r) => {
+    try {
+      const id = (JSON.parse(String(r.config || '{}')) as { agentId?: unknown }).agentId;
+      return typeof id === 'string' ? [id] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 export async function getLlmToolForOwner(id: string, ownerId: string): Promise<LlmTool | null> {
   const row = await db.queryOne<Record<string, unknown>>(
     'SELECT * FROM llm_tools WHERE id = ? AND (owner_id = ? OR owner_id = ?)',

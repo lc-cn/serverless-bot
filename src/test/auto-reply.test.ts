@@ -260,6 +260,28 @@ it('共用的 Agent 不能在这里改，也不会被一起删掉', async () => 
   expect((await change('frank-1', ai.id, { prompt: '三' })).status).toBe(400);
   await change('frank-1', ai.id, null);
   expect(await data.getLlmAgentForOwner(flow.llmAgentId!, 'frank')).not.toBeNull();
+  await data.deleteFlow('other', 'frank');
+
+  // 工具的步骤里用到的也算共用
+  await start({ botId: 'frank-1', reply: { kind: 'ai', connection } });
+  const [second] = await replies('frank-1');
+  const agentId = second.agentId;
+  await data.saveLlmTool('frank', {
+    name: '问一下',
+    definitionJson: '{}',
+    steps: [{ id: 's', type: 'llm_agent', name: 'x', order: 0, config: { agentId } }],
+  });
+  expect((await replies('frank-1'))[0].shared).toBe(true);
+  await change('frank-1', second.id, null);
+  expect(await data.getLlmAgentForOwner(agentId, 'frank')).not.toBeNull();
+
+  // 自己建的 Agent 留着
+  await start({ botId: 'frank-1', reply: { kind: 'ai', connection } });
+  const [third] = await replies('frank-1');
+  const agent = (await data.getLlmAgentForOwner(third.agentId, 'frank'))!;
+  await data.saveLlmAgent('frank', { ...agent, name: '我的客服', extraJson: null });
+  await change('frank-1', third.id, null);
+  expect(await data.getLlmAgentForOwner(third.agentId, 'frank')).not.toBeNull();
 });
 
 it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只在被 @ 时回复', async () => {
@@ -277,7 +299,7 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
   });
   vi.spyOn(tg, 'getMe').mockResolvedValue({ name: 'Demo', username: 'Demo_Bot' });
   let n = 0;
-  const receive = async (message: object, willRetry = false) => {
+  const receive = async (message: object, willRetry = false, replied = false) => {
     sent.length = 0;
     n++;
     const update = {
@@ -285,7 +307,7 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
       message: { message_id: n, date: 1, from: { id: 7 }, chat: { id: 7, type: 'private' }, ...message },
     };
     const event = (await new TelegramAdapter().parseEvent('grace-1', update, {}))!;
-    await runWebhookFlowPipeline({ platform: 'telegram', botId: 'grace-1', event, bot: tg, traceId: 't', willRetry });
+    await runWebhookFlowPipeline({ platform: 'telegram', botId: 'grace-1', event, bot: tg, traceId: 't', willRetry, replied });
     return [...sent];
   };
 
@@ -308,6 +330,14 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
   await receive({ text: '你好' });
   expect(await getLastFailure('grace-1')).toBeNull();
 
+  // 欢迎语没发出去算出错，发出去后清除
+  const send = vi.mocked(tg.sendMessage);
+  send.mockResolvedValueOnce({ success: false, error: 'timeout' });
+  expect(await receive({ text: '/start' })).toEqual([]);
+  expect((await getLastFailure('grace-1'))?.error).toBe('timeout');
+  expect(await receive({ text: '/start' })).toEqual(['欢迎']);
+  expect(await getLastFailure('grace-1')).toBeNull();
+
   const peer = { peerType: 'contact', peerId: '7' } as const;
   await settings.pauseChat('grace-1', peer, Date.now() + 60_000);
   expect(await receive({ text: '在吗' })).toEqual([]);
@@ -321,4 +351,30 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
   expect(await receive({ ...group, text: '@other_bot 你好', ...entity('mention', 10) })).toEqual([]);
   expect(await receive({ ...group, text: '@demo_bot 你好', ...entity('mention', 9) })).toEqual(['AI 答']);
   expect(await receive({ ...group, text: '好的', reply_to_message: { message_id: 1, from: { id: 42 } } })).toEqual(['AI 答']);
+
+  // 发给主人的通知不算回复了对方；之前几次执行里回复过就不再道歉
+  safeFetch.mockImplementation(async () => Response.json({ error: { message: 'no quota' } }, { status: 429 }));
+  const now = Date.now();
+  const [flow] = await data.listFlowsForUser('grace');
+  const base = { ownerId: 'grace', enabled: true, createdAt: now, updatedAt: now };
+  await data.saveJob({
+    ...base,
+    id: 'notify',
+    name: '通知主人',
+    steps: [
+      {
+        id: 'notify-step',
+        type: 'send_message',
+        name: '通知',
+        order: 0,
+        config: { messageType: 'text', content: '有人找', target: { type: 'private', id: '999' } },
+      },
+    ],
+  });
+  await data.saveFlow({
+    ...flow, ...base, id: 'notify-flow', name: '通知', priority: 1, targetKind: 'job', llmAgentId: null,
+    jobIds: ['notify'], haltLowerPriorityAfterMatch: false,
+  });
+  expect(await receive({ text: '你好' })).toEqual(['有人找', initial.failureReply]);
+  expect(await receive({ text: '你好' }, false, true)).toEqual(['有人找']);
 });

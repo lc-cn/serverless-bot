@@ -122,11 +122,18 @@ export async function POST(request: NextRequest, { params }: Route) {
     }
 
     // AI 可能因为密钥、额度或网络出错，第一次设置时先填好出错时的回复，之后可在机器人设置里改
-    if (reply.kind === 'ai' && !(await hasBotSettings(bot.id))) {
-      await saveBotSettings(bot.id, {
-        ...DEFAULT_BOT_SETTINGS,
-        failureReply: await apiMessage('autoReply.defaultFailure'),
-      });
+    if (reply.kind === 'ai') {
+      try {
+        if (!(await hasBotSettings(bot.id))) {
+          await saveBotSettings(bot.id, {
+            ...DEFAULT_BOT_SETTINGS,
+            failureReply: await apiMessage('autoReply.defaultFailure'),
+          });
+        }
+      } catch (e) {
+        // 自动回复已经建好，不因为这一项没存上而撤销
+        console.warn('[quick-start] default failure reply not saved', e);
+      }
     }
 
     await writeAuditLog({

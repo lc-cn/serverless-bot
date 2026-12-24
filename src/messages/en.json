@@ -1511,7 +1511,8 @@
     "deletedFlow": "Deleted flow",
     "seconds": "{value} s",
     "paused": "Handled by a person, no auto reply",
-    "welcome": "Welcome message sent"
+    "welcome": "Welcome message sent",
+    "welcomeName": "Welcome message"
   },
   "Onboarding": {
     "title": "Get your bot replying",
@@ -1608,7 +1609,7 @@
     },
     "alertEmail": {
       "label": "Email me when replies fail",
-      "hint": "Sent to your account email, at most once every 6 hours per bot. An administrator has to set up outgoing mail first."
+      "hint": "Sent to your account email, at most once every 6 hours. An administrator has to set up outgoing mail first."
     }
   },
   "AutoReplies": {

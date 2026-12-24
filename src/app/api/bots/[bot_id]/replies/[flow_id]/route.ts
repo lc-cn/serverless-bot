@@ -10,7 +10,7 @@ import {
   updateAutoReply,
 } from '@/lib/bots/auto-reply';
 import { apiMessage } from '@/lib/i18n/api-message';
-import { storage } from '@/lib/persistence';
+import { hasPermission, storage } from '@/lib/persistence';
 
 type Route = { params: Promise<{ bot_id: string; flow_id: string }> };
 
@@ -59,7 +59,7 @@ export async function PATCH(request: NextRequest, route: Route) {
     const flows = (await storage.listFlowsForUser(user.id, 'message')).filter((f) => f.id !== parts.flow.id);
     const catchAll = await findCatchAllFlows(bot, flows);
     if (!keyword && catchAll.length > 0) return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
-    if (scopeChanged) priority = pickPriority(keyword, flows, catchAll);
+    if (scopeChanged) priority = pickPriority(keyword, flows, catchAll, parts.flow.createdAt);
   }
 
   await updateAutoReply(bot, parts, change, priority);
@@ -78,7 +78,7 @@ export async function DELETE(request: NextRequest, route: Route) {
   const ctx = await load(route, 'delete');
   if (ctx.error) return ctx.error;
   const { user, parts, shared } = ctx;
-  await deleteAutoReply(parts, shared);
+  await deleteAutoReply(parts, shared || !hasPermission(user.permissions || [], ['agents:manage']));
   await writeAuditLog({
     actorUserId: user.id,
     action: 'flow.delete',
