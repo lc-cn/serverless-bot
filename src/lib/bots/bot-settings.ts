@@ -30,14 +30,17 @@ export type BotSettings = z.infer<typeof BotSettingsSchema>;
 
 export const DEFAULT_BOT_SETTINGS: BotSettings = BotSettingsSchema.parse({});
 
-export async function getBotSettings(botId: string): Promise<BotSettings> {
-  const row = await db.queryOne<{ settings_json: string }>(
-    'SELECT settings_json FROM bot_settings WHERE bot_id = ?',
-    [botId],
-  );
+const readRow = (botId: string) =>
+  db.queryOne<{ settings_json: string }>('SELECT settings_json FROM bot_settings WHERE bot_id = ?', [botId]);
+
+const parseRow = (row: { settings_json: string } | null | undefined): BotSettings => {
   if (!row) return DEFAULT_BOT_SETTINGS;
   const parsed = BotSettingsSchema.safeParse(JSON.parse(row.settings_json));
   return parsed.success ? parsed.data : DEFAULT_BOT_SETTINGS;
+};
+
+export async function getBotSettings(botId: string): Promise<BotSettings> {
+  return parseRow(await readRow(botId));
 }
 
 export async function hasBotSettings(botId: string): Promise<boolean> {
@@ -52,8 +55,42 @@ export async function saveBotSettings(botId: string, settings: BotSettings): Pro
   ]);
 }
 
+/**
+ * 在现有设置上改。读和写之间被别的请求改过时，按新的内容重来，不会把别人刚改的盖回去
+ * （比如刚改成一直保留，又被写回 30 天，记录就被删了）。change 返回 null 表示不改，结果也是 null。
+ */
+export async function updateBotSettings(
+  botId: string,
+  change: (old: BotSettings) => BotSettings | null,
+): Promise<{ old: BotSettings; settings: BotSettings } | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await readRow(botId);
+    const old = parseRow(row);
+    const settings = change(old);
+    if (!settings) return null;
+    const json = JSON.stringify(settings);
+    if (row?.settings_json === json) return { old, settings };
+    if (row) {
+      const done = await db.execute(
+        'UPDATE bot_settings SET settings_json = ?, updated_at = ? WHERE bot_id = ? AND settings_json = ?',
+        [json, Date.now(), botId, row.settings_json],
+      );
+      if (done.changes > 0) return { old, settings };
+    } else {
+      try {
+        await db.execute('INSERT INTO bot_settings (bot_id, settings_json, updated_at) VALUES (?, ?, ?)', [botId, json, Date.now()]);
+        return { old, settings };
+      } catch (e) {
+        // 别的请求刚好先存了一份：按那一份重来
+        if (!(await readRow(botId))) throw e;
+      }
+    }
+  }
+  throw new Error('bot settings are being changed by other requests');
+}
+
 export async function setBotPaused(botId: string, paused: boolean): Promise<void> {
-  await saveBotSettings(botId, { ...(await getBotSettings(botId)), paused });
+  await updateBotSettings(botId, (old) => ({ ...old, paused }));
 }
 
 /** 还没执行数据库迁移时没有这张表，按没有暂停处理 */

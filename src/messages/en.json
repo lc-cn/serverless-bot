@@ -61,6 +61,7 @@
       "botMissing": "That bot does not exist or is turned off",
       "incomplete": "Choose a bot and a recipient, and enter the message and time"
     },
+    "botSettingsChanged": "“Keep for” was changed in another window. Reload the page and try again",
     "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
     "canvas": {
       "invalid": "This flow is not valid. Reload the page and try again.",

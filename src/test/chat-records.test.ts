@@ -25,6 +25,7 @@ let retention: typeof import('@/lib/chat/retention');
 let logs: typeof import('@/lib/kv/kv-logs');
 let store: ReturnType<typeof import('@/lib/persistence').getChatStore>;
 let defaults: typeof import('@/lib/bots/bot-settings').DEFAULT_BOT_SETTINGS;
+let settings: typeof import('@/lib/bots/bot-settings');
 let n = 0;
 
 const params = (bot_id = 'shop') => ({ params: Promise.resolve({ bot_id }) });
@@ -33,8 +34,8 @@ const add = async (peerId: string, text: string, daysAgo: number, more: object =
   await store.appendMessage({ platform: 'telegram', botId, peerType: 'contact', peerId, cap: 500, message: { id, role: 'user', text, timestamp: 1, ...more } });
   await db.execute('UPDATE messages SET created_at = ? WHERE id LIKE ?', [new Date(Date.now() - daysAgo * DAY).toISOString(), `%:${(more as { id?: string }).id ?? id}`]);
 };
-const setKeep = (keepDays: number) =>
-  save(new NextRequest('http://t/api', { method: 'PUT', body: JSON.stringify({ ...defaults, keepDays }) }), params());
+const setKeep = async (keepDays: number, keepDaysWas?: number) =>
+  save(new NextRequest('http://t/api', { method: 'PUT', body: JSON.stringify({ ...defaults, keepDays, keepDaysWas: keepDaysWas ?? (await settings.getBotSettings('shop')).keepDays }) }), params());
 const texts = async () => (await db.query<{ content: string }>('SELECT content FROM messages ORDER BY created_at')).map((x) => x.content);
 
 beforeAll(async () => {
@@ -56,7 +57,8 @@ beforeAll(async () => {
   retention = await import('@/lib/chat/retention');
   logs = await import('@/lib/kv/kv-logs');
   store = (await import('@/lib/persistence')).getChatStore();
-  defaults = (await import('@/lib/bots/bot-settings')).DEFAULT_BOT_SETTINGS;
+  settings = await import('@/lib/bots/bot-settings');
+  defaults = settings.DEFAULT_BOT_SETTINGS;
 });
 
 beforeEach(async () => {
@@ -136,6 +138,26 @@ it('保存别的设置时不带保留天数，就不会改掉它，也不会删�
   expect((await res.json()).settings).toMatchObject({ welcome: '你好', keepDays: 0 });
   expect(later).toHaveLength(0);
   expect(await texts()).toEqual(['旧的']);
+});
+
+it('页面上的保留时间已经过时，不会按它改', async () => {
+  await add('1', '旧的', 200);
+  expect((await setKeep(180, 90)).status).toBe(409);
+  expect((await settings.getBotSettings('shop')).keepDays).toBe(0);
+  expect(later).toHaveLength(0);
+});
+
+it('暂停机器人时别处刚改成一直保留，不会被改回去', async () => {
+  await setKeep(30);
+  const queryOne = db.queryOne.bind(db);
+  const spy = vi.spyOn(db, 'queryOne').mockImplementationOnce(async (...args: Parameters<typeof queryOne>) => {
+    const row = await queryOne(...args);
+    await settings.saveBotSettings('shop', { ...defaults, keepDays: 0 });
+    return row as never;
+  });
+  await settings.setBotPaused('shop', true);
+  spy.mockRestore();
+  expect(await settings.getBotSettings('shop')).toMatchObject({ keepDays: 0, paused: true });
 });
 
 it('全部过期时，正好写进来的新记录留得下', async () => {

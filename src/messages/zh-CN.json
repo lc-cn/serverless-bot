@@ -61,6 +61,7 @@
       "botMissing": "所选机器人不存在或已停用",
       "incomplete": "请选择机器人和发给谁，并填好内容和时间"
     },
+    "botSettingsChanged": "保留多久在别的页面改过了，请刷新页面再改",
     "botSettingsInvalid": "设置没有保存：内容过长或格式不对",
     "canvas": {
       "invalid": "流程内容不对，请刷新页面再试",

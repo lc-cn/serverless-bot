@@ -135,7 +135,7 @@ export function BotSettingsForm({
     if (!same(settings, saved.settings)) {
       // 没改保留时间就不带上：在别的页面改过的话，这里还是旧的，带上会把记录删掉
       const { keepDays, ...rest } = settings;
-      const body = keepDays === saved.settings.keepDays ? rest : settings;
+      const body = keepDays === saved.settings.keepDays ? rest : { ...settings, keepDaysWas: saved.settings.keepDays };
       const result = await sendJson<{ settings: BotSettings }>(url, 'PUT', body, t('saveFailed'));
       ok = Boolean(result);
       if (result) next = { ...next, settings: result.settings };
@@ -146,8 +146,9 @@ export function BotSettingsForm({
       if (result) next = { ...next, access: { name: result.bot.name, config: result.bot.config } };
     }
     setSaved(next);
+    // 没存上的接入信息留着，设置以存好的为准
+    setForm(ok ? next : { access, settings: next === saved ? settings : next.settings });
     if (ok) {
-      setForm(next);
       toast.success(t('saved'));
       refresh();
     }
