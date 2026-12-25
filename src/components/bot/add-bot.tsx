@@ -30,6 +30,7 @@ const PORTALS = {
   telegram: 'https://t.me/BotFather',
   wechat_mp: 'https://mp.weixin.qq.com',
   qq: 'https://q.qq.com',
+  line: 'https://developers.line.biz/console/',
   discord: 'https://discord.com/developers/applications',
 } as const;
 const isPortal = (platform: string): platform is keyof typeof PORTALS => platform in PORTALS;
@@ -206,7 +207,7 @@ export function AddBot({
                     id="bot-name"
                     value={name}
                     maxLength={100}
-                    placeholder={t('namePlaceholder', { platform: text.name(platform.platform, platform.name) })}
+                    placeholder={t(platformId === 'line' ? 'nameFromPlatform' : 'namePlaceholder', { platform: text.name(platform.platform, platform.name) })}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
@@ -223,7 +224,7 @@ export function AddBot({
                   </Button>
                 ) : null}
               </div>
-              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' ? 'after.telegram' : 'after.other')}</p>
+              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' || platformId === 'line' ? `after.${platformId}` : 'after.other')}</p>
             </Step>
           </ol>
         </form>

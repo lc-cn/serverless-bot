@@ -173,6 +173,12 @@ export abstract class Bot {
   /** 换成这份菜单，空的表示删掉；平台不接受时抛出错误 */
   saveMenu?(items: MenuItem[]): Promise<void>;
 
+  /** 事件里没带名字、头像或群名的平台，在记下会话和运行流程之前补上（直接写进 event） */
+  async completeEvent(_event: BotEvent): Promise<void> {}
+
+  /** AI 开始想的时候调用，平台支持的话让对方看到“正在输入” */
+  async showTyping(_event: BotEvent): Promise<void> {}
+
   /** 收到事件、运行流程之前调用，供平台记下之后主动发消息时要用的信息 */
   async noteIncoming(_event: BotEvent): Promise<void> {}
 

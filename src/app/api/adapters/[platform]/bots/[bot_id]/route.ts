@@ -3,6 +3,7 @@ import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
+import { connectLine, prepareLine } from '@/lib/bots/line-connect';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -92,10 +93,17 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
 
+    const isLine = existing.platform === 'line';
+    if (isLine && config.accessToken) {
+      const invalid = await prepareLine(botConfig, tokenChanged);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
+
     if (!(await storage.updateBot(botConfig))) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
     }
 
+    if (isLine && tokenChanged && config.accessToken) await connectLine(botConfig);
     let connection = null;
     if (isTelegram) {
       if (existing.enabled && (tokenChanged || !botConfig.enabled)) await disconnectTelegram(existing);
