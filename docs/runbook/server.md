@@ -58,6 +58,25 @@ sudo nginx -t && sudo systemctl reload nginx
 - 容器只监听 `127.0.0.1:3100`，不要把这个端口对外开放，也不要把其他容器接到 `serverless-bot` 网络：它们能绕过 Nginx。
 - 登录限流靠 Nginx 写入的 `X-Real-IP` 区分来源。前面还有一层 CDN 时，先用 `real_ip` 模块还原真实 IP，否则所有人共用一份限额。
 
+## 网页聊天的自定义域名
+
+可选。商家在机器人的“窗口”页填自己的域名，加一条 CNAME 指到这里，服务器自动办证书。需要装好 certbot，并且已经用它办过证书（有 Let's Encrypt 账号，自带的续期任务在运行，续期后会重新加载 Nginx）。
+
+1. 加一条泛解析，例如 `*.c.example.com`，指向这台服务器。不要开 CDN 代理。
+2. 把 `deploy/web-chat-domains.sh` 放到 `/opt/serverless-bot/`，每分钟运行一次：
+
+   ```bash
+   echo '* * * * * root /opt/serverless-bot/web-chat-domains.sh 2>&1 | logger -t web-chat-domains' | sudo tee /etc/cron.d/web-chat-domains
+   ```
+
+3. 在 `app.env` 里写上 `WEB_CHAT_CNAME_BASE=c.example.com`，用同一个镜像重新运行 `deploy.sh`。
+
+脚本只写 `/etc/nginx/conf.d/web-chat-domains.conf` 和名字以 `web-chat-` 开头的证书，不动其他站点；`nginx -t` 不通过就放回原来的配置。自定义域名上只能打开聊天页，打不开控制台。办不成的隔 15 分钟再试，原因用 `sudo journalctl -t web-chat-domains` 看。
+
+`app.env` 里去掉或改错 `WEB_CHAT_CNAME_BASE`，一分钟内所有自定义域名都会停用；改回来就恢复。
+
+不想用了：从 `app.env` 去掉这个变量并重新运行 `deploy.sh`，删掉 `/etc/cron.d/web-chat-domains` 和上面那个 Nginx 配置文件，重新加载 Nginx，再用 `sudo certbot delete` 删掉名字以 `web-chat-` 开头的证书。
+
 ## 首次上线
 
 - 全新数据库：打开 `/install`，填 `INSTALL_SECRET` 开始安装，再用同一个密钥创建管理员。安装完成前，日志里每分钟会有一次定时任务报错，不用处理。

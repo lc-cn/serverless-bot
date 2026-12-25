@@ -50,6 +50,7 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/accesshub',
     '/api/internal/flow-queue',
     '/api/internal/cron',
+    '/api/internal/web-chat-domains',
     '/api/dev',
     '/_next',
   ] as const;

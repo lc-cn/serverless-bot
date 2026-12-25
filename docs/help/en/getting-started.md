@@ -41,6 +41,8 @@ A chat window on your own website. No other account or keys needed.
 
 The same tab sets the colour, icon, position and welcome message, and your business details, opening hours and contacts, with a live preview. Links on your page that point to the chat link open the window.
 
+To put the chat link on your own domain, enter a subdomain such as `chat.example.com` under “Use your own domain” on the same tab, then add the CNAME record it shows where you bought the domain. Once the check passes, a certificate is set up for you, usually within minutes, and the chat link changes to your domain. The old link keeps working. If you don’t see this option, this site hasn’t turned it on.
+
 Visitors don’t sign in. The same browser shows the earlier conversation on the next visit. Another device, or cleared browser data, counts as a new visitor. Pictures from visitors are kept for 3 days. The bot can’t message or broadcast to visitors who haven’t written.
 
 ### QQ

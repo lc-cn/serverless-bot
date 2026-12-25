@@ -91,6 +91,9 @@ export const allowWebImage = (headers: Headers, botId: string, visitorId: string
     { name: 'web-image-ip-day', subject: trustedClientIp(headers), limit: 40, windowSec: 86_400 },
   ]);
 
+/** 网页聊天换自己的域名 */
+export const allowWebDomain = (userId: string): Promise<boolean> => hit([{ name: 'web-domain', subject: userId, limit: 10, windowSec: 86_400 }]);
+
 export type FlowRequestKind = 'api' | 'ai' | 'bot';
 
 /** 流程向外发的请求，按机器人归属的用户计数 */
