@@ -147,7 +147,8 @@ export class QQAdapter extends Adapter {
       'DIRECT_MESSAGE_CREATE',
     ];
 
-    if (messageEvents.includes(eventType)) {
+    // 别的机器人说的话不理，免得互相回个没完
+    if (messageEvents.includes(eventType) && !data.author?.bot) {
       return this.parseMessageEvent(botId, eventType, data, payload);
     }
 

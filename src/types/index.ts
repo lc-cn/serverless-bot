@@ -110,7 +110,8 @@ export type NoticeEventSubType =
  * follow 关注、加好友、第一次打开；unfollow 取消关注、删好友、停用；join、leave 别人进群、退群；
  * added 机器人被拉进群；menu 点了菜单（extra.event_key 是哪一个）。申请进群用 request 事件
  */
-export type Happening = 'follow' | 'unfollow' | 'join' | 'leave' | 'added' | 'menu';
+export const HAPPENINGS = ['follow', 'unfollow', 'join', 'leave', 'added', 'menu'] as const;
+export type Happening = (typeof HAPPENINGS)[number];
 
 export interface BaseEvent {
   id: string;
@@ -509,6 +510,8 @@ export const TriggerScopeSchema = z
       .object({
         allowSubTypes: z.array(z.string()).optional(),
         denySubTypes: z.array(z.string()).optional(),
+        allowHappenings: z.array(z.enum(HAPPENINGS)).optional(),
+        allowKeys: z.array(z.string()).optional(),
       })
       .optional(),
   })

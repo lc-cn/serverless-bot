@@ -70,6 +70,14 @@ function replyAddress(event: BotEvent): ReplyAddress | null {
   return null;
 }
 
+/** 对方很久没来过时按编号找地址：频道的编号全是数字，群的不是 */
+function addressOf({ type, groupId, userId }: SendTarget): ReplyAddress | null {
+  if (type === 'private') return userId ? { path: `/v2/users/${encodeURIComponent(userId)}/messages`, v2: true, at: 0 } : null;
+  if (!groupId) return null;
+  const channel = /^\d+$/.test(groupId);
+  return { path: `/${channel ? 'channels' : 'v2/groups'}/${encodeURIComponent(groupId)}/messages`, v2: !channel, at: 0 };
+}
+
 /** 官方没有写单条长度上限，按较保守的长度拆分 */
 const MAX_CONTENT = 2000;
 /** 单聊里一条消息最多回复 4 次，留一次给其他回复 */
@@ -82,6 +90,9 @@ function splitContent(content: string): string[] {
   while (parts.length > MAX_PARTS) parts = splitText(content, (max *= 2));
   return parts;
 }
+
+/** QQ 明确不收；超时这类说不准的可能已经发出去了 */
+const isRefused = (error: unknown) => /QQ API error: 4/.test(String(error));
 
 function nextMsgSeq(): number {
   return Math.floor(Math.random() * 1_000_000) + 1;
@@ -230,19 +241,24 @@ export class QQBot extends Bot {
       }
       let messageId: string | undefined;
       for (const [i, part] of splitContent(content).entries()) {
-        const send = (extra: Record<string, unknown> | null) =>
+        const post = (extra: Record<string, unknown> | null, about: Record<string, unknown>) =>
           this.callApi<{ id?: string }>('POST', path, {
             ...(part ? { content: part } : {}),
-            msg_id: id,
-            event_id: eventId,
+            ...about,
             // 同一条消息回复多次时序号不能重复
             ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
             ...extra,
           });
+        const send = (extra: Record<string, unknown> | null) =>
+          post(extra, { msg_id: id, event_id: eventId }).catch((error) => {
+            // 一条消息只能回复几次，用完了就当主动消息发
+            if (!(id || eventId) || !isRefused(error)) throw error;
+            return post(extra, {});
+          });
         const result = await (i === 0 && picture
           ? send(picture).catch((error) => {
               // QQ 不收这张图片时只发文字；超时的可能已经发出去了，不再发
-              if (!part || !/QQ API error: 4/.test(String(error))) throw error;
+              if (!part || !isRefused(error)) throw error;
               return send(null);
             })
           : send(null));
@@ -266,54 +282,10 @@ export class QQBot extends Bot {
             .get<ReplyAddress>(lastMessageKey(this.id, target.type === 'group', peerId))
             .catch(() => null)
         : null;
-      if (last) {
-        const fresh = Date.now() - last.at < (last.v2 ? REPLY_MS : CHANNEL_REPLY_MS);
-        return this.sendAsReply(fresh ? last : { ...last, id: undefined }, message);
-      }
-
-      const content = this.toContent(message);
-
-      if (!content) {
-        return { success: false, error: 'No text content' };
-      }
-
-      // 构造消息体
-      const msgBody: Record<string, unknown> = {
-        content,
-        msg_type: 0, // 文本消息
-      };
-
-      // 如果有 msg_id（被动消息），则加上
-      // 通过 groupId 传递额外信息：格式 "groupId:msgId:eventId"
-      const parts = target.groupId?.split(':') || [];
-      const actualGroupId = parts[0];
-      const msgId = parts[1];
-      const eventId = parts[2];
-      
-      if (msgId) {
-        msgBody.msg_id = msgId;
-        msgBody.msg_seq = nextMsgSeq();
-      }
-      if (eventId) {
-        msgBody.event_id = eventId;
-      }
-
-      let result: any;
-
-      if (target.type === 'private') {
-        // 单聊：/v2/users/{openid}/messages
-        result = await this.callApi<any>('POST', `/v2/users/${target.userId}/messages`, msgBody);
-      } else if (target.type === 'group') {
-        // 群聊：/v2/groups/{group_openid}/messages
-        result = await this.callApi<any>('POST', `/v2/groups/${actualGroupId}/messages`, msgBody);
-      } else if ((target as any).type === 'channel') {
-        // 频道子频道：/channels/{channel_id}/messages
-        result = await this.callApi<any>('POST', `/channels/${actualGroupId}/messages`, msgBody);
-      } else {
-        return { success: false, error: 'Invalid target type' };
-      }
-
-      return { success: true, messageId: result?.id };
+      const to = last ?? addressOf(target);
+      if (!to) return { success: false, error: 'Invalid target' };
+      const fresh = Date.now() - to.at < (to.v2 ? REPLY_MS : CHANNEL_REPLY_MS);
+      return await this.sendAsReply(fresh ? to : { ...to, id: undefined, eventId: undefined }, message);
     } catch (error) {
       return { success: false, error: String(error) };
     }
@@ -379,7 +351,7 @@ export class QQBot extends Bot {
   /** flag 是“群编号:申请人编号:申请编号”。机器人要是群管理员 */
   async handleGroupRequest(flag: string, approve: boolean, reason?: string): Promise<boolean> {
     const [group, member, ...request] = flag.split(':');
-    return this.succeeds('POST', `/v2/groups/${group}/approval_join_request/${member}`, {
+    return this.succeeds('POST', `/v2/groups/${encodeURIComponent(group)}/approval_join_request/${encodeURIComponent(member)}`, {
       op: approve ? 'approve' : 'decline',
       join_request_id: request.join(':') || undefined,
       ...(!approve && reason ? { reject_reason: reason } : {}),
