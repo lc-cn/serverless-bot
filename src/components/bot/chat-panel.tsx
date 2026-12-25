@@ -11,11 +11,13 @@ import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Segmented } from '@/components/ui/segmented';
 import { ShortTime } from '@/components/ui/short-time';
 import type { ChatThread } from '@/lib/chat/threads';
+import { canBroadcast } from '@/lib/bots/platform-abilities';
 import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { errorText } from '@/lib/http/api-wire-error';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
+import { Broadcast } from './broadcast';
 import { PeerAvatar } from './peer-avatar';
 import { usePoll } from './use-poll';
 
@@ -24,7 +26,7 @@ const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'avatar'>;
-type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; delivery?: 'waiting' | 'sent' | 'lost' };
+type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean; delivery?: 'waiting' | 'sent' | 'lost' };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
 
@@ -257,7 +259,7 @@ function Conversation({
                 {m.text}
               </p>
               <p className={cn('text-[11px] tabular-nums text-muted-foreground', (m.delivery === 'waiting' || m.delivery === 'lost') && 'text-warning')}>
-                {theirs ? null : `${t(owner ? 'byOwner' : 'byBot')} · `}
+                {theirs ? null : `${t(m.broadcast ? 'byBroadcast' : owner ? 'byOwner' : 'byBot')} · `}
                 {clock(m.timestamp)}
                 {m.delivery ? ` · ${t(`delivery.${m.delivery}`)}` : null}
               </p>
@@ -392,9 +394,12 @@ export function ChatPanel({
     <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:2xl:grid-cols-[20rem_minmax(0,1fr)_20rem] pad:3xl:grid-cols-[24rem_minmax(0,1fr)_22rem] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)_30rem] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
       <div className={cn('flex min-h-0 flex-col border-border pad:flex pad:border-r', selected && 'max-pad:hidden')}>
         <div className="space-y-2 border-b border-border p-3 short:flex short:items-center short:gap-2 short:space-y-0">
-          <div className="relative short:flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
+          <div className="flex gap-2 short:flex-1">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            {canSend && canBroadcast(platform) ? <Broadcast botId={botId} platform={platform} /> : null}
           </div>
           <Segmented
             label={t('show')}

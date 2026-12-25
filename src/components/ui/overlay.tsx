@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
 import { cn } from '@/lib/shared/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@zhin.js/ui';
 
@@ -17,9 +18,14 @@ export function Overlay({
   title: string;
   className?: string;
 }) {
+  /** 打开弹窗的按钮，关闭后焦点回到它上面，用键盘时不用从头找 */
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (isOpen) opener.current = document.activeElement;
+  }, [isOpen]);
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn('flex! flex-col overflow-hidden!', className)} aria-describedby={undefined}>
+      <DialogContent className={cn('flex! flex-col overflow-hidden!', className)} aria-describedby={undefined} onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus?.()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

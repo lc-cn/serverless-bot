@@ -105,6 +105,13 @@
         "discord": "Discord channel · {tail}",
         "other": "Group · {tail}"
       }
+    },
+    "broadcast": {
+      "unsupported": "This platform doesn’t support broadcasts",
+      "invalid": "Write a message and choose who to send it to",
+      "nobody": "None of the people you chose can be reached anymore. Refresh and choose again",
+      "busy": "The last broadcast is still going. Wait for it to finish or stop it first",
+      "tooMany": "You can send up to {max} broadcasts in 24 hours. Try again later"
     }
   },
   "Common": {
@@ -1601,7 +1608,8 @@
       "handled": "The bot was stopped. You handled it",
       "waiting": "The bot answered, but this still needs you"
     },
-    "sent": "Sent"
+    "sent": "Sent",
+    "optOutName": "Broadcast opt-out"
   },
   "FailureNotice": {
     "hint": {
@@ -2515,7 +2523,82 @@
     "copyGroupId": "Copy group ID: {id}",
     "idCopied": "ID copied",
     "someone": "User · {tail}",
-    "someGroup": "Group · {tail}"
+    "someGroup": "Group · {tail}",
+    "byBroadcast": "Broadcast"
+  },
+  "Broadcast": {
+    "open": "Broadcast",
+    "title": "Broadcast",
+    "confirmTitle": "Confirm broadcast",
+    "text": "Message",
+    "placeholder": "For example: 20% off everything this Saturday. Come and visit!",
+    "to": "Send to",
+    "people": "People who messaged the bot",
+    "groups": "Groups",
+    "channels": "Channels",
+    "countPeople": "{count, plural, one {# person} other {# people}}",
+    "count": {
+      "groups": "{count, plural, one {# group} other {# groups}}",
+      "channels": "{count, plural, one {# channel} other {# channels}}"
+    },
+    "and": "{a} and {b}",
+    "pick": "Send to only some of them",
+    "searchName": "Search names",
+    "noMatch": "Nothing found",
+    "more": "{count} more. Search by name to find them",
+    "optedOut": "{count, plural, one {# person has} other {# people have}} opted out and won’t get this.",
+    "next": "Next: send to {who}",
+    "nextNobody": "Choose who to send to",
+    "confirm": "This goes to {who}. You can’t take it back once sent.",
+    "lineOnlyPeople": "The last line is added for people only, not in groups.",
+    "takes": "The platform limits sending speed, so this takes about {minutes} minutes. You can close the page and it keeps going.",
+    "back": "Go back",
+    "sendNow": "Send now",
+    "sending": "Sending",
+    "sentTo": "Sent to {count}",
+    "sentOf": "Sent {count} of {total}",
+    "blocked": "{count} can’t be reached",
+    "failed": "{count} failed",
+    "unknown": "{count} unclear",
+    "skipped": "{count} opted out",
+    "stop": "Stop",
+    "resume": "Send the remaining {count}",
+    "canLeave": "You can close the page and it keeps going. Start another once this one finishes or stops.",
+    "stopped": {
+      "user": "Stopped.",
+      "errors": "Stopped because several in a row failed. Check the reason, fix it, then continue.",
+      "limited": "Stopped because the platform kept limiting messages. Continue later.",
+      "botOff": "Stopped because the bot was turned off.",
+      "incomplete": "Interrupted before it started. Nothing was sent. Please send it again."
+    },
+    "whyBlocked": {
+      "contact": "They stopped or blocked the bot",
+      "group": "The bot isn’t in this group or can’t post there"
+    },
+    "whyUnknown": "Interrupted while sending. It may have arrived",
+    "colon": ": ",
+    "recent": "Recent broadcasts",
+    "loading": "Loading",
+    "loadFailed": "Could not load. Try again",
+    "sendFailed": "No response. If sending hasn’t started, try again",
+    "actFailed": "That did not work. Try again",
+    "nobody": "Nobody has messaged the bot yet. Once people do, you can broadcast to them.",
+    "noChannels": "The bot hasn’t received a message in any channel yet. Mention it in a channel and the channel appears here.",
+    "confirmResume": "This goes to the remaining {count}. You can’t take it back once sent.",
+    "resumeTitle": "Send the rest",
+    "recipients": "See who",
+    "got": "Got it ({count})",
+    "missed": "Didn’t get it ({count})",
+    "left": "Not sent yet ({count})",
+    "clear": "Clear all",
+    "tooLong": "Up to 1,000 characters. Anything beyond that was left out",
+    "names": "To: {names}",
+    "andMore": "{names} and others",
+    "whyChannels": "Discord doesn’t let bots message people who haven’t agreed, so you can only send to channels.",
+    "listCut": "Only the first {count} are listed",
+    "separator": ", ",
+    "cancel": "Cancel",
+    "whySkipped": "Opted out"
   },
   "NotFoundPage": {
     "title": "Page not found",

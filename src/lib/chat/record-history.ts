@@ -24,8 +24,8 @@ export async function recordBotMessage(
   bot: Pick<Bot, 'id' | 'platform'>,
   peer: { peerType: PeerType; peerId: string },
   message: Message,
-  /** 主人在控制台里亲自发的 */
-  byOwner = false,
+  /** owner：主人在控制台里亲自发的；broadcast：群发 */
+  by: 'bot' | 'owner' | 'broadcast' = 'bot',
 ): Promise<void> {
   const text = messageText(message);
   if (!text) return;
@@ -34,7 +34,7 @@ export async function recordBotMessage(
       platform: bot.platform,
       botId: bot.id,
       ...peer,
-      message: { id: `${byOwner ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer },
+      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, broadcast: by === 'broadcast' || undefined },
       cap: CAP[peer.peerType],
     });
   } catch (e) {
