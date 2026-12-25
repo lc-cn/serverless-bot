@@ -62,6 +62,11 @@
       "incomplete": "Choose a bot and a recipient, and enter the message and time"
     },
     "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
+    "canvas": {
+      "invalid": "This flow is not valid. Reload the page and try again.",
+      "missing": "This flow does not exist. It may have been deleted.",
+      "unfinished": "Some steps are not filled in yet. Finish them before turning this on."
+    },
     "autoReply": {
       "missing": "This reply does not exist. It may have been deleted.",
       "sharedAgent": "This AI is used elsewhere. Edit it on its own page.",

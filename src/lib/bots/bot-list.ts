@@ -1,5 +1,6 @@
 import type { Bot } from '@/core/bot';
 import { TriggerScopeChecker } from '@/core/flow/trigger-scope-checker';
+import { loadCanvasFlows } from '@/lib/canvas/store';
 import { storage } from '@/lib/persistence';
 import type { BotConfig, MessageEvent } from '@/types';
 import { getBotStats, STATS_DAYS } from './bot-stats';
@@ -25,12 +26,16 @@ async function botsWithReplies(bots: BotConfig[]): Promise<Set<string>> {
   const loaded = new Map(
     await Promise.all(
       owners.map(async (id) => {
-        const [flows, triggers] = await Promise.all([
+        const [flows, triggers, canvases] = await Promise.all([
           storage.listFlowsForUser(id, 'message'),
           storage.listTriggersForUser(id, 'message'),
+          loadCanvasFlows(id),
         ]);
         const used = new Set(flows.filter((f) => f.enabled).flatMap((f) => f.triggerIds));
-        return [id, triggers.filter((t) => t.enabled && used.has(t.id))] as const;
+        return [
+          id,
+          [...triggers.filter((t) => t.enabled && used.has(t.id)), ...canvases.triggers.filter((t) => t.eventType === 'message')],
+        ] as const;
       }),
     ),
   );

@@ -1,0 +1,158 @@
+import { z } from 'zod';
+import { toMatch } from '@/lib/bots/match-words';
+import { canPush, canWelcomeMembers, hasGroups } from '@/lib/bots/platform-abilities';
+import { REPEATS } from '@/lib/shared/schedule-time';
+
+/** 画布上的流程：节点和连线。浏览器和服务端共用 */
+
+export const MAX_NODES = 50;
+const text = (max: number) => z.string().max(max);
+const WordsSchema = z.array(z.string().trim().min(1).max(200)).max(20);
+const RecipientSchema = z.object({ type: z.enum(['private', 'group']), id: text(200), name: text(200) });
+export type Recipient = z.infer<typeof RecipientSchema>;
+
+/** 没填完也能保存，开启前由 findProblems 检查 */
+const NodeDataSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('start'),
+    event: z.enum(['message', 'join', 'time']),
+    // 合成一条正则后不能超过引擎的长度上限
+    words: WordsSchema.refine((words) => toMatch(words).pattern.length <= 1000),
+    where: z.enum(['all', 'private', 'group']),
+    at: z.object({
+      repeat: z.enum(REPEATS),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      weekday: z.number().int().min(0).max(6),
+      day: z.number().int().min(1).max(31),
+    }),
+    timezone: text(100),
+    to: RecipientSchema,
+  }),
+  z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10) }),
+  z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200) }),
+  z.object({ kind: z.literal('check'), words: WordsSchema }),
+  z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000) }),
+  z.object({ kind: z.literal('fetch'), url: text(2000) }),
+  z.object({ kind: z.literal('wait'), seconds: z.number().int().min(1).max(30) }),
+]);
+export type NodeData = z.infer<typeof NodeDataSchema>;
+export type StartData = Extract<NodeData, { kind: 'start' }>;
+export type StepKind = Exclude<NodeData['kind'], 'start'>;
+export type CanvasEvent = StartData['event'];
+export type Out = 'out' | 'yes' | 'no';
+
+const NodeSchema = z.object({
+  id: z.string().regex(/^[\w-]{1,40}$/),
+  x: z.number().min(-1e6).max(1e6),
+  y: z.number().min(-1e6).max(1e6),
+  data: NodeDataSchema,
+});
+const LinkSchema = z.object({ from: z.string(), out: z.enum(['out', 'yes', 'no']), to: z.string() });
+export type CanvasNode = z.infer<typeof NodeSchema>;
+export type CanvasLink = z.infer<typeof LinkSchema>;
+
+export const outsOf = (kind: NodeData['kind']): Out[] => (kind === 'check' ? ['yes', 'no'] : ['out']);
+export const nextOf = (links: CanvasLink[], id: string, out: Out) => links.find((l) => l.from === id && l.out === out)?.to;
+
+/** 从 id 往后能到的所有节点，包括它自己；without 当作不存在 */
+export function reach(links: CanvasLink[], id: string | undefined, without?: string): Set<string> {
+  const seen = new Set<string>();
+  const queue = id === undefined ? [] : [id];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (seen.has(at) || at === without) continue;
+    seen.add(at);
+    for (const l of links) if (l.from === at) queue.push(l.to);
+  }
+  return seen;
+}
+
+/** 连上以后不能绕回来 */
+export const canLink = (links: CanvasLink[], from: string, to: string) => !reach(links, to).has(from);
+
+export const GraphSchema = z
+  .object({ nodes: z.array(NodeSchema).min(1).max(MAX_NODES), links: z.array(LinkSchema).max(MAX_NODES * 2) })
+  .refine(({ nodes, links }) => {
+    const byId = new Map(nodes.map((n) => [n.id, n.data.kind]));
+    if (byId.size !== nodes.length || nodes.filter((n) => n.data.kind === 'start').length !== 1) return false;
+    const used = new Set<string>();
+    const checked: CanvasLink[] = [];
+    return links.every((l) => {
+      const from = byId.get(l.from);
+      const to = byId.get(l.to);
+      const key = `${l.from} ${l.out}`;
+      if (!from || !to || to === 'start' || !outsOf(from).includes(l.out) || used.has(key) || !canLink(checked, l.from, l.to)) return false;
+      used.add(key);
+      checked.push(l);
+      return true;
+    });
+  });
+export type Graph = z.infer<typeof GraphSchema>;
+
+export const startOf = ({ nodes }: Pick<Graph, 'nodes'>) =>
+  nodes.find((n): n is CanvasNode & { data: StartData } => n.data.kind === 'start')!;
+
+/** 两条分支最先汇合的地方：不管走哪边都一定会经过它 */
+export function mergeOf(nodes: Pick<CanvasNode, 'id' | 'data'>[], links: CanvasLink[], id: string): string | undefined {
+  const byId = new Map(nodes.map((n) => [n.id, n.data.kind]));
+  const no = reach(links, nextOf(links, id, 'no'));
+  return [...reach(links, nextOf(links, id, 'yes'))]
+    .filter((m) => no.has(m) && [...reach(links, id, m)].every((n) => outsOf(byId.get(n)!).every((out) => nextOf(links, n, out))))
+    .find((m, _i, all) => all.every((other) => reach(links, m).has(other)));
+}
+
+/** 平台做不到的不提供 */
+export const eventsFor = (platform: string): CanvasEvent[] => [
+  'message',
+  ...(canWelcomeMembers(platform) ? (['join'] as const) : []),
+  ...(canPush(platform) ? (['time'] as const) : []),
+];
+export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
+  return [
+    'reply',
+    'ai',
+    ...(event === 'message' ? (['check'] as const) : []),
+    // 公众号要在 5 秒内回复
+    ...(platform === 'wechat_mp' ? [] : (['wait'] as const)),
+    ...(canPush(platform) ? (['notify'] as const) : []),
+    'fetch',
+  ];
+}
+
+export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'step' | 'unsupported';
+export type Problem = { id: string; code: ProblemCode };
+
+export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
+
+function problemOf(node: CanvasNode, graph: Graph, platform: string, event: CanvasEvent): ProblemCode | null {
+  const d = node.data;
+  if (d.kind === 'start') {
+    if (!eventsFor(platform).includes(d.event) || (d.where !== 'all' && !hasGroups(platform))) return 'unsupported';
+    if (d.event === 'time' && !d.to.id.trim()) return 'to';
+    return nextOf(graph.links, node.id, 'out') ? null : 'step';
+  }
+  if (!kindsFor(platform, event).includes(d.kind)) return 'unsupported';
+  switch (d.kind) {
+    case 'reply':
+      return d.texts.some((x) => x.trim()) ? null : 'text';
+    case 'ai':
+      return d.modelId ? null : 'model';
+    case 'check':
+      return d.words.length ? null : 'words';
+    case 'notify':
+      return !d.to.id.trim() ? 'to' : d.text.trim() ? null : 'text';
+    case 'fetch':
+      return isWebUrl(d.url) ? null : 'url';
+    case 'wait':
+      return null;
+  }
+}
+
+/** 开启前还缺什么；没有连上的节点不执行，也不检查 */
+export function findProblems(graph: Graph, platform: string): Problem[] {
+  const start = startOf(graph);
+  const used = reach(graph.links, start.id);
+  return graph.nodes.flatMap((n) => {
+    const code = used.has(n.id) ? problemOf(n, graph, platform, start.data.event) : null;
+    return code ? [{ id: n.id, code }] : [];
+  });
+}

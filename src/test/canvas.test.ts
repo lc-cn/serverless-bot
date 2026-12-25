@@ -1,0 +1,308 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileSteps } from '@/lib/canvas/compile';
+import { canLink, findProblems, GraphSchema, mergeOf, nextOf, outsOf, type CanvasLink, type Graph, type NodeData, type StartData } from '@/lib/canvas/graph';
+import { SYSTEM_ROLES } from '@/types/auth';
+
+/** 画布：连线怎么变成步骤，以及保存、试运行、收消息、定时发送 */
+
+const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-canvas-'));
+const state = vi.hoisted(() => ({
+  user: { id: 'alice', permissions: [] as string[] },
+  chats: [] as { messages: { role: string; content: string }[] }[],
+  calls: [] as { url: string; body: string }[],
+  sent: [] as { target: object; text: string }[],
+}));
+
+vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: state.user }) }));
+vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
+vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
+vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
+vi.mock('@/lib/net/safe-fetch', async (original) => ({
+  ...(await original<object>()),
+  safeFetch: async (url: string, init: { body: string }) => {
+    if (url.includes('/chat/completions')) {
+      state.chats.push(JSON.parse(init.body));
+      return Response.json({ choices: [{ message: { role: 'assistant', content: 'AI 的回答' } }] });
+    }
+    state.calls.push({ url, body: init.body });
+    return url.endsWith('/broken') ? new Response('坏了', { status: 500 }) : new Response('已发货 "明天" ${到}');
+  },
+}));
+
+let data: typeof import('@/lib/persistence/data');
+let db: (typeof import('@/lib/data-layer'))['db'];
+let model = '';
+
+const to = { type: 'group' as const, id: '-100', name: '售后群' };
+const start = (d: Partial<StartData> = {}): NodeData => ({
+  kind: 'start', event: 'message', words: [], where: 'all', at: { repeat: 'daily', time: '09:00', weekday: 1, day: 1 }, timezone: 'UTC',
+  to: { type: 'private', id: '', name: '' }, ...d,
+});
+const reply = (...texts: string[]): NodeData => ({ kind: 'reply', texts });
+const check = (...words: string[]): NodeData => ({ kind: 'check', words });
+/** 节点按顺序叫 n0、n1……；连线写成 'n0 n1' 或 'n1 yes n2' */
+const graph = (nodes: NodeData[], ...links: string[]): Graph => ({
+  nodes: nodes.map((d, i) => ({ id: `n${i}`, x: 0, y: 0, data: d })),
+  links: links.map((l) => {
+    const p = l.split(' ');
+    return { from: p[0], out: (p.length === 3 ? p[1] : 'out') as CanvasLink['out'], to: p.at(-1)! };
+  }),
+});
+
+beforeAll(async () => {
+  vi.stubEnv('DATABASE_ENGINE', 'nodejs-sqlite');
+  vi.stubEnv('SQLITE_PATH', join(dir, 'test.db'));
+  vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
+  vi.stubEnv('KV_BACKEND', 'memory');
+  vi.stubEnv('CRON_SECRET', 'cron');
+  ({ db } = await import('@/lib/data-layer'));
+  const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
+  expect((await runSqliteMigrations(db)).errors).toEqual([]);
+  data = await import('@/lib/persistence/data');
+  for (const id of ['alice', 'bob']) {
+    await db.execute('INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)', [
+      id, `${id}@test.local`, id, '2026-01-01', '2026-01-01',
+    ]);
+    for (const platform of ['telegram', 'wechat_mp']) {
+      await data.saveBot({
+        id: `${id}-${platform}`, platform, name: id, enabled: true, config: { accessToken: 't' }, ownerId: id, createdAt: 1, updatedAt: 1,
+      });
+    }
+  }
+  const { createModel } = await import('@/lib/bots/auto-reply');
+  model = await createModel('alice', { vendorKind: 'openai', vendorName: 'x', apiBaseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'm' }, []);
+  const { TelegramBot } = await import('@/adapters/telegram/bot');
+  vi.spyOn(TelegramBot.prototype, 'sendMessage').mockImplementation(async (target, message) => {
+    state.sent.push({ target, text: message.map((s) => (s.data as { text?: string }).text ?? '').join('') });
+    return { success: true };
+  });
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+beforeEach(() => {
+  state.user = { id: 'alice', permissions: [...SYSTEM_ROLES.MEMBER.permissions, 'agents:manage'] };
+  state.chats.length = state.calls.length = state.sent.length = 0;
+});
+
+const request = (body: unknown) => new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) });
+const read = async (res: Response) => ({ status: res.status, body: await res.json() });
+const on = (bot_id: string, canvas_id = '') => ({ params: Promise.resolve({ bot_id, canvas_id }) });
+const create = async (input: object, bot = 'alice-telegram') =>
+  read(await (await import('@/app/api/bots/[bot_id]/canvases/route')).POST(request({ name: '流程', enabled: true, ...input }), on(bot)));
+const patch = async (id: string, input: object, bot = 'alice-telegram') =>
+  read(await (await import('@/app/api/bots/[bot_id]/canvases/[canvas_id]/route')).PATCH(request(input), on(bot, id)));
+const remove = async (id: string, bot = 'alice-telegram') =>
+  read(await (await import('@/app/api/bots/[bot_id]/canvases/[canvas_id]/route')).DELETE(request({}), on(bot, id)));
+const run = async (g: Graph, text = '你好', bot = 'alice-telegram') =>
+  read(await (await import('@/app/api/bots/[bot_id]/canvases/try/route')).POST(request({ graph: g, text, name: '小李' }), on(bot)));
+const say = async (text: string) => {
+  const { runSandboxChatPipeline } = await import('@/lib/sandbox/run-chat-pipeline');
+  return (await runSandboxChatPipeline({ userId: 'alice', text, botId: 'alice-telegram' })).outbound.map((o) => o.text);
+};
+
+describe('连线', () => {
+  /** 和引擎一样执行：条件不满足时跳过后面几步 */
+  const walkSteps = (g: Graph, answers: Record<string, boolean>) => {
+    const steps = compileSteps(g);
+    const seen: string[] = [];
+    for (let i = 0; i < steps.length; i++) {
+      const id = steps[i].id.split(':')[0];
+      if (id !== 'goto') seen.push(id);
+      if (steps[i].type === 'conditional' && !(id !== 'goto' && answers[id])) i += Number(steps[i].config.skipNext);
+    }
+    return seen;
+  };
+  const walkGraph = (g: Graph, answers: Record<string, boolean>) => {
+    const seen: string[] = [];
+    const kind = (id: string) => g.nodes.find((n) => n.id === id)!.data.kind;
+    for (let id = nextOf(g.links, 'n0', 'out'); id; id = nextOf(g.links, id, kind(id) === 'check' ? (answers[id] ? 'yes' : 'no') : 'out')) seen.push(id);
+    return seen;
+  };
+
+  it('随便怎么连，执行顺序都和图上一样', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let round = 0; round < 400; round++) {
+      const count = 2 + Math.floor(random() * 9);
+      const g = graph([start(), ...Array.from({ length: count }, () => (random() < 0.45 ? check('x') : reply('y')))]);
+      for (const n of g.nodes) {
+        for (const out of outsOf(n.data.kind)) {
+          const target = `n${1 + Math.floor(random() * count)}`;
+          if (random() < 0.85 && canLink(g.links, n.id, target)) g.links.push({ from: n.id, out, to: target });
+        }
+      }
+      expect(GraphSchema.safeParse(g).success).toBe(true);
+      const answers = Object.fromEntries(g.nodes.map((n) => [n.id, random() < 0.5]));
+      expect(walkSteps(g, answers)).toEqual(walkGraph(g, answers));
+    }
+  });
+
+  it('绕回来、连到开头、一个出口连两条都不接受', () => {
+    const nodes = [start(), reply('a'), check('x'), reply('b')];
+    const ok = (...links: string[]) => GraphSchema.safeParse(graph(nodes, ...links)).success;
+    expect(ok('n0 n1', 'n1 n2', 'n2 yes n3')).toBe(true);
+    expect(ok('n0 n1', 'n1 n2', 'n2 yes n1')).toBe(false);
+    expect(ok('n1 n0')).toBe(false);
+    expect(ok('n0 n1', 'n0 n2')).toBe(false);
+    expect(ok('n1 yes n2')).toBe(false);
+    expect(ok('n0 missing')).toBe(false);
+  });
+
+  it('只有两边都一定经过的地方才算汇合', () => {
+    const nodes = [start(), check('x'), reply('a'), check('y'), reply('b'), reply('c')];
+    const both = graph(nodes, 'n0 n1', 'n1 yes n2', 'n2 n4', 'n1 no n3', 'n3 yes n4', 'n3 no n4', 'n4 n5');
+    expect(mergeOf(both.nodes, both.links, 'n1')).toBe('n4');
+    const some = graph(nodes, 'n0 n1', 'n1 yes n2', 'n2 n4', 'n1 no n3', 'n3 yes n4', 'n3 no n5');
+    expect(mergeOf(some.nodes, some.links, 'n1')).toBeUndefined();
+  });
+
+  it('说明还缺什么，平台做不到的不能开启', () => {
+    const g = graph([start(), check(), reply(' '), { kind: 'notify', to, text: '' }, { kind: 'fetch', url: 'abc' }, reply('没连上')], 'n0 n1', 'n1 yes n2', 'n1 no n3', 'n3 n4');
+    expect(findProblems(g, 'telegram')).toEqual([
+      { id: 'n1', code: 'words' }, { id: 'n2', code: 'text' }, { id: 'n3', code: 'text' }, { id: 'n4', code: 'url' },
+    ]);
+    expect(findProblems(graph([start()]), 'telegram')).toEqual([{ id: 'n0', code: 'step' }]);
+    expect(findProblems(graph([start({ event: 'join' }), reply('a')], 'n0 n1'), 'qq')).toEqual([{ id: 'n0', code: 'unsupported' }]);
+    expect(findProblems(graph([start({ event: 'time' }), check('x')], 'n0 n1'), 'telegram')).toEqual([{ id: 'n0', code: 'to' }, { id: 'n1', code: 'unsupported' }]);
+  });
+});
+
+describe('试一试', () => {
+  it('客服：要人工就回复并通知，其他交给 AI', async () => {
+    const g = graph(
+      [start(), check('人工', '${退款}'), reply('好的 {名字}，已经叫了同事。'), { kind: 'notify', to, text: '{名字}：{原话}' }, { kind: 'ai', prompt: '你是客服', modelId: model }],
+      'n0 n1', 'n1 yes n2', 'n2 n3', 'n1 no n4',
+    );
+    const words = '找人工 "快点" ${event.sender.userId}';
+    expect((await run(g, words)).body).toEqual({
+      matched: true, path: ['n1', 'n2', 'n3'],
+      sent: [{ text: '好的 小李，已经叫了同事。', elsewhere: false }, { text: `小李：${words}`, elsewhere: true }],
+    });
+    expect((await run(g, '${退款}')).body.path).toEqual(['n1', 'n2', 'n3']);
+    expect((await run(g, '营业到几点')).body).toMatchObject({ path: ['n1', 'n4'], sent: [{ text: 'AI 的回答' }] });
+    expect(state.chats[0].messages[0].content).toContain('你是客服');
+    expect(state.chats[0].messages.at(-1)!.content).toContain('营业到几点');
+  });
+
+  it('把原话交给自己的网址，用返回的文字回复；出错时说明停在哪一步', async () => {
+    const g = (url: string) => graph([start({ words: ['订单'] }), { kind: 'wait', seconds: 30 }, { kind: 'fetch', url }, reply('还有别的吗')], 'n0 n1', 'n1 n2', 'n2 n3');
+    const text = '订单 "1024"\n{x} \\';
+    expect((await run(g('https://shop.test/ok'), text)).body).toEqual({
+      matched: true, path: ['n1', 'n2', 'n3'],
+      sent: [{ text: '已发货 "明天" ${到}', elsewhere: false }, { text: '还有别的吗', elsewhere: false }],
+    });
+    expect(JSON.parse(state.calls[0].body)).toEqual({ text, name: '小李', userId: 'alice', groupId: '' });
+    const broken = (await run(g('https://shop.test/broken'), '订单')).body;
+    expect(broken).toMatchObject({ path: ['n1', 'n2'], sent: [] });
+    expect(broken.error).toContain('500');
+    expect((await run(g('https://shop.test/ok'), '你好')).body).toEqual({ matched: false, path: [], sent: [] });
+  });
+
+  it('没填好、不是自己的机器人、没有 AI 权限时不运行', async () => {
+    expect((await run(graph([start(), reply('')], 'n0 n1'))).status).toBe(400);
+    expect((await run(graph([start(), reply('a')], 'n0 n1'), '你好', 'bob-telegram')).status).toBe(403);
+    const ai = graph([start(), { kind: 'ai', prompt: '', modelId: model }], 'n0 n1');
+    state.user = { id: 'alice', permissions: ['flows:update', 'bots:update'] };
+    expect((await run(ai)).status).toBe(403);
+    state.user = { id: 'bob', permissions: [...SYSTEM_ROLES.MEMBER.permissions, 'agents:manage'] };
+    expect((await run(ai, '你好', 'bob-telegram')).status).toBe(400);
+  });
+});
+
+describe('保存和运行', () => {
+  it('没填完能保存，填好才能开启；别人看不到也改不了', async () => {
+    const draft = graph([start(), reply('')], 'n0 n1');
+    expect((await create({ graph: draft })).status).toBe(400);
+    const { status, body } = await create({ graph: draft, enabled: false });
+    expect(status).toBe(200);
+    const id = body.canvas.id;
+    expect((await patch(id, { enabled: true })).status).toBe(400);
+    expect((await patch(id, { enabled: true, graph: graph([start({ words: ['暗号'] }), reply('对上了')], 'n0 n1') })).status).toBe(200);
+    expect(await say('说个暗号')).toEqual(['对上了']);
+
+    state.user = { id: 'bob', permissions: state.user.permissions };
+    expect((await patch(id, { enabled: false })).status).toBe(403);
+    expect((await patch(id, { enabled: false }, 'bob-telegram')).status).toBe(404);
+    expect((await remove(id, 'bob-telegram')).status).toBe(404);
+    const { GET } = await import('@/app/api/bots/[bot_id]/canvases/route');
+    expect((await GET(request({}), on('alice-telegram'))).status).toBe(403);
+    state.user = { id: 'alice', permissions: state.user.permissions };
+    expect((await patch(id, { enabled: false })).status).toBe(200);
+    expect(await say('说个暗号')).toEqual([]);
+    expect((await remove(id)).status).toBe(200);
+  });
+
+  it('关键词规则先于处理所有消息的画布，画布先于平时的回复；列表和运行记录认得它', async () => {
+    const { POST } = await import('@/app/api/bots/[bot_id]/replies/route');
+    const add = (body: object) => POST(request(body), on('alice-telegram'));
+    await add({ reply: { kind: 'text', texts: ['平时'] } });
+    await add({ words: ['地址'], reply: { kind: 'text', texts: ['规则'] } });
+    expect(await say('随便')).toEqual(['平时']);
+    const { body } = await create({ name: '接待', graph: graph([start(), reply('画布')], 'n0 n1') });
+    expect(await say('随便')).toEqual(['画布']);
+    expect(await say('地址')).toEqual(['规则']);
+
+    const { listBotItems } = await import('@/lib/bots/bot-list');
+    const wechat = (await data.getBot('alice-wechat_mp'))!;
+    const { markWebhookSeen } = await import('@/lib/bots/webhook-seen');
+    await markWebhookSeen(wechat.id);
+    expect((await listBotItems([wechat]))[0].state).toBe('silent');
+    const second = await create({ graph: graph([start(), reply('公众号')], 'n0 n1') }, wechat.id);
+    expect((await listBotItems([wechat]))[0].state).toBe('on');
+    await remove(second.body.canvas.id, wechat.id);
+    await remove(body.canvas.id);
+  });
+
+  it('新人进群时欢迎，机器人自己进群不算', async () => {
+    const { body } = await create({ graph: graph([start({ event: 'join' }), reply('欢迎 {名字}')], 'n0 n1') });
+    const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
+    const { runWebhookFlowPipeline } = await import('@/lib/webhook/process-webhook-flows');
+    const adapter = new TelegramAdapter();
+    const bot = adapter.getOrCreateBot((await data.getBot('alice-telegram'))!);
+    const event = await adapter.parseEvent('alice-telegram', {
+      update_id: 5,
+      message: { message_id: 1, date: 1, chat: { id: -7, type: 'supergroup', title: '群' }, from: { id: 1, first_name: 'A' }, new_chat_members: [{ id: 8, first_name: '小王', is_bot: false }] },
+    }, {});
+    await runWebhookFlowPipeline({ platform: 'telegram', botId: 'alice-telegram', event: event!, bot, traceId: 't' });
+    expect(state.sent).toEqual([{ target: { type: 'group', groupId: '-7' }, text: '欢迎 小王' }]);
+    await remove(body.canvas.id);
+  });
+
+  it('到点只发一次，发给选好的人；改时间后不补发', async () => {
+    const at = (time: string) => graph([start({ event: 'time', at: { repeat: 'daily', time, weekday: 1, day: 1 }, to }), reply('早上好')], 'n0 n1');
+    const { body } = await create({ graph: at('09:00') });
+    const { runDueCanvases } = await import('@/lib/canvas/run');
+    expect((await runDueCanvases()).ran).toEqual([]);
+    const yesterday = Date.now() - 25 * 3600_000;
+    await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [yesterday, body.canvas.id]);
+    const both = await Promise.all([runDueCanvases(), runDueCanvases()]);
+    expect(both.flatMap((r) => r.ran)).toEqual([body.canvas.id]);
+    expect(state.sent).toEqual([{ target: { type: 'group', groupId: '-100' }, text: '早上好' }]);
+    await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [yesterday, body.canvas.id]);
+    await patch(body.canvas.id, { graph: at('10:00') });
+    expect((await runDueCanvases()).ran).toEqual([]);
+    await remove(body.canvas.id);
+  });
+
+  it('和流程共用数量上限；没有执行数据库迁移时原来的回复照常', async () => {
+    const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
+    const count = await data.countOwned('flows', 'alice');
+    await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxFlowsPerUser: count + 1 });
+    const one = await create({ graph: graph([start({ words: ['a'] }), reply('a')], 'n0 n1') });
+    expect(one.status).toBe(200);
+    expect((await create({ graph: graph([start(), reply('a')], 'n0 n1') })).status).toBe(403);
+    expect(await data.countOwned('flows', 'alice')).toBe(count + 1);
+    await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS });
+
+    await db.execute('ALTER TABLE bot_canvases RENAME TO gone', []);
+    expect(await say('随便')).toEqual(['平时']);
+    expect(await data.countOwned('flows', 'alice')).toBe(count);
+    await db.execute('ALTER TABLE gone RENAME TO bot_canvases', []);
+  });
+});

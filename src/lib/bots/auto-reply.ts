@@ -4,12 +4,13 @@ import type { Bot } from '@/core/bot';
 import { getLlmAdapter } from '@/llm/registry';
 import { storage } from '@/lib/persistence';
 import { generateId } from '@/lib/shared/utils';
+import { environments, toMatch, toWords } from './match-words';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { BotConfig, BotEvent, Flow, FlowEventType, Job, LlmAgent, MatchRule, MessageEvent, Step, StepType, Trigger } from '@/types';
 
 const required = (max: number) => z.string().trim().min(1).max(max);
 
-const ModelConnectionSchema = z.object({
+export const ModelConnectionSchema = z.object({
   vendorKind: required(100),
   vendorName: required(100),
   apiBaseUrl: z.url({ protocol: /^https?$/ }).max(500),
@@ -90,26 +91,6 @@ export type AutoReply = { id: string; name: string; enabled: boolean } & (
 /** 数字小的先运行。控制台新建流程默认是 100，回复所有消息的要排在它们后面，否则会把它们全部拦下；只管私聊或群的排在全都管的前面 */
 const PRIORITY = { keyword: 50, some: 900, all: 1000 };
 
-const escapeRegex = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-
-/** 说到任何一个词就算匹配 */
-function toMatch(words: string[]): MatchRule {
-  if (words.length === 0) return { type: 'always', pattern: '' };
-  if (words.length === 1) return { type: 'contains', pattern: words[0], ignoreCase: true };
-  return { type: 'regex', pattern: words.map(escapeRegex).join('|'), ignoreCase: true };
-}
-
-/** toMatch 的反向；不是由它生成的规则返回 null */
-function toWords(match: MatchRule): string[] | null {
-  if (match.type === 'always') return [];
-  if (match.type === 'contains') return [match.pattern];
-  if (match.type !== 'regex' || !match.ignoreCase) return null;
-  // 没有转义的 | 才是分隔
-  const words = (match.pattern.match(/(?:\\.|[^|\\])+/g) ?? []).map((w) => w.replace(/\\(.)/g, '$1'));
-  return words.length > 1 && toMatch(words).pattern === match.pattern ? words : null;
-}
-
-const environments = (where: ReplyWhere): ('private' | 'group')[] => (where === 'all' ? ['private', 'group'] : [where]);
 const toWhere = (list: ('private' | 'group')[]): ReplyWhere => (list.length > 1 ? 'all' : list[0]);
 
 /** 发送固定内容的步骤 */

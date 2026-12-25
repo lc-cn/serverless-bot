@@ -62,6 +62,11 @@
       "incomplete": "请选择机器人和发给谁，并填好内容和时间"
     },
     "botSettingsInvalid": "设置没有保存：内容过长或格式不对",
+    "canvas": {
+      "invalid": "流程内容不对，请刷新页面再试",
+      "missing": "这个流程不存在，可能已经删除",
+      "unfinished": "还有步骤没填好，填完才能开启"
+    },
     "autoReply": {
       "missing": "这条回复不存在，可能已经删除",
       "sharedAgent": "这个 AI 还用在别的地方，请到它的页面修改",

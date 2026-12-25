@@ -17,6 +17,7 @@ import {
 import { recordBotStats } from '@/lib/bots/bot-stats';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
+import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 
 /** Webhook 收到消息事件时预热联系人/群组缓存（与面板一致） */
@@ -230,8 +231,16 @@ export async function runWebhookFlowPipeline(params: {
       answered = sent.success;
       await followUp({ event, bot, results: [result], settings, replied: true, willRetry: willRetry(results) });
     } else {
-      const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(owner);
-      results = await flowProcessor.process(event, bot, { flows, jobs, triggers }, { traceId, onlyFlowIds });
+      const [saved, canvases] = await Promise.all([
+        storage.getWebhookFlowRuntimeSnapshot(owner),
+        owner ? loadCanvasFlows(owner) : { flows: [], jobs: [], triggers: [] },
+      ]);
+      const snapshot = {
+        flows: [...saved.flows, ...canvases.flows],
+        jobs: [...saved.jobs, ...canvases.jobs],
+        triggers: [...saved.triggers, ...canvases.triggers],
+      };
+      results = await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
       answered = replied;
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';

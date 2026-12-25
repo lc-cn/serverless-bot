@@ -191,11 +191,18 @@ export async function claimUnownedBot(id: string, userId: string): Promise<boole
 export type OwnedResource = 'bots' | 'flows' | 'triggers' | 'jobs' | 'scheduled_tasks';
 
 export async function countOwned(resource: OwnedResource, ownerId: string): Promise<number> {
+  // 画布和流程共用一个上限；刚升级、还没执行数据库迁移时没有画布表
+  const canvases =
+    resource === 'flows'
+      ? await db
+          .queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM bot_canvases WHERE owner_id = ?', [ownerId])
+          .catch(() => null)
+      : null;
   const row = await db.queryOne<{ n: number }>(
     `SELECT COUNT(*) AS n FROM ${resource} WHERE owner_id = ?`,
     [ownerId]
   );
-  return Number(row?.n ?? 0);
+  return Number(row?.n ?? 0) + Number(canvases?.n ?? 0);
 }
 
 export async function deleteBot(id: string): Promise<void> {
@@ -1701,6 +1708,8 @@ export interface GetLlmAgentRuntimeOptions {
   loadSkillIdsFull?: string[];
   /** 连接每个 MCP 服务前调用；抛错时不再连接，错误会传给调用方 */
   beforeMcpConnect?: () => Promise<void>;
+  /** 不用保存好的 Agent，直接给出模型和提示词 */
+  inline?: { modelId: string; systemPrompt: string };
 }
 
 export async function getLlmAgentRuntime(
@@ -1708,10 +1717,12 @@ export async function getLlmAgentRuntime(
   ownerId: string,
   options?: GetLlmAgentRuntimeOptions
 ): Promise<LlmAgentRuntimeConfig | null> {
-  const row = await db.queryOne<Record<string, unknown>>(
-    'SELECT * FROM llm_agents WHERE id = ? AND owner_id = ?',
-    [agentId, ownerId]
-  );
+  const row: Record<string, unknown> | null | undefined = options?.inline
+    ? { configured_model_id: options.inline.modelId, preset_system_prompt: options.inline.systemPrompt }
+    : await db.queryOne<Record<string, unknown>>(
+        'SELECT * FROM llm_agents WHERE id = ? AND owner_id = ?',
+        [agentId, ownerId]
+      );
   if (!row) return null;
 
   const configuredRaw = row.configured_model_id;
