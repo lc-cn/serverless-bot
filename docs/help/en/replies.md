@@ -35,6 +35,14 @@ With “AI answers” selected, “What the AI refers to” appears below. Add p
 
 Changes apply right away. Check them in “Try it”.
 
+## When customers send pictures
+
+With “AI answers” selected, pictures sent on Telegram, QQ and WeChat go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
+
+- Use a model that can read images. Other models ask the person to describe the picture in words.
+- Up to 3 pictures and 4 MB per answer. Pictures use more of your model quota.
+- In groups, only pictures in the message that calls the bot are used.
+
 ## Tell the AI how to answer
 
 You can describe its role, its tone and what it must not answer. For example:

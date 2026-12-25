@@ -157,6 +157,19 @@ it('回答长度以平台设置为准，不发送厂商另外收费的工具，�
   expect(safeFetch).toHaveBeenCalledTimes(1);
 });
 
+it('图片按张占用额度，不按数据长度算', async () => {
+  await configure();
+  safeFetch.mockImplementationOnce(async () => new Response('timeout', { status: 504 }));
+  const images = [{ mediaType: 'image/png' as const, data: 'A'.repeat(200_000) }];
+  await expect(
+    chat.managedChat('alice', REF, { ...request, messages: [{ role: 'user', content: '这是什么', images }] }),
+  ).rejects.toThrow('暂时不可用');
+  expect(safeFetch).toHaveBeenCalledTimes(1);
+  const reserved = await used('alice');
+  expect(reserved).toBeGreaterThan(6000);
+  expect(reserved).toBeLessThan(10_000);
+});
+
 it('被拒绝的请求退回额度，可能已经计费的不退；错误里没有平台账号的信息', async () => {
   safeFetch.mockImplementationOnce(async () => Response.json({ error: { message: 'org-123 欠费' } }, { status: 402 }));
   await expect(chat.managedChat('alice', REF, request)).rejects.toThrow(/^内置 AI 暂时不可用/);

@@ -312,3 +312,189 @@ it('连接断开时再试；内置模型可能已计费时不试', async () => {
   expect(await attempts(wrap(dropped), isManagedCallNotBilled)).toBe(1);
   expect(await attempts(wrap(refused), isManagedCallNotBilled)).toBe(2);
 });
+
+const PNG = Buffer.from('89504e470d0a1a0a0000', 'hex');
+const photo = (caption?: string) => ({
+  photo: [
+    { file_id: 'SMALL', file_unique_id: 'a', width: 90, height: 60 },
+    { file_id: 'MID', file_unique_id: 'b', width: 1280, height: 853 },
+    { file_id: 'BIG', file_unique_id: 'c', width: 2560, height: 1706 },
+  ],
+  ...(caption ? { caption } : {}),
+});
+const telegramFiles = (body: Buffer = PNG) => (url: string) =>
+  url.endsWith('/getFile') ? { ok: true, result: { file_path: 'photos/1.jpg' } } : url.includes('/file/bot') ? new Response(new Uint8Array(body)) : ok;
+const imagesOf = (messages: any[]) =>
+  messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((c) => c.type === 'image_url').map((c) => c.image_url.url);
+const answerImages = () =>
+  safeFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.startsWith('https://img.test/')) return new Response(new Uint8Array(PNG));
+    const { messages } = JSON.parse(String(init.body));
+    asked.push(messages);
+    return Response.json({ choices: [{ message: { content: imagesOf(messages).length ? '看到了' : '没有图' } }] });
+  });
+const dataUrl = `data:image/png;base64,${PNG.toString('base64')}`;
+const says = (messages: any[], words: string) => messages.some((m) => m.role === 'system' && m.content.includes(words));
+
+it('Telegram 发来的图片交给模型看，紧接着的问题也看得到', async () => {
+  respond = telegramFiles();
+  answerImages();
+  await say(photo('这个多少钱'));
+  expect(calls.find((c) => c.url.endsWith('/getFile'))!.body).toEqual({ file_id: 'MID' });
+  expect(imagesOf(asked[0])).toEqual([dataUrl]);
+  expect(says(asked[0], '你看不到里面的内容')).toBe(false);
+  await say({ text: '有红色的吗' });
+  expect(imagesOf(asked[1])).toEqual([dataUrl]);
+  expect(says(asked[1], '对方刚才发来的')).toBe(true);
+  expect(sent()).toEqual(['看到了', '看到了']);
+});
+
+it('QQ 先发图再问，合成一次回答时看得到图', async () => {
+  answerImages();
+  await Promise.all([sayQQ('', { image: true }), pause(200).then(() => sayQQ('这个多少钱'))]);
+  expect(asked).toHaveLength(1);
+  expect(imagesOf(asked[0])).toEqual([dataUrl]);
+  expect(sentQQ()).toEqual(['看到了']);
+});
+
+it('模型看不了图片时，去掉图片再答，并请对方用文字说明', async () => {
+  respond = telegramFiles();
+  safeFetch.mockImplementation(async (_url: string, init: RequestInit) => {
+    const { messages } = JSON.parse(String(init.body));
+    asked.push(messages);
+    return imagesOf(messages).length
+      ? Response.json({ error: { message: 'unknown variant `image_url`, expected `text`' } }, { status: 400 })
+      : Response.json({ choices: [{ message: { content: '请用文字说' } }] });
+  });
+  await say(photo());
+  expect(asked).toHaveLength(2);
+  expect(says(asked[1], '你看不到里面的内容')).toBe(true);
+  expect(sent()).toEqual(['请用文字说']);
+  // 之后的普通消息不再提图片的事
+  await say({ text: '好的' });
+  await say({ text: '谢谢' });
+  expect(says(asked.at(-1)!, '你看不到里面的内容')).toBe(false);
+});
+
+it('图片太大、不是图片或取不到时照常回答，密钥不进日志', async () => {
+  for (const respondWith of [
+    telegramFiles(Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)])),
+    telegramFiles(Buffer.from('<html>')),
+    (url: string) => (url.includes('/file/bot') ? new Response('no', { status: 404 }) : telegramFiles()(url)),
+  ]) {
+    chat++;
+    respond = respondWith;
+    answerImages();
+    await say(photo());
+    expect(says(asked.at(-1)!, '你看不到里面的内容')).toBe(true);
+    expect(sent().at(-1)).toBe('没有图');
+  }
+  const logged = (['log', 'info', 'debug', 'warn', 'error'] as const).flatMap((m) => vi.mocked(console[m]).mock.calls);
+  expect(JSON.stringify(logged)).not.toContain('9:t');
+});
+
+const pictures = async (urls: string[], sizes: Record<string, number> = {}) => {
+  const lib = await import('@/lib/chat/images');
+  safeFetch.mockImplementation(async (url: string) =>
+    new Response(new Uint8Array(Buffer.concat([PNG, Buffer.from(url), Buffer.alloc(sizes[url] ?? 0)]))),
+  );
+  const event = (list: string[]) =>
+    ({
+      type: 'message', subType: 'private', platform: 'qq', botId: 'qq', id: `p${++id}`, timestamp: 1, sender: { userId: `P${chat}` },
+      content: list.map((url) => ({ type: 'image', data: { url } })), rawContent: '[图片]',
+    }) as unknown as BotEvent;
+  const bot = new QQBot(config('qq', { appId: '1', appSecret: 's' }));
+  const load = async (list: string[]) => {
+    const { images, release, ...rest } = await lib.loadImages(bot, event(list));
+    release();
+    return { ...rest, urls: images.map((i) => /https:\/\/i\.test\/\w/.exec(Buffer.from(i.data, 'base64').toString('latin1'))![0]) };
+  };
+  await Promise.all(urls.map((url) => lib.rememberImages(event([url]))));
+  return { lib, bot, event, load };
+};
+const [A, B, C] = ['a', 'b', 'c'].map((n) => `https://i.test/${n}`);
+
+it('几张图同时到都记得，重复的只记一次；这次发来的排在最后', async () => {
+  const { load } = await pictures([A, B, A]);
+  expect(await load([])).toEqual({ urls: [B, A], earlier: 2, missed: false });
+  // 没有记下这次的图时也要看到
+  expect(await load([C])).toEqual({ urls: [B, A, C], earlier: 2, missed: false });
+});
+
+it('放不下时先保住最新的图', async () => {
+  const { load } = await pictures([A], { [A]: 3 * 1024 * 1024, [B]: 2 * 1024 * 1024 });
+  expect(await load([B])).toEqual({ urls: [B], earlier: 0, missed: false });
+});
+
+it('这次发来的图取不到时，不拿前面的图充数', async () => {
+  const { load } = await pictures([A], { [B]: 5 * 1024 * 1024 });
+  expect(await load([B])).toEqual({ urls: [], earlier: 0, missed: true });
+});
+
+it('公众号随响应回复时不排队等图片', async () => {
+  const { lib, bot, event, load } = await pictures([], { [A]: 3 * 1024 * 1024 });
+  const held = [await lib.loadImages(bot, event([A])), await lib.loadImages(bot, event([A]))];
+  const { wechatMpPassiveReplyStorage } = await import('@/lib/runtime/wechat-mp-passive-context');
+  const started = Date.now();
+  const store = { inboundFields: {}, token: '', appId: '', encodingAESKey: '', encrypted: false, open: true };
+  expect(await wechatMpPassiveReplyStorage.run(store, () => load([B]))).toEqual({ urls: [], earlier: 0, missed: true });
+  expect(Date.now() - started).toBeLessThan(500);
+  // 其他人排队，有空位就继续
+  const queued = load([B]);
+  held.forEach((h) => h.release());
+  expect((await queued).urls).toEqual([B]);
+});
+
+it('模型服务用别的错误拒绝图片，或额度只够文字时，也去掉图片再答', async () => {
+  const { chatWithImages } = await import('@/llm/images');
+  const { LlmHttpError } = await import('@/llm/types');
+  const { ManagedLlmQuotaError } = await import('@/lib/billing/managed-chat');
+  const ask = async (error: Error) => {
+    const send = vi.fn(async (messages: any[]) => {
+      if (messages.some((m) => m.images)) throw error;
+      return { content: 'ok', raw: null };
+    });
+    await chatWithImages([{ role: 'user', content: 'q', images: [{ mediaType: 'image/png', data: 'QQ==' }] }], { seen: '', unseen: 'n' }, send).catch(() => undefined);
+    return send.mock.calls.length;
+  };
+  for (const status of [400, 403, 500, 501]) expect(await ask(new LlmHttpError(status, 'x'))).toBe(2);
+  for (const status of [401, 429, 503]) expect(await ask(new LlmHttpError(status, 'x'))).toBe(1);
+  expect(await ask(new ManagedLlmQuotaError('USER_QUOTA_EXHAUSTED', 'x'))).toBe(2);
+  expect(await ask(new TypeError('fetch failed'))).toBe(1);
+});
+
+it('同时回答很多张图时排队，都能答完', async () => {
+  respond = telegramFiles();
+  answerImages();
+  await Promise.all(Array.from({ length: 12 }, () => (chat++, say(photo()))));
+  expect(sent()).toEqual(Array(12).fill('看到了'));
+});
+
+it('Claude 和 Gemini 按各自的格式收到图片', async () => {
+  const { getLlmAdapter } = await import('@/llm/registry');
+  const bodies: any[] = [];
+  safeFetch.mockImplementation(async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({ content: [{ type: 'text', text: 'ok' }], candidates: [{ content: { parts: [{ text: 'ok' }] } }] });
+  });
+  const request = {
+    apiKey: 'k', baseUrl: 'https://llm.test/v1', model: 'm', timeoutMs: 1000,
+    messages: [
+      { role: 'user' as const, content: '在吗' },
+      { role: 'user' as const, content: '这个多少钱', images: [{ mediaType: 'image/png' as const, data: 'QUJD' }] },
+    ],
+  };
+  await getLlmAdapter('anthropic').chat(request);
+  expect(bodies[0].messages).toEqual([
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: '在吗' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } },
+        { type: 'text', text: '这个多少钱' },
+      ],
+    },
+  ]);
+  await getLlmAdapter('google_gemini').chat(request);
+  expect(bodies[1].contents.at(-1).parts).toEqual([{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }, { text: '这个多少钱' }]);
+});
