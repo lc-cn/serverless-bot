@@ -20,6 +20,8 @@ import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { fetchLate, saveLate, takeLate } from '@/lib/runtime/wechat-mp-late';
+import { getBotSettings, getChatPausedUntil } from '@/lib/bots/bot-settings';
+import { putBackReplies, takeKeptReplies, type KeptReply } from '@/lib/chat/kept-replies';
 import { holdFirst, joinHeld, type Delivery } from '@/lib/webhook/wechat-mp-hold';
 import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
 
@@ -28,6 +30,15 @@ import '@/adapters';
 
 /** 公众号里对方用来取剩下内容的话 */
 const ASKS_FOR_REST = /^(1|继续|好|好的|嗯|ok|[?？])$/i;
+
+/** 主人接手了这个会话，或整个机器人都停了自动回复 */
+async function isAnsweredByPerson(botId: string, openid: string): Promise<boolean> {
+  const [until, settings] = await Promise.all([
+    getChatPausedUntil(botId, { peerType: 'contact', peerId: openid }).catch(() => null),
+    getBotSettings(botId).catch(() => null),
+  ]);
+  return until !== null || Boolean(settings?.paused);
+}
 
 export const maxDuration = 300;
 /** AsyncLocalStorage（微信随响应回复）依赖 Node runtime */
@@ -245,6 +256,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const processEvent = async (): Promise<void> => {
     let rest: string | null = null;
+    let kept: KeptReply[] = [];
     try {
     // 8. 获取或创建 Bot 实例
     const bot = adapter.getOrCreateBot(botConfig);
@@ -279,10 +291,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (delivery && event.type === 'message') {
       if (ASKS_FOR_REST.test(event.rawContent.trim())) {
         const { expected, text } = await fetchLate(botId, delivery.openid, delivery.key);
-        gotRest = expected;
+        // 由人来回的会话里，“好”“1”也是对主人说的，要照常记下来
+        gotRest = expected && !(await isAnsweredByPerson(botId, delivery.openid));
         rest = text;
       } else rest = await takeLate(botId, delivery.openid);
-      if (rest) await bot.reply(event, [{ type: 'text', data: { text: rest } }]);
+      kept = await takeKeptReplies(botId, delivery.openid);
+      for (const text of [rest, ...kept.map((x) => x.text)]) {
+        if (text) await bot.reply(event, [{ type: 'text', data: { text } }]);
+      }
     }
 
     // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
@@ -340,6 +356,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           console.warn(`[trace:${traceId}] [Webhook] keep late reply failed`, e),
         );
       }
+      if (inbound?.open) await putBackReplies(kept);
       if (claimed) {
         await releaseWebhookEvent(platform, botId, event.id).catch((e) =>
           console.warn(`[trace:${traceId}] [Webhook] release dedupe failed`, e),

@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     }
 
     const bot = adapter.getOrCreateBot(botConfig!);
-    const { pausedUntil, ...result } = await sendAsOwner(bot, { peerType, peerId }, text);
+    const { pausedUntil, kept, ...result } = await sendAsOwner(bot, { peerType, peerId }, text);
     if (!result.success) {
       return NextResponse.json({ error: await apiMessage('sendFailed', { reason: result.error ?? '' }) }, { status: 502 });
     }
@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
       timestamp: Date.now(),
       peerId,
       peerType,
+      ...(kept ? { delivery: 'waiting' } : {}),
     };
     return NextResponse.json({ success: true, message, pausedUntil });
   } catch (error) {
