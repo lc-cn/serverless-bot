@@ -74,8 +74,13 @@ const NONE = new RegExp(`^\\s*(没有|没|无|none|no|i don'?t have (one|any))${
 const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|[吗呢?？][，,。\s]{0,3}(?:谢谢|多谢|thanks?)/i;
 /** 没写问号的问题：“你们几点关门”“有没有停车位” */
 const ASKS = /请问|有没有|能不能|可不可以|是不是|多少钱|怎么|几点|在哪|哪里|哪儿|为什么|什么时候|^(?:how|what|where|when|why|who|which|do you|does|is there|are you|are there|can i|can you)\b/i;
-const ANY_WILL_DO = /都行|都可以|都好|随便|不知道/;
-const isQuestion = (text: string) => QUESTION.test(text) || (ASKS.test(text) && !ANY_WILL_DO.test(text));
+const ANY_WILL_DO = /都行|都可以|都好|都ok|随便|不知道|无所谓|没问题|没定/i;
+/** 问的就是对方有什么问题、需求，怎么说都是回答 */
+const OPEN = /问题|咨询|需求|需要|要求|备注|留言|什么事|情况|原因|question|issue|problem|help|need|note|message|reason/i;
+const isQuestion = (item: AskItem, text: string) => {
+  const open = item.key === 'custom' && OPEN.test(item.label + item.question);
+  return !open && (QUESTION.test(text) || (ASKS.test(text) && !ANY_WILL_DO.test(text)));
+};
 /** “3 位，可以吗？”“周六行吗”里前半句是回答 */
 const OK_ASK = /[\s，,]*(可以|行|好|ok)(的)?(吗|么|嘛|不|吧)?[\s?？~～]*$/i;
 const HAS_AMOUNT = /[\d二两三四五六七八九十]|一[个位人]|今天|明天|后天|(?:周|星期|礼拜)[一二三四五六日天末]/;
@@ -87,9 +92,9 @@ const MEDIA = /\[(?:贴纸|图片|语音|音频|视频|文件|附件|链接)[^[\
 /** 这一项就是要对方发图片或文件 */
 const WANTS_MEDIA = /图|照片|文件|截屏|凭证|身份证|证件|简历|收据|发票|receipt|resume|语音|视频|photo|picture|image|screenshot|file|video/i;
 /** 这一项问的也可能是号码 */
-const WANTS_NUMBER = /电话|手机|号码|微信|账号|联系(?:人|方式)|phone|mobile|contact|wechat|whatsapp/i;
+const WANTS_NUMBER = /电话|手机|号|联系|微信|phone|mobile|number|contact|wechat|whatsapp/i;
 const WRONG = /错|应该是|改成|wrong|typo/i;
-const MOBILE = /^\D{0,8}(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
+const MOBILE = /^\D{0,40}(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
 
 function isCancel(item: AskItem, text: string): boolean {
   if (CANCEL_EN.test(text.trim().replace(/[\s.!~]+$/, ''))) return true;
@@ -160,13 +165,13 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
     const saved = { ...old, value: fixed };
     return { do: 'ask', say: item.question, asking: { ...asking, got: asking.got.map((x) => (x === old ? saved : x)) }, saved };
   }
-  const plain = item.key === 'custom' && isQuestion(text) ? text.replace(OK_ASK, '') : text;
-  const answered = plain !== text && HAS_AMOUNT.test(plain) && !/[不能]/.test(plain) && !isQuestion(plain);
+  const plain = item.key === 'custom' && isQuestion(item, text) ? text.replace(OK_ASK, '') : text;
+  const answered = plain !== text && HAS_AMOUNT.test(plain) && !/[不能]/.test(plain) && !isQuestion(item, plain);
   const value = valueFrom(item, answered ? plain : text);
   // 问“哪天来”，正好又有一条说到“周六”的回复：再说一遍就当成回答
   const insists = item.key === 'custom' && other !== 'human' && asking.aside === text;
   if (other === 'again' && !insists) return goOn ? { do: 'ask', say: item.question, asking: missed } : { do: 'aside' };
-  const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && isQuestion(text);
+  const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && isQuestion(item, text);
   if (aside) return { do: 'aside', asking: goOn ? missed : undefined };
   if (value) return next({ key: item.key, label: item.label.trim(), value });
   // 说了几次都不对，按平时的方式回答，不一直追着问
