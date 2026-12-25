@@ -221,7 +221,7 @@ function Conversation({
       </div>
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto bg-muted p-4 short:py-2">
         {/* 宽屏上两边的话不要隔得太远 */}
-        <div className="mx-auto max-w-5xl space-y-3">
+        <div className="mx-auto max-w-[52rem] space-y-3">
         {messages === null && !error ? <LoadingBlock label={t('loading')} lines={4} /> : null}
         {messages?.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p> : null}
         {messages?.map((m, i) => {
@@ -255,7 +255,7 @@ function Conversation({
         </div>
       </div>
       <div className="border-t border-border p-3 short:p-2">
-        <div className="mx-auto max-w-5xl space-y-2">
+        <div className="mx-auto max-w-[52rem] space-y-2">
         {error ? <ErrorAlert error={error} /> : null}
         {canSend ? (
           <>
@@ -375,7 +375,7 @@ export function ChatPanel({
   }
 
   return (
-    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:2xl:grid-cols-[24rem_minmax(0,1fr)] pad:3xl:grid-cols-[24rem_minmax(0,1fr)_22rem] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)_30rem] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
+    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:2xl:grid-cols-[20rem_minmax(0,1fr)_20rem] pad:3xl:grid-cols-[24rem_minmax(0,1fr)_22rem] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)_30rem] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
       <div className={cn('flex min-h-0 flex-col border-border pad:flex pad:border-r', selected && 'max-pad:hidden')}>
         <div className="space-y-2 border-b border-border p-3 short:flex short:items-center short:gap-2 short:space-y-0">
           <div className="relative short:flex-1">
@@ -451,7 +451,7 @@ export function ChatPanel({
           />
         ) : null}
       </div>
-      {aside ? <div className="min-h-0 overflow-y-auto border-l border-border max-3xl:hidden">{aside}</div> : null}
+      {aside ? <div className="min-h-0 overflow-y-auto border-l border-border max-2xl:hidden">{aside}</div> : null}
     </Card>
   );
 }
