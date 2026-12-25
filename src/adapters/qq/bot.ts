@@ -295,7 +295,12 @@ export class QQBot extends Bot {
         try {
           return await post(way);
         } catch (error) {
-          if (i === ways.length - 1 || !refused(error)) throw error;
+          if (!refused(error)) throw error;
+          if (i < ways.length - 1) continue;
+          // 最简单的写法也不收，多半是这条消息不能再回复了
+          if (!source.msg_id && !source.event_id) throw error;
+          source = {};
+          return post(way);
         }
       }
     };
