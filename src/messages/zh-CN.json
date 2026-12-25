@@ -146,6 +146,7 @@
       "invalid": "图片太大或格式不对，请换一张",
       "full": "这个机器人的图片已经有 30 张，请先去掉不用的"
     },
+    "qqSecretInvalid": "QQ 不认可这组 AppID 和 AppSecret，请核对后重新复制",
     "menu": {
       "unsupported": "这个平台没有聊天菜单",
       "invalid": "菜单还没有填好，请检查",
@@ -2050,9 +2051,23 @@
       "telegram": "名字会自动取 Telegram 上的。接入后马上可以收到消息。",
       "other": "接入后还差一步：把我们给的地址填回平台，页面上会一步步带你做。",
       "discord": "名字会自动取 Discord 上的，提问用的命令也会一起建好。",
-      "line": "名字和地址会自动填好。接入后到 LINE 打开「Use webhook」，就能收到消息。"
+      "line": "名字和地址会自动填好。接入后到 LINE 打开「Use webhook」，就能收到消息。",
+      "qq": "接入后马上可以收到消息，不用再填地址。"
     },
-    "nameFromPlatform": "不填就用它在 {platform} 上的名字"
+    "nameFromPlatform": "不填就用它在 {platform} 上的名字",
+    "scan": {
+      "title": "用手机 QQ 扫码接入",
+      "how": "打开手机 QQ 的“扫一扫”扫这个码，按提示选一个机器人或新建一个，再点确认。",
+      "after": "确认后会自动接好，不用复制密钥，也不用填地址。",
+      "open": "就在这台手机上，直接打开 QQ",
+      "alt": "接入 QQ 机器人的二维码",
+      "loading": "正在取二维码",
+      "again": "换一个二维码",
+      "over": "二维码过期了，换一个再扫。",
+      "failed": "没有连上 QQ，请换一个二维码再试",
+      "manual": "手动填 AppID",
+      "back": "改用扫码"
+    }
   },
   "DeleteBot": {
     "title": "删除机器人",
