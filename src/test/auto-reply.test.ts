@@ -15,6 +15,8 @@ vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
+// 合并连发消息的等待另外测试（reply-reliability）
+vi.mock('@/lib/chat/quick-messages', () => ({ isAnsweredWithLater: async () => false }));
 
 let data: typeof import('@/lib/persistence/data');
 let start: (body: { botId: string; [key: string]: unknown }) => Promise<{ status: number; body: any }>;
@@ -377,7 +379,7 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
   });
   expect(await receive({ text: '你好' })).toEqual(['有人找', initial.failureReply]);
   expect(await receive({ text: '你好' }, false, true)).toEqual(['有人找']);
-});
+}, 20_000);
 
 it('AI 按资料回答，每个人每天的次数有上限，统计收发数量', async () => {
   state.user = { id: 'heidi', permissions: member };

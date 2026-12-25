@@ -1,12 +1,16 @@
 import { Bot } from '@/core/bot';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
+import { platformFetch } from '@/lib/http/platform-fetch';
 import type { BotConfig, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
 import type { BotEvent } from '@/types';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
 
 /** 微信文本消息的长度上限（字节） */
 const MAX_TEXT_BYTES = 2048;
+
+/** 凭证失效：公众号的其他系统重新获取过，旧的就不能用了 */
+const STALE_TOKEN = [40001, 40014, 42001];
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
@@ -37,7 +41,7 @@ export class WechatMpBot extends Bot {
       return hit.token;
     }
     const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(this.appId)}&secret=${encodeURIComponent(this.appSecret)}`;
-    const res = await outboundFetch(url);
+    const res = await platformFetch(url, {}, outboundFetch);
     const j = (await res.json()) as { access_token?: string; expires_in?: number; errmsg?: string; errcode?: number };
     if (!j.access_token) {
       throw new Error(j.errmsg || `WeChat token error ${j.errcode}`);
@@ -45,6 +49,27 @@ export class WechatMpBot extends Bot {
     const expiresIn = Number(j.expires_in) || 7200;
     tokenCache.set(key, { token: j.access_token, expiresAt: now + expiresIn * 1000 });
     return j.access_token;
+  }
+
+  /** 发一段文字；凭证失效时重新获取，再发一次 */
+  private async sendCustomText(openid: string, content: string): Promise<{ errcode?: number; errmsg?: string }> {
+    for (let retried = false; ; retried = true) {
+      const token = await this.getAccessToken();
+      const res = await platformFetch(
+        `https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=${encodeURIComponent(token)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({ touser: openid, msgtype: 'text', text: { content } }),
+        },
+        outboundFetch,
+      );
+      const result = (await res.json()) as { errcode?: number; errmsg?: string };
+      if (retried || !STALE_TOKEN.includes(result.errcode ?? 0)) return result;
+      const key = `${this.appId}:${this.appSecret}`;
+      // 同时发的另一条可能已经换过新的
+      if (tokenCache.get(key)?.token === token) tokenCache.delete(key);
+    }
   }
 
   private static segmentsToText(message: Message): string {
@@ -90,19 +115,8 @@ export class WechatMpBot extends Bot {
         }
       }
 
-      const accessToken = await this.getAccessToken();
-      const url = `https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=${encodeURIComponent(accessToken)}`;
       for (const part of splitText(content, MAX_TEXT_BYTES, utf8Bytes)) {
-        const res = await outboundFetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-          body: JSON.stringify({
-            touser: target.userId,
-            msgtype: 'text',
-            text: { content: part },
-          }),
-        });
-        const j = (await res.json()) as { errcode?: number; errmsg?: string };
+        const j = await this.sendCustomText(target.userId, part);
         if (j.errcode === 48001) {
           return {
             success: false,

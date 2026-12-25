@@ -1554,6 +1554,7 @@
     "empty": "No messages received yet.",
     "welcomeName": "Welcome message",
     "limited": "No AI answer. This person has used up today’s questions",
+    "merged": "Answered together with a later message",
     "title": "Recent messages",
     "hint": "Open one to see the whole chat.",
     "show": "Show",

@@ -1,4 +1,5 @@
 import { Bot } from '@/core/bot';
+import { platformFetch } from '@/lib/http/platform-fetch';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
 import {
@@ -42,7 +43,7 @@ export class DiscordBot extends Bot {
     const url = `${this.apiBase}${path}`;
 
     try {
-      const response = await fetch(url, {
+      const response = await platformFetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
