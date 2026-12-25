@@ -94,13 +94,12 @@ it('导出的表格能看出谁在什么时候说了什么，不会被当成公�
 });
 
 it('超过一页的会话也按时间导出完整', async () => {
-  for (let i = 0; i < 510; i++) {
-    await db.execute("INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at) VALUES (?, 'telegram', 'shop', '-5', 'group', 'user', ?, ?)", [
-      `long:${i}`,
-      `第${i}句`,
-      new Date(Date.now() - (600 - i) * 1000).toISOString(),
-    ]);
-  }
+  // 一次写完：一句一句写，机器忙的时候会超时
+  const long = Array.from({ length: 510 }, (_, i) => [`long:${i}`, `第${i}句`, new Date(Date.now() - (600 - i) * 1000).toISOString()]);
+  await db.execute(
+    `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at) VALUES ${long.map(() => "(?, 'telegram', 'shop', '-5', 'group', 'user', ?, ?)").join(', ')}`,
+    long.flat(),
+  );
   const rows = (await (await download(new NextRequest('http://t/api?timezone=bad'), params())).text()).trim().split('\r\n').slice(1);
   expect(rows.map((x) => x.split(',').at(-1))).toEqual(Array.from({ length: 510 }, (_, i) => `第${i}句`));
 });
