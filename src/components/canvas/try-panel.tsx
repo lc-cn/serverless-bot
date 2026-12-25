@@ -30,10 +30,14 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   const { event, at } = start.data;
   const [text, setText] = useState(sample);
   const [lines, setLines] = useState<Line[]>([]);
+  /** 正在问资料，下一句话是回答 */
+  const [waiting, setWaiting] = useState<TryResult['waiting']>();
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const name = t('sampleName');
 
+  // 改了图就从头试
+  useEffect(() => setWaiting(undefined), [graph]);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [lines.length, busy]);
@@ -45,9 +49,10 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     setText('');
     setRun(null);
     setBusy(true);
-    const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name }, t('tryFailed'));
+    const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name, waiting }, t('tryFailed'));
     setBusy(false);
     if (!result) return;
+    setWaiting(result.waiting);
     setRun(result.matched ? [start.id, ...result.path] : []);
     if (!result.matched) {
       setLines((l) => [...l, { from: 'note', text: t('notMatched') }]);
@@ -66,6 +71,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     const added = result.sent.map(({ text, image, buttons, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text, image, buttons }));
     if (asked) added.push({ from: 'note', text: t('asked') });
     if (result.error) added.push({ from: 'error', text: result.error });
+    else if (result.passed && result.waiting) added.push({ from: 'note', text: t('passed') }, { from: 'bot', text: result.waiting.asking.left[0].question });
     else if (result.passed) added.push({ from: 'note', text: t('passed') });
     else if (added.length === 0) added.push({ from: 'note', text: t('nothingSent') });
     setLines((l) => [...l, ...waits, ...added]);

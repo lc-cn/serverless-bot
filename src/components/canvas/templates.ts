@@ -1,5 +1,8 @@
 import { useTranslations } from 'next-intl';
 import { eventsFor, kindsFor, startOf, type CanvasLink, type Graph, type NodeData } from '@/lib/canvas/graph';
+import { useAskItem } from '@/components/bot/ask-fields';
+import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
+import type { AskItem } from '@/lib/customers/ask';
 import { tidy } from '@/lib/canvas/layout';
 import { newStart, newStep, useTags } from './kinds';
 
@@ -34,7 +37,11 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
   const c = useTranslations('Canvas');
   const f = useTranslations('ReplyFields');
   const tags = useTags();
-  const defaults = { modelId: options.modelId, prompt: f('defaultPrompt'), tags };
+  const askItem = useAskItem();
+  const defaults = { modelId: options.modelId, prompt: f('defaultPrompt'), tags, asks: [askItem('callName'), askItem('phone')] };
+  /** 资料只在私聊里问；没有群的平台不分 */
+  const privately = { where: hasGroups(platform) ? ('private' as const) : ('all' as const) };
+  const custom = (id: string): AskItem => ({ key: 'custom', label: t(`${id}.item` as 'signup.item'), question: t(`${id}.question` as 'signup.question') });
 
   const words = (id: string) => t(`${id}.words` as 'faq.words').split('|');
   const says = (id: string, key = 'reply'): NodeData => ({ kind: 'reply', texts: [t(`${id}.${key}` as 'faq.reply', tags)] });
@@ -45,7 +52,7 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
     ['faq', 'answer', [[newStart('message', words('faq'))], [says('faq'), '1']]],
     ['menu', 'answer', [[newStart('message', words('menu'))], [says('menu'), '1']]],
     ['order', 'answer', [[newStart('message', words('order'))], [says('order', 'wait'), '1'], [newStep('fetch', defaults), '2']]],
-    ['signup', 'answer', [[newStart('message', words('signup'))], [says('signup'), '1'], [notify, '2']]],
+    ['signup', 'answer', [[{ ...newStart('message', words('signup')), ...privately }], [{ kind: 'ask', items: [...defaults.asks, custom('signup')] }, '1'], [says('signup'), '2'], ...(canPush(platform) ? [[notify, '3'] as Step] : [])]],
     ['welcome', 'manage', [[newStart('join')], [{ kind: 'wait', seconds: 3 }, '1'], [says('welcome'), '2']]],
     ['daily', 'manage', [[newStart('time')], [says('daily'), '1']]],
     ['write', 'manage', [[newStart('time')], [ai(t('write.prompt')), '1']]],

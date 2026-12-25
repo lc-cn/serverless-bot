@@ -42,6 +42,22 @@ When someone says “person” or “refund”, the bot can send one reply, then
 
 If it stops, the chat is marked “Needs you” under “My bots” and “Chats”. If you chose who to notify, what the person says next is forwarded too. The bot starts again when you choose to hand it back, or after a day. In groups the chat is only marked, because other people are still talking.
 
+## Ask customers for their details
+
+When someone mentions signing up or booking, the bot can ask for their name, phone number and party size first.
+
+1. Under “Special cases”, choose “Add”, then “Take sign-ups and bookings”.
+2. Choose what to ask. You can reword every question. Choose “Something else” to add your own, such as party size or date.
+3. Write the reply for when it’s done. On Telegram and Discord you can also choose who gets the answers.
+
+The bot asks one question at a time and saves each answer to that customer’s details, on the right of the chat.
+
+- It only asks in private chats, never in groups.
+- It doesn’t ask again for a name, phone, email, address or birthday it already knows. Questions you added are asked every time. It never changes details you filled in yourself.
+- If the customer asks something else halfway, the bot answers, then carries on asking. Your “hand over to you” words still work.
+- Customers can reply “skip” to leave one out, or “cancel” to stop. After two hours without an answer, the bot stops waiting.
+- Phone numbers and emails are checked for a valid format, and the bot asks again if one looks wrong.
+
 ## Let the AI answer from your content
 
 With “AI answers” selected, “What the AI refers to” appears below. Add product details, prices and FAQs. The AI looks there before answering, and says it isn’t sure when the content doesn’t cover a question.

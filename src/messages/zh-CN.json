@@ -1510,7 +1510,8 @@
       "delay": "延迟执行",
       "log": "日志记录",
       "handle_request": "处理请求",
-      "ask_human": "叫主人来回"
+      "ask_human": "叫主人来回",
+      "ask_customer": "问几项资料"
     },
     "descriptions": {
       "send_message": "向用户或群组发送消息",
@@ -1536,7 +1537,8 @@
       "base64_decode": "Base64 转回 UTF-8 文本",
       "url_encode": "encodeURIComponent，拼查询参数或路径时常用",
       "url_decode": "decodeURIComponent，还原编码后的查询值",
-      "ask_human": "会话标成要找主人，私聊里机器人先停下"
+      "ask_human": "会话标成要找主人，私聊里机器人先停下",
+      "ask_customer": "依次问客人几项资料，答完再往下走。在画布里使用"
     }
   },
   "LlmAssetForms": {
@@ -2116,7 +2118,8 @@
     "then": {
       "text": "固定内容",
       "ai": "AI 回答",
-      "human": "叫我来"
+      "human": "叫我来",
+      "ask": "问资料"
     },
     "cancel": "取消",
     "save": "保存",
@@ -2159,7 +2162,13 @@
     },
     "groupHint": "在群里不用 @ 机器人，说到这些词就会回。",
     "wordsPlaceholderHuman": "例如：人工，退款",
-    "wordsHintHuman": "几个词用逗号隔开，说到任何一个就叫你。"
+    "wordsHintHuman": "几个词用逗号隔开，说到任何一个就叫你。",
+    "needAsks": "请把要问的每一项写完整，名称不要重复",
+    "askName": "问几项资料",
+    "afterAsk": "问完以后回",
+    "sendAnswers": "把问到的发给",
+    "askPrivate": "只在私聊里问，免得电话被群里的人看到。",
+    "wordsPlaceholderAsk": "例如：报名，预约"
   },
   "ReplyEditor": {
     "title": "平时怎么回答",
@@ -2255,6 +2264,10 @@
       "human": {
         "label": "叫我来",
         "hint": "机器人先停下，会话标成「要找你」"
+      },
+      "ask": {
+        "label": "问几项资料",
+        "hint": "依次问称呼、电话等，记进客户资料"
       }
     },
     "group": {
@@ -2278,7 +2291,9 @@
       "step": "还没有下一步，点右边的加号",
       "unsupported": "这里用不了这一步，请换一个",
       "stepBelow": "还没有下一步，点下面的加号",
-      "button": "按钮还没填好"
+      "button": "按钮还没填好",
+      "ask": "点开写要问什么",
+      "private": "只能在私聊里问：点开第一步，选「只在私聊」"
     },
     "addStep": "加一步",
     "addHere": "在这里加一步",
@@ -2404,11 +2419,13 @@
         "wait": "稍等，我查一下。"
       },
       "signup": {
-        "name": "说到报名，就转给我",
-        "first": "报名，周六两个人",
-        "example": "收到，已经帮你登记。",
-        "words": "报名",
-        "reply": "收到，已经帮你登记。"
+        "name": "报名、预约，问清资料",
+        "first": "我要报名",
+        "example": "好的，怎么称呼你？",
+        "words": "报名|预约",
+        "item": "人数",
+        "question": "一共几位？",
+        "reply": "都记下了，稍后联系你确认。"
       },
       "welcome": {
         "name": "欢迎新人进群",
@@ -2458,7 +2475,8 @@
     "movedUp": "已往前移一步",
     "movedDown": "已往后移一步",
     "takesAllHintPlain": "「平时怎么回答」不再用到。想让它继续工作，在开头写上要说到的词。",
-    "withExtras": "{text}（带{extras}）"
+    "withExtras": "{text}（带{extras}）",
+    "askFor": "依次问{items}"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -2522,7 +2540,8 @@
       "edit": "修改",
       "delete": "删除",
       "editHuman": "要找真人时，叫我来",
-      "addHuman": "要找真人时，叫我来"
+      "addHuman": "要找真人时，叫我来",
+      "addAsk": "报名、预约，问清资料"
     },
     "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
     "next": "，然后",
@@ -2538,7 +2557,9 @@
     "order": "一句话符合好几条时，用排在上面的那条。",
     "replies": "回「{text}」",
     "saved": "已保存，可以在“试一试”里看效果",
-    "greet": "欢迎第一次来的人"
+    "greet": "欢迎第一次来的人",
+    "asks": "依次问{items}，记进客户资料",
+    "asksSends": "依次问{items}，记进客户资料，并发给「{name}」"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",
@@ -2857,6 +2878,25 @@
     "listCut": "只列出前 {count} 个",
     "separator": "、",
     "cancel": "取消",
-    "whySkipped": "已退订"
+    "whySkipped": "已退订",
+    "byTag": "只发给有这些标签的人"
+  },
+  "AskFields": {
+    "label": "依次问这些",
+    "nth": "第 {n} 项",
+    "name": "第 {n} 项的名称",
+    "namePlaceholder": "例如：人数",
+    "how": "怎么问「{name}」",
+    "questionPlaceholder": "怎么问，例如：一共几位？",
+    "remove": "不问「{name}」",
+    "custom": "别的",
+    "hint": "一次问一句，答完再问下一句，都会记进会话旁边的客户资料。称呼、电话这些已经知道的不会再问。",
+    "question": {
+      "callName": "怎么称呼你？",
+      "phone": "留个电话吧，方便联系你。",
+      "email": "邮箱是多少？",
+      "address": "地址是哪里？",
+      "birthday": "生日是哪天？"
+    }
   }
 }

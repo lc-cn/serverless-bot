@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowLeftRight, Loader2 } from 'lucide-react';
+import { AskFields } from '@/components/bot/ask-fields';
 import { modelInput, ModelPicker, NEW_MODEL, newModelDraft } from '@/components/bot/model-picker';
 import { ReplyFields, toDraft } from '@/components/bot/reply-fields';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
@@ -150,6 +151,8 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
           <ModelField modelId={data.modelId} onChange={(modelId) => set({ modelId })} />
         </>
       );
+    case 'ask':
+      return <AskFields id="step" items={data.items} onChange={(items) => set({ items })} />;
     case 'check':
       return (
         <>

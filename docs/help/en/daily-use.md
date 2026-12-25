@@ -37,7 +37,7 @@ In private chats, the customer’s details are on the right. On smaller screens,
 
 ## Broadcast
 
-Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. You can send to everyone who has messaged the bot privately, or to only some of them. Groups are never chosen for you.
+Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. You can send to everyone who has messaged the bot privately, or to only some of them. If you’ve tagged customers, you can choose people by tag. Groups are never chosen for you.
 
 - Messages to people end with a line saying they can reply STOP. After that, broadcasts skip them, and normal replies still work. They can reply SUBSCRIBE to get broadcasts again.
 - Pausing auto replies doesn’t stop a broadcast in progress. Choose “Stop” for that.

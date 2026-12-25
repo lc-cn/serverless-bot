@@ -16,12 +16,14 @@ import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
 import { answersButton } from '@/lib/bots/button-answers';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { cleanExtras, hasExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
-import { asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
+import { asAskRule, asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
+import { goodAsks, type AskItem } from '@/lib/customers/ask';
 import { sendJson } from '@/lib/http/send-json';
+import { AskFields, useAskItem } from './ask-fields';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 
-/** 叫我来回：存成画布里的三步，以后想加步骤可以在画布里打开 */
-export type HumanRule = { id: string; name: string; enabled: boolean; graph: Graph };
+/** 叫我来回、问几项资料：存成画布里的三四步，以后想加步骤可以在画布里打开 */
+export type StepsRule = { id: string; name: string; enabled: boolean; graph: Graph };
 const humanGraph = (words: string[], where: ReplyWhere, texts: string[], extras: ReplyExtras | undefined, call: Extract<NodeData, { kind: 'human' | 'notify' }>): Graph => ({
   nodes: [
     { id: 'n1', x: 0, y: 0, data: { ...newStart('message', words), where } },
@@ -33,6 +35,19 @@ const humanGraph = (words: string[], where: ReplyWhere, texts: string[], extras:
     { from: 'n2', out: 'out', to: 'n3' },
   ],
 });
+
+const askGraph = (words: string[], where: ReplyWhere, items: AskItem[], texts: string[], extras: ReplyExtras | undefined, call: Extract<NodeData, { kind: 'notify' }>): Graph => {
+  const steps: NodeData[] = [
+    { ...newStart('message', words), where },
+    { kind: 'ask', items },
+    { kind: 'reply', texts, ...(hasExtras(extras) ? { extras } : {}) },
+    ...(call.to.id.trim() ? [call] : []),
+  ];
+  return {
+    nodes: steps.map((data, i) => ({ id: `n${i + 1}`, x: i * 360, y: 0, data })),
+    links: steps.slice(1).map((_, i) => ({ from: `n${i + 1}`, out: 'out' as const, to: `n${i + 2}` })),
+  };
+};
 
 const splitWords = (text: string) => text.split(/[,，、\n]+/).map((w) => w.trim()).filter(Boolean);
 
@@ -56,10 +71,10 @@ export function RuleForm({
   bot: { id: string; platform: string };
   /** 不传时新建 */
   reply?: SimpleReply;
-  /** 改“叫我来回”的那一条 */
-  human?: HumanRule;
+  /** 改“叫我来回”或“问几项资料”的那一条 */
+  human?: StepsRule;
   /** 新建时先填好的例子 */
-  initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay'; /** 能力库里的哪一个，想加步骤时在画布里打开 */ use?: string };
+  initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay'; /** 问哪几项资料 */ asks?: AskItem[]; /** 能力库里的哪一个，想加步骤时在画布里打开 */ use?: string };
   options: ReplyOptions;
   /** 其他的回复，用来看按钮点了有没有人答 */
   answers: Parameters<typeof answersButton>[1];
@@ -69,19 +84,25 @@ export function RuleForm({
   const t = useTranslations('ReplyRules');
   const f = useTranslations('ReplyFields');
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
-  const old = human ? asHumanRule(human.graph) : null;
+  const oldHuman = human ? asHumanRule(human.graph) : null;
+  const oldAsk = human ? asAskRule(human.graph) : null;
+  const old = oldHuman ?? oldAsk;
   const joinWords = useJoinWords();
   const wordList = useWordList();
   const oldWords = joinWords(reply?.words ?? old?.start.words ?? []);
   const [words, setWords] = useState(oldWords || joinWords(initial?.words ?? []));
   const [where, setWhere] = useState<ReplyWhere>(reply?.where ?? old?.start.where ?? 'all');
-  const [kind, setKind] = useState<ReplyKind | 'human'>(old || initial?.human ? 'human' : (reply?.kind ?? 'text'));
+  const [kind, setKind] = useState<ReplyKind | 'human' | 'ask'>(oldAsk || initial?.asks ? 'ask' : oldHuman || initial?.human ? 'human' : (reply?.kind ?? 'text'));
+  const askItem = useAskItem();
+  const [asks, setAsks] = useState<AskItem[]>(() => oldAsk?.items ?? initial?.asks ?? [askItem('callName'), askItem('phone')]);
+  /** 存成画布的那两种 */
+  const inSteps = kind === 'human' || kind === 'ask';
   const [draft, setDraft] = useState(() => {
     const empty = toDraft([reply], options, f('defaultPrompt'));
     return old ? { ...empty, texts: old.texts, extras: old.extras ?? {} } : initial ? { ...empty, texts: [initial.text] } : empty;
   });
   /** 叫了我以后，机器人在这个会话里先停下 */
-  const [stops, setStops] = useState(old?.stops ?? initial?.human !== 'stay');
+  const [stops, setStops] = useState(oldHuman?.stops ?? initial?.human !== 'stay');
   const tags = useTags();
   const [to, setTo] = useState<Recipient>(old?.to ?? NOBODY);
   const [busy, setBusy] = useState(false);
@@ -91,8 +112,11 @@ export function RuleForm({
   const toGraph = (): Graph => {
     const list = old && words === oldWords ? old.start.words : splitWords(words);
     const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
+    const extras = cleanExtras(draft.extras) ?? draft.extras;
+    // 没有群的平台不分私聊和群
+    if (kind === 'ask') return askGraph(list, hasGroups(bot.platform) ? 'private' : 'all', asks, texts.length ? texts : [''], extras, { kind: 'notify', to, text: tags.note });
     const call: Parameters<typeof humanGraph>[4] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
-    const graph = humanGraph(list, where, texts.length ? texts : [''], cleanExtras(draft.extras) ?? draft.extras, call);
+    const graph = humanGraph(list, where, texts.length ? texts : [''], extras, call);
     return kind === 'human' ? graph : { nodes: graph.nodes.slice(0, 2), links: graph.links.slice(0, 1) };
   };
   const openCanvas = () => {
@@ -119,13 +143,17 @@ export function RuleForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (kind === 'human') {
+    if (inSteps) {
+      if (kind === 'ask' && !goodAsks(asks)) {
+        toast.error(t('needAsks'));
+        return;
+      }
       const content = draftContent('text', draft, options.vendors);
       if (typeof content === 'string') {
         toast.error(f(content));
         return;
       }
-      if (!stops && !to.id.trim()) {
+      if (kind === 'human' && !stops && !to.id.trim()) {
         toast.error(t('needTo'));
         return;
       }
@@ -134,7 +162,7 @@ export function RuleForm({
       const saved = await sendJson(
         human ? `${url}/${human.id}` : url,
         human ? 'PATCH' : 'POST',
-        { name: human?.name ?? t('humanName'), enabled: human?.enabled ?? true, graph: toGraph() },
+        { name: human?.name ?? t(kind === 'ask' ? 'askName' : 'humanName'), enabled: human?.enabled ?? true, graph: toGraph() },
         t('saveFailed'),
       );
       if (saved) await onDone();
@@ -166,15 +194,15 @@ export function RuleForm({
         <Label htmlFor="rule-words">{t('whenLabel')}</Label>
         <Input
           id="rule-words"
-          required={where === 'all'}
+          required={where === 'all' || kind === 'ask'}
           value={words}
           maxLength={1000}
-          placeholder={t(kind === 'human' ? 'wordsPlaceholderHuman' : 'wordsPlaceholder')}
+          placeholder={t(kind === 'ask' ? 'wordsPlaceholderAsk' : kind === 'human' ? 'wordsPlaceholderHuman' : 'wordsPlaceholder')}
           onChange={(e) => setWords(e.target.value)}
         />
-        <p className="text-xs text-muted-foreground">{t(where !== 'all' ? 'wordsOptionalHint' : kind === 'human' ? 'wordsHintHuman' : 'wordsHint')}</p>
+        <p className="text-xs text-muted-foreground">{t(kind === 'ask' ? 'wordsHint' : where !== 'all' ? 'wordsOptionalHint' : kind === 'human' ? 'wordsHintHuman' : 'wordsHint')}</p>
       </div>
-      {!hasGroups(bot.platform) ? null : (
+      {kind === 'ask' ? null : !hasGroups(bot.platform) ? null : (
         <div className="space-y-2">
           <Label className="block">{t('whereLabel')}</Label>
           <Segmented
@@ -197,21 +225,25 @@ export function RuleForm({
             options={[
               { value: 'text', label: t('then.text') },
               { value: 'ai', label: t('then.ai'), disabled: !options.canUseAi },
-              ...(reply ? [] : [{ value: 'human' as const, label: t('then.human') }]),
+              ...(reply ? [] : [{ value: 'ask' as const, label: t('then.ask') }, { value: 'human' as const, label: t('then.human') }]),
             ]}
           />
         </div>
         )}
+        {kind === 'ask' ? <AskFields id="rule" items={asks} onChange={setAsks} /> : null}
         <ReplyFields
           id="rule"
+          label={kind === 'ask' ? t('afterAsk') : undefined}
           bot={bot}
-          kind={kind === 'human' ? 'text' : kind}
+          kind={inSteps ? 'text' : kind}
           draft={draft}
           onChange={setDraft}
           options={options}
           reply={reply?.kind === kind ? reply : undefined}
           unanswered={(text) => !answersButton(text, answers, { id: reply?.id ?? human?.id, words: splitWords(words) })}
         />
+        {kind === 'ask' && canPush(bot.platform) ? <RecipientPicker bot={bot} optional label={t('sendAnswers')} value={to} onChange={setTo} /> : null}
+        {kind === 'ask' && hasGroups(bot.platform) ? <p className="text-xs text-muted-foreground">{t('askPrivate')}</p> : null}
         {kind === 'human' ? (
           <>
             {canPush(bot.platform) ? <RecipientPicker bot={bot} optional={stops} label={t('sendTo')} value={to} onChange={setTo} /> : null}

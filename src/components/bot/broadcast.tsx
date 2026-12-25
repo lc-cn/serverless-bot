@@ -16,6 +16,7 @@ import { gapOf, MAX_BROADCAST_TEXT, withOptOut } from '@/lib/broadcast/rules';
 import type { Broadcast as Sent, Peer, Target } from '@/lib/broadcast/store';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
+import { cn } from '@/lib/shared/utils';
 import { generateId } from '@/lib/shared/utils';
 import { usePoll } from './use-poll';
 
@@ -77,6 +78,19 @@ function ChooseAudience({
     onChange(next);
   };
 
+  /** 有哪些标签、各有几个人，人多的在前 */
+  const counts = new Map<string, number>();
+  for (const tag of audience.peers.flatMap((x) => x.tags ?? [])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const tags = [...counts].sort(([, a], [, b]) => b - a);
+  const [picked, setPicked] = useState<string[]>([]);
+  /** 只发给有这些标签的人；都不选就是所有人。选好的群不变 */
+  const pickTag = (tag: string) => {
+    const now = picked.includes(tag) ? picked.filter((x) => x !== tag) : [...picked, tag];
+    setPicked(now);
+    const people = audience.peers.filter((x) => x.type === 'contact' && (now.length === 0 || x.tags?.some((y) => now.includes(y))));
+    onChange(new Set([...people.map(keyOf), ...audience.peers.filter((x) => x.type === 'group' && chosen.has(keyOf(x))).map(keyOf)]));
+  };
+
   return (
     <fieldset className="space-y-2">
       <legend className="mb-2 text-sm font-medium">{t('to')}</legend>
@@ -92,7 +106,10 @@ function ChooseAudience({
                 ref={(el) => {
                   if (el) el.indeterminate = count > 0 && count < peers.length;
                 }}
-                onChange={(e) => toggle(peers, e.target.checked)}
+                onChange={(e) => {
+                  if (type === 'contact') setPicked([]);
+                  toggle(peers, e.target.checked);
+                }}
               />
               <span className="min-w-0 flex-1">{type === 'contact' ? t('people') : groupsLabel}</span>
               <span className="tabular-nums text-muted-foreground">{count > 0 && count < peers.length ? `${count} / ${peers.length}` : peers.length}</span>
@@ -100,6 +117,28 @@ function ChooseAudience({
           );
         })}
       </div>
+      {tags.length ? (
+        <div className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">{t('byTag')}</p>
+          <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+            {tags.map(([tag, count]) => (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={picked.includes(tag)}
+                className={cn(
+                  'flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10',
+                  picked.includes(tag) ? 'border-primary-line bg-primary-soft text-brand' : 'border-border bg-card hover:border-primary',
+                )}
+                onClick={() => pickTag(tag)}
+              >
+                <span className="truncate">{tag}</span>
+                <span className="tabular-nums text-muted-foreground">{count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {listing ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -107,14 +146,21 @@ function ChooseAudience({
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input value={search} className="pl-9" aria-label={t('searchName')} placeholder={t('searchName')} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <Button type="button" variant="ghost" className="h-10 shrink-0 max-md:h-12" disabled={chosen.size === 0} onClick={() => onChange(new Set())}>
+            <Button type="button" variant="ghost" className="h-10 shrink-0 max-md:h-12" disabled={chosen.size === 0} onClick={() => {
+              setPicked([]);
+              onChange(new Set());
+            }}>
               {t('clear')}
             </Button>
           </div>
           <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-xl border border-border">
             {matches.slice(0, LISTED).map((x) => (
               <label key={keyOf(x)} className={row}>
-                <input type="checkbox" className={box} checked={chosen.has(keyOf(x))} onChange={(e) => toggle([x], e.target.checked)} />
+                <input type="checkbox" className={box} checked={chosen.has(keyOf(x))} onChange={(e) => {
+                  // 手动改过名单，就不再是按标签选的
+                  setPicked([]);
+                  toggle([x], e.target.checked);
+                }} />
                 <span className="min-w-0 flex-1 truncate">{x.name}</span>
                 {x.type === 'group' ? <span className="shrink-0 text-xs text-muted-foreground">{groupsLabel}</span> : null}
               </label>

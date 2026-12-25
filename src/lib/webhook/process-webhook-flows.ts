@@ -1,4 +1,6 @@
 import { flowProcessor } from '@/core';
+import { Matcher } from '@/core/flow/matcher';
+import { toWords } from '@/lib/bots/match-words';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
 import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
@@ -25,6 +27,7 @@ import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
 import { clearWaiting, markWaiting } from '@/lib/chat/waiting';
 import { angryWord } from '@/lib/bots/reply-marks';
+import { continueAsking, forgetAsking } from '@/lib/customers/asking';
 import { saveMood } from '@/lib/customers/profile';
 import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -147,6 +150,22 @@ async function isPaused(event: BotEvent): Promise<boolean> {
     console.warn('[Webhook] read paused chat failed', e);
     return false;
   }
+}
+
+type Snapshot = Parameters<typeof flowProcessor.process>[2];
+
+/** 这句话正好是别的回复要的词（多半是点了按钮），或者说到了要找真人的词 */
+function isAnotherAsk(event: MessageEvent, { flows, jobs, triggers }: Snapshot): boolean {
+  const said = messageTextFromMessageEvent(event).trim().toLowerCase();
+  const calls = new Set(jobs.filter((j) => j.steps.some((s) => s.type === 'ask_human')).map((j) => j.id));
+  return flows.some((flow) => {
+    const human = flow.jobIds.some((id) => calls.has(id));
+    return triggers.some((x) => {
+      const bots = x.scope?.adapter?.allowBotIds;
+      if (!flow.enabled || !x.enabled || x.eventType !== 'message' || !flow.triggerIds.includes(x.id) || (bots?.length && !bots.includes(event.botId))) return false;
+      return human && x.match.type !== 'always' ? Matcher.match(event, x.match) : (toWords(x.match) ?? []).some((w) => w.toLowerCase() === said);
+    });
+  });
 }
 
 const isChatterLimited = (r: FlowExecutionResult) => r.rateLimited === 'chatter';
@@ -287,12 +306,16 @@ export async function runWebhookFlowPipeline(params: {
         jobs: [...saved.jobs, ...canvases.jobs],
         triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
-      results = await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
+      // 正在问资料时先当成回答；在问别的、点了按钮或要找真人时照常回答，再接着问
+      const asks = !onlyFlowIds && event.type === 'message' && event.subType === 'private' && canvases.jobs.some((j) => j.steps.some((s) => s.type === 'ask_customer'));
+      const turn = asks ? await continueAsking(bot, event as MessageEvent, async () => isAnotherAsk(event as MessageEvent, snapshot), traceId) : null;
+      results = turn && 'results' in turn ? turn.results : await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
       // 交给了后面的流程，不算是它处理的
       results = results.map((r) => (isPassed(r) ? { ...r, matched: false } : r));
       const ofCanvas = new Set(canvases.flows.map((f) => f.id));
       results = results.map((r) => (ofCanvas.has(r.flowId) && hasActed(r) ? { ...r, noRetry: true } : r));
       answered = replied;
+      if (turn && 'askAgain' in turn && turn.askAgain && !(await isPaused(event))) await turn.askAgain().catch((e) => console.warn(`[trace:${traceId}] [Webhook] ask again failed`, e));
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';
       else if (!answered && results.some(isMerged)) handledBy = 'merged';
@@ -300,6 +323,9 @@ export async function runWebhookFlowPipeline(params: {
   } finally {
     await bot.finishEvent(event);
   }
+
+  // 主人接手以后不再等他回答资料
+  if (handledBy === 'off' || handledBy === 'paused') await forgetAsking(event);
 
   const peer = event.type === 'message' && platform !== 'sandbox' ? resolveChatMemoryPeer(event) : null;
   if (peer?.peerType === 'contact') {

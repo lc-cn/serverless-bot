@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { adapterRegistry, flowProcessor, type Bot } from '@/core';
 import type { JobResult } from '@/core/flow';
 import { isPassed } from '@/core/flow/flow-run-policy';
@@ -15,6 +16,8 @@ import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
 import { SandboxBot } from '@/lib/sandbox/sandbox-bot';
 import { toCron } from '@/lib/shared/schedule-time';
 import type { BotEvent, MessageEvent, NoticeEvent, SendTarget } from '@/types';
+import { AskingSchema, takeAnswer } from '@/lib/customers/ask';
+import { eventWithAnswers } from '@/lib/customers/asking';
 import { platformName } from '@/lib/chat/peer-name';
 import { compileJob, pathOf } from './compile';
 import { startOf, type Graph, type Recipient } from './graph';
@@ -97,12 +100,18 @@ export async function runDueCanvases(): Promise<{ checked: number; ran: string[]
   return { checked: canvases.length, ran, errors };
 }
 
+/** 问到哪一步的哪一项 */
+export const TryWaitingSchema = z.object({ node: z.string(), asking: AskingSchema });
+export type TryWaiting = z.infer<typeof TryWaitingSchema>;
+
 export type TryResult = {
   /** 没有说到开头设定的词 */
   matched: boolean;
   /** 走过的节点，不包括开头 */
   path: string[];
   sent: { text: string; image?: string; buttons?: ReplyButton[]; elsewhere: boolean }[];
+  /** 在问资料，等对方回答。下一句话要把它带回来 */
+  waiting?: TryWaiting;
   /** 走到没有下一步的分支，接着按平时的方式回答 */
   passed: boolean;
   error?: string;
@@ -114,19 +123,30 @@ export async function tryCanvas(input: {
   bot: { id: string; name: string; ownerId: string };
   text: string;
   name: string;
+  waiting?: TryWaiting;
 }): Promise<TryResult> {
-  const { graph, bot: config, text, name } = input;
+  const { graph, bot: config, text, name, waiting } = input;
   const { event: when, words, to } = startOf(graph).data;
   const base = { id: `try:${randomUUID()}`, platform: 'sandbox', botId: config.id, timestamp: Date.now(), raw: {} };
   // web 不对应任何会话：每次试都从头开始，也不写进聊天记录
   const sender = { userId: 'web', nickname: name, role: 'normal' as const };
-  const event: MessageEvent | NoticeEvent =
+  let event: MessageEvent | NoticeEvent =
     when === 'join'
       ? { ...base, type: 'notice', subType: 'group_member_increase', sender, groupId: 'try' }
       : when === 'time'
         ? { ...timedEvent('sandbox', config.id, to, name), subType: 'private', groupId: undefined, sender }
         : { ...base, type: 'message', subType: 'private', messageId: base.id, sender, content: [{ type: 'text', data: { text } }], rawContent: text };
-  if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [], passed: false };
+  let after: string | undefined;
+  if (waiting) {
+    const turn = takeAnswer(waiting.asking, text);
+    const say = (text: string, next?: TryWaiting): TryResult => ({ matched: true, path: [waiting.node], sent: [{ text, elsewhere: false }], passed: false, waiting: next });
+    if (turn.do === 'cancel') return say(turn.say);
+    if (turn.do === 'ask') return say(turn.say, { node: waiting.node, asking: turn.asking });
+    // 说的是别的：真的聊天里会按平时的方式回答，再问一遍
+    if (turn.do === 'aside') return { matched: true, path: [waiting.node], sent: [], passed: true, waiting: turn.asking && { node: waiting.node, asking: turn.asking } };
+    event = eventWithAnswers(event as MessageEvent, turn.asking);
+    after = waiting.node;
+  } else if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [], passed: false };
 
   const now = Date.now();
   const sandbox = new SandboxBot({ ...config, platform: 'sandbox', enabled: true, config: { captureOutbound: true }, createdAt: now, updatedAt: now });
@@ -145,11 +165,12 @@ export async function tryCanvas(input: {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const result: JobResult = await flowProcessor.runStandaloneJob(compileJob(canvas, { quick: true }), bot, event, { traceId: base.id });
+  const result: JobResult = await flowProcessor.runStandaloneJob(compileJob(canvas, { quick: true, after }), bot, event, { traceId: base.id });
   return {
     matched: true,
     path: pathOf(result.steps),
     sent: sandbox.outboundCaptures.map((o, i) => ({ text: o.text, image: o.image, buttons: o.buttons, elsewhere: !replies.has(i) })),
+    waiting: result.steps.map((s) => (s.data as { waiting?: TryWaiting } | undefined)?.waiting).findLast(Boolean),
     passed: isPassed({ flowId: canvas.id, matched: true, executed: true, jobs: [result], duration: 0 }),
     error: result.steps.find((s) => !s.success)?.error ?? result.error,
   };
