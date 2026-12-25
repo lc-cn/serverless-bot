@@ -112,7 +112,7 @@ export class WechatMpAdapter extends Adapter {
     const signature = query.signature;
     const timestamp = query.timestamp;
     const nonce = query.nonce;
-    const token = String(botConfig.token || '');
+    const token = String(botConfig.token || '').trim();
     const appId = String(botConfig.appId || '').trim();
     const aesKey = String(botConfig.encodingAESKey || '').trim();
 
