@@ -1985,7 +1985,8 @@
     "saveFailed": "没有保存成功，请重试",
     "loadFailed": "加载失败，请刷新重试",
     "loading": "加载中",
-    "notYet": "保存后才会生效"
+    "notYet": "保存后才会生效",
+    "takenOver": "流程「{name}」会先处理所有消息，这里的回答现在用不到。"
   },
   "RecipientPicker": {
     "label": "发给谁",
@@ -1999,5 +2000,255 @@
     "private": "私聊",
     "group": "群",
     "id": "编号"
+  },
+  "Canvas": {
+    "tag": {
+      "name": "名字",
+      "message": "原话"
+    },
+    "wherePrefix": {
+      "private": "只在私聊，",
+      "group": "只在群里，"
+    },
+    "startWords": "对方说到{words}",
+    "startAny": "不管对方说什么",
+    "startJoin": "每来一个人执行一次",
+    "startHourly": "每小时的第 {minute} 分钟",
+    "event": {
+      "message": "收到消息时",
+      "join": "有新人进群时",
+      "time": "到了时间"
+    },
+    "eventShort": {
+      "message": "收到消息",
+      "join": "新人进群",
+      "time": "到了时间"
+    },
+    "kind": {
+      "reply": {
+        "label": "回复一句话",
+        "hint": "固定内容，写几句就随机发一句",
+        "short": "回复"
+      },
+      "ai": {
+        "label": "AI 回答",
+        "hint": "按你的要求和资料现场回答",
+        "short": "AI"
+      },
+      "check": {
+        "label": "看他说了什么",
+        "hint": "说到和没说到，分两条路走",
+        "short": "判断"
+      },
+      "notify": {
+        "label": "通知某个人",
+        "hint": "把对方的话转给你或同事",
+        "short": "通知"
+      },
+      "fetch": {
+        "label": "查我的系统",
+        "hint": "交给你的网址处理，用返回的内容回复",
+        "short": "查询"
+      },
+      "wait": {
+        "label": "等一会儿",
+        "hint": "过几秒再做下一步",
+        "short": "等待"
+      }
+    },
+    "group": {
+      "answer": "回复",
+      "decide": "判断",
+      "act": "办事"
+    },
+    "quoted": "「{word}」",
+    "or": "或",
+    "randomOf": "{count} 句里随机发一句：{text}",
+    "noPrompt": "没有写要求",
+    "checkWords": "有没有说到{words}",
+    "notifyTo": "把这句话转给「{name}」",
+    "waitFor": "等 {seconds} 秒再继续",
+    "problem": {
+      "text": "点开写要说的话",
+      "model": "点开选一个 AI 模型",
+      "words": "点开填要看的词",
+      "to": "点开选发给谁",
+      "url": "点开填网址",
+      "step": "还没有下一步，点右边的加号",
+      "unsupported": "这里用不了这一步，请换一个"
+    },
+    "addStep": "加一步",
+    "addHere": "在这里加一步",
+    "thisStep": "这一步",
+    "remove": "删除这一步",
+    "out": {
+      "yes": "说到了",
+      "no": "没说到"
+    },
+    "wordsPlaceholder": "例如：地址，在哪",
+    "modelFailed": "没有连上这个模型，请检查后重试",
+    "useModel": "使用这个模型",
+    "joinHint": "有人进群就开始，不用再设置。",
+    "startWordsLabel": "对方说到这些词才开始",
+    "startWordsHint": "几个词用逗号隔开。不填就是每句话都处理。",
+    "nameHint": "写 {tag} 会换成对方的名字。",
+    "promptLabel": "告诉 AI 怎么回答",
+    "promptHint": "会同时参考你给机器人添加的资料。",
+    "checkLabel": "看他有没有说到",
+    "checkHint": "几个词用逗号隔开，说到任何一个就走「说到了」那边。",
+    "notifyLabel": "发什么",
+    "notifyHint": "{name} 会换成对方的名字，{message} 会换成对方说的话。",
+    "urlLabel": "你的网址",
+    "urlHint": "机器人把对方说的话发给它，再把它返回的文字发给对方。",
+    "waitLabel": "等几秒",
+    "waitHint": "1 到 30 秒。",
+    "untitled": "新的流程",
+    "sample": "你好",
+    "sampleName": "小李",
+    "openMenu": "展开菜单",
+    "closeMenu": "收起菜单",
+    "tidy": "排列整齐",
+    "library": "能力库",
+    "canvas": "画布",
+    "zoomOut": "缩小",
+    "zoomIn": "放大",
+    "zoomReset": "恢复到 100%",
+    "fit": "看全图",
+    "hand": "拖动画布",
+    "marquee": "框选几步",
+    "undo": "撤销",
+    "redo": "重做",
+    "lock": "锁定，防止误改",
+    "unlock": "解锁",
+    "minimap": "小地图",
+    "back": "回到机器人",
+    "name": "流程名称",
+    "enabled": "开启这个流程",
+    "on": "已开启",
+    "off": "已停用",
+    "viewAs": "显示方式",
+    "view": {
+      "list": "列表",
+      "canvas": "画布"
+    },
+    "save": "保存",
+    "saveDraft": "先存着",
+    "saveAndStart": "保存并开启",
+    "saved": "已保存",
+    "savedOn": "已保存并开启",
+    "savedOff": "已保存，现在是停用的",
+    "savedDraft": "已经存好，填完再开启",
+    "saveFailed": "没有保存成功，请重试",
+    "unfinished": "还有没填好的步骤，先填完再开启",
+    "tooMany": "一个流程最多 {max} 步",
+    "leaveTitle": "还没有保存",
+    "leaveText": "离开后，刚才的修改就没有了。",
+    "leaveAnyway": "不保存，离开",
+    "saveAndLeave": "保存再离开",
+    "try": "试一试",
+    "close": "关闭",
+    "tryText": "你要说的话",
+    "tryHint": "发一句话，看它走哪条路。不会发到聊天平台。",
+    "tryStartHint": "点开始，看它怎么走。不会发到聊天平台。",
+    "finishFirst": "把标黄的步骤填好，就可以试了。",
+    "send": "发送",
+    "begin": "开始",
+    "running": "正在执行",
+    "tryFailed": "没有试成功，请重试",
+    "joined": "{name} 加入了群",
+    "timeCame": "到了 {time}",
+    "notMatched": "没有说到开头设定的词，这个流程不会开始。",
+    "sentTo": "发给「{name}」：{text}",
+    "nothingSent": "走完了，没有要发的内容。",
+    "goTo": "接到上面的「{name}」",
+    "then": "然后",
+    "loose": "还有 {count} 步没连上，不会执行。切到画布可以把它连起来。",
+    "whenToStart": "什么时候开始",
+    "libraryTitle": "想让机器人做什么？",
+    "libraryHint": "挑一个直接用，打开后每一步都能改。",
+    "libraryGroup": {
+      "answer": "回答客户",
+      "manage": "管群和提醒"
+    },
+    "blank": "都不合适，从空白开始搭",
+    "templates": {
+      "service": {
+        "name": "客服：会答的 AI 答，要人工就叫我",
+        "first": "我要退款",
+        "example": "好的，已经帮你叫了同事，马上来。",
+        "words": "人工|退款|投诉",
+        "reply": "好的，已经帮你叫了同事，马上来。"
+      },
+      "contact": {
+        "name": "客服：会答的 AI 答，要人工就留联系方式",
+        "first": "我要退款",
+        "example": "请留下手机号，我们尽快联系你。",
+        "words": "人工|退款|投诉",
+        "reply": "请留下手机号，我们尽快联系你。"
+      },
+      "faq": {
+        "name": "常见问题自动答",
+        "first": "你们在哪？",
+        "example": "人民路 18 号，地铁 2 号线旁边。",
+        "words": "地址|在哪|怎么走",
+        "reply": "人民路 18 号，地铁 2 号线旁边。"
+      },
+      "menu": {
+        "name": "告诉客户能问什么",
+        "first": "帮助",
+        "example": "你可以问我：营业时间、地址、价格。",
+        "words": "帮助|菜单|你会什么",
+        "reply": "你可以问我：\n1. 营业时间\n2. 地址\n3. 价格"
+      },
+      "order": {
+        "name": "查订单、查库存",
+        "first": "订单 1024",
+        "example": "已发货，预计明天送到。",
+        "words": "订单|库存",
+        "wait": "稍等，我查一下。"
+      },
+      "signup": {
+        "name": "收集报名，转给我",
+        "first": "报名，周六两个人",
+        "example": "收到，已经帮你登记。",
+        "words": "报名",
+        "reply": "收到，已经帮你登记。"
+      },
+      "welcome": {
+        "name": "欢迎新人进群",
+        "first": "小李 加入了群",
+        "example": "欢迎小李！先看一下群公告。",
+        "reply": "欢迎{name}！先看一下群公告。"
+      },
+      "daily": {
+        "name": "每天定时提醒",
+        "first": "每天 09:00",
+        "example": "早上好，今天别忘了交日报。",
+        "reply": "早上好，今天别忘了交日报。"
+      },
+      "write": {
+        "name": "每天让 AI 写一段发出去",
+        "first": "每天 09:00",
+        "example": "早安！今天也是值得认真过的一天。",
+        "prompt": "写一段简短的早安问候，每天换个说法，不超过两句话。"
+      }
+    }
+  },
+  "BotFlows": {
+    "title": "自己搭的流程",
+    "hint": "把判断、回答、通知人、查系统连成一条，比上面的回答先处理。",
+    "add": "添加",
+    "library": "看看能做什么",
+    "starts": "{when}：{detail}",
+    "unfinished": "还没有填好，点编辑接着填",
+    "edit": "编辑",
+    "editNamed": "编辑「{name}」",
+    "delete": "删除",
+    "deleteNamed": "删除「{name}」",
+    "toggle": "开启「{name}」",
+    "saveFailed": "没有保存成功，请重试",
+    "deleteTitle": "删除流程",
+    "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
+    "cancel": "取消"
   }
 }

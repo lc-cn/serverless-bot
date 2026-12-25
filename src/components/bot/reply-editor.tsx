@@ -10,8 +10,10 @@ import { Card } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/segmented';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
+import { startOf } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
+import { BotFlows, type BotFlow } from './bot-flows';
 import { Knowledge } from './knowledge';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 import { ReplyRules } from './reply-rules';
@@ -31,12 +33,14 @@ const isMain = (r: AutoReply): r is SimpleReply => r.kind !== 'advanced' && r.wo
 /** 机器人平时怎么回答，加上例外的规则，右边可以马上试 */
 export function ReplyEditor({
   bot,
+  flows,
   options,
   canEdit,
   primary,
   ref,
 }: {
   bot: { id: string; platform: string };
+  flows: BotFlow[];
   options: ReplyOptions;
   canEdit: boolean;
   /** 页面上没有更重要的按钮时，“保存”用主色 */
@@ -157,11 +161,19 @@ export function ReplyEditor({
 
   // 停用的“回复所有消息”是切换方式时留下的，不当成规则列出来
   const rules = replies.filter((r) => !isMain(r));
+  // 不挑内容的流程会先处理所有消息，平时的回答就轮不到了
+  const taking = flows.find((flow) => {
+    const { event, words, where } = startOf(flow.graph).data;
+    return flow.enabled && event === 'message' && words.length === 0 && where === 'all';
+  });
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-4">
         <Card className="space-y-5 p-5 sm:p-6">
           <h2 className="text-base font-semibold">{t('title')}</h2>
+          {taking && mode !== 'none' ? (
+            <p className="rounded-xl bg-warning-soft px-3.5 py-2.5 text-sm text-warning">{t('takenOver', { name: taking.name })}</p>
+          ) : null}
           <Segmented
             label={t('title')}
             value={mode}
@@ -221,6 +233,7 @@ export function ReplyEditor({
             router.refresh();
           }}
         />
+        <BotFlows bot={bot} flows={flows} canUseAi={options.canUseAi} canEdit={canEdit} />
       </div>
       <TryChat botId={bot.id} dirty={dirty} onSave={save} />
     </div>

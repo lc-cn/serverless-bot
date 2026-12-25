@@ -37,9 +37,9 @@ vi.mock('@/lib/persistence', () => {
 // 只测试页面本身，不加载浏览器组件
 vi.mock('@/i18n/navigation', () => ({ Link: 'a', useRouter: () => ({}) }));
 
-const ROOT = join(process.cwd(), 'src/app/[locale]/(dashboard)');
+const ROOT = join(process.cwd(), 'src/app/[locale]');
 const pages = (readdirSync(ROOT, { recursive: true }) as string[])
-  .filter((f) => f.endsWith('page.tsx'))
+  .filter((f) => /^\((dashboard|canvas)\)/.test(f) && f.endsWith('page.tsx'))
   .filter((f) => !readFileSync(join(ROOT, f), 'utf8').startsWith("'use client'"));
 
 const render = async (file: string, params: Record<string, string> = {}) => {
@@ -47,7 +47,8 @@ const render = async (file: string, params: Record<string, string> = {}) => {
   return JSON.stringify(await page({ params: Promise.resolve(params), searchParams: Promise.resolve({}) }));
 };
 const params = (bot_id: string) => ({ platform: 'telegram', bot_id });
-const BOT = 'adapter/[platform]/[bot_id]/page.tsx';
+const BOT = '(dashboard)/adapter/[platform]/[bot_id]/page.tsx';
+const FLOW = '(canvas)/adapter/[platform]/[bot_id]/flow/[id]/page.tsx';
 
 beforeEach(() => {
   h.session = { user: { id: 'viewer', permissions: ['bots:read', 'adapters:read'], roleIds: ['viewer'] } };
@@ -63,10 +64,10 @@ describe('控制台页面权限', () => {
   });
 
   it('列表只含自己的机器人，不含凭据', async () => {
-    const html = await render('dashboard/page.tsx');
+    const html = await render('(dashboard)/dashboard/page.tsx');
     expect(html).toContain('bot-own');
     expect(html).not.toMatch(/bot-other|bot-legacy|TOKEN_VALUE/);
-    expect(await render('qq/settings/page.tsx')).not.toContain(SECRET);
+    expect(await render('(dashboard)/qq/settings/page.tsx')).not.toContain(SECRET);
   });
 
   it('不能打开别人的或无主的机器人', async () => {
@@ -75,8 +76,17 @@ describe('控制台页面权限', () => {
     }
   });
 
+  it('画布只给机器人的主人打开，并且要有流程权限', async () => {
+    const open = (bot_id: string) => render(FLOW, { ...params(bot_id), id: 'new' });
+    expect(await open('own')).not.toContain('"options"');
+    h.session = { user: { id: 'viewer', permissions: ['bots:update', 'flows:update'], roleIds: ['viewer'] } };
+    expect(await open('own')).toContain('"options"');
+    expect(await open('own')).not.toContain(SECRET);
+    for (const id of ['other', 'legacy']) expect(await open(id)).not.toContain('"options"');
+  });
+
   it('旧的编辑地址转到机器人的设置页', async () => {
-    await expect(render('adapter/[platform]/[bot_id]/edit/page.tsx', params('own'))).rejects.toThrow(
+    await expect(render('(dashboard)/adapter/[platform]/[bot_id]/edit/page.tsx', params('own'))).rejects.toThrow(
       'REDIRECT /adapter/telegram/own?tab=settings',
     );
   });

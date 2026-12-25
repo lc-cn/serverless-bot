@@ -1,0 +1,250 @@
+'use client';
+
+import { Fragment, useCallback, useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  getBezierPath,
+  Handle,
+  NodeToolbar,
+  Position,
+  useUpdateNodeInternals,
+  type EdgeProps,
+  type NodeProps,
+} from '@xyflow/react';
+import { Plus, Trash2 } from 'lucide-react';
+import { eventsFor, nextOf, outsOf, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { NODE_HEIGHT, NODE_WIDTH } from '@/lib/canvas/layout';
+import { cn } from '@/lib/shared/utils';
+import { useEditor, type CardNodeType } from './editor-context';
+import { EVENTS, KINDS, lookOf, TONE_CLASS, useDescribe, type Tone } from './kinds';
+import { StepFields } from './step-fields';
+
+export const FLOAT = 'rounded-xl border border-border bg-card shadow-surface-sm';
+export const TOOL =
+  'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary-soft aria-pressed:font-medium aria-pressed:text-brand';
+
+export function StepIcon({ icon: Icon, tone }: { icon: React.ComponentType<{ className?: string }>; tone: Tone }) {
+  return (
+    <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', TONE_CLASS[tone])}>
+      <Icon className="size-4.5" aria-hidden />
+    </span>
+  );
+}
+
+/** 图标、名称和一句话说明；没填好时改为提醒 */
+export function StepSummary({ id, data }: { id: string; data: NodeData }) {
+  const t = useTranslations('Canvas');
+  const { problems } = useEditor();
+  const { label, text } = useDescribe()(data);
+  const problem = problems.get(id);
+  return (
+    <>
+      <StepIcon {...lookOf(data)} />
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-sm font-semibold">{label}</span>
+        <span className={cn('line-clamp-2 text-xs break-words', problem ? 'text-warning' : 'text-muted-foreground')}>
+          {problem ? t(`problem.${problem}`) : text}
+        </span>
+      </span>
+    </>
+  );
+}
+
+function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClose: () => void }) {
+  const t = useTranslations('Canvas');
+  const { kinds, phone } = useEditor();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('button')?.focus({ preventScroll: true });
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Element)) onClose();
+    };
+    window.addEventListener('pointerdown', away, true);
+    return () => window.removeEventListener('pointerdown', away, true);
+  }, [onClose]);
+  const move = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') onClose();
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...box.current!.querySelectorAll('button')];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement) + (e.key === 'ArrowDown' ? 1 : -1);
+    items.at(at % items.length)?.focus();
+  };
+  return (
+    <div
+      ref={box}
+      role="menu"
+      aria-label={t('addStep')}
+      data-reveal
+      onKeyDown={move}
+      className={cn(
+        'nodrag nopan nowheel z-40 cursor-default border border-border bg-popover p-1.5 shadow-surface-lg',
+        phone ? 'fixed inset-x-0 bottom-0 rounded-t-2xl p-3' : 'absolute top-8 left-1/2 w-72 -translate-x-1/2 rounded-xl',
+      )}
+    >
+      {kinds.map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          role="menuitem"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPick(kind);
+          }}
+        >
+          <StepIcon {...KINDS[kind]} />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">{t(`kind.${kind}.label`)}</span>
+            <span className="block text-xs text-muted-foreground">{t(`kind.${kind}.hint`)}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function AddStep({ from, out }: { from: string; out: Out }) {
+  const t = useTranslations('Canvas');
+  const { insert, menu, setMenu, locked } = useEditor();
+  const key = `${from} ${out}`;
+  const close = useCallback(() => setMenu(null), [setMenu]);
+  if (locked) return null;
+  return (
+    <span className="nodrag nopan pointer-events-auto relative inline-block">
+      <button
+        type="button"
+        aria-label={t('addHere')}
+        aria-haspopup="menu"
+        aria-expanded={menu === key}
+        className="grid size-6 place-items-center rounded-full border border-input bg-card text-muted-foreground after:absolute after:-inset-2 hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:border-primary aria-expanded:bg-primary aria-expanded:text-primary-foreground"
+        onClick={(e) => {
+          e.stopPropagation();
+          setMenu(menu === key ? null : key);
+        }}
+      >
+        <Plus className="size-4" aria-hidden />
+      </button>
+      {menu === key ? <StepMenu onClose={close} onPick={(kind) => insert(from, out, kind)} /> : null}
+    </span>
+  );
+}
+
+export function BranchLabel({ out }: { out: 'yes' | 'no' }) {
+  const t = useTranslations('Canvas');
+  return <span className="rounded-md bg-warning-soft px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-warning">{t(`out.${out}`)}</span>;
+}
+
+/** 选中后浮在节点上方：删除，或者换成别的做法 */
+function StepToolbar({ id, data }: { id: string; data: NodeData }) {
+  const t = useTranslations('Canvas');
+  const { bot, kinds, edit, remove, convert } = useEditor();
+  return (
+    <div className={cn(FLOAT, 'nodrag nopan flex cursor-default items-center gap-0.5 p-1')} role="toolbar" aria-label={t('thisStep')} data-reveal>
+      {data.kind === 'start' ? (
+        eventsFor(bot.platform).map((event) => {
+          const Icon = EVENTS[event];
+          return (
+            <button key={event} type="button" className={TOOL} aria-pressed={data.event === event} onClick={() => data.event !== event && edit(id, { event })}>
+              <Icon className="size-4" aria-hidden /> {t(`event.${event}`)}
+            </button>
+          );
+        })
+      ) : (
+        <>
+          <button type="button" className={cn(TOOL, 'hover:text-destructive')} aria-label={t('remove')} title={t('remove')} onClick={() => remove([id])}>
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+          <span className="mx-1 h-5 w-px bg-border" />
+          {kinds.map((kind) => {
+            const { icon: Icon } = KINDS[kind];
+            return (
+              <button key={kind} type="button" className={TOOL} aria-pressed={data.kind === kind} onClick={() => data.kind !== kind && convert(id, kind)}>
+                <Icon className="size-4" aria-hidden /> {t(`kind.${kind}.short`)}
+              </button>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+}
+
+const OUT_TOP: Record<Out, string> = { out: '50%', yes: '28%', no: '72%' };
+
+/** 卡片的边框：选中、走过、没走到 */
+export function cardClass(state: { selected: boolean; run: string[] | null; id: string; start: boolean }) {
+  const on = state.run?.includes(state.id);
+  return cn(
+    'flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-[opacity,border-color] hover:border-primary-line',
+    state.start ? 'border-primary-line' : 'border-border',
+    (state.selected || on) && 'border-primary ring-1 ring-primary',
+    on && 'bg-primary-soft',
+    state.run && !on && 'opacity-45',
+  );
+}
+
+export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
+  const { links, run, menu, phone, locked, connected, selected: open } = useEditor();
+  const refresh = useUpdateNodeInternals();
+  // 出口的数量变了，要重新量连线的位置
+  useEffect(() => refresh(id), [id, data.kind, refresh]);
+  const editing = !phone && !locked && !menu && open === id;
+  return (
+    <div
+      className={cn('relative shadow-surface-sm', cardClass({ selected: Boolean(selected), run, id, start: data.kind === 'start' }), !connected.has(id) && 'border-dashed')}
+      style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+    >
+      {data.kind === 'start' ? null : <Handle type="target" position={Position.Left} />}
+      <StepSummary id={id} data={data} />
+      {outsOf(data.kind).map((out) => (
+        <Fragment key={out}>
+          <Handle type="source" id={out} position={Position.Right} style={{ top: OUT_TOP[out] }} />
+          {nextOf(links, id, out) ? null : (
+            <span className="pointer-events-none absolute left-full flex -translate-y-1/2 items-center gap-3.5 pl-4" style={{ top: OUT_TOP[out] }}>
+              {out === 'out' ? null : <BranchLabel out={out} />}
+              <AddStep from={id} out={out} />
+            </span>
+          )}
+        </Fragment>
+      ))}
+      <NodeToolbar isVisible={editing} position={Position.Top} align="start" offset={12}>
+        <StepToolbar id={id} data={data} />
+      </NodeToolbar>
+      <NodeToolbar isVisible={editing} position={Position.Bottom} align="start" offset={12}>
+        <div
+          data-reveal
+          className={cn(FLOAT, 'nodrag nopan nowheel max-h-[min(26rem,60dvh)] w-[27.5rem] max-w-[calc(100vw-2.5rem)] cursor-default space-y-4 overflow-auto p-4')}
+        >
+          <StepFields key={`${id}-${data.kind}`} id={id} data={data} />
+        </div>
+      </NodeToolbar>
+    </div>
+  );
+}
+
+export function StepEdge({ id, source, target, sourceHandleId, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+  const { run } = useEditor();
+  const [path, x, y] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition: Position.Right, targetPosition: Position.Left });
+  const at = run?.indexOf(source) ?? -1;
+  const out = (sourceHandleId ?? 'out') as Out;
+  const place = (px: number, py: number, shift = '-50%') => ({ transform: `translate(${shift},-50%) translate(${px}px,${py}px)` });
+  return (
+    <>
+      <BaseEdge id={id} path={path} interactionWidth={24} data-on={at >= 0 && run![at + 1] === target} />
+      <EdgeLabelRenderer>
+        {/* 分支的说明靠近出口，加号靠近入口 */}
+        {out === 'out' ? null : (
+          <span className="pointer-events-none absolute" style={place(sourceX + 12, sourceY, '0')}>
+            <BranchLabel out={out} />
+          </span>
+        )}
+        <span className="pointer-events-auto absolute has-[[role=menu]]:z-10" style={out === 'out' ? place(x, y) : place(targetX - 26, targetY)}>
+          <AddStep from={source} out={out} />
+        </span>
+      </EdgeLabelRenderer>
+    </>
+  );
+}

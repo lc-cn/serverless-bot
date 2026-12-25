@@ -14,11 +14,11 @@ import { Link, useRouter } from '@/i18n/navigation';
 import { canPush } from '@/lib/bots/platform-abilities';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
-import { fromCron, REPEATS, toCron, type Repeat, type ScheduleTime } from '@/lib/shared/schedule-time';
+import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
 import { RecipientPicker, type Recipient } from './recipient-picker';
+import { TimeFields } from './time-fields';
 
 export type ScheduleBot = { id: string; name: string; platform: string };
-const CUSTOM = 'custom';
 const MORNING: ScheduleTime = { repeat: 'daily', time: '09:00', weekday: 1, day: 1 };
 
 /** 新建和编辑定时消息共用；以前绑定流水线的定时任务也能在这里改时间 */
@@ -115,73 +115,7 @@ export function ScheduleForm({ bots, task, jobName }: { bots: ScheduleBot[]; tas
 
         <fieldset className="space-y-2">
           <Label htmlFor="task-repeat">{t('when')}</Label>
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={custom ? CUSTOM : at.repeat}
-              onValueChange={(key) => {
-                setCustom(key === CUSTOM);
-                if (key === CUSTOM) setCron(toCron(at));
-                else setAt({ ...at, repeat: key as Repeat });
-              }}
-            >
-              <SelectTrigger id="task-repeat" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {REPEATS.map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {t(`preset.${key}`)}
-                  </SelectItem>
-                ))}
-                <SelectItem value={CUSTOM}>{t('preset.custom')}</SelectItem>
-              </SelectContent>
-            </Select>
-            {custom ? (
-              <Input className="w-48 font-mono" required aria-label={t('cron')} value={cron} onChange={(e) => setCron(e.target.value)} />
-            ) : (
-              <>
-                {at.repeat === 'weekly' ? (
-                  <Select value={String(at.weekday)} onValueChange={(day) => setAt({ ...at, weekday: Number(day) })}>
-                    <SelectTrigger className="w-28" aria-label={t('weekdayLabel')}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {([1, 2, 3, 4, 5, 6, 0] as const).map((day) => (
-                        <SelectItem key={day} value={String(day)}>
-                          {t(`weekday.${day}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : null}
-                {at.repeat === 'monthly' ? (
-                  <Select value={String(at.day)} onValueChange={(day) => setAt({ ...at, day: Number(day) })}>
-                    <SelectTrigger className="w-28" aria-label={t('dayLabel')}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((day) => (
-                        <SelectItem key={day} value={day}>
-                          {t('dayN', { day })}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : null}
-                <Input
-                  type="time"
-                  required
-                  className="w-32"
-                  aria-label={t('time')}
-                  value={at.time}
-                  onChange={(e) => e.target.value && setAt({ ...at, time: e.target.value })}
-                />
-              </>
-            )}
-          </div>
-          {custom ? <p className="text-xs text-muted-foreground">{t('cronHint')}</p> : null}
-          {!custom && at.repeat === 'hourly' ? <p className="text-xs text-muted-foreground">{t('hourlyHint')}</p> : null}
-          {!custom && at.repeat === 'monthly' && at.day > 28 ? <p className="text-xs text-muted-foreground">{t('shortMonthHint')}</p> : null}
+          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }} />
         </fieldset>
 
         <details>

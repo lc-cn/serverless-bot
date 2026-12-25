@@ -7,6 +7,7 @@ import { getBotStats, STATS_DAYS } from '@/lib/bots/bot-stats';
 import { getLastFailure } from '@/lib/bots/failure-alert';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { isBotReached } from '@/lib/bots/webhook-seen';
+import { listBotCanvases } from '@/lib/canvas/store';
 import { hasAnyPermission } from '@/lib/persistence';
 import '@/adapters';
 
@@ -31,10 +32,12 @@ export default async function BotPage({ params, searchParams }: BotPageProps) {
     const stats = await getBotStats(bot.id, Date.now() - STATS_DAYS * DAY_MS).catch(() => null);
     return stats?.slots.reduce((sum, s) => sum + s.received, 0) ?? 0;
   };
-  const [reached, failure, replyOptions] = await Promise.all([
+  const [reached, failure, replyOptions, canvases] = await Promise.all([
     platform === 'telegram' || received().then((n) => isBotReached(bot.id, n)),
     getLastFailure(bot.id).catch(() => null),
     getReplyOptions(user),
+    // 升级后还没更新数据库时没有这张表，页面照常打开
+    listBotCanvases(bot.id).catch(() => []),
   ]);
   const adapter = adapterRegistry.get(platform);
   const showToken = platform === 'wechat_mp' && canEdit && !reached && typeof bot.config.token === 'string';
@@ -48,6 +51,7 @@ export default async function BotPage({ params, searchParams }: BotPageProps) {
       token={showToken ? (bot.config.token as string) : undefined}
       failure={failure}
       replyOptions={replyOptions}
+      flows={canvases.map(({ id, name, enabled, graph }) => ({ id, name, enabled, graph }))}
       canEdit={canEdit}
       canEditReplies={canEdit && bot.ownerId === user.id && can('flows:update', 'flows:manage')}
       canDelete={can('bots:delete', 'bots:manage')}

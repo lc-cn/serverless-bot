@@ -10,7 +10,7 @@ import { Link } from '@/i18n/navigation';
 import type { ModelConnection } from '@/lib/bots/auto-reply';
 import { errorText } from '@/lib/http/api-wire-error';
 
-const NEW_MODEL = 'new';
+export const NEW_MODEL = 'new';
 
 export type ReplyModel = { id: string; name: string };
 export type ReplyVendor = { id: string; label: string; baseUrl: string };

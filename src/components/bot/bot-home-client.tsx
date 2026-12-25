@@ -18,6 +18,7 @@ import { BotStats } from './bot-stats';
 import { ChatPanel } from './chat-panel';
 import { DeleteBot } from './delete-bot';
 import { FailureNotice } from './failure-notice';
+import type { BotFlow } from './bot-flows';
 import { ReplyEditor, type ReplyEditorHandle } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
@@ -33,6 +34,7 @@ export function BotHomeClient({
   token,
   failure,
   replyOptions,
+  flows,
   canEdit,
   canEditReplies,
   canDelete,
@@ -47,6 +49,7 @@ export function BotHomeClient({
   token?: string;
   failure: BotFailure | null;
   replyOptions: ReplyOptions;
+  flows: BotFlow[];
   canEdit: boolean;
   canEditReplies: boolean;
   canDelete: boolean;
@@ -133,7 +136,7 @@ export function BotHomeClient({
         </TabsList>
 
         <TabsContent value="reply" {...keep('reply')}>
-          <ReplyEditor ref={editor} bot={bot} options={replyOptions} canEdit={canEditReplies} primary={!showStart} />
+          <ReplyEditor ref={editor} bot={bot} flows={flows} options={replyOptions} canEdit={canEditReplies} primary={!showStart} />
         </TabsContent>
         <TabsContent value="chat" {...keep('chat')}>
           <ChatPanel platform={bot.platform} botId={bot.id} canSend={canEdit} />

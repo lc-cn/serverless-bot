@@ -1,0 +1,73 @@
+@import '@xyflow/react/dist/base.css';
+
+/* 颜色跟随控制台，深浅色一起变 */
+.bot-canvas {
+  --xy-background-color: hsl(var(--background));
+  --xy-background-pattern-dots-color: hsl(var(--console-control) / 0.45);
+  --xy-edge-stroke: hsl(var(--console-control));
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: hsl(var(--console-primary));
+  --xy-connectionline-stroke: hsl(var(--console-primary));
+  --xy-connectionline-stroke-width: 2;
+  --xy-attribution-background-color: transparent;
+  --xy-minimap-background-color: hsl(var(--console-surface));
+  --xy-minimap-mask-background-color: hsl(var(--console-sunken) / 0.7);
+}
+.bot-canvas .react-flow__handle {
+  width: 16px;
+  height: 16px;
+  border: 3px solid hsl(var(--console-control));
+  border-radius: 50%;
+  background: hsl(var(--console-surface));
+}
+.bot-canvas .react-flow__handle.source {
+  border-color: hsl(var(--console-primary));
+}
+.bot-canvas .react-flow__edge-path {
+  transition: stroke 0.2s;
+}
+.bot-canvas .react-flow__edge-path[data-on='true'] {
+  stroke: hsl(var(--console-primary));
+  stroke-width: 3;
+}
+.bot-canvas .react-flow__node {
+  cursor: grab;
+}
+.bot-canvas .react-flow__node.dragging {
+  cursor: grabbing;
+}
+/* 菜单展开时盖住别的节点和连线 */
+.bot-canvas .react-flow__node:has([role='menu']) {
+  z-index: 2000 !important;
+}
+.bot-canvas .react-flow__node-toolbar {
+  z-index: 1500 !important;
+}
+.bot-canvas .react-flow__edgelabel-renderer {
+  z-index: 5;
+}
+.bot-canvas .react-flow__minimap {
+  margin: 14px;
+  overflow: hidden;
+  border: 1px solid hsl(var(--console-line));
+  border-radius: 14px;
+  box-shadow: var(--console-elevation-2);
+}
+.bot-canvas .minimap-plain {
+  fill: hsl(var(--console-control));
+}
+.bot-canvas .minimap-brand,
+.bot-canvas .minimap-solid {
+  fill: hsl(var(--console-primary));
+}
+.bot-canvas .minimap-warning {
+  fill: hsl(var(--console-warn));
+}
+.bot-canvas .minimap-success {
+  fill: hsl(var(--console-ok));
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-canvas .react-flow__edge-path {
+    transition: none;
+  }
+}
