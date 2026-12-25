@@ -41,7 +41,7 @@ function cut(text: string, max: number): string {
     if (nameLength(out + char) > max) break;
     out += char;
   }
-  return out;
+  return out.trimEnd();
 }
 
 /** 群里没有子菜单，全部摊开。点指令会把它的名字填进输入框，所以话够短时用话本身，否则用菜单上的名字 */

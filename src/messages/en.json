@@ -2999,7 +2999,7 @@
     "publishedNow": "Published. People see it when they reopen the chat",
     "removed": "Menu deleted",
     "note": {
-      "qq": "The same items also appear in groups, in the bot’s command panel, up to 20. On QQ, a tap fills in the message and the person sends it."
+      "qq": "The same items also appear in groups, in the bot’s command panel, up to 20. If the line is longer than 14 letters, groups use the item’s name instead. On QQ, a tap fills in the message and the person sends it."
     },
     "publishFailed": "The menu wasn’t published. Please try again",
     "problem": {

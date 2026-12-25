@@ -392,8 +392,8 @@ export class QQBot extends Bot {
     }
     try {
       const panel = panelOf(items);
-      const { records = [] } = await this.callApi<{ records?: { panel_id: string; panel?: { remark?: string } }[] }>('GET', '/v2/panels?scope=group&limit=50');
-      const ours = records.find((x) => x.panel?.remark === PANEL_REMARK);
+      const { records } = await this.callApi<{ records?: { panel_id: string; panel?: { remark?: string } }[] | null }>('GET', '/v2/panels?scope=group&limit=50');
+      const ours = records?.find((x) => x.panel?.remark === PANEL_REMARK);
       if (!panel.items.length) {
         if (ours) await this.callApi('DELETE', `/v2/panels/${ours.panel_id}`);
       } else if (ours) await this.callApi('PUT', `/v2/panels/${ours.panel_id}`, { panel });
