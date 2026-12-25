@@ -379,7 +379,7 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
   });
   expect(await receive({ text: '你好' })).toEqual(['有人找', initial.failureReply]);
   expect(await receive({ text: '你好' }, false, true)).toEqual(['有人找']);
-});
+}, 20_000);
 
 it('AI 按资料回答，每个人每天的次数有上限，统计收发数量', async () => {
   state.user = { id: 'heidi', permissions: member };

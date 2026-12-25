@@ -8,6 +8,9 @@ import type { BotConfig, BotEvent, Message } from '@/types';
 
 /** 平台限流、模型临时出错、凭证失效、连发几条时，对方仍能收到该有的回答 */
 
+// 合并连发消息要真的等一会儿
+vi.setConfig({ testTimeout: 20_000 });
+
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-reliability-'));
 const safeFetch = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: 'alice', permissions: SYSTEM_ROLES.MEMBER.permissions } }) }));
