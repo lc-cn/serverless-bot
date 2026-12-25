@@ -75,7 +75,7 @@
       "answersName": "Added answers",
       "pageUrl": "Enter a full web address that starts with http:// or https://",
       "pageFailed": "This page can't be opened. Check the address, or paste the text instead.",
-      "pageBusy": "Too many imports. Try again in a minute."
+      "pageBusy": "Too many imports right now. Try again in a minute."
     },
     "account": {
       "wrongPassword": "Wrong password",

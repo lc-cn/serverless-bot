@@ -1,6 +1,6 @@
 import { safeFetch } from '@/lib/net/safe-fetch';
 
-const MAX_BYTES = 3 * 1024 * 1024;
+const MAX_BYTES = 1.5 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 
 function decode(bytes: Uint8Array, contentType: string): string {
@@ -30,8 +30,8 @@ export async function readPage(url: string): Promise<{ text: string; html: boole
   let size = 0;
   for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
-    if (size > MAX_BYTES) throw new Error('网页超过 3 MB');
+    if (size > MAX_BYTES) throw new Error('网页超过 1.5 MB');
     chunks.push(chunk);
   }
-  return { text: decode(Buffer.concat(chunks), type), html };
+  return { text: decode(Buffer.concat(chunks), type).replace(/[\0-\x08\x0b\x0c\x0e-\x1f]+/g, ''), html };
 }

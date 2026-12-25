@@ -23,13 +23,14 @@ const sent = (i: number): Body => JSON.parse(safeFetch.mock.calls[i][1].body);
 const says = (content: string) => async () => Response.json({ choices: [{ message: { content } }] });
 const filler = Array.from({ length: 300 }, (_, i) => `第 ${i} 条：公司历史与团队文化的一段介绍文字，和客户没有关系。`).join('\n\n');
 
-async function ask(text: string, platform = 'telegram') {
+async function ask(text: string, platform = 'telegram', extra: object = {}) {
   const { executeLlmAgent } = await import('@/core/flow/step-handlers/llm-agent');
   const context = {
     variables: {},
     bot: { id: 'b1', ownerId: 'alice' },
     flow: { id: 'f1', ownerId: 'alice' },
     event: { type: 'message', platform, botId: 'b1', sender: { userId: 'u1' }, content: [], rawContent: text },
+    ...extra,
   } as unknown as JobContext;
   await executeLlmAgent(
     { type: 'llm_agent', config: { agentId, userPrompt: text } } as never,
@@ -91,6 +92,12 @@ it('去掉各种写法的标记，没有标记时不改回答', () => {
   expect(take('不确定 `\\[\\[NO\\_ANSWER: a\\]\\]`')).toEqual({ content: '不确定', question: 'a' });
   expect(take('不确定\n[[NO_ANSWER]]')).toEqual({ content: '不确定', question: '' });
   expect(take('不确定\n[[NO_ANSWER: 没写完')).toMatchObject({ content: '不确定' });
+  // 标记前后的正文都留下
+  expect(take('A [[NO_ANSWER: 问题[x]能吗]] B')).toEqual({ content: 'A B', question: '问题[x]能吗' });
+  expect(take('X\n[[NO_ANSWER: 没写完\n\n联系 [官网](http://a)。').content).toBe('X\n\n\n联系 [官网](http://a)。');
+  const started = performance.now();
+  for (const c of [' ', '*', '`', '\\', '[', '[[NO_ANSWER']) take(`${c.repeat(100_000 / c.length)}x [[NO_ANSWER`);
+  expect(performance.now() - started).toBeLessThan(1_000);
   expect(take('  见 [[附录]] [1] \n')).toEqual({ content: '  见 [[附录]] [1] \n', question: null });
 });
 
@@ -107,10 +114,24 @@ it('资料多时先换说法再查，换说法失败也照常回答；资料少�
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   expect(await ask('要花多少钱')).toBe('不清楚');
 
+  // 刚失败过，先不再试
+  safeFetch.mockReset().mockImplementation(says('不清楚'));
+  await ask('要花多少钱');
+  expect(safeFetch).toHaveBeenCalledTimes(1);
+
   await db.execute('DELETE FROM bot_documents');
   await knowledge.saveDocument('b1', { name: '价格', content: '29 元' });
   safeFetch.mockReset().mockImplementation(says('29 元'));
   await ask('多少钱');
+  expect(safeFetch).toHaveBeenCalledTimes(1);
+});
+
+it('每分钟次数用完后不再请求模型', async () => {
+  await knowledge.saveDocument('b1', { name: '介绍', content: filler });
+  safeFetch.mockImplementation(says('好'));
+  const platform = { perMinute: { ai: 1, api: 1, bot: 1 } };
+  const results = await Promise.allSettled(Array.from({ length: 4 }, () => ask('你好吗', 'telegram', { platform })));
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   expect(safeFetch).toHaveBeenCalledTimes(1);
 });
 
@@ -126,6 +147,12 @@ it('记下答不上来的问题，对方看不到标记；试一试和没有资�
   expect(await ask('能寄吗')).toBe('不确定。');
   await unanswered.recordUnanswered('b1', '能寄到海外吗');
   expect(await unanswered.listUnanswered('b1')).toMatchObject([{ question: '能寄到海外吗？', times: 2 }]);
+
+  // 只写了标记，或者消息里没有文字
+  safeFetch.mockImplementation(says('[[NO_ANSWER: 能寄到海外吗？]]'));
+  expect(await ask('能寄吗')).toBe('这个问题我暂时不清楚。');
+  expect(await ask('')).toBe('这个问题我暂时不清楚。');
+  await db.execute('DELETE FROM bot_unanswered WHERE question <> ?', ['能寄到海外吗？']);
 
   // 模型没写问题时记原话；记录失败不影响回答
   safeFetch.mockImplementation(says('不确定。[[NO_ANSWER]]'));
@@ -152,11 +179,15 @@ it('补充的答案写进同一份资料，忽略的不再出现，别人不能�
   expect((await call(item.POST, { question: '几点开门', answer: '九点' }, { question_id: ids['几点开门'] })).status).toBe(200);
   expect((await call(item.POST, { question: '能寄到海外吗', answer: '不能' }, { question_id: ids['能寄到海外吗'] })).status).toBe(200);
   expect((await call(item.POST, { question: 'a', answer: 'b' }, { question_id: ids['几点开门'] })).status).toBe(404);
+  for (const q of ['问题一', '问题二', '问题三']) await unanswered.recordUnanswered('b1', q);
+  const more = (await unanswered.listUnanswered('b1')).filter((q) => q.question.startsWith('问题'));
+  await Promise.all(more.map((q) => unanswered.answerUnanswered('b1', q.id, { question: q.question, answer: '同时' }, '补充问答')));
   const documents = await knowledge.listDocuments('b1');
   expect(documents.map((d) => d.name)).toEqual(['补充问答']);
-  expect((await knowledge.getDocument('b1', documents[0].id))?.content).toBe(
-    '问：几点开门\n答：九点\n\n问：能寄到海外吗\n答：不能',
-  );
+  const { content } = (await knowledge.getDocument('b1', documents[0].id))!;
+  expect(content).toContain('问：几点开门\n答：九点\n\n问：能寄到海外吗\n答：不能');
+  for (const { question } of more) expect(content).toContain(`问：${question}\n答：同时`);
+  expect(documents[0].chars).toBe(content.length);
 
   expect((await call(item.DELETE, undefined, { question_id: ids['你喜欢我吗'] })).status).toBe(200);
   await unanswered.recordUnanswered('b1', '你喜欢我吗');
@@ -164,13 +195,17 @@ it('补充的答案写进同一份资料，忽略的不再出现，别人不能�
 });
 
 it('只留最近的 100 个问题', async () => {
-  let now = 1_000;
+  await unanswered.recordUnanswered('b1', '忽略的');
+  await unanswered.hideUnanswered('b1', (await unanswered.listUnanswered('b1'))[0].id);
+  let now = Date.now() + 1_000;
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => now++);
   for (let i = 0; i < 105; i++) await unanswered.recordUnanswered('b1', `问题 ${i}`);
   clock.mockRestore();
   const left = (await unanswered.listUnanswered('b1')).map((q) => q.question);
   expect(left).toHaveLength(100);
   expect(left).not.toContain('问题 4');
+  await unanswered.recordUnanswered('b1', '忽略的');
+  expect((await unanswered.listUnanswered('b1')).map((q) => q.question)).not.toContain('忽略的');
 });
 
 it('读取网页：认出 GBK，拒绝非网页和过大的内容，限制次数', async () => {
@@ -183,7 +218,7 @@ it('读取网页：认出 GBK，拒绝非网页和过大的内容，限制次数
   for (const reply of [
     new Response('x', { headers: { 'content-type': 'image/png' } }),
     new Response('x', { status: 404, headers: { 'content-type': 'text/html' } }),
-    new Response(new Uint8Array(3 * 1024 * 1024 + 1), { headers: { 'content-type': 'text/html' } }),
+    new Response(new Uint8Array(1.5 * 1024 * 1024 + 1), { headers: { 'content-type': 'text/html' } }),
   ]) {
     safeFetch.mockResolvedValueOnce(reply);
     expect((await call(POST, { url })).status).toBe(422);

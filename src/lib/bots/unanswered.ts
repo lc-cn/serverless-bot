@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
-import { getDocument, KNOWLEDGE_LIMITS, listDocuments, saveDocument, tokenize } from './knowledge';
+import { appendToDocument, KNOWLEDGE_LIMITS, listDocuments, saveDocument, tokenize } from './knowledge';
 
 /** 每个机器人最多留这么多条，超过时去掉最久没人问的 */
 const KEEP = 100;
@@ -19,16 +19,43 @@ export const AnswerSchema = z.object({
 export const UNANSWERED_PROMPT =
   '如果对方在问和你的职责有关的事，而资料和工具里都没有答案，就在回答的最后另起一行写 [[NO_ANSWER: 对方的问题]]。问题要写完整，单独看也能懂，不要写姓名、电话等个人信息。这一行只给机器人主人看。打招呼、闲聊和资料里有答案时不要写。';
 
-const MARK = /[`*\\\s]*\[\\?\[\s*NO\\?[_ ]ANSWER\s*(?:[:：]([^\]]*))?(?:\\?\]){0,2}[`*]*/gi;
+const MARK = /\[\\?\[\s{0,3}NO\\?[_ ]ANSWER/i;
+const MARK_END = /\\?\]\\?\]/;
+/** 一行里最多处理这么多个标记，后面的整段去掉 */
+const MARKS_PER_LINE = 10;
+
+/** 去掉末尾包着标记的空白和 Markdown 符号；逐字检查，很长的空白也不会变慢 */
+function trimDecoration(text: string): string {
+  let end = text.length;
+  while (end > 0 && /[`*\\\s]/.test(text[end - 1])) end--;
+  return text.slice(0, end);
+}
 
 /** 去掉回答里的标记；question 为 null 表示没有标记，空字符串表示有标记但没写问题 */
 export function takeUnansweredMark(content: string): { content: string; question: string | null } {
-  let question: string | null = null;
-  const rest = content.replace(MARK, (_, text?: string) => {
-    question ||= (text ?? '').replace(/\\$/, '').replace(/\s+/g, ' ').trim();
-    return '';
+  if (!MARK.test(content)) return { content, question: null };
+  let question = '';
+  const lines = content.split('\n').map((line) => {
+    let kept = '';
+    let rest = line;
+    for (let i = 0; ; i++) {
+      const mark = MARK.exec(rest);
+      if (!mark) return kept + rest;
+      kept += trimDecoration(rest.slice(0, mark.index));
+      rest = rest.slice(mark.index + mark[0].length);
+      const end = MARK_END.exec(rest);
+      const text = end ? rest.slice(0, end.index) : rest;
+      question ||= text.replace(/^\s*[:：]/, '').replace(/\s+/g, ' ').trim();
+      if (!end || i === MARKS_PER_LINE) return kept;
+      rest = rest.slice(end.index + end[0].length).replace(/^[`*]{1,3}/, '');
+    }
   });
-  return question === null ? { content, question } : { content: rest.trim(), question };
+  return { content: lines.join('\n').trim(), question };
+}
+
+/** 模型只写了标记时发给对方的话 */
+export function unsureReply(question: string): string {
+  return /\p{Script=Han}/u.test(question) ? '这个问题我暂时不清楚。' : 'Sorry, I’m not sure about that.';
 }
 
 export async function recordUnanswered(botId: string, question: string): Promise<void> {
@@ -45,11 +72,14 @@ export async function recordUnanswered(botId: string, question: string): Promise
     }`,
     [botId, id, text, Date.now()],
   );
+  // 忽略的不清理，否则会重新出现
   const [oldest] = await db.query<{ last_at: number }>(
-    `SELECT last_at FROM bot_unanswered WHERE bot_id = ? ORDER BY last_at DESC LIMIT 1 OFFSET ${KEEP - 1}`,
+    `SELECT last_at FROM bot_unanswered WHERE bot_id = ? AND hidden = 0 ORDER BY last_at DESC LIMIT 1 OFFSET ${KEEP - 1}`,
     [botId],
   );
-  if (oldest) await db.execute('DELETE FROM bot_unanswered WHERE bot_id = ? AND last_at < ?', [botId, oldest.last_at]);
+  if (oldest) {
+    await db.execute('DELETE FROM bot_unanswered WHERE bot_id = ? AND hidden = 0 AND last_at < ?', [botId, oldest.last_at]);
+  }
 }
 
 /** 问得多的排前面 */
@@ -75,12 +105,13 @@ export async function answerUnanswered(
 ): Promise<boolean> {
   // 前后留空行，每个问答单独成块
   const entry = `问：${input.question}\n答：${input.answer}`;
-  const summary = (await listDocuments(botId)).findLast(
+  const target = (await listDocuments(botId)).findLast(
     (d) => d.name === name && d.chars + entry.length + 2 <= KNOWLEDGE_LIMITS.charsPerDocument,
   );
-  const previous = summary ? await getDocument(botId, summary.id) : null;
-  const content = previous ? `${previous.content}\n\n${entry}` : entry;
-  if (!(await saveDocument(botId, { name, content }, previous ?? undefined))) return false;
+  const saved = target
+    ? await appendToDocument(botId, target, `\n\n${entry}`)
+    : await saveDocument(botId, { name, content: entry });
+  if (!saved) return false;
   await db.execute('DELETE FROM bot_unanswered WHERE bot_id = ? AND id = ?', [botId, id]);
   return true;
 }

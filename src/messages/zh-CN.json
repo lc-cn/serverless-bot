@@ -75,7 +75,7 @@
       "answersName": "补充问答",
       "pageUrl": "请填写完整的网页地址，以 http:// 或 https:// 开头",
       "pageFailed": "打不开这个网页，请检查地址，或复制内容粘贴进来",
-      "pageBusy": "导入太频繁，请一分钟后再试"
+      "pageBusy": "现在导入的人太多或太频繁，请稍后再试"
     },
     "account": {
       "wrongPassword": "密码不对",

@@ -3,7 +3,7 @@ import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
 import { allowChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
-import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT } from '@/lib/bots/unanswered';
+import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getChatStore, storage } from '@/lib/persistence';
@@ -24,6 +24,14 @@ type SharedParams = Omit<LlmChatRequest, 'apiKey' | 'baseUrl' | 'model' | 'vendo
 
 /** 换说法只是为了查得更准，等太久就按原话查 */
 const SEARCH_TERMS_TIMEOUT_MS = 5_000;
+/** 太慢或给不出说法的模型，过一段时间再试，免得每条消息都白等 */
+const SEARCH_TERMS_RETRY_MS = 10 * 60_000;
+const searchTermsPaused = new Map<string, number>();
+
+function pauseSearchTerms(agentId: string): void {
+  if (searchTermsPaused.size >= 1_000) searchTermsPaused.clear();
+  searchTermsPaused.set(agentId, Date.now() + SEARCH_TERMS_RETRY_MS);
+}
 
 export type LlmToolRunner = (
   steps: Step[],
@@ -314,47 +322,61 @@ export async function executeLlmAgent(
     return targets;
   };
 
-  // 只给聊天里的提问查资料；要求输出 JSON 时不加标记
+  // 先占用这次回答的次数，用完时不再为它查资料
+  await takeFlowRequest('ai', context);
+
   let askedText = '';
+  /** 要求模型在答不上来时写标记；输出 JSON 时不要求 */
+  let marked = false;
   if (context.event.type === 'message') {
     askedText = messageTextFromMessageEvent(context.event as MessageEvent);
     // “那多少钱？”这样的追问要带上前一句才找得到资料
     const previous = history.findLast((m) => m.role === 'user')?.content ?? '';
     const findTerms = async (request: ChatMessage[]) => {
+      await takeFlowRequest('ai', context);
       const [target] = await buildExecutionTargets({
         messages: request,
         maxTokens: 300,
         stop: undefined,
+        reasoningEffort: undefined,
         thinkingBudgetTokens: undefined,
         jsonMode: false,
         tools: undefined,
         timeoutMs: SEARCH_TERMS_TIMEOUT_MS,
       });
-      return target ? (await executeLlmWithFallback([target])).result.content : '';
+      if (!target) return '';
+      try {
+        const { content } = (await executeLlmWithFallback([target])).result;
+        if (!content.trim()) pauseSearchTerms(agentId);
+        return content;
+      } catch (e) {
+        pauseSearchTerms(agentId);
+        throw e;
+      }
     };
+    // 微信只等 5 秒，不多花一次请求的时间
+    const skipTerms =
+      wechatMpPassiveReplyStorage.getStore()?.open || (searchTermsPaused.get(agentId) ?? 0) > Date.now();
     const knowledge = await knowledgePrompt(
       context.bot.id,
       `${previous}\n${askedText}`,
-      // 微信只等 5 秒，不多花一次请求的时间
-      wechatMpPassiveReplyStorage.getStore()?.open ? undefined : findTerms,
+      skipTerms ? undefined : findTerms,
     ).catch((e) => {
       console.warn('[llm_agent] load knowledge failed', e);
       return '';
     });
     if (knowledge) {
-      if (jsonMode) askedText = '';
-      const content = [systemContent.trim() && systemContent, knowledge, !jsonMode && UNANSWERED_PROMPT]
+      marked = !jsonMode;
+      const content = [systemContent.trim() && systemContent, knowledge, marked && UNANSWERED_PROMPT]
         .filter(Boolean)
         .join('\n\n');
       if (messages[0]?.role === 'system') messages[0] = { role: 'system', content };
       else messages.unshift({ role: 'system', content });
-    } else {
-      askedText = '';
     }
   }
 
   for (let round = 0; round < maxToolRounds; round++) {
-    await takeFlowRequest('ai', context);
+    if (round > 0) await takeFlowRequest('ai', context);
     const targets = await buildExecutionTargets();
     const { result } = await executeLlmWithFallback(targets, {
       retries: runtime.extra.retryCount ?? 0,
@@ -429,9 +451,10 @@ export async function executeLlmAgent(
     }
   }
 
-  if (askedText) {
+  if (marked) {
     const taken = takeUnansweredMark(lastContent);
     lastContent = taken.content;
+    if (taken.question !== null && !lastContent) lastContent = unsureReply(taken.question || askedText);
     // “试一试”里的提问不记
     if (taken.question !== null && context.event.platform !== 'sandbox') {
       await recordUnanswered(context.bot.id, taken.question || askedText).catch((e) =>

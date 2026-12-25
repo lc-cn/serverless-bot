@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
+import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { generateId } from '@/lib/shared/utils';
 import type { ChatMessage } from '@/llm/types';
 
@@ -64,6 +65,17 @@ export async function saveDocument(
   if (previous) await update(previous);
   else await deleteDocument(botId, id);
   return false;
+}
+
+/** 在末尾加一段。在一条语句里完成，同时加几段也不会丢；放不下时返回 false */
+export async function appendToDocument(botId: string, target: DocumentSummary, text: string): Promise<boolean> {
+  if (!(await withinLimits(botId, target.id, target.chars + text.length))) return false;
+  const { changes } = await db.execute(
+    `UPDATE bot_documents SET content = ${getSqlDialect() === 'mysql' ? 'CONCAT(content, ?)' : 'content || ?'},
+       chars = chars + ?, updated_at = ? WHERE id = ? AND bot_id = ? AND chars + ? <= ?`,
+    [text, text.length, Date.now(), target.id, botId, text.length, KNOWLEDGE_LIMITS.charsPerDocument],
+  );
+  return changes > 0;
 }
 
 export async function deleteDocument(botId: string, id: string): Promise<void> {
