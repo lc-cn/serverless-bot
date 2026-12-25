@@ -11,6 +11,8 @@ export async function executeHandleRequest(
     approve: boolean;
     remark?: string;
     reason?: string;
+    /** 没办成时算出错 */
+    strict?: boolean;
   };
 
   if (context.event.type !== 'request') {
@@ -28,6 +30,7 @@ export async function executeHandleRequest(
     success = await context.bot.handleGroupRequest(reqEvent.flag, config.approve, reason);
   }
 
+  if (config.strict && !success) throw new Error('handle_request failed: the bot may not be an admin of this group');
   return { type: 'handle_request', success, approved: config.approve };
 }
 
@@ -37,6 +40,7 @@ export async function executeRecallMessage(
 ): Promise<unknown> {
   const config = action.config as {
     messageId?: string;
+    strict?: boolean;
   };
 
   let messageId = config.messageId ? interpolate(config.messageId, context) : undefined;
@@ -49,7 +53,8 @@ export async function executeRecallMessage(
     throw new Error('Message ID not found');
   }
 
-  const success = await context.bot.recallMessage(messageId);
+  const success = await context.bot.recallMessage(messageId, context.event);
+  if (config.strict && !success) throw new Error('recall_message failed: the bot may not be an admin of this group');
 
   return { type: 'recall_message', success, messageId };
 }

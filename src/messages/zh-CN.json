@@ -1358,7 +1358,6 @@
       "needBot": "先添加一个机器人，再来设置定时消息",
       "bot": "用哪个机器人",
       "limit": {
-        "qq": "QQ 限制机器人主动发消息，超过平台给的次数会发不出去。",
         "wechat_mp": "公众号只能发给 48 小时内联系过你的人，并且需要「客服消息」权限。",
         "other": "这个平台可能限制机器人主动发消息。"
       },
@@ -1508,7 +1507,8 @@
       "log": "日志记录",
       "handle_request": "处理请求",
       "ask_human": "叫主人来回",
-      "ask_customer": "问几项资料"
+      "ask_customer": "问几项资料",
+      "customer_tag": "给客人贴标签"
     },
     "descriptions": {
       "send_message": "向用户或群组发送消息",
@@ -1535,7 +1535,8 @@
       "url_encode": "encodeURIComponent，拼查询参数或路径时常用",
       "url_decode": "decodeURIComponent，还原编码后的查询值",
       "ask_human": "会话标成要找主人，私聊里机器人先停下",
-      "ask_customer": "依次问客人几项资料，答完再往下走。在画布里使用"
+      "ask_customer": "依次问客人几项资料，答完再往下走。在画布里使用",
+      "customer_tag": "给客人贴上或去掉一个标签，也能看有没有这个标签。在画布里使用"
     }
   },
   "LlmAssetForms": {

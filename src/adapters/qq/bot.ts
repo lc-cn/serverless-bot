@@ -31,6 +31,8 @@ interface ReplyAddress {
   /** 单聊和群聊用新版接口，频道用旧版 */
   v2: boolean;
   id?: string;
+  /** 回复的不是消息，是加好友、被拉进群这样的事 */
+  eventId?: string;
   at: number;
 }
 
@@ -45,6 +47,12 @@ export const lastMessageKey = (botId: string, group: boolean, peerId: string) =>
 /** 单聊、群聊、频道和频道私信的发送地址各不相同；不能回复的事件返回 null */
 function replyAddress(event: BotEvent): ReplyAddress | null {
   const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
+  const { id: eventId } = (event.raw ?? {}) as { id?: string };
+  if (event.type === 'notice' && eventId) {
+    const at = { eventId, at: event.timestamp, v2: true };
+    if (t === 'FRIEND_ADD') return { ...at, path: `/v2/users/${event.sender.userId}/messages` };
+    if (t === 'GROUP_ADD_ROBOT') return { ...at, path: `/v2/groups/${event.groupId}/messages` };
+  }
   if (event.type !== 'message' || !t || !d?.id) return null;
   const base = { id: d.id, at: event.timestamp };
   if (t === 'C2C_MESSAGE_CREATE') {
@@ -62,6 +70,14 @@ function replyAddress(event: BotEvent): ReplyAddress | null {
   return null;
 }
 
+/** 对方很久没来过时按编号找地址：频道的编号全是数字，群的不是 */
+function addressOf({ type, groupId, userId }: SendTarget): ReplyAddress | null {
+  if (type === 'private') return userId ? { path: `/v2/users/${encodeURIComponent(userId)}/messages`, v2: true, at: 0 } : null;
+  if (!groupId) return null;
+  const channel = /^\d+$/.test(groupId);
+  return { path: `/${channel ? 'channels' : 'v2/groups'}/${encodeURIComponent(groupId)}/messages`, v2: !channel, at: 0 };
+}
+
 /** 官方没有写单条长度上限，按较保守的长度拆分 */
 const MAX_CONTENT = 2000;
 /** 单聊里一条消息最多回复 4 次，留一次给其他回复 */
@@ -74,6 +90,9 @@ function splitContent(content: string): string[] {
   while (parts.length > MAX_PARTS) parts = splitText(content, (max *= 2));
   return parts;
 }
+
+/** QQ 明确不收；超时这类说不准的可能已经发出去了 */
+const isRefused = (error: unknown) => /QQ API error: 4/.test(String(error));
 
 function nextMsgSeq(): number {
   return Math.floor(Math.random() * 1_000_000) + 1;
@@ -157,8 +176,9 @@ export class QQBot extends Bot {
         throw new Error(`QQ API error: ${response.status} ${errorText}`);
       }
 
-      const data = await response.json();
-      return data as T;
+      // 撤回这样的接口成功时没有内容
+      const text = await response.text();
+      return (text ? JSON.parse(text) : {}) as T;
     } catch (error) {
       console.error('[QQBot] API call failed', { method, path: pathForLog(path), error });
       throw error;
@@ -206,7 +226,7 @@ export class QQBot extends Bot {
     return { msg_type: 7, media: { file_info } };
   }
 
-  private async sendAsReply({ path, v2, id }: ReplyAddress, message: Message): Promise<SendResult> {
+  private async sendAsReply({ path, v2, id, eventId }: ReplyAddress, message: Message): Promise<SendResult> {
     const content = this.toContent(message);
     const { image } = extrasOf(message);
     if (!content && !image) return { success: false, error: '没有可发送的文字内容' };
@@ -221,18 +241,24 @@ export class QQBot extends Bot {
       }
       let messageId: string | undefined;
       for (const [i, part] of splitContent(content).entries()) {
-        const send = (extra: Record<string, unknown> | null) =>
+        const post = (extra: Record<string, unknown> | null, about: Record<string, unknown>) =>
           this.callApi<{ id?: string }>('POST', path, {
             ...(part ? { content: part } : {}),
-            msg_id: id,
+            ...about,
             // 同一条消息回复多次时序号不能重复
             ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
             ...extra,
           });
+        const send = (extra: Record<string, unknown> | null) =>
+          post(extra, { msg_id: id, event_id: eventId }).catch((error) => {
+            // 一条消息只能回复几次，用完了就当主动消息发
+            if (!(id || eventId) || !isRefused(error)) throw error;
+            return post(extra, {});
+          });
         const result = await (i === 0 && picture
           ? send(picture).catch((error) => {
               // QQ 不收这张图片时只发文字；超时的可能已经发出去了，不再发
-              if (!part || !/QQ API error: 4/.test(String(error))) throw error;
+              if (!part || !isRefused(error)) throw error;
               return send(null);
             })
           : send(null));
@@ -256,54 +282,10 @@ export class QQBot extends Bot {
             .get<ReplyAddress>(lastMessageKey(this.id, target.type === 'group', peerId))
             .catch(() => null)
         : null;
-      if (last) {
-        const fresh = Date.now() - last.at < (last.v2 ? REPLY_MS : CHANNEL_REPLY_MS);
-        return this.sendAsReply(fresh ? last : { ...last, id: undefined }, message);
-      }
-
-      const content = this.toContent(message);
-
-      if (!content) {
-        return { success: false, error: 'No text content' };
-      }
-
-      // 构造消息体
-      const msgBody: Record<string, unknown> = {
-        content,
-        msg_type: 0, // 文本消息
-      };
-
-      // 如果有 msg_id（被动消息），则加上
-      // 通过 groupId 传递额外信息：格式 "groupId:msgId:eventId"
-      const parts = target.groupId?.split(':') || [];
-      const actualGroupId = parts[0];
-      const msgId = parts[1];
-      const eventId = parts[2];
-      
-      if (msgId) {
-        msgBody.msg_id = msgId;
-        msgBody.msg_seq = nextMsgSeq();
-      }
-      if (eventId) {
-        msgBody.event_id = eventId;
-      }
-
-      let result: any;
-
-      if (target.type === 'private') {
-        // 单聊：/v2/users/{openid}/messages
-        result = await this.callApi<any>('POST', `/v2/users/${target.userId}/messages`, msgBody);
-      } else if (target.type === 'group') {
-        // 群聊：/v2/groups/{group_openid}/messages
-        result = await this.callApi<any>('POST', `/v2/groups/${actualGroupId}/messages`, msgBody);
-      } else if ((target as any).type === 'channel') {
-        // 频道子频道：/channels/{channel_id}/messages
-        result = await this.callApi<any>('POST', `/channels/${actualGroupId}/messages`, msgBody);
-      } else {
-        return { success: false, error: 'Invalid target type' };
-      }
-
-      return { success: true, messageId: result?.id };
+      const to = last ?? addressOf(target);
+      if (!to) return { success: false, error: 'Invalid target' };
+      const fresh = Date.now() - to.at < (to.v2 ? REPLY_MS : CHANNEL_REPLY_MS);
+      return await this.sendAsReply(fresh ? to : { ...to, id: undefined, eventId: undefined }, message);
     } catch (error) {
       return { success: false, error: String(error) };
     }
@@ -366,21 +348,34 @@ export class QQBot extends Bot {
     return true;
   }
 
+  /** flag 是“群编号:申请人编号:申请编号”。机器人要是群管理员 */
   async handleGroupRequest(flag: string, approve: boolean, reason?: string): Promise<boolean> {
-    // QQ 机器人不支持群请求处理
-    return true;
+    const [group, member, ...request] = flag.split(':');
+    return this.succeeds('POST', `/v2/groups/${encodeURIComponent(group)}/approval_join_request/${encodeURIComponent(member)}`, {
+      op: approve ? 'approve' : 'decline',
+      join_request_id: request.join(':') || undefined,
+      ...(!approve && reason ? { reject_reason: reason } : {}),
+    });
   }
 
-  async recallMessage(messageId: string, channelId?: string): Promise<boolean> {
-    // 撤回消息需要 channel_id
-    if (!channelId) return false;
-    try {
-      // 频道消息撤回
-      await this.callApi<any>('DELETE', `/channels/${channelId}/messages/${messageId}?hidetip=false`);
-      return true;
-    } catch {
-      return false;
-    }
+  /** 机器人是群管理员时能撤回两分钟内的消息 */
+  async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
+    const to = event && replyAddress(event);
+    return to ? this.succeeds('DELETE', `${to.path}/${encodeURIComponent(messageId)}`) : false;
+  }
+
+  /** 冲着机器人来的：@ 它的消息，或者群里全部消息中 @ 了它的 */
+  async isAddressed(event: BotEvent): Promise<boolean> {
+    const { t, d } = (event.raw ?? {}) as { t?: string; d?: { mentions?: { is_you?: boolean }[] } };
+    return t !== 'GROUP_MESSAGE_CREATE' || Boolean(d?.mentions?.some((m) => m.is_you));
+  }
+
+  private succeeds(method: string, path: string, body?: unknown): Promise<boolean> {
+    return this.callApi(method, path, body).then(() => true, () => false);
+  }
+
+  isGreeting(event: BotEvent): boolean {
+    return (event.raw as { t?: string } | undefined)?.t === 'FRIEND_ADD';
   }
 
   async getLoginInfo(): Promise<{ userId: string; nickname: string }> {

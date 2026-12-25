@@ -180,11 +180,11 @@ export async function executeForwardMessage(
   const msgEvent = context.event as MessageEvent;
   const targetId = interpolate(config.targetId, context);
 
-  const sendResult = await context.bot.sendMessage(
+  const sendResult = await context.bot.forward(
     config.targetType === 'group'
       ? { type: 'group', groupId: targetId }
       : { type: 'private', userId: targetId },
-    msgEvent.content
+    msgEvent
   );
 
   if (!sendResult.success) {

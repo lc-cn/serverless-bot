@@ -175,7 +175,7 @@ export function compileCanvas(canvas: CompilableCanvas): { trigger: Trigger; job
     permission: { allowRoles: ['normal', 'admin', 'owner'], allowEnvironments: onMessage ? environments(where) : ['group'] },
     scope: {
       adapter: { allowBotIds: [canvas.botId] },
-      ...(onMessage ? {} : { event: { allowSubTypes: ['group_member_increase'] } }),
+      ...(onMessage ? {} : { event: { allowHappenings: ['join'] } }),
     },
   };
   const job = compileJob(canvas);

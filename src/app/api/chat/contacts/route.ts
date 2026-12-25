@@ -5,6 +5,7 @@ import { storage } from '@/lib/persistence';
 import { type NoticeEvent } from '@/types';
 import { getChatStore, type ContactRecord } from '@/lib/persistence';
 import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
+import { privatePeers } from '@/lib/persistence/chat-store';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
@@ -55,7 +56,10 @@ export async function GET(req: NextRequest) {
     }
 
     // 回退到存储（PG 优先，KV 兜底）
-    const contacts = await store.listContacts({ platform, botId, groupId: groupId || undefined });
+    const all = await store.listContacts({ platform, botId, groupId: groupId || undefined });
+    // QQ 群里的人和私聊的人编号不同，没私聊过就发不到
+    const reachable = platform === 'qq' && !groupId ? await privatePeers(botId) : null;
+    const contacts = reachable ? all.filter((c) => reachable.has(c.id)) : all;
 
     return NextResponse.json({ contacts: await named(contacts) });
   } catch (error) {
