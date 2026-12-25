@@ -98,7 +98,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
         {event === 'message' ? (
           <Input className="min-w-0 flex-1" aria-label={t('tryText')} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         ) : null}
-        <Button type="submit" className="h-auto self-stretch" variant="outline" className={event === 'message' ? undefined : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
+        <Button type="submit" variant="outline" className={event === 'message' ? 'h-auto self-stretch' : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
           {t(event === 'message' ? 'send' : 'begin')}
         </Button>
       </form>
