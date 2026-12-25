@@ -48,6 +48,10 @@ it('出错的说明里没有原文，留下原因、状态码和调用位置', (
   expect(errorForLog(parse)).toMatch(/^SyntaxError: Unexpected token/);
   expect(errorForLog(parse)).toContain('log-privacy.test.ts');
   expect(errorForLog(parse)).not.toContain('秘密');
+  const echoed = errorForLog(new Error("flow f-1: Job 'n' failed: Step 's' failed: HTTP 500: x\n    at 我的秘密:1:2\nok"));
+  expect(echoed).toMatch(/^Error: flow f-1: Job 'n' failed: Step 's' failed: HTTP 500\n/);
+  expect(echoed).toContain('log-privacy.test.ts');
+  expect(echoed).not.toContain('秘密');
   expect(errorForLog('HTTP 502: 我的秘密')).toBe('HTTP 502');
   expect(errorForLog('QQ API error: 400 {"message":"oABC"}')).toBe('QQ API error: 400');
   for (const said of ['秘密 HTTP 200', '秘密 error: 400 x', `it's "秘密" HTTP 200`, '秘密'.repeat(500)]) {

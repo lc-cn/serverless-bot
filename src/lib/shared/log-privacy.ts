@@ -29,7 +29,7 @@ export const pathForLog = (path: string): string =>
  * 原文里什么都可能有，所以从第一个引号或状态码起整段去掉，不去找它在哪里结束；开头的任务和步骤名是自己起的，留下。
  */
 const reasonForLog = (reason: string): string => {
-  const names = /^(?:(?:Flow|Job|Step) (?:'[^'\n]*' )?failed: )*/.exec(reason)![0];
+  const names = /^(?:flow [\w-]+: )?(?:(?:Flow|Job|Step) (?:'[^'\n]*' )?failed: )*/.exec(reason)![0];
   const rest = reason.slice(names.length);
   const at = /\b(?:HTTP|error:) \d{3}\b|["'`]/.exec(rest);
   if (!at) return reason;
@@ -41,8 +41,11 @@ const reasonForLog = (reason: string): string => {
 export function errorForLog(error: unknown): string | undefined {
   if (error === undefined || error === null) return undefined;
   if (!(error instanceof Error)) return reasonForLog(String(error));
-  const frames = (error.stack ?? '').split('\n').filter((line) => /^\s+at .*(:\d+:\d+|<anonymous>|native)\)?$/.test(line));
-  return [`${error.name}: ${reasonForLog(error.message)}`, ...frames].join('\n');
+  // 堆栈开头就是整段说明，先按原样去掉；对不上就不留堆栈，免得把说明里的行当成调用位置
+  const stack = error.stack ?? '';
+  const at = stack.indexOf(error.message);
+  const frames = at < 0 ? '' : stack.slice(at + error.message.length);
+  return `${error.name}: ${reasonForLog(error.message)}${frames}`;
 }
 
 /** 改写错误的说明，保留类型、错误码和调用位置 */
