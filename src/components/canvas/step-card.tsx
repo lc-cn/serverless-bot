@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import {
   BaseEdge,
@@ -74,7 +75,7 @@ function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClo
     const at = items.indexOf(document.activeElement as HTMLButtonElement) + (e.key === 'ArrowDown' ? 1 : -1);
     items.at(at % items.length)?.focus();
   };
-  return (
+  const menu = (
     <div
       ref={box}
       role="menu"
@@ -108,6 +109,8 @@ function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClo
       ))}
     </div>
   );
+  // 画布会缩放，手机上从屏幕底部弹出的菜单要放到它外面
+  return phone ? createPortal(menu, document.body) : menu;
 }
 
 export function AddStep({ from, out }: { from: string; out: Out }) {

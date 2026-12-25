@@ -4,6 +4,7 @@ import type { JobResult } from '@/core/flow';
 import { getUserPermissions, storage } from '@/lib/persistence';
 import { userCanAccessBot } from '@/lib/auth/permissions';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
+import { TIMED_EVENT_PREFIX } from '@/lib/bots/chatter-limit';
 import { getBotSettings, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bot-settings';
 import { Matcher } from '@/core/flow/matcher';
 import { toMatch } from '@/lib/bots/match-words';
@@ -24,7 +25,7 @@ const targetOf = ({ type, id }: Recipient): SendTarget =>
 function timedEvent(platform: string, botId: string, to: Recipient): MessageEvent {
   const group = to.type === 'group';
   return {
-    id: `canvas:${randomUUID()}`,
+    id: `${TIMED_EVENT_PREFIX}${randomUUID()}`,
     messageId: '',
     type: 'message',
     subType: to.type,
@@ -111,12 +112,13 @@ export async function tryCanvas(input: {
   const { graph, bot: config, text, name } = input;
   const { event: when, words, to } = startOf(graph).data;
   const base = { id: `try:${randomUUID()}`, platform: 'sandbox', botId: config.id, timestamp: Date.now(), raw: {} };
-  const sender = { userId: config.ownerId, nickname: name, role: 'normal' as const };
+  // web 不对应任何会话：每次试都从头开始，也不写进聊天记录
+  const sender = { userId: 'web', nickname: name, role: 'normal' as const };
   const event: MessageEvent | NoticeEvent =
     when === 'join'
       ? { ...base, type: 'notice', subType: 'group_member_increase', sender, groupId: 'try' }
       : when === 'time'
-        ? timedEvent('sandbox', config.id, to)
+        ? { ...timedEvent('sandbox', config.id, to), subType: 'private', groupId: undefined, sender }
         : { ...base, type: 'message', subType: 'private', messageId: base.id, sender, content: [{ type: 'text', data: { text } }], rawContent: text };
   if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [] };
 

@@ -56,6 +56,7 @@ const arrange = ({ nodes, links }: Picture): Picture => {
   const placed = new Map(tidy(toGraph({ nodes, links }).nodes, links).map((n) => [n.id, n]));
   return { nodes: nodes.map((n) => ({ ...n, position: { x: placed.get(n.id)!.x, y: placed.get(n.id)!.y } })), links };
 };
+const unselected = (list: CardNodeType[]) => list.map((n) => ({ ...n, selected: false }));
 const firstNext = (links: CanvasLink[], id: string) => nextOf(links, id, 'out') ?? nextOf(links, id, 'no') ?? nextOf(links, id, 'yes');
 
 function Editor({
@@ -118,6 +119,29 @@ function Editor({
   const connected = useMemo(() => reach(links, start.id), [links, start.id]);
   const dirty = !library && (!saved || saved.name !== name.trim() || JSON.stringify(saved.graph) !== JSON.stringify(graph));
 
+  // 浏览器的后退不会触发 beforeunload：有修改时多放一层记录，退到这一层先问要不要保存
+  const layered = useRef(false);
+  const unsaved = useRef(dirty);
+  useEffect(() => {
+    unsaved.current = dirty;
+    if (!dirty || layered.current) return;
+    layered.current = true;
+    window.history.pushState(window.history.state, '');
+  }, [dirty]);
+  useEffect(() => {
+    const back = () => {
+      if (!layered.current) return;
+      if (unsaved.current) {
+        window.history.pushState(window.history.state, '');
+        setLeaving(true);
+      } else {
+        layered.current = false;
+        window.history.back();
+      }
+    };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -168,7 +192,7 @@ function Editor({
     const now = latest.current;
     setTo((list) => [...list, now]);
     setFrom(from.slice(0, -1));
-    setPicture(to);
+    setPicture({ ...to, nodes: unselected(to.nodes) });
     setRun(null);
     setSelected(null);
     editing.current = null;
@@ -210,7 +234,6 @@ function Editor({
     setSelected(id);
     reveal();
   };
-  const unselected = (list: CardNodeType[]) => list.map((n) => ({ ...n, selected: false }));
   /** 接在 from 的这个出口后面，原来的下一步顺延 */
   const insert = (from: string, out: Out, kind: StepKind) => {
     const node = added(kind);
@@ -282,16 +305,34 @@ function Editor({
     show(node.id);
   };
 
+  /** 键盘上按回车打开选中的步骤，按 Esc 收起并回到它上面 */
+  const pressed = (e: React.KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    const node = target.classList.contains('react-flow__node') ? target.dataset.id : undefined;
+    if (node && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      e.stopPropagation();
+      select(node);
+      setTimeout(() => {
+        const panels = canvas.current?.querySelectorAll('.react-flow__node-toolbar');
+        const panel = [...(panels ?? [])].at(-1);
+        panel?.querySelector<HTMLElement>('input,textarea,button')?.focus();
+      }, 100);
+    } else if (e.key === 'Escape' && selected && (node || target.closest('.react-flow__node-toolbar')) && target.ariaExpanded !== 'true') {
+      e.stopPropagation();
+      const id = selected;
+      select(null);
+      canvas.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.focus();
+    }
+  };
+
   const open = (template: Template) => {
     setPicture(toPicture(template.graph));
-    if (!saved) setName(template.name);
+    // 自己改过的名称留着
+    if (!saved && [blank, ...templates].some((x) => x.name === name)) setName(template.name);
     setSample(template.sample || t('sample'));
-    // 已经保存过的流程换成能力库里的，可以撤销回来
-    if (saved) remember();
-    else {
-      setPast([]);
-      setFuture([]);
-    }
+    // 换掉已经有内容的图时，可以撤销回来
+    if (nodes.length > 1 || past.length > 0) remember();
     setRun(null);
     setTrying(false);
     setSelected(null);
@@ -319,7 +360,8 @@ function Editor({
     if (!result) return false;
     const { id } = result.canvas;
     setSaved({ id, ...body });
-    setName(body.name);
+    // 保存时又改了名称的，不盖掉
+    setName((now) => (now === name ? body.name : now));
     // 地址换成这个流程自己的，刷新后还在这里
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
     toast.success(t(enabled ? (saved?.enabled ? 'saved' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
@@ -413,7 +455,7 @@ function Editor({
 
         <div className="relative min-h-0 flex-1">
           {view === 'canvas' ? (
-            <div ref={canvas} className="bot-canvas absolute inset-0 isolate" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+            <div ref={canvas} className="bot-canvas absolute inset-0 isolate" onKeyDownCapture={pressed} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
               <ReactFlow
                 nodes={nodes}
                 edges={edges}

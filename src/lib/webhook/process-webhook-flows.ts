@@ -119,8 +119,14 @@ async function isPaused(event: BotEvent): Promise<boolean> {
 
 const isChatterLimited = (r: FlowExecutionResult) => r.rateLimited === 'chatter';
 
+const ACTIONS = ['send_message', 'random_reply', 'call_api'];
+
 const isAiAnswer = ({ success, data }: StepResult) =>
   success && (data as { type?: string } | undefined)?.type === 'llm_agent';
+
+/** 已经发出过消息或请求过外部网址 */
+const hasActed = (r: FlowExecutionResult) =>
+  r.jobs.some((j) => j.steps.some(({ success, data }) => success && ACTIONS.includes((data as { type?: string } | undefined)?.type ?? '')));
 
 /** 自动回复出错时告诉对方和主人；恢复正常后清除提醒。这里出错不影响已经完成的回复 */
 async function followUp(params: {
@@ -241,6 +247,8 @@ export async function runWebhookFlowPipeline(params: {
         triggers: [...saved.triggers, ...canvases.triggers],
       };
       results = await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
+      const ofCanvas = new Set(canvases.flows.map((f) => f.id));
+      results = results.map((r) => (ofCanvas.has(r.flowId) && hasActed(r) ? { ...r, noRetry: true } : r));
       answered = replied;
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';

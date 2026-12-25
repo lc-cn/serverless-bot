@@ -188,6 +188,9 @@ describe('试一试', () => {
     expect((await run(g, '营业到几点')).body).toMatchObject({ path: ['n1', 'n4'], sent: [{ text: 'AI 的回答' }] });
     expect(state.chats[0].messages[0].content).toContain('你是客服');
     expect(state.chats[0].messages.at(-1)!.content).toContain('营业到几点');
+    // 每次试都从头开始，不带上一次的对话
+    await run(g, '还有呢');
+    expect(state.chats[1].messages).toHaveLength(state.chats[0].messages.length);
   });
 
   it('把原话交给自己的网址，用返回的文字回复；出错时说明停在哪一步', async () => {
@@ -197,7 +200,7 @@ describe('试一试', () => {
       matched: true, path: ['n1', 'n2', 'n3'],
       sent: [{ text: '已发货 "明天" ${到}', elsewhere: false }, { text: '还有别的吗', elsewhere: false }],
     });
-    expect(JSON.parse(state.calls[0].body)).toEqual({ text, name: '小李', userId: 'alice', groupId: '' });
+    expect(JSON.parse(state.calls[0].body)).toEqual({ text, name: '小李', userId: 'web', groupId: '' });
     const broken = (await run(g('https://shop.test/broken'), '订单')).body;
     expect(broken).toMatchObject({ path: ['n1', 'n2'], sent: [] });
     expect(broken.error).toContain('500');
@@ -288,6 +291,43 @@ describe('保存和运行', () => {
     await patch(body.canvas.id, { graph: at('10:00') });
     expect((await runDueCanvases()).ran).toEqual([]);
     await remove(body.canvas.id);
+  });
+
+  it('到点让 AI 写的内容不占用每个人每天的提问次数', async () => {
+    const { saveBotSettings, getBotSettings } = await import('@/lib/bots/bot-settings');
+    const old = await getBotSettings('alice-telegram');
+    await saveBotSettings('alice-telegram', { ...old, aiDailyLimit: 1 });
+    const { body } = await create({ graph: graph([start({ event: 'time', to }), { kind: 'ai', prompt: '早安', modelId: model }], 'n0 n1') });
+    const { runDueCanvases } = await import('@/lib/canvas/run');
+    for (let i = 0; i < 2; i++) {
+      await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [Date.now() - 25 * 3600_000, body.canvas.id]);
+      expect(await runDueCanvases()).toMatchObject({ ran: [body.canvas.id], errors: [] });
+    }
+    await saveBotSettings('alice-telegram', old);
+    await remove(body.canvas.id);
+  });
+
+  it('已经发过消息的画布出错后不重试，免得重复发送；还没发过的照常重试', async () => {
+    const { runWebhookFlowPipeline } = await import('@/lib/webhook/process-webhook-flows');
+    const { isFailedFlowResult } = await import('@/core/flow/flow-run-policy');
+    const { TelegramBot } = await import('@/adapters/telegram/bot');
+    const bot = new TelegramBot((await data.getBot('alice-telegram'))!);
+    const broken: NodeData = { kind: 'fetch', url: 'https://shop.test/broken' };
+    const failed = async (g: Graph) => {
+      const { body } = await create({ graph: g });
+      const id = crypto.randomUUID();
+      const event = {
+        id, messageId: id, type: 'message' as const, subType: 'private' as const, platform: 'telegram', botId: bot.id, timestamp: Date.now(),
+        sender: { userId: '7', nickname: '小明', role: 'normal' as const }, content: [{ type: 'text' as const, data: { text: '查单' } }], rawContent: '查单', raw: {},
+      };
+      const results = await runWebhookFlowPipeline({ platform: 'telegram', botId: bot.id, event, bot, traceId: id });
+      await remove(body.canvas.id);
+      const result = results.find((r) => r.flowId === body.canvas.id)!;
+      expect(result.error).toBeTruthy();
+      return isFailedFlowResult(result);
+    };
+    expect(await failed(graph([start({ words: ['查单'] }), reply('稍等'), broken], 'n0 n1', 'n1 n2'))).toBe(false);
+    expect(await failed(graph([start({ words: ['查单'] }), broken], 'n0 n1'))).toBe(true);
   });
 
   it('和流程共用数量上限；没有执行数据库迁移时原来的回复照常', async () => {
