@@ -3,6 +3,8 @@ import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
 import { allowChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
+import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT } from '@/lib/bots/unanswered';
+import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getChatStore, storage } from '@/lib/persistence';
 import { getConfiguredModelRuntimeSource } from '@/lib/persistence/data';
@@ -17,6 +19,11 @@ import { isManagedModelRef } from '@/lib/billing/managed-llm-settings';
 import type { JobContext } from '../types';
 import { FlowRateError, takeFlowRequest } from '../flow-rate';
 import { interpolate } from '../step-template';
+
+type SharedParams = Omit<LlmChatRequest, 'apiKey' | 'baseUrl' | 'model' | 'vendorHttp'>;
+
+/** 换说法只是为了查得更准，等太久就按原话查 */
+const SEARCH_TERMS_TIMEOUT_MS = 5_000;
 
 export type LlmToolRunner = (
   steps: Step[],
@@ -180,20 +187,7 @@ export async function executeLlmAgent(
     }
   }
 
-  if (context.event.type === 'message') {
-    // “那多少钱？”这样的追问要带上前一句才找得到资料
-    const previous = messages.findLast((m) => m.role === 'user')?.content ?? '';
-    const question = `${previous}\n${messageTextFromMessageEvent(context.event as MessageEvent)}`;
-    const knowledge = await knowledgePrompt(context.bot.id, question).catch((e) => {
-      console.warn('[llm_agent] load knowledge failed', e);
-      return '';
-    });
-    if (knowledge) {
-      if (messages[0]?.role === 'system') messages[0] = { role: 'system', content: `${systemContent}\n\n${knowledge}` };
-      else messages.unshift({ role: 'system', content: knowledge });
-    }
-  }
-
+  const history = messages.slice();
   messages.push({ role: 'user', content: userContent || '(empty user prompt)' });
 
   let tools: unknown[] | undefined;
@@ -226,13 +220,13 @@ export async function executeLlmAgent(
   let lastContent = '';
   let usedTools = false;
 
-  const buildExecutionTargets = async (): Promise<LlmExecutionTarget[]> => {
+  const buildExecutionTargets = async (overrides: Partial<SharedParams> = {}): Promise<LlmExecutionTarget[]> => {
     const modelRefs = [
       runtime.configuredModelId,
       ...(runtime.extra.fallbackModelIds ?? []).filter((id) => id && id !== runtime.configuredModelId),
     ];
 
-    const sharedParams: Omit<LlmChatRequest, 'apiKey' | 'baseUrl' | 'model' | 'vendorHttp'> = {
+    const sharedParams: SharedParams = {
       messages,
       temperature,
       topP: runtime.extra.topP,
@@ -248,6 +242,7 @@ export async function executeLlmAgent(
       jsonMode,
       tools: hasTools ? tools : undefined,
       timeoutMs,
+      ...overrides,
     };
 
     const targets: LlmExecutionTarget[] = [];
@@ -318,6 +313,45 @@ export async function executeLlmAgent(
 
     return targets;
   };
+
+  // 只给聊天里的提问查资料；要求输出 JSON 时不加标记
+  let askedText = '';
+  if (context.event.type === 'message') {
+    askedText = messageTextFromMessageEvent(context.event as MessageEvent);
+    // “那多少钱？”这样的追问要带上前一句才找得到资料
+    const previous = history.findLast((m) => m.role === 'user')?.content ?? '';
+    const findTerms = async (request: ChatMessage[]) => {
+      const [target] = await buildExecutionTargets({
+        messages: request,
+        maxTokens: 300,
+        stop: undefined,
+        thinkingBudgetTokens: undefined,
+        jsonMode: false,
+        tools: undefined,
+        timeoutMs: SEARCH_TERMS_TIMEOUT_MS,
+      });
+      return target ? (await executeLlmWithFallback([target])).result.content : '';
+    };
+    const knowledge = await knowledgePrompt(
+      context.bot.id,
+      `${previous}\n${askedText}`,
+      // 微信只等 5 秒，不多花一次请求的时间
+      wechatMpPassiveReplyStorage.getStore()?.open ? undefined : findTerms,
+    ).catch((e) => {
+      console.warn('[llm_agent] load knowledge failed', e);
+      return '';
+    });
+    if (knowledge) {
+      if (jsonMode) askedText = '';
+      const content = [systemContent.trim() && systemContent, knowledge, !jsonMode && UNANSWERED_PROMPT]
+        .filter(Boolean)
+        .join('\n\n');
+      if (messages[0]?.role === 'system') messages[0] = { role: 'system', content };
+      else messages.unshift({ role: 'system', content });
+    } else {
+      askedText = '';
+    }
+  }
 
   for (let round = 0; round < maxToolRounds; round++) {
     await takeFlowRequest('ai', context);
@@ -392,6 +426,17 @@ export async function executeLlmAgent(
         });
       }
       messages.push({ role: 'tool', tool_call_id: tc.id, content: payload });
+    }
+  }
+
+  if (askedText) {
+    const taken = takeUnansweredMark(lastContent);
+    lastContent = taken.content;
+    // “试一试”里的提问不记
+    if (taken.question !== null && context.event.platform !== 'sandbox') {
+      await recordUnanswered(context.bot.id, taken.question || askedText).catch((e) =>
+        console.warn('[llm_agent] record unanswered failed', e),
+      );
     }
   }
 

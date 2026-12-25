@@ -57,6 +57,11 @@ export async function allowRegistration(headers: Headers): Promise<boolean> {
   ]);
 }
 
+/** 从网页导入资料 */
+export async function allowPageImport(userId: string): Promise<boolean> {
+  return hit([{ name: 'page-import', subject: userId, limit: 20, windowSec: 60 }]);
+}
+
 export type FlowRequestKind = 'api' | 'ai' | 'bot';
 
 /** 流程向外发的请求，按机器人归属的用户计数 */
