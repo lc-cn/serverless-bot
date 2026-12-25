@@ -166,6 +166,11 @@ export abstract class Bot {
   /** 一条事件的所有流程都运行完后调用，供平台收尾（如结束“正在思考”的提示） */
   async finishEvent(_event: BotEvent): Promise<void> {}
 
+  /** AI 想答案的时候，让对方看到“正在输入”。返回的函数用来停下 */
+  startTyping(_event: BotEvent): () => void {
+    return () => undefined;
+  }
+
   /** 取收到的图片，data 是图片消息段的内容。返回 null 时直接用里面的 url */
   async openImage(_data: Record<string, unknown>, _signal: AbortSignal): Promise<Response | null> {
     return null;

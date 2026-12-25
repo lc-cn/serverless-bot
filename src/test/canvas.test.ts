@@ -283,7 +283,7 @@ describe('保存和运行', () => {
       message: { message_id: 1, date: 1, chat: { id: -7, type: 'supergroup', title: '群' }, from: { id: 1, first_name: 'A' }, new_chat_members: [{ id: 8, first_name: '小王', is_bot: false }] },
     }, {});
     await runWebhookFlowPipeline({ platform: 'telegram', botId: 'alice-telegram', event: event!, bot, traceId: 't' });
-    expect(state.sent).toEqual([{ target: { type: 'group', groupId: '-7' }, text: '欢迎 小王' }]);
+    expect(state.sent).toMatchObject([{ target: { type: 'group', groupId: '-7' }, text: '欢迎 小王' }]);
     await remove(body.canvas.id);
   });
 

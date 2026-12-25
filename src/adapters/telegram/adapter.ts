@@ -8,6 +8,7 @@ import {
   MessageEvent,
   NoticeEvent,
   Message,
+  MessageSegment,
   UserRole,
 } from '@/types';
 import { rejectMissingSecret, secretEquals } from '@/lib/webhook/verify-secret';
@@ -179,7 +180,7 @@ export class TelegramAdapter extends Adapter {
     };
   }
 
-  private parseMessageEvent(botId: string, eventId: string, message: TelegramMessage): MessageEvent {
+  private parseMessageEvent(botId: string, eventId: string, message: TelegramMessage): MessageEvent | null {
     const isGroup =
       message.chat.type === 'group' ||
       message.chat.type === 'supergroup' ||
@@ -188,11 +189,12 @@ export class TelegramAdapter extends Adapter {
     const content: Message = [];
     const rawTextParts: string[] = [];
 
-    if (message.reply_to_message?.message_id != null) {
-      content.push({
-        type: 'reply',
-        data: { messageId: String(message.reply_to_message.message_id) },
-      });
+    // 话题里没引用任何消息时，平台也会写成引用了“创建话题”那条
+    const quoted = message.reply_to_message?.forum_topic_created ? undefined : message.reply_to_message;
+    if (quoted) {
+      const text = message.quote?.text || quoted.text || quoted.caption;
+      content.push({ type: 'reply', data: { messageId: String(quoted.message_id), ...(text ? { text } : {}) } });
+      if (quoted.photo?.length) content.push(imageOf(quoted.photo, true));
     }
 
     if (message.text) {
@@ -205,20 +207,15 @@ export class TelegramAdapter extends Adapter {
     }
 
     if (message.photo?.length) {
-      const largestPhoto = message.photo[message.photo.length - 1];
-      content.push({
-        type: 'image',
-        data: {
-          url: '',
-          file: largestPhoto.file_id,
-          // 给模型看的不用原图，1280 以内足够看清文字
-          preview: message.photo.findLast((p) => Math.max(p.width, p.height) <= 1280)?.file_id,
-        },
-      });
+      content.push(imageOf(message.photo));
       if (!message.caption && !message.text) rawTextParts.push('[图片]');
     }
 
-    if (message.document) {
+    // 动图多半是拿来表达心情的，和贴纸一样处理；平台同时会把它写成文件
+    if (message.animation) {
+      content.push({ type: 'face', data: { file_id: message.animation.file_id, kind: 'animation' } });
+      if (!message.caption) rawTextParts.push('[贴纸动图]');
+    } else if (message.document) {
       content.push({
         type: 'file',
         data: {
@@ -234,7 +231,7 @@ export class TelegramAdapter extends Adapter {
     if (message.voice) {
       content.push({
         type: 'audio',
-        data: { file_id: message.voice.file_id, duration: message.voice.duration },
+        data: { file_id: message.voice.file_id, kind: 'voice', duration: message.voice.duration },
       });
       if (!message.text && !message.caption) rawTextParts.push('[语音]');
     }
@@ -281,6 +278,14 @@ export class TelegramAdapter extends Adapter {
         rawTextParts.push(message.sticker.emoji ? `[贴纸${message.sticker.emoji}]` : '[贴纸]');
       }
     }
+
+    const other = otherContent(message);
+    if (other) {
+      content.push(other.segment);
+      rawTextParts.push(other.text);
+    }
+    // 置顶、改群名、建话题这类通知也是消息，里面没有人说话
+    if (rawTextParts.length === 0) return null;
 
     const role: UserRole = 'normal';
     const from = message.from ?? message.sender_chat;
@@ -332,6 +337,52 @@ export class TelegramAdapter extends Adapter {
   }
 }
 
+function imageOf(photo: TelegramPhotoSize[], quoted = false): MessageSegment {
+  return {
+    type: 'image',
+    data: {
+      url: '',
+      file: photo[photo.length - 1].file_id,
+      // 给模型看的不用原图，1280 以内足够看清文字
+      preview: photo.findLast((p) => Math.max(p.width, p.height) <= 1280)?.file_id,
+      ...(quoted ? { quoted } : {}),
+    },
+  };
+}
+
+/** 位置、名片这些没有文字的消息，写成 AI 和主人都看得懂的话 */
+function otherContent(message: TelegramMessage): { segment: MessageSegment; text: string } | null {
+  const { venue, contact, poll, dice, checklist } = message;
+  // 地点消息里同时带着位置
+  const location = venue?.location ?? message.location;
+  if (location) {
+    const { latitude, longitude } = location;
+    const name = [venue?.title, venue?.address].filter(Boolean).join('，');
+    return {
+      segment: { type: 'location', data: { latitude, longitude, title: venue?.title, address: venue?.address } },
+      text: `[位置] ${name ? `${name} ` : ''}(${latitude}, ${longitude})`,
+    };
+  }
+  if (contact) {
+    const phone = /^\d/.test(contact.phone_number) ? `+${contact.phone_number}` : contact.phone_number;
+    const name = [contact.first_name, contact.last_name].filter(Boolean).join(' ');
+    // 发来自己的名片，就是在说自己的电话
+    const own = contact.user_id !== undefined && contact.user_id === message.from?.id;
+    return { segment: { type: 'custom', data: { kind: 'contact', phone, name } }, text: own ? phone : `[名片] ${name} ${phone}` };
+  }
+  if (poll) {
+    const options = poll.options.map((o) => o.text);
+    return { segment: { type: 'custom', data: { kind: 'poll', question: poll.question, options } }, text: `[投票] ${poll.question}：${options.join(' / ')}` };
+  }
+  if (checklist) {
+    const tasks = checklist.tasks.map((x) => x.text);
+    return { segment: { type: 'custom', data: { kind: 'checklist', title: checklist.title, tasks } }, text: `[清单] ${checklist.title}：${tasks.join(' / ')}` };
+  }
+  if (dice) return { segment: { type: 'custom', data: { kind: 'dice', emoji: dice.emoji, value: dice.value } }, text: `[贴纸${dice.emoji} ${dice.value}]` };
+  if (message.story) return { segment: { type: 'share', data: { kind: 'story' } }, text: '[链接:动态]' };
+  return null;
+}
+
 // ==================== Telegram 类型定义 ====================
 
 interface TelegramUpdate {
@@ -365,9 +416,25 @@ interface TelegramMessage {
   video?: TelegramVideo;
   video_note?: TelegramVideoNote;
   sticker?: TelegramSticker;
+  animation?: { file_id: string };
+  location?: TelegramLocation;
+  venue?: { location: TelegramLocation; title: string; address: string };
+  contact?: { phone_number: string; first_name: string; last_name?: string; user_id?: number };
+  poll?: { question: string; options: { text: string }[] };
+  checklist?: { title: string; tasks: { text: string }[] };
+  dice?: { emoji: string; value: number };
+  story?: unknown;
   reply_to_message?: TelegramMessage;
+  /** 只引用了那条消息里的一段 */
+  quote?: { text: string };
+  forum_topic_created?: unknown;
   new_chat_members?: TelegramUser[];
   left_chat_member?: TelegramUser;
+}
+
+interface TelegramLocation {
+  latitude: number;
+  longitude: number;
 }
 
 interface TelegramDocument {

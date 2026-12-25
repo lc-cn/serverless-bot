@@ -8,6 +8,7 @@ import { isAnsweredWithLater } from '@/lib/chat/quick-messages';
 import { markWaiting } from '@/lib/chat/waiting';
 import { takeMark, UPSET_PROMPT } from '@/lib/bots/reply-marks';
 import { saveMood } from '@/lib/customers/profile';
+import { withoutMarks } from '@/lib/shared/plain-marks';
 import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -42,6 +43,7 @@ function pauseSearchTerms(agentId: string): void {
 
 const UNSEEN_MEDIA_PROMPT =
   '对方发来了图片、语音、视频或文件，你看不到里面的内容。不要猜，也不要假装看过：告诉对方你暂时看不了，请对方用文字说明。文字里能回答的部分照常回答。';
+const UNSEEN_QUOTE_PROMPT = '对方引用了前面的一张图片，你看不到。问的是图片里的内容时，不要猜，请对方用文字说明；和图片无关的照常回答。';
 const SOME_IMAGES_PROMPT = '对方发来的图片没有全部打开，你只看得到附上的这几张。';
 const EARLIER_IMAGES_PROMPT = '附上的图片是对方刚才发来的，和现在的问题无关时不用提。';
 const OTHER_PLACEHOLDER = /\[(?:语音|音频|视频|视频消息|附件|文件|(?:文件|附件):[^\]]*)\]/;
@@ -49,13 +51,19 @@ const MEDIA_PLACEHOLDER = /\[(?:图片|语音|音频|视频|视频消息|附件|
 
 /** 这条消息，或前面还没回答的消息里，有模型看不到的内容。平台已经把语音转成文字的不算 */
 export function hasUnseenMedia(event: MessageEvent, history: ChatMessage[], seesImages = false): boolean {
-  if (event.content.some((seg) => ['video', 'file', ...(seesImages ? [] : ['image'])].includes(seg.type))) return true;
+  if (event.content.some((seg) => !seg.data.quoted && ['video', 'file', ...(seesImages ? [] : ['image'])].includes(seg.type))) return true;
   const placeholder = seesImages ? OTHER_PLACEHOLDER : MEDIA_PLACEHOLDER;
   // 群里前面的消息多半是别人发的
   if (event.subType === 'group') return placeholder.test(messageTextFromMessageEvent(event));
   const answered = history.findLastIndex((m) => m.role === 'assistant');
   const waiting = history.slice(answered + 1).filter((m) => m.role === 'user').map((m) => m.content);
   return [messageTextFromMessageEvent(event), ...waiting].some((text) => typeof text === 'string' && placeholder.test(text));
+}
+
+/** 对方引用的那条消息说了什么，“这个多少钱”才知道问的是哪个 */
+function quotedText(event: MessageEvent): string {
+  const text = event.content.find((seg) => seg.type === 'reply')?.data.text;
+  return typeof text === 'string' ? text.trim().slice(0, 1000) : '';
 }
 
 export type LlmToolRunner = (
@@ -109,10 +117,6 @@ function contextWithAgentPromptSys(context: JobContext): JobContext {
     },
   };
 }
-
-/** 去掉标题的 # 和加粗的 **；有代码时不动 */
-export const withoutMarks = (text: string) =>
-  text.includes('```') ? text : text.replace(/^#{1,6}[ \t]+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1');
 
 export async function executeLlmAgent(
   action: FlowAction,
@@ -207,6 +211,7 @@ async function runLlmAgent(
     throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
   }
 
+  onFinish(context.bot.startTyping(context.event));
   const px = contextWithAgentPromptSys(context);
 
   let systemContent = runtime.presetSystemPrompt ? interpolate(runtime.presetSystemPrompt, px) : '';
@@ -257,7 +262,11 @@ async function runLlmAgent(
   }
 
   const history = messages.slice();
-  const question: ChatMessage & { role: 'user' } = { role: 'user', content: userContent || '(empty user prompt)' };
+  const quoted = context.event.type === 'message' ? quotedText(context.event as MessageEvent) : '';
+  const question: ChatMessage & { role: 'user' } = {
+    role: 'user',
+    content: (quoted && `（对方引用了这条消息：「${quoted}」）\n`) + (userContent || '(empty user prompt)'),
+  };
   messages.push(question);
   /** 带着图片，和模型看不了图片时，分别要对它说的话 */
   const imageNotes = { seen: '', unseen: '' };
@@ -445,12 +454,14 @@ async function runLlmAgent(
     onFinish(release);
     if (images.length > 0) question.images = images;
     const unseen = hasUnseenMedia(event, history, images.length > 0);
-    if (images.length > 0 && !unseen && hasUnseenMedia(event, history)) imageNotes.unseen = UNSEEN_MEDIA_PROMPT;
+    const quotesImage = event.content.some((seg) => seg.type === 'image' && seg.data.quoted);
+    if (images.length > 0 && !unseen) imageNotes.unseen = hasUnseenMedia(event, history) ? UNSEEN_MEDIA_PROMPT : quotesImage ? UNSEEN_QUOTE_PROMPT : '';
+    const quoteLost = quotesImage && images.length === 0 && !unseen;
     if (missed) imageNotes.seen = SOME_IMAGES_PROMPT;
     else if (earlier === images.length) imageNotes.seen = EARLIER_IMAGES_PROMPT;
     else if (earlier > 0) imageNotes.seen = `前 ${earlier} 张图片是对方刚才发来的，后面的才是这次发来的。`;
-    if (knowledge || marked || unseen) {
-      const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, marked && UNANSWERED_PROMPT, watchesMood && UPSET_PROMPT]
+    if (knowledge || marked || unseen || quoteLost) {
+      const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, quoteLost && UNSEEN_QUOTE_PROMPT, marked && UNANSWERED_PROMPT, watchesMood && UPSET_PROMPT]
         .filter(Boolean)
         .join('\n\n');
       if (messages[0]?.role === 'system') messages[0] = { role: 'system', content };
@@ -570,7 +581,7 @@ async function runLlmAgent(
   }
 
   // 这些平台不认识 Markdown，标题和加粗的符号会原样显示出来
-  if (['telegram', 'qq', 'wechat_mp', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
+  if (['qq', 'wechat_mp', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
 
   context.variables[varName] = lastContent;
 

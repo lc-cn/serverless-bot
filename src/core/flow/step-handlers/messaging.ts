@@ -184,7 +184,8 @@ export async function executeForwardMessage(
     config.targetType === 'group'
       ? { type: 'group', groupId: targetId }
       : { type: 'private', userId: targetId },
-    msgEvent.content
+    // 引用的是这个聊天里的消息，发到别处没有意义
+    msgEvent.content.filter((seg) => seg.type !== 'reply' && !seg.data.quoted)
   );
 
   if (!sendResult.success) {

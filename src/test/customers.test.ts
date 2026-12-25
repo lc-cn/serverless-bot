@@ -178,7 +178,7 @@ it('平时回答时顺便看出对方着急：标出来并记下原因，标记�
   const { markWaiting } = await import('@/lib/chat/waiting');
   const reply = async (extra: object, config: object) => {
     const event = { type: 'message', subType: 'private', platform: 'telegram', botId: 'b1', sender: { userId: 'u' }, content: [], rawContent: '到底发没发', ...extra };
-    const context = { variables: {}, bot: { id: 'b1', ownerId: 'alice' }, flow: { id: 'f', ownerId: 'alice' }, event } as unknown as JobContext;
+    const context = { variables: {}, bot: { id: 'b1', ownerId: 'alice', startTyping: () => () => undefined }, flow: { id: 'f', ownerId: 'alice' }, event } as unknown as JobContext;
     await executeLlmAgent({ type: 'llm_agent', config: { modelId, systemPrompt: '你是客服', userPrompt: '到底发没发', ...config } } as never, context, async () => ({ ok: true, payload: '' }));
     return context.variables.llmReply;
   };
