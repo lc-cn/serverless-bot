@@ -14,7 +14,7 @@ import { contentEventId } from '@/lib/webhook/event-id';
 import { wechatMpVerifySignature } from './xml';
 import { wechatMpDecrypt, wechatMpVerifyMsgSignature } from './crypto';
 import { processWechatMpWebhook } from './inbound';
-import { buildWechatMpEncryptedPassiveXml, buildWechatMpPassiveTextXml } from './passive-reply';
+import { buildWechatMpEncryptedPassiveXml, buildWechatMpPassiveCardXml, buildWechatMpPassiveTextXml } from './passive-reply';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 
 export class WechatMpAdapter extends Adapter {
@@ -262,7 +262,7 @@ export class WechatMpAdapter extends Adapter {
     const text = [store?.text, store?.hint && WECHAT_MP_HINTS[store.hint]].filter(Boolean).join('\n\n');
     if (store && text) {
       try {
-        const plain = buildWechatMpPassiveTextXml(store.inboundFields, text);
+        const plain = store.card?.text === text ? buildWechatMpPassiveCardXml(store.inboundFields, store.card) : buildWechatMpPassiveTextXml(store.inboundFields, text);
         const xml = store.encrypted
           ? buildWechatMpEncryptedPassiveXml(plain, store.token, store.encodingAESKey, store.appId)
           : plain;

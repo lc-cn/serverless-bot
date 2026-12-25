@@ -47,6 +47,7 @@ export type MessageSegmentType =
   | 'face'
   | 'location'
   | 'share'
+  | 'buttons'
   | 'custom';
 
 export interface MessageSegment {

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
+import { toast } from 'sonner';
 import { lookOf, useDescribe } from '@/components/canvas/kinds';
 import { TemplateCard } from '@/components/canvas/library';
 import { useTemplates, type Template } from '@/components/canvas/templates';
@@ -13,8 +14,11 @@ import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
+import { canGreet } from '@/lib/bots/platform-abilities';
+import type { ReplyExtras } from '@/lib/bots/reply-extras';
 import { asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
+import { useExtrasText } from './reply-extras-fields';
 import type { ReplyOptions, SimpleReply } from './reply-fields';
 import { AdvancedText, RuleForm, useWordList } from './rule-form';
 
@@ -61,6 +65,7 @@ function Row({
 export function SpecialCases({
   bot,
   replies,
+  usual,
   flows,
   schedules,
   options,
@@ -69,6 +74,8 @@ export function SpecialCases({
 }: {
   bot: { id: string; platform: string };
   replies: AutoReply[];
+  /** 平时由 AI 回答时，它什么都能接 */
+  usual?: AutoReply;
   flows: BotFlow[];
   /** 用这个机器人的定时消息有几条，在“定时消息”里改 */
   schedules: number;
@@ -81,6 +88,13 @@ export function SpecialCases({
   const router = useRouter();
   const list = useWordList();
   const describe = useDescribe();
+  const extrasText = useExtrasText();
+  const c = useTranslations('Canvas');
+  /** 写了什么，带没带图片和按钮 */
+  const said = (text: string, extras: ReplyExtras | undefined) => {
+    const more = extrasText(extras);
+    return text && more ? c('withExtras', { text, extras: more }) : text || more;
+  };
   const { templates } = useTemplates(bot.platform, { modelId: '', canUseAi: options.canUseAi });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
@@ -179,7 +193,7 @@ export function SpecialCases({
         ) : (
           <p className="line-clamp-2 break-words text-muted-foreground">
             {human
-              ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
+              ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: said(human.texts[0], human.extras), name: human.to.name || human.to.id })
               : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
           </p>
         )}
@@ -262,8 +276,8 @@ export function SpecialCases({
                       {reply.kind === 'ai'
                         ? r('replyAi', { prompt: reply.prompt || r('noPrompt') })
                         : reply.texts.length > 1
-                          ? r('replyRandom', { count: reply.texts.length, text: reply.texts[0] })
-                          : r('replyText', { text: reply.texts[0] })}
+                          ? r('replyRandom', { count: reply.texts.length, text: said(reply.texts[0], reply.extras) })
+                          : r('replyText', { text: said(reply.texts[0], reply.extras) })}
                     </p>
                   </>
                 )}
@@ -320,12 +334,22 @@ export function SpecialCases({
                 </section>
               );
             })}
-            <Button asChild variant="outline">
-              <Link href={`${flowPage('new')}?use=blank`}>
-                <Plus aria-hidden />
-                {t('blank')}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {canGreet(bot.platform) ? (
+                <Button asChild variant="outline">
+                  <Link href={`/adapter/${bot.platform}/${bot.id}?tab=settings`}>
+                    <Hand aria-hidden />
+                    {t('greet')}
+                  </Link>
+                </Button>
+              ) : null}
+              <Button asChild variant="outline">
+                <Link href={`${flowPage('new')}?use=blank`}>
+                  <Plus aria-hidden />
+                  {t('blank')}
+                </Link>
+              </Button>
+            </div>
           </div>
         ) : dialog?.type === 'delete' ? (
           <div className="space-y-5">
@@ -346,8 +370,10 @@ export function SpecialCases({
             human={dialog.type === 'editHuman' ? dialog.flow : undefined}
             initial={dialog.type === 'add' ? dialog.initial : undefined}
             options={options}
+            answers={{ replies: usual ? [...replies, usual] : replies, flows }}
             onDone={async () => {
               await onChanged();
+              toast.success(t('saved'));
               setDialog(null);
             }}
             onCancel={() => setDialog(null)}

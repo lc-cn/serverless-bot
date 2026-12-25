@@ -93,6 +93,13 @@ export async function getLatestAppliedMigration(db: DbClient): Promise<string | 
   }
 }
 
+/** 已记录的所有迁移文件名 */
+export async function getAppliedMigrations(db: DbClient): Promise<Set<string>> {
+  await ensureSchemaMigrationsTable(db);
+  const rows = await db.query<{ version: string }>('SELECT version FROM schema_migrations');
+  return new Set(rows.map((r) => r.version));
+}
+
 /**
  * 按文件名顺序执行 `migrations/` 下除 `mysql/` 外的 *.sql（构建时已嵌入，见 scripts/embed-files.mjs）。
  * 已写入 `schema_migrations` 的版本跳过；未记录版本整文件执行，遇非「良性」错误则中止后续文件。

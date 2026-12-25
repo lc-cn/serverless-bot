@@ -13,17 +13,19 @@ import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { carryDraft } from '@/components/canvas/carried-draft';
 import { useRouter } from '@/i18n/navigation';
 import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
+import { answersButton } from '@/lib/bots/button-answers';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
+import { cleanExtras, hasExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 
 /** 叫我来回：存成画布里的三步，以后想加步骤可以在画布里打开 */
 export type HumanRule = { id: string; name: string; enabled: boolean; graph: Graph };
-const humanGraph = (words: string[], where: ReplyWhere, texts: string[], call: Extract<NodeData, { kind: 'human' | 'notify' }>): Graph => ({
+const humanGraph = (words: string[], where: ReplyWhere, texts: string[], extras: ReplyExtras | undefined, call: Extract<NodeData, { kind: 'human' | 'notify' }>): Graph => ({
   nodes: [
     { id: 'n1', x: 0, y: 0, data: { ...newStart('message', words), where } },
-    { id: 'n2', x: 360, y: 0, data: { kind: 'reply', texts } },
+    { id: 'n2', x: 360, y: 0, data: { kind: 'reply', texts, ...(hasExtras(extras) ? { extras } : {}) } },
     { id: 'n3', x: 720, y: 0, data: call },
   ],
   links: [
@@ -47,6 +49,7 @@ export function RuleForm({
   human,
   initial,
   options,
+  answers,
   onDone,
   onCancel,
 }: {
@@ -58,6 +61,8 @@ export function RuleForm({
   /** 新建时先填好的例子 */
   initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay'; /** 能力库里的哪一个，想加步骤时在画布里打开 */ use?: string };
   options: ReplyOptions;
+  /** 其他的回复，用来看按钮点了有没有人答 */
+  answers: Parameters<typeof answersButton>[1];
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
@@ -73,7 +78,7 @@ export function RuleForm({
   const [kind, setKind] = useState<ReplyKind | 'human'>(old || initial?.human ? 'human' : (reply?.kind ?? 'text'));
   const [draft, setDraft] = useState(() => {
     const empty = toDraft([reply], options, f('defaultPrompt'));
-    return old ? { ...empty, texts: old.texts } : initial ? { ...empty, texts: [initial.text] } : empty;
+    return old ? { ...empty, texts: old.texts, extras: old.extras ?? {} } : initial ? { ...empty, texts: [initial.text] } : empty;
   });
   /** 叫了我以后，机器人在这个会话里先停下 */
   const [stops, setStops] = useState(old?.stops ?? initial?.human !== 'stay');
@@ -86,8 +91,8 @@ export function RuleForm({
   const toGraph = (): Graph => {
     const list = old && words === oldWords ? old.start.words : splitWords(words);
     const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
-    const call: Parameters<typeof humanGraph>[3] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
-    const graph = humanGraph(list, where, texts.length ? texts : [''], call);
+    const call: Parameters<typeof humanGraph>[4] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
+    const graph = humanGraph(list, where, texts.length ? texts : [''], cleanExtras(draft.extras) ?? draft.extras, call);
     return kind === 'human' ? graph : { nodes: graph.nodes.slice(0, 2), links: graph.links.slice(0, 1) };
   };
   const openCanvas = () => {
@@ -199,11 +204,13 @@ export function RuleForm({
         )}
         <ReplyFields
           id="rule"
+          bot={bot}
           kind={kind === 'human' ? 'text' : kind}
           draft={draft}
           onChange={setDraft}
           options={options}
           reply={reply?.kind === kind ? reply : undefined}
+          unanswered={(text) => !answersButton(text, answers, { id: reply?.id ?? human?.id, words: splitWords(words) })}
         />
         {kind === 'human' ? (
           <>
@@ -225,7 +232,8 @@ export function RuleForm({
           </>
         ) : null}
       </div>
-      <div className="flex flex-wrap justify-end gap-2">
+      {/* 加了图片和按钮以后表单很长，保存一直看得到 */}
+      <div className="sticky -bottom-2 -mx-2 flex flex-wrap justify-end gap-2 border-t border-border bg-popover px-2 pb-2 pt-3">
         {(human || initial?.use) && kind !== 'ai' ? (
           <Button type="button" variant="ghost" className="mr-auto" onClick={openCanvas}>
             {t('openCanvas')}

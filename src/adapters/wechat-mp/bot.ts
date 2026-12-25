@@ -6,6 +6,7 @@ import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import type { BotConfig, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
 import type { BotEvent } from '@/types';
+import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
 
 /** 微信文本消息的长度上限（字节） */
@@ -21,6 +22,20 @@ export const WECHAT_MP_HINTS = {
   slow: '（这个问题需要多想一会儿，稍后回复「1」查看答案）',
   more: '（内容较长，回复「1」查看后面的部分）',
 };
+
+/** 公众号没有按钮，写成能点的文字：点一下等于对方发了这几个字，或打开网页 */
+export function buttonLinks(buttons: ReplyButton[]): string {
+  return buttons
+    .map(({ text, url }, i) => {
+      if (url) return `<a href="${url.replaceAll('"', '%22')}">${text.replace(/[<>]/g, '')}</a>`;
+      // 这些字符放进链接里会断开，改成请对方自己回复
+      return /[<>"&#%?=]/.test(text) ? `回复「${text}」` : `<a href="weixin://bizmsgmenu?msgmenucontent=${text}&msgmenuid=${i + 1}">${text}</a>`;
+    })
+    .join('\n');
+}
+
+/** 只有一张图片加一两句话时，用图文卡片能直接看到图片 */
+const MAX_CARD_TEXT = 100;
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
@@ -111,7 +126,9 @@ export class WechatMpBot extends Bot {
     let rest = content;
     if (inbound.open) {
       const room = MAX_PASSIVE_BYTES - (inbound.text ? utf8Bytes(inbound.text) + 1 : 0);
-      if (room >= MIN_PART_BYTES) {
+      // 前面已经有别的内容时，带链接的整段留到下次，免得把链接切断
+      const cutsLink = inbound.text && content.includes('<a ') && utf8Bytes(content) > room;
+      if (room >= MIN_PART_BYTES && !cutsLink) {
         const [first, ...others] = splitText(content, room, utf8Bytes);
         inbound.text = inbound.text ? `${inbound.text}\n${first}` : first;
         rest = others.join('\n');
@@ -128,7 +145,14 @@ export class WechatMpBot extends Bot {
       if (target.type !== 'private' || !target.userId) {
         return { success: false, error: 'WeChat MP only supports replying by user openid (private)' };
       }
-      const content = WechatMpBot.segmentsToText(message);
+      const text = WechatMpBot.segmentsToText(message);
+      const { image, buttons } = extrasOf(message);
+      // 拆开长文字时不能把链接切断，单独放在后面一段
+      if (text && (image || buttons.length) && utf8Bytes(text) > MAX_PASSIVE_BYTES - 600) {
+        const first = await this.sendMessage(target, [{ type: 'text', data: { text } }]);
+        return first.success ? this.sendMessage(target, message.filter((s) => s.type === 'image' || s.type === 'buttons')) : first;
+      }
+      const content = [text, image ? `<a href="${image}">查看图片</a>` : '', buttonLinks(buttons)].filter(Boolean).join('\n');
       if (!content) {
         return { success: false, error: 'Empty or unsupported message (text only)' };
       }
@@ -139,6 +163,11 @@ export class WechatMpBot extends Bot {
         // 一次响应只能带一条消息，多条回复合并成一条
         const merged = inbound.text ? `${inbound.text}\n${content}` : content;
         if (utf8Bytes(merged) <= MAX_PASSIVE_BYTES) {
+          // 之后又加了别的内容就不能用卡片了，按文字发，里面有图片的链接
+          if (image && !buttons.length && !inbound.text && text.length <= MAX_CARD_TEXT && !/<a\s/i.test(text)) {
+            const [title, ...rest] = text.split('\n');
+            inbound.card = { text: merged, title: title || '查看图片', description: rest.join('\n').trim(), image };
+          }
           inbound.text = merged;
           return { success: true };
         }

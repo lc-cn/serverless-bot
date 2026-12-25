@@ -5,20 +5,36 @@ function cdataEscape(s: string): string {
   return s.replace(/]]>/g, ']]]]><![CDATA[>');
 }
 
-/** 被动回复文本消息内层 XML（明文）。ToUserName / FromUserName 与入站对调。 */
-export function buildWechatMpPassiveTextXml(inbound: Record<string, string>, text: string): string {
+/** 被动回复内层 XML（明文）。ToUserName / FromUserName 与入站对调。 */
+function buildPassiveXml(inbound: Record<string, string>, type: string, content: string): string {
   const userOpenId = inbound.FromUserName || '';
   const officialId = inbound.ToUserName || '';
   const t = Math.floor(Date.now() / 1000);
-  const body = text.trim();
   return `<xml>
 <ToUserName><![CDATA[${cdataEscape(userOpenId)}]]></ToUserName>
 <FromUserName><![CDATA[${cdataEscape(officialId)}]]></FromUserName>
 <CreateTime>${t}</CreateTime>
-<MsgType><![CDATA[text]]></MsgType>
-<Content><![CDATA[${cdataEscape(body)}]]></Content>
+<MsgType><![CDATA[${type}]]></MsgType>
+${content}
 </xml>`;
 }
+
+const tag = (name: string, value: string) => `<${name}><![CDATA[${cdataEscape(value)}]]></${name}>`;
+
+export const buildWechatMpPassiveTextXml = (inbound: Record<string, string>, text: string) =>
+  buildPassiveXml(inbound, 'text', tag('Content', text.trim()));
+
+/** 一张图片加标题，点开看大图 */
+export const buildWechatMpPassiveCardXml = (
+  inbound: Record<string, string>,
+  { title, description, image }: { title: string; description: string; image: string },
+) =>
+  buildPassiveXml(
+    inbound,
+    'news',
+    `<ArticleCount>1</ArticleCount>
+<Articles><item>${tag('Title', title)}${tag('Description', description)}${tag('PicUrl', image)}${tag('Url', image)}</item></Articles>`,
+  );
 
 /** 被动回复外层：Encrypt + MsgSignature + TimeStamp + Nonce */
 export function buildWechatMpEncryptedPassiveXml(

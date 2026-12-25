@@ -1,3 +1,4 @@
+import { cleanExtras } from '@/lib/bots/reply-extras';
 import { environments, toMatch } from '@/lib/bots/match-words';
 import type { Flow, Job, Step, Trigger } from '@/types';
 import { PASS } from '@/core/flow/flow-run-policy';
@@ -50,9 +51,10 @@ function stepsOf({ data: d }: CanvasNode, index: number, event: 'message' | 'joi
   switch (d.kind) {
     case 'reply': {
       const texts = d.texts.map((x) => fill(x.trim())).filter(Boolean);
-      return texts.length === 1
-        ? [{ type: 'send_message', config: { messageType: 'text', content: texts[0] } }]
-        : [{ type: 'random_reply', config: { messageType: 'text', replies: texts } }];
+      const extras = cleanExtras(d.extras) ?? {};
+      return texts.length > 1
+        ? [{ type: 'random_reply', config: { messageType: 'text', replies: texts, ...extras } }]
+        : [{ type: 'send_message', config: { messageType: 'text', content: texts[0] ?? '', ...extras } }];
     }
     case 'ai':
       return [

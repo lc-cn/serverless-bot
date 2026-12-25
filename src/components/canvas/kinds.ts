@@ -1,5 +1,6 @@
 import { useTranslations } from 'next-intl';
 import { Bell, Bot, CalendarClock, Clock, GitFork, Globe, MessageCircle, MessageSquare, UserPlus, UserRound, type LucideIcon } from 'lucide-react';
+import { useExtrasText } from '@/components/bot/reply-extras-fields';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import type { CanvasEvent, NodeData, StepKind } from '@/lib/canvas/graph';
 
@@ -83,6 +84,7 @@ export function useTags(): Tags {
 export function useDescribe() {
   const t = useTranslations('Canvas');
   const s = useTranslations('Dashboard.schedule');
+  const extrasText = useExtrasText();
   const list = (words: string[]) => words.map((word) => t('quoted', { word })).join(t('or'));
   return (data: NodeData): { label: string; text: string } => {
     if (data.kind === 'start') {
@@ -103,7 +105,9 @@ export function useDescribe() {
     switch (data.kind) {
       case 'reply': {
         const texts = data.texts.filter((x) => x.trim());
-        return { label, text: texts.length > 1 ? t('randomOf', { count: texts.length, text: texts[0] }) : (texts[0] ?? '') };
+        const text = texts.length > 1 ? t('randomOf', { count: texts.length, text: texts[0] }) : (texts[0] ?? '');
+        const extras = extrasText(data.extras);
+        return { label, text: text && extras ? t('withExtras', { text, extras }) : data.extras?.image ? extras : text };
       }
       case 'ai':
         return { label, text: data.prompt.trim() || t('noPrompt') };

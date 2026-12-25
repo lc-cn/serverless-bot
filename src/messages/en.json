@@ -128,6 +128,10 @@
         "speaker": "Who",
         "text": "Message"
       }
+    },
+    "replyImage": {
+      "invalid": "The picture is too large or not supported",
+      "full": "This bot already has 30 pictures. Remove the ones you no longer use first"
     }
   },
   "Common": {
@@ -1652,7 +1656,8 @@
     "welcome": {
       "label": "Welcome message",
       "placeholder": "For example: Hi, ask me about products and prices.",
-      "hint": "Sent when someone first opens the chat. Leave empty to use auto replies."
+      "hint": "Sent when someone first opens the chat. Leave empty to use auto replies.",
+      "needText": "A welcome message with buttons also needs some text or an image"
     },
     "failureReply": {
       "label": "Reply when something fails",
@@ -2024,7 +2029,34 @@
     "shared": "This AI is also used elsewhere. Edit it on <link>its page</link>.",
     "noPermission": "Your account can’t change AI settings.",
     "needText": "Enter a reply",
-    "needModel": "Enter your API key first, then pick a model"
+    "needModel": "Enter your API key first, then pick a model",
+    "needButton": "Finish the buttons: each needs its own text, and addresses start with https://"
+  },
+  "ReplyExtras": {
+    "image": "picture",
+    "buttons": "{count, plural, one {# button} other {# buttons}}",
+    "and": " and ",
+    "unreadable": "This picture can’t be opened. Try a JPG or PNG",
+    "uploadFailed": "The picture wasn’t uploaded. Please try again",
+    "uploading": "Uploading",
+    "addImage": "Add picture",
+    "addButton": "Add button",
+    "removeImage": "Remove picture",
+    "buttonsLabel": "Buttons below the message",
+    "buttonN": "Text on button {n}",
+    "buttonPlaceholder": "e.g. Opening hours",
+    "onClick": "When button {n} is clicked",
+    "say": "The bot answers it",
+    "open": "Open a web page",
+    "url": "Address for button {n}",
+    "removeButton": "Delete button {n}",
+    "sayHint": "When someone clicks a button, the bot answers as if they had said it.",
+    "platform": {
+      "qq": "QQ requires approval for real buttons, so this is sent as “可以回复：「…」” (“You can reply: …”).",
+      "wechat_mp": "WeChat has no buttons, so they appear as blue text people can tap."
+    },
+    "unanswered": "{words} has no reply of its own yet, so a click won’t get the right answer. Add one under “Special cases”.",
+    "quoted": "“{text}” "
   },
   "TryChat": {
     "title": "Try it",
@@ -2047,7 +2079,8 @@
     "sample": {
       "hello": "Hello",
       "hours": "How do I contact you?",
-      "price": "What should I know?"
+      "price": "What should I know?",
+      "first": "Opens the chat for the first time"
     },
     "saveAndSend": "Save and send",
     "introDirty": "Pretend to be a user and say something. Your changes are saved first.",
@@ -2232,7 +2265,8 @@
       "url": "Open to add a URL",
       "step": "No next step yet. Use the plus on the right",
       "unsupported": "This step does not work here. Choose another",
-      "stepBelow": "No next step yet. Use the plus below"
+      "stepBelow": "No next step yet. Use the plus below",
+      "button": "Finish the buttons"
     },
     "addStep": "Add a step",
     "addHere": "Add a step here",
@@ -2411,7 +2445,8 @@
     "savedLoose": "Saved",
     "movedUp": "Moved one step earlier",
     "movedDown": "Moved one step later",
-    "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step."
+    "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step.",
+    "withExtras": "{text} (with {extras})"
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
@@ -2489,7 +2524,9 @@
     "then": " → ",
     "tells": ", and notifies {name}",
     "order": "If a message fits several, the one on top is used.",
-    "replies": "reply “{text}”"
+    "replies": "reply “{text}”",
+    "saved": "Saved. See how it looks in “Try it”",
+    "greet": "Greet first-time visitors"
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",

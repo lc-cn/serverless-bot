@@ -17,13 +17,19 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { FormField } from '@/core/adapter';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
+import type { AutoReply } from '@/lib/bots/auto-reply';
+import { answersButton } from '@/lib/bots/button-answers';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { downloadFile } from '@/lib/http/download-file';
+import { cleanExtras } from '@/lib/bots/reply-extras';
 import { canGreet } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
+import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { usePlatformText } from './platform-text';
+import { ReplyExtrasFields } from './reply-extras-fields';
+import type { BotFlow } from './special-cases';
 import { useRefresh } from './use-refresh';
 
 /** 与 bot-settings 里的 KEEP_DAYS 一致；那个文件会带上数据库代码，不能在页面里引入 */
@@ -55,6 +61,8 @@ export function BotSettingsForm({
   fields,
   canEdit,
   mailReady,
+  canUseImages,
+  flows,
   children,
 }: {
   bot: PublicBot;
@@ -62,11 +70,14 @@ export function BotSettingsForm({
   canEdit: boolean;
   /** 管理员配置好了发信邮箱 */
   mailReady: boolean;
+  canUseImages: boolean;
+  flows: BotFlow[];
   /** 接收地址 */
   children?: ReactNode;
 }) {
   const t = useTranslations('BotSettings');
   const a = useTranslations('Dashboard.botEdit');
+  const f = useTranslations('ReplyFields');
   const text = usePlatformText();
   const refresh = useRefresh();
   const url = `/api/bots/${encodeURIComponent(bot.id)}/settings`;
@@ -77,6 +88,9 @@ export function BotSettingsForm({
   const [exporting, setExporting] = useState(false);
   /** 保存后会删掉旧记录，先问一句 */
   const [confirming, setConfirming] = useState(false);
+  /** 用来看欢迎语的按钮点了有没有人答 */
+  const [replies, setReplies] = useState<AutoReply[] | null>(null);
+  const hasButtons = Boolean(form?.settings.welcomeExtras.buttons?.length);
 
   useEffect(() => {
     let stale = false;
@@ -96,6 +110,19 @@ export function BotSettingsForm({
     // 保存后由返回值更新，不跟着页面刷新重新载入，免得盖掉正在写的内容
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
+
+  useEffect(() => {
+    if (!hasButtons) return;
+    let stale = false;
+    void getJson<{ replies: AutoReply[] }>(`/api/bots/${encodeURIComponent(bot.id)}/replies`, '').then(
+      (data) => !stale && setReplies(data.replies),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+    // 在别的标签里加了回复，flows 会跟着页面一起更新
+  }, [hasButtons, bot.id, flows]);
 
   if (error) return <ErrorAlert error={error} />;
   if (!form || !saved) {
@@ -117,6 +144,14 @@ export function BotSettingsForm({
   const deletes = settings.keepDays > 0 && (saved.settings.keepDays === 0 || settings.keepDays < saved.settings.keepDays);
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!cleanExtras(settings.welcomeExtras)) {
+      toast.error(f('needButton'));
+      return;
+    }
+    if (settings.welcomeExtras.buttons?.length && !settings.welcome.trim() && !settings.welcomeExtras.image) {
+      toast.error(t('welcome.needText'));
+      return;
+    }
     if (deletes) setConfirming(true);
     else void save();
   };
@@ -134,8 +169,9 @@ export function BotSettingsForm({
     let ok = true;
     if (!same(settings, saved.settings)) {
       // 没改保留时间就不带上：在别的页面改过的话，这里还是旧的，带上会把记录删掉
-      const { keepDays, ...rest } = settings;
-      const body = keepDays === saved.settings.keepDays ? rest : { ...settings, keepDaysWas: saved.settings.keepDays };
+      const { keepDays, ...others } = settings;
+      const rest = { ...others, welcomeExtras: cleanExtras(settings.welcomeExtras) ?? {} };
+      const body = keepDays === saved.settings.keepDays ? rest : { ...rest, keepDays, keepDaysWas: saved.settings.keepDays };
       const result = await sendJson<{ settings: BotSettings }>(url, 'PUT', body, t('saveFailed'));
       ok = Boolean(result);
       if (result) next = { ...next, settings: result.settings };
@@ -196,7 +232,12 @@ export function BotSettingsForm({
       <fieldset disabled={!canEdit || busy} className="grid items-start gap-6 xl:grid-cols-2 min-[140rem]:grid-cols-3">
         <div className="grid min-w-0 gap-6 min-[140rem]:contents">
           <Group icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
-            {canGreet(bot.platform) ? area('welcome', 2000) : null}
+            {canGreet(bot.platform) ? (
+              <div className="space-y-2">
+                {area('welcome', 2000)}
+                <ReplyExtrasFields id="set-welcome" bot={bot} value={settings.welcomeExtras} canUseImages={canUseImages} disabled={!canEdit || busy} unanswered={replies ? (text) => !answersButton(text, { replies, flows }) : undefined} onChange={(welcomeExtras) => set({ welcomeExtras })} />
+              </div>
+            ) : null}
             {area('failureReply', 500)}
             {/* 其他平台只会推送 @ 机器人的群消息 */}
             {bot.platform === 'telegram' ? toggle('groupMentionOnly') : null}

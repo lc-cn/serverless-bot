@@ -7,11 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
-import { hasGroups } from '@/lib/bots/platform-abilities';
+import { canGreet, hasGroups } from '@/lib/bots/platform-abilities';
+import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { runSandboxMessage } from '@/lib/sandbox/sandbox-client';
 import { cn } from '@/lib/shared/utils';
+import { SentExtras } from './reply-extras-fields';
 
-type Line = { from: 'me' | 'bot' | 'notice' | 'note' | 'error'; text: string; /** 写在下面的小字 */ by?: string };
+type Line = { from: 'me' | 'bot' | 'notice' | 'note' | 'error'; text: string; image?: string; buttons?: ReplyButton[]; /** 写在下面的小字 */ by?: string };
 
 /** 和真的聊天一样，机器人的话在右边 */
 const LINE_CLASS: Record<Line['from'], string> = {
@@ -21,6 +23,7 @@ const LINE_CLASS: Record<Line['from'], string> = {
   note: 'mx-auto text-center text-xs text-muted-foreground',
   error: 'ml-auto border border-destructive/40 bg-card text-destructive',
 };
+const SAMPLE_CLASS = 'min-h-8 rounded-full border border-border bg-card px-3 text-[13px] hover:border-primary focus-visible:outline-2 focus-visible:outline-ring';
 const SAMPLES = ['hello', 'hours', 'price'] as const;
 
 /** 不经过聊天平台，直接看机器人怎么回 */
@@ -56,7 +59,7 @@ export function TryChat({
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [lines.length, busy]);
 
-  const send = async (content: string) => {
+  const send = async (content: string, shown = content) => {
     if (!content || busy) return;
     setBusy(true);
     if (dirty && !(await onSave())) {
@@ -64,13 +67,13 @@ export function TryChat({
       return;
     }
     setText('');
-    setLines((l) => [...l, { from: 'me', text: content }]);
+    setLines((l) => [...l, { from: 'me', text: shown }]);
     let added: Line[];
     try {
       const reply = await runSandboxMessage(content, bot.id, { networkError: t('failed'), unknownError: t('failed') }, where === 'group');
       const by = reply.flowIds.map(nameOf).find(Boolean) ?? undefined;
       added = [
-        ...reply.outbound.map((o): Line => ({ from: o.notice ? 'notice' : 'bot', text: o.text, by: o.notice ? t('noticeBy') : undefined })),
+        ...reply.outbound.map((o): Line => ({ from: o.notice ? 'notice' : 'bot', text: o.text, image: o.image, buttons: o.buttons, by: o.notice ? t('noticeBy') : undefined })),
         ...reply.errors.map((error): Line => ({ from: 'error', text: error })),
       ];
       if (added.length === 0) added = [{ from: 'note', text: t(where === 'group' && !content.includes('@') ? 'noReplyGroup' : 'noReply') }];
@@ -118,12 +121,17 @@ export function TryChat({
               <div className="m-auto max-w-64 space-y-3 text-center">
                 <p className="text-sm text-muted-foreground">{t(!ready ? 'introEmpty' : dirty ? 'introDirty' : 'intro')}</p>
                 <div className="flex flex-wrap justify-center gap-2">
+                  {canGreet(bot.platform) && where === 'private' ? (
+                    <button type="button" disabled={busy} className={SAMPLE_CLASS} onClick={() => void send('/start', t('sample.first'))}>
+                      {t('sample.first')}
+                    </button>
+                  ) : null}
                   {SAMPLES.map((key) => (
                     <button
                       key={key}
                       type="button"
                       disabled={busy}
-                      className="min-h-8 rounded-full border border-border bg-card px-3 text-[13px] hover:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+                      className={SAMPLE_CLASS}
                       onClick={() => void send(t(`sample.${key}`))}
                     >
                       {t(`sample.${key}`)}
@@ -134,7 +142,11 @@ export function TryChat({
             ) : null}
             {lines.map((line, i) => (
               <div key={i} className="flex flex-col gap-1">
-                <p className={cn('w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm', LINE_CLASS[line.from])}>{line.text}</p>
+                <SentExtras image={line.image} buttons={line.buttons} disabled={busy} onSay={(said) => void send(said)}>
+                  {line.text || !line.image ? (
+                    <p className={cn('w-fit whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm', line.image || line.buttons ? 'max-w-full' : 'max-w-[85%]', LINE_CLASS[line.from])}>{line.text}</p>
+                  ) : null}
+                </SentExtras>
                 {line.by ? <p className="ml-auto text-[11px] text-muted-foreground">{line.by}</p> : null}
               </div>
             ))}

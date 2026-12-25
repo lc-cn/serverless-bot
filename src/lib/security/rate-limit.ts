@@ -67,6 +67,11 @@ export async function allowChatExport(userId: string): Promise<boolean> {
   return hit([{ name: 'chat-export', subject: userId, limit: 5, windowSec: 60 }]);
 }
 
+/** 上传回复里要带的图片 */
+export async function allowImageUpload(userId: string): Promise<boolean> {
+  return hit([{ name: 'image-upload', subject: userId, limit: 20, windowSec: 60 }]);
+}
+
 export type FlowRequestKind = 'api' | 'ai' | 'bot';
 
 /** 流程向外发的请求，按机器人归属的用户计数 */

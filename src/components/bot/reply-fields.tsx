@@ -7,14 +7,16 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Link } from '@/i18n/navigation';
 import type { AutoReply, AutoReplyUpdate } from '@/lib/bots/auto-reply';
+import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { modelInput, ModelPicker, newModelDraft, type ModelDraft, type ReplyModel, type ReplyVendor } from './model-picker';
+import { ReplyExtrasFields } from './reply-extras-fields';
 
-export type ReplyOptions = { models: ReplyModel[]; vendors: ReplyVendor[]; canUseAi: boolean };
+export type ReplyOptions = { models: ReplyModel[]; vendors: ReplyVendor[]; canUseAi: boolean; /** 数据库升级后才能存图片 */ canUseImages: boolean };
 export type SimpleReply = Exclude<AutoReply, { kind: 'advanced' }>;
 export type ReplyKind = SimpleReply['kind'];
 
 /** 正在编辑的回复方式；两种内容都留着，来回切换不会丢 */
-export type ReplyDraft = { texts: string[]; prompt: string; model: ModelDraft };
+export type ReplyDraft = { texts: string[]; extras: ReplyExtras; prompt: string; model: ModelDraft };
 
 /** 从已有的回复开始编辑，没有的部分用默认值 */
 export function toDraft(replies: (SimpleReply | undefined)[], options: ReplyOptions, defaultPrompt: string): ReplyDraft {
@@ -22,18 +24,21 @@ export function toDraft(replies: (SimpleReply | undefined)[], options: ReplyOpti
   const ai = replies.find((r) => r?.kind === 'ai');
   return {
     texts: text?.texts ?? [''],
+    extras: text?.extras ?? {},
     prompt: ai ? ai.prompt : defaultPrompt,
     model: newModelDraft(options.models, options.vendors, ai?.modelId),
   };
 }
 
-type Content = Pick<AutoReplyUpdate, 'texts' | 'prompt' | 'modelId' | 'connection'>;
+type Content = Pick<AutoReplyUpdate, 'texts' | 'extras' | 'prompt' | 'modelId' | 'connection'>;
 
 /** 提交给接口的内容；没填完时返回缺了什么 */
-export function draftContent(kind: ReplyKind, draft: ReplyDraft, vendors: ReplyVendor[]): Content | 'needText' | 'needModel' {
+export function draftContent(kind: ReplyKind, draft: ReplyDraft, vendors: ReplyVendor[]): Content | 'needText' | 'needButton' | 'needModel' {
   if (kind === 'text') {
     const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
-    return texts.length ? { texts } : 'needText';
+    const extras = cleanExtras(draft.extras);
+    if (!extras) return 'needButton';
+    return texts.length || extras.image ? { texts: texts.length ? texts : [''], extras } : 'needText';
   }
   const model = modelInput(draft.model, vendors);
   return model ? { prompt: draft.prompt, ...model } : 'needModel';
@@ -46,14 +51,17 @@ export const isLocked = (reply: SimpleReply | undefined, options: ReplyOptions) 
 /** 回什么：固定内容，或者交给 AI */
 export function ReplyFields({
   id,
+  bot,
   kind,
   draft,
   onChange,
   options,
   reply,
   disabled,
+  unanswered,
 }: {
   id: string;
+  bot: { id: string; platform: string };
   kind: ReplyKind;
   draft: ReplyDraft;
   onChange: (draft: ReplyDraft) => void;
@@ -61,6 +69,8 @@ export function ReplyFields({
   /** 正在修改的那一条 */
   reply?: SimpleReply;
   disabled?: boolean;
+  /** 点了这个按钮，只会再收到同一句话 */
+  unanswered?: (text: string) => boolean;
 }) {
   const t = useTranslations('ReplyFields');
   const { texts } = draft;
@@ -68,7 +78,7 @@ export function ReplyFields({
 
   if (kind === 'text') {
     return (
-      <fieldset disabled={disabled} className="space-y-3">
+      <fieldset disabled={disabled} className="min-w-0 space-y-3">
         <div className="space-y-2">
           <Label htmlFor={`${id}-text-0`}>{t(texts.length > 1 ? 'textsRandom' : 'text')}</Label>
           {texts.map((text, i) => (
@@ -96,12 +106,14 @@ export function ReplyFields({
             </div>
           ))}
         </div>
-        {!disabled && texts.length < 10 ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...draft, texts: [...texts, ''] })}>
-            <Plus aria-hidden />
-            {t('addText')}
-          </Button>
-        ) : null}
+        <ReplyExtrasFields id={id} bot={bot} value={draft.extras} canUseImages={options.canUseImages} disabled={disabled} unanswered={unanswered} onChange={(extras) => onChange({ ...draft, extras })}>
+          {!disabled && texts.length < 10 ? (
+            <Button type="button" variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left" onClick={() => onChange({ ...draft, texts: [...texts, ''] })}>
+              <Plus aria-hidden />
+              {t('addText')}
+            </Button>
+          ) : null}
+        </ReplyExtrasFields>
       </fieldset>
     );
   }
