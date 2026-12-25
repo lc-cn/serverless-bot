@@ -441,7 +441,7 @@ async function runLlmAgent(
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
     const event = context.event as MessageEvent;
     watchesMood = marked && Boolean(config.askOwner) && event.subType === 'private';
-    void context.bot.showTyping(event);
+    void context.bot.showTyping?.(event);
     const { images, earlier, missed, release } = await loadImages(context.bot, event);
     onFinish(release);
     if (images.length > 0) question.images = images;
