@@ -96,14 +96,7 @@ export class WechatMpAdapter extends Adapter {
       steps: [
         { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
         { titleKey: 'step2Title', body: { kind: 'rich', messageKey: 'step2Body' } },
-        {
-          titleKey: 'step3Title',
-          body: {
-            kind: 'paragraphAndCodeBlock',
-            paragraphKey: 'step3Body',
-            codeBlockMessageKey: 'step3ExampleUrl',
-          },
-        },
+        { titleKey: 'step3Title', body: { kind: 'plain', messageKey: 'step3Body' } },
         { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
       ],
       tipKey: 'tip',

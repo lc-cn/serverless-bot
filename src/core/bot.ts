@@ -172,18 +172,18 @@ export abstract class Bot {
    * @param message 回复消息
    */
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
+    // 群里的通知（例如新人进群）没有可以回复的消息，直接发到群里
+    const groupId = event.type === 'request' ? undefined : event.groupId;
+    if (groupId && (event.type === 'notice' || event.subType === 'group')) {
+      return this.sendMessage({ type: 'group', groupId }, message);
+    }
     if (event.type !== 'message') {
       return {
         success: false,
         error: '只有收到消息时才能直接回复；定时任务和通知请改用「发送消息」步骤并填写接收人',
       };
     }
-
-    const target: SendTarget = event.subType === 'group'
-      ? { type: 'group', groupId: (event as any).groupId }
-      : { type: 'private', userId: event.sender.userId };
-
-    return this.sendMessage(target, message);
+    return this.sendMessage({ type: 'private', userId: event.sender.userId }, message);
   }
 
   /**

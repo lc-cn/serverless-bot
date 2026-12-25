@@ -73,5 +73,7 @@ export interface FlowExecutionResult {
   configError?: boolean;
   /** 因频率上限中断，不重试 */
   rateLimited?: RateLimitScope;
+  /** 出错前已经发过消息，重试会从头执行、重复发送，所以不重试 */
+  noRetry?: boolean;
   duration: number;
 }

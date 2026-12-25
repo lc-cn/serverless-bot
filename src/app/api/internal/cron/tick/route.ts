@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
 import { syncPurchasesIfDue } from '@/lib/billing/accesshub-events';
+import { runDueCanvases } from '@/lib/canvas/run';
 import { storage } from '@/lib/persistence';
 import { runScheduledTaskExecution } from '@/lib/runtime/scheduled-task-runner';
 import { generateId } from '@/lib/shared/utils';
@@ -99,6 +100,9 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const canvases = await runDueCanvases();
+  for (const { id, error } of canvases.errors) console.warn(JSON.stringify({ event: 'cron_tick_canvas', outcome: 'error', canvasId: id, error }));
+
   await purchases;
 
   return NextResponse.json({
@@ -108,5 +112,6 @@ export async function POST(request: NextRequest) {
     ranIds: ran,
     skippedNotDue: skippedNotDue.length,
     errors,
+    canvases: { checked: canvases.checked, ran: canvases.ran.length, errors: canvases.errors.length },
   });
 }

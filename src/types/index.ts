@@ -122,6 +122,8 @@ export interface MessageEvent extends BaseEvent {
   subType: MessageEventSubType;
   content: Message;
   rawContent: string;
+  /** 群的名称；平台没有给出时为空 */
+  groupName?: string;
   groupId?: string;
   /** Discord 服务器编号；groupId 是频道编号 */
   guildId?: string;
@@ -142,6 +144,9 @@ export interface NoticeEvent extends BaseEvent {
   groupId?: string;
   operatorId?: string;
   targetId?: string;
+  groupName?: string;
+  /** 只用来记下群，不运行任何流程：机器人自己或别的机器人进群 */
+  recordOnly?: boolean;
   extra?: Record<string, unknown>;
 }
 

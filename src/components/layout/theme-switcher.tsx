@@ -53,7 +53,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
           type="button"
           variant="ghost"
           size="icon"
-          className={cn('size-9 text-muted-foreground hover:text-foreground', className)}
+          className={cn('text-muted-foreground', className)}
           aria-label={mounted ? tc('theme') : undefined}
           disabled={!mounted}
           aria-hidden={!mounted ? true : undefined}

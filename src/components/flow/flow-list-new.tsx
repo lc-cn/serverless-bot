@@ -250,7 +250,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
       <div className="mb-6">
         <Link href="/flow">
           <Button variant="ghost" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" />
+            <ArrowLeft className="w-4 h-4" />
             {ui('back')}
           </Button>
         </Link>
@@ -260,7 +260,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
             <p className="text-muted-foreground mt-1">{description}</p>
           </div>
           <Button onClick={() => setShowCreateOverlay(true)}>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {ui('newFlow')}
           </Button>
         </div>
@@ -271,7 +271,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
           <CardContent className="flex flex-col items-center justify-center py-12">
             <p className="text-muted-foreground mb-4">{ui('emptyFlows')}</p>
             <Button variant="outline" onClick={() => setShowCreateOverlay(true)}>
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="w-4 h-4" />
               {ui('createFirstFlow')}
             </Button>
           </CardContent>
@@ -301,14 +301,14 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                     <div className="flex items-center gap-2">
                       <Switch
                         checked={flow.enabled}
-                        onChange={() => handleToggleEnabled(flow)}
+                        onCheckedChange={() => handleToggleEnabled(flow)}
                       />
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => openEditOverlay(flow)}
                       >
-                        <Edit className="w-4 h-4 mr-2" />
+                        <Edit className="w-4 h-4" />
                         {ui('edit')}
                       </Button>
                       <Button
@@ -319,7 +319,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                           setShowDeleteOverlay(true);
                         }}
                       >
-                        <Trash2 className="w-4 h-4 mr-2" />
+                        <Trash2 className="w-4 h-4" />
                         {ui('delete')}
                       </Button>
                     </div>
@@ -354,9 +354,9 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                       }
                     >
                       {expandedFlow === flow.id ? (
-                        <ChevronUp className="w-4 h-4 mr-2" />
+                        <ChevronUp className="w-4 h-4" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 mr-2" />
+                        <ChevronDown className="w-4 h-4" />
                       )}
                       {expandedFlow === flow.id ? ui('collapse') : ui('viewDetails')}
                     </Button>
@@ -512,7 +512,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
               <div className="flex items-center pt-2">
                 <Switch
                   checked={formData.enabled ?? true}
-                  onChange={(checked: boolean) => setFormData({ ...formData, enabled: checked })}
+                  onCheckedChange={(checked) => setFormData({ ...formData, enabled: checked })}
                 />
               </div>
             </div>
@@ -526,7 +526,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
               </div>
               <Switch
                 checked={formData.haltLowerPriorityAfterMatch === true}
-                onChange={(checked: boolean) =>
+                onCheckedChange={(checked) =>
                   setFormData({ ...formData, haltLowerPriorityAfterMatch: checked })
                 }
               />

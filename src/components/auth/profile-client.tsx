@@ -186,7 +186,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
                   disabled={busy !== null}
                   onClick={() => void (linked ? unlink(id) : bind(id))}
                 >
-                  {busy === id ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+                  {busy === id ? <Loader2 className="size-4 animate-spin" /> : null}
                   {tProfile(linked ? 'unlink' : 'bind')}
                 </Button>
               </div>
@@ -234,7 +234,7 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
       <Card>
         <CardContent className="pt-6">
           <Button variant="destructive" onClick={handleLogout}>
-            <LogOut className="w-4 h-4 mr-2" />
+            <LogOut className="w-4 h-4" />
             {tCommon('signOut')}
           </Button>
         </CardContent>

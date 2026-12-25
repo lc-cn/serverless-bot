@@ -91,7 +91,10 @@ export async function executeLlmAgent(
   runToolSteps: LlmToolRunner
 ): Promise<unknown> {
   const config = action.config as {
-    agentId: string;
+    agentId?: string;
+    /** 不指定 agentId 时，直接用这个模型和提示词 */
+    modelId?: string;
+    systemPrompt?: string;
     userPrompt?: string;
     saveAs?: string;
     saveRawAs?: string;
@@ -107,7 +110,8 @@ export async function executeLlmAgent(
     throw new Error('Bot has no ownerId; cannot resolve LLM Agent');
   }
 
-  const agentId = interpolate(String(config.agentId || ''), context).trim();
+  const inline = !config.agentId && config.modelId ? { modelId: config.modelId, systemPrompt: config.systemPrompt ?? '' } : undefined;
+  const agentId = inline ? `model:${inline.modelId}` : interpolate(String(config.agentId || ''), context).trim();
   if (!agentId) {
     throw new Error('llm_agent: agentId is required');
   }
@@ -136,6 +140,7 @@ export async function executeLlmAgent(
   const runtime = await storage.getLlmAgentRuntime(agentId, ownerId, {
     skillInject: injectOpt,
     loadSkillIdsFull,
+    inline,
     beforeMcpConnect: () => takeFlowRequest('ai', context),
   });
   if (!runtime) {

@@ -56,7 +56,7 @@ export default function LlmSkillsPage() {
         </div>
         <Link href="/llm/skills/new">
           <Button>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {ts('newSkill')}
           </Button>
         </Link>

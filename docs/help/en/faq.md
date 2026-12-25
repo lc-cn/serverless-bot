@@ -4,10 +4,11 @@
 
 Check in this order:
 
-1. The connection status on the bot page. If Telegram shows “Not connected”, choose “Reconnect”. For other platforms, make sure the address is entered on the platform’s side.
-2. Whether the message is in the “Run log”. If not, the platform may not have sent it, a wrong secret may have caused it to be rejected, or it was a group message that didn’t mention the bot (see step 4). If it says no flow handled it, no auto reply matched.
-3. Whether the auto reply is turned off, or the chat is paused.
-4. In groups, whether “respond only when mentioned or replied to” is on. By default Telegram bots can’t see ordinary group messages either. Turn off Group Privacy in `@BotFather`, then add the bot to the group again.
+1. Whether “Replying” is shown next to the bot’s name. If it says “Off”, choose “Start replying”.
+2. Whether there is a notice at the top of the bot page. If it says “Not connected”, choose “Reconnect”. If it says “One step left”, enter the address on the platform’s side.
+3. Whether the message is under “Activity”. If not, the platform may not have sent it, a wrong secret may have caused it to be rejected, or it was a group message that didn’t mention the bot (see step 5). If it says nothing was set up for it, the usual answer is “No reply” and none of your words came up.
+4. Whether the chat is paused.
+5. In groups, whether “respond only when mentioned or replied to” is on. By default Telegram bots can’t see ordinary group messages either. Turn off Group Privacy in `@BotFather`, then add the bot to the group again.
 
 ## WeChat replies are slow or missing
 
@@ -15,17 +16,18 @@ WeChat waits only 5 seconds. Later replies need the customer service message API
 
 ## The AI got it wrong
 
-Put the correct content in “Knowledge”, and tell the AI in its instructions what to say when it doesn’t know. AI can still make mistakes, so hand over to a person for money, contracts and other important matters.
+Put the correct content in “What the AI refers to”, and tell the AI under “Tell the AI how to answer” what to say when it doesn’t know. AI can still make mistakes, so hand over to a person for money, contracts and other important matters.
 
 ## Who pays for the model
 
-AI answers use your own model API key, and the provider bills you directly. If the site offers built-in AI, you can also choose a built-in model. It uses your monthly allowance, shown under “Plan & AI usage”. You can cap the questions per person per day to control the cost.
+AI answers use your own model API key, and the provider bills you directly. If the site offers built-in AI, you can also choose a built-in model. It uses your monthly allowance, shown under “Plan & usage”. You can cap the questions per person per day to control the cost.
 
 ## Your data
 
 - Bot tokens and model keys are stored encrypted. The full value isn’t shown again after you save it.
 - In the console, only you can see your chats, documents and settings. The operator can reach the database when maintaining the server.
 - When the AI answers, the person’s message, recent chat history (if memory is on) and related passages are sent to the model provider you chose.
+- Questions the AI couldn’t answer are saved for you to see: the latest 100 per bot, without who asked.
 - Deleting a bot also deletes its chats, documents and stats.
 
 ## Delete your account

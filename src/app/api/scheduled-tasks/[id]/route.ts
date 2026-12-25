@@ -4,6 +4,14 @@ import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/pe
 import { writeAuditLog } from '@/lib/audit';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { validateCronExpression } from '@/lib/runtime/cron-due';
+import {
+  buildMessageJob,
+  deleteMessageJob,
+  isJobUsedElsewhere,
+  readMessageJob,
+  scheduledMessageName,
+  ScheduledMessageSchema,
+} from '@/lib/bots/scheduled-message';
 import type { ScheduledTask } from '@/types';
 
 interface RouteParams {
@@ -48,24 +56,36 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const job = await storage.getJobForUser(jobId, userId);
     if (!job) return NextResponse.json({ error: await apiMessage('schedule.jobMissing') }, { status: 404 });
 
+    const message = body.message ? ScheduledMessageSchema.safeParse(body.message).data : undefined;
+    // 只有定时消息自己的流水线可以在这里改内容
+    if (body.message && (!message || !readMessageJob(job))) {
+      return NextResponse.json({ error: await apiMessage('schedule.incomplete') }, { status: 400 });
+    }
+
+    const enabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
     const bot = await storage.getBot(botId);
-    if (!bot?.enabled) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
+    // 机器人停用后，仍然可以把它的定时关掉
+    if (!bot || (enabled && !bot.enabled)) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
     if (!userCanAccessBot(session!, bot)) {
       return NextResponse.json({ error: await apiMessage('botInaccessible') }, { status: 403 });
     }
 
+    // 别处也在用这条流水线时另建一条，不改别处发的内容
+    const messageJob = message && buildMessageJob(userId, message, (await isJobUsedElsewhere(jobId, userId, id)) ? undefined : job);
+
     const updated: ScheduledTask = {
       ...existing,
-      name: body.name != null ? String(body.name).trim() : existing.name,
+      name: message ? scheduledMessageName(message.text) : body.name != null ? String(body.name).trim() : existing.name,
       description: body.description !== undefined ? (body.description != null ? String(body.description) : undefined) : existing.description,
-      enabled: body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled,
-      jobId,
+      enabled,
+      jobId: messageJob?.id ?? jobId,
       botId,
       cronExpr,
       timezone: timezone || 'UTC',
       updatedAt: Date.now(),
     };
 
+    if (messageJob) await (messageJob.id === job.id ? storage.updateJob(messageJob) : storage.saveJob(messageJob));
     const ok = await storage.updateScheduledTaskForUser(updated, userId);
     if (!ok) return NextResponse.json({ error: 'Update failed' }, { status: 500 });
 
@@ -92,7 +112,9 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     const userId = session!.user.id;
     const { id } = await params;
 
+    const task = await storage.getScheduledTaskForUser(id, userId);
     await storage.deleteScheduledTaskForUser(id, userId);
+    if (task) await deleteMessageJob(task.jobId, userId);
 
     await writeAuditLog({
       actorUserId: userId,

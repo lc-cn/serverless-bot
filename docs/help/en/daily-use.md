@@ -2,7 +2,7 @@
 
 ## Take over a chat
 
-The “Chat” tab on the bot page shows every conversation.
+“Chats” on the bot page shows the messages from every person and group.
 
 - When you reply in a private chat, auto replies pause there for 1 hour, so you and the bot don’t talk at the same time.
 - You can also pause auto replies until you resume them.
@@ -16,9 +16,17 @@ Some platforms limit messages a bot sends by itself, so a reply to an old chat m
 
 Pausing affects only that conversation. Everyone else still gets auto replies.
 
+## Scheduled messages
+
+Under “Scheduled messages”, choose “New scheduled message”, then pick the bot, who to send to, the message and the time. For example, remind a group every morning at 9.
+
+“Send to” lists the people and groups that have talked to the bot. For anyone else, enter their ID from the platform. Times use your computer’s time zone, and you can change it.
+
+WeChat only delivers to people who contacted you in the last 48 hours. QQ limits how often a bot can message first, and messages over the limit aren’t delivered.
+
 ## Failure notices
 
-If a message wasn’t handled in the last 24 hours, the dashboard and the bot page show the reason and what to do. Once the problem is fixed, the notice goes away when the auto reply that failed works again, or after 24 hours.
+If a message wasn’t handled in the last 24 hours, the bot page shows the reason and what to do. Once the problem is fixed, the notice goes away when the reply that failed works again, or after 24 hours.
 
 If “Email me when replies fail” is on, you also get an email, at most one every 6 hours. This needs an email address on your account and outgoing mail set up on this site.
 
@@ -30,9 +38,4 @@ Common causes:
 
 ## See how it’s going
 
-- **Stats**: messages, people, auto replies and failures over the last 7 or 30 days.
-- **Run log**: each recent message and the auto reply that handled it.
-
-## Send on a schedule
-
-“Scheduled tasks” runs a step pipeline at set times, such as a message to a group at 9 every morning. First create the pipeline with the content and the recipient.
+“Activity” on the bot page shows messages, people, auto replies and failures over the last 7 or 30 days. Below that is each recent message and whether the bot replied.

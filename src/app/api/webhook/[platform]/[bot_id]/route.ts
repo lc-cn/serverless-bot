@@ -16,6 +16,7 @@ import {
   releaseWebhookEvent,
   settleWebhookEvent,
 } from '@/lib/webhook/webhook-flow-queue';
+import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
@@ -94,14 +95,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Platform mismatch' }, { status: 400 });
     }
 
-    if (!botConfig.enabled) {
-      console.warn('[Webhook] Bot disabled', { botId });
-      return NextResponse.json(
-        { error: 'Bot is disabled' },
-        { status: 403 }
-      );
-    }
-
     // 3. 获取 Adapter 配置
     const adapterConfig = await storage.getAdapter(platform);
     console.debug('[Webhook] Adapter/Bot config loaded', { hasAdapterConfig: !!adapterConfig, botName: botConfig.name });
@@ -159,6 +152,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     }
     console.info(`[trace:${traceId}] [Webhook] Verification passed`);
+    await markWebhookSeen(botId);
     const webhookAsync = await isWebhookFlowAsync();
 
     const continueWebhook = async (): Promise<NextResponse> => {
@@ -184,6 +178,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       // 对于 Discord，需要返回特定的 PING 响应格式
       const webhookResponse = adapter.getWebhookResponse(rawData as any);
       return nextResponseFromWebhook(webhookResponse);
+    }
+    // 停用时仍要通过上面的地址核对，但不处理消息
+    if (!botConfig.enabled) {
+      console.info('[Webhook] Bot disabled', { botId });
+      // Discord 的正常响应表示“稍后回复”，会让对方一直等
+      return platform === 'discord'
+        ? NextResponse.json({ error: 'Bot is disabled' }, { status: 403 })
+        : nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
     }
     console.info('[Webhook] Event parsed', { type: event.type, subType: event.subType, sender: event.sender?.userId, groupId: (event as any).groupId });
 
@@ -251,7 +253,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
     let results: Awaited<ReturnType<typeof runWebhookFlowPipeline>>;
-    if (webhookAsync) {
+    if (event.type === 'notice' && event.recordOnly) {
+      results = [];
+    } else if (webhookAsync) {
       await enqueueWebhookFlowJob({
         v: 2,
         platform,
@@ -393,6 +397,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const getResult = adapter.handleWebhookGet?.(query, botConfig.config || {});
     if (getResult) {
+      if ((getResult.status ?? 200) < 300) await markWebhookSeen(botId);
       if (getResult.type === 'plain') {
         return new NextResponse(getResult.body, {
           status: getResult.status ?? 200,

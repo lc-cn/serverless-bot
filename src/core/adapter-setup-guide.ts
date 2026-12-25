@@ -6,12 +6,6 @@
 export type SetupGuideBody =
   | { kind: 'plain'; messageKey: string }
   | { kind: 'rich'; messageKey: string }
-  | {
-      kind: 'beforeCodeAfter';
-      beforeKey: string;
-      codeSample: string;
-      afterKey: string;
-    }
   | { kind: 'paragraphAndCodeBlock'; paragraphKey: string; codeBlockMessageKey: string }
   | { kind: 'paragraphAndList'; paragraphKey: string; listItemKeys: string[] };
 

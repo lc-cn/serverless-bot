@@ -58,7 +58,7 @@ export function QQSettingsClient({ bots }: Props) {
             className="rounded border px-3 py-2 hover:bg-muted transition-colors"
             aria-label={t('webhookHeading')}
           >
-            {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
           </button>
         </div>
       </div>

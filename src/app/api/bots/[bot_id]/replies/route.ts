@@ -8,13 +8,15 @@ import {
   autoReplyName,
   buildRecords,
   createAgent,
+  deleteAutoReply,
+  findAutoReply,
   findCatchAllFlows,
   listAutoReplies,
   pickPriority,
   AutoReplySchema,
   tryModel,
 } from '@/lib/bots/auto-reply';
-import { storage } from '@/lib/persistence';
+import { hasPermission, storage } from '@/lib/persistence';
 import { allowAiRequest } from '@/lib/security/rate-limit';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 
@@ -39,7 +41,7 @@ export async function POST(request: NextRequest, { params }: Route) {
 
   const parsed = AutoReplySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'quickStart.invalid');
-  const { keyword, reply } = parsed.data;
+  const { words, where, replaces, reply } = parsed.data;
 
   const access = await apiRequireBotAccess((await params).bot_id, 'write');
   if (access.error) return access.error;
@@ -48,11 +50,18 @@ export async function POST(request: NextRequest, { params }: Route) {
   // 流程按机器人归属的用户加载，替别人建的流程不会运行
   if (bot.ownerId !== user.id) return fail(400, 'quickStart.notOwner');
 
-  const flows = await storage.listFlowsForUser(user.id, 'message');
-  const catchAll = await findCatchAllFlows(bot, flows);
-  if (!keyword && catchAll.length > 0) {
-    return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
+  const old = replaces ? await findAutoReply(bot, replaces) : null;
+  if (replaces) {
+    const gate = await apiRequireWrite('flows', 'delete');
+    if (gate.error) return gate.error;
+    if (!old?.parts) return fail(404, 'autoReply.missing');
   }
+  const enabled = old?.flow.enabled ?? true;
+
+  const flows = (await storage.listFlowsForUser(user.id, 'message')).filter((f) => f.id !== replaces);
+  const catchAll = await findCatchAllFlows(bot, flows);
+  const same = words.length === 0 && enabled ? catchAll.find((c) => c.where === where) : undefined;
+  if (same) return fail(409, 'quickStart.catchAllExists', { name: same.flow.name });
 
   if (reply.kind === 'ai') {
     const gate = await apiRequirePermission('agents:manage');
@@ -80,16 +89,18 @@ export async function POST(request: NextRequest, { params }: Route) {
   };
 
   try {
-    const name = await autoReplyName(bot, keyword);
+    const name = await autoReplyName(bot, words);
     const agentId = reply.kind === 'ai' ? await createAgent(user.id, reply, name, undo) : null;
     const { trigger, job, flow } = buildRecords({
       bot,
       userId: user.id,
       name,
-      keyword,
-      text: reply.kind === 'text' ? reply.text : null,
+      words,
+      where,
+      texts: reply.kind === 'text' ? reply.texts : null,
       agentId,
-      priority: pickPriority(keyword, flows, catchAll),
+      priority: pickPriority({ words, where }, flows, catchAll),
+      enabled,
     });
 
     const steps = [
@@ -121,6 +132,12 @@ export async function POST(request: NextRequest, { params }: Route) {
       }
       undo.push(step.undo);
     }
+    if (old?.parts) {
+      await storage.deleteFlow(old.flow.id, user.id);
+      // 换好了；背后没人用的部分删不掉也不影响回复，不撤销
+      const keepAgent = old.shared || !hasPermission(user.permissions || [], ['agents:manage']);
+      await deleteAutoReply(old.parts, keepAgent).catch((e) => console.warn('[quick-start] old reply not cleaned up', e));
+    }
 
     // AI 可能因为密钥、额度或网络出错，第一次设置时先填好出错时的回复，之后可在机器人设置里改
     if (reply.kind === 'ai') {
@@ -142,7 +159,7 @@ export async function POST(request: NextRequest, { params }: Route) {
       action: 'flow.create',
       entityType: 'flow',
       entityId: flow.id,
-      payload: { name: flow.name, eventType: flow.eventType, enabled: true, source: 'quick-start' },
+      payload: { name: flow.name, eventType: flow.eventType, enabled, source: 'quick-start', ...(replaces ? { replaces } : {}) },
       request,
     });
     return NextResponse.json({ success: true, flow });

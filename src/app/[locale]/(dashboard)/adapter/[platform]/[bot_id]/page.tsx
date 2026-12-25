@@ -1,82 +1,61 @@
-import { getTranslations } from 'next-intl/server';
-import { ArrowLeft, Pencil } from 'lucide-react';
-import { Link } from '@/i18n/navigation';
-import { BotConnection } from '@/components/bot/bot-connection';
-import { BotHomeClient } from '@/components/bot/bot-home-client';
+import { BotHomeClient, type BotTab } from '@/components/bot/bot-home-client';
 import { BotNotFound } from '@/components/bot/bot-not-found';
-import { FailureNotice } from '@/components/bot/failure-notice';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { adapterRegistry } from '@/core';
+import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { toPublicBot } from '@/lib/bots/bot-secrets';
+import { getBotStats, STATS_DAYS } from '@/lib/bots/bot-stats';
 import { getLastFailure } from '@/lib/bots/failure-alert';
 import { getReplyOptions } from '@/lib/bots/reply-options';
-import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { isBotReached } from '@/lib/bots/webhook-seen';
+import { listBotCanvases } from '@/lib/canvas/store';
 import { hasAnyPermission } from '@/lib/persistence';
 import '@/adapters';
 
 interface BotPageProps {
   params: Promise<{ platform: string; bot_id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }
 
-export default async function BotPage({ params }: BotPageProps) {
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isTab = (tab: string | undefined): tab is BotTab => tab === 'chat' || tab === 'log' || tab === 'settings';
+
+export default async function BotPage({ params, searchParams }: BotPageProps) {
   const { platform, bot_id } = await params;
-  const session = await requireAuth();
+  const { user } = await requireAuth();
   const bot = await getAccessibleBot(bot_id);
   if (!bot || bot.platform !== platform) return <BotNotFound />;
 
-  const [t, ui] = await Promise.all([getTranslations('BotPage'), getTranslations('Ui')]);
-  const [failure, replyOptions] = await Promise.all([
+  const { tab } = await searchParams;
+  const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
+  const canEdit = can('bots:update', 'bots:manage', 'adapters:manage');
+  const received = async () => {
+    const stats = await getBotStats(bot.id, Date.now() - STATS_DAYS * DAY_MS).catch(() => null);
+    return stats?.slots.reduce((sum, s) => sum + s.received, 0) ?? 0;
+  };
+  const [reached, failure, replyOptions, canvases] = await Promise.all([
+    platform === 'telegram' || received().then((n) => isBotReached(bot.id, n)),
     getLastFailure(bot.id).catch(() => null),
-    getReplyOptions(session.user),
+    getReplyOptions(user),
+    // 升级后还没更新数据库时没有这张表，页面照常打开
+    listBotCanvases(bot.id).catch(() => []),
   ]);
-  const canEdit = hasAnyPermission(session.user.permissions || [], [
-    'bots:update',
-    'bots:manage',
-    'adapters:manage',
-  ]);
+  const adapter = adapterRegistry.get(platform);
+  const showToken = platform === 'wechat_mp' && canEdit && !reached && typeof bot.config.token === 'string';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="ghost" size="icon">
-          <Link href={`/adapter/${platform}`} aria-label={ui('back')}>
-            <ArrowLeft className="size-4" />
-          </Link>
-        </Button>
-        <h1 className="min-w-0 truncate text-2xl font-bold">{bot.name}</h1>
-        <Badge variant={bot.enabled ? 'success' : 'secondary'}>{ui(bot.enabled ? 'enabled' : 'disabled')}</Badge>
-        {canEdit ? (
-          <Button asChild variant="outline" size="sm" className="ml-auto">
-            <Link href={`/adapter/${platform}/${bot.id}/edit`}>
-              <Pencil className="mr-2 size-4" aria-hidden />
-              {ui('editConfig')}
-            </Link>
-          </Button>
-        ) : null}
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t('connection')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <BotConnection platform={platform} botId={bot.id} enabled={bot.enabled} canEdit={canEdit} />
-        </CardContent>
-      </Card>
-
-      {failure ? <FailureNotice failure={failure} /> : null}
-
-      <BotHomeClient
-        platform={platform}
-        botId={bot.id}
-        canSend={canEdit}
-        canEditReplies={
-          canEdit &&
-          bot.ownerId === session.user.id &&
-          hasAnyPermission(session.user.permissions || [], ['flows:update', 'flows:manage'])
-        }
-        replyOptions={replyOptions}
-      />
-    </div>
+    <BotHomeClient
+      bot={toPublicBot(bot)}
+      platformName={adapter?.getInfo().name ?? platform}
+      fields={adapter?.getBotConfigUISchema().fields ?? []}
+      reached={reached}
+      token={showToken ? (bot.config.token as string) : undefined}
+      failure={failure}
+      replyOptions={replyOptions}
+      flows={canvases.map(({ id, name, enabled, graph }) => ({ id, name, enabled, graph }))}
+      canEdit={canEdit}
+      canEditReplies={canEdit && bot.ownerId === user.id && can('flows:update', 'flows:manage')}
+      canDelete={can('bots:delete', 'bots:manage')}
+      initialTab={isTab(tab) ? tab : 'reply'}
+    />
   );
 }

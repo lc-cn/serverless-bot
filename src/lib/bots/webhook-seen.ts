@@ -1,0 +1,25 @@
+import { getKvRedis } from '@/lib/data-layer';
+
+const key = (botId: string) => `bots:webhook-seen:${botId}`;
+/** 本进程已经记过的，不必每条消息都写一次 */
+const recorded = new Set<string>();
+
+/** 平台带着正确的签名访问过接收地址，说明地址已经填好。失败不影响处理消息 */
+export async function markWebhookSeen(botId: string): Promise<void> {
+  if (recorded.has(botId)) return;
+  try {
+    await getKvRedis().set(key(botId), 1);
+    recorded.add(botId);
+  } catch (e) {
+    console.warn('[Webhook] mark seen failed', e);
+  }
+}
+
+export async function isWebhookSeen(botId: string): Promise<boolean> {
+  return Boolean(await getKvRedis().get(key(botId)).catch(() => null));
+}
+
+/** 接收地址有没有填好：记录过，或者（记录功能上线前接入的）最近收到过消息 */
+export async function isBotReached(botId: string, received: number): Promise<boolean> {
+  return received > 0 || isWebhookSeen(botId);
+}

@@ -2,166 +2,137 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { Link, useRouter } from '@/i18n/navigation';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Link, useRouter } from '@/i18n/navigation';
+import { canPush } from '@/lib/bots/platform-abilities';
+import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
-import type { ScheduledTask } from '@/types';
+import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
+import { RecipientPicker, type Recipient } from './recipient-picker';
+import { TimeFields } from './time-fields';
 
-const PRESETS = {
-  hourly: '0 * * * *',
-  daily: '0 9 * * *',
-  weekdays: '0 9 * * 1-5',
-  weekly: '0 9 * * 1',
-  monthly: '0 9 1 * *',
-} as const;
-const PRESET_KEYS = Object.keys(PRESETS) as (keyof typeof PRESETS)[];
-const CUSTOM = 'custom';
+export type ScheduleBot = { id: string; name: string; platform: string };
+const MORNING: ScheduleTime = { repeat: 'daily', time: '09:00', weekday: 1, day: 1 };
 
-type Option = { id: string; name: string };
-
-/** 新建和编辑定时任务共用 */
-export function ScheduleForm({ task }: { task?: ScheduledTask }) {
+/** 新建和编辑定时消息共用；以前绑定流水线的定时任务也能在这里改时间 */
+export function ScheduleForm({ bots, task, jobName }: { bots: ScheduleBot[]; task?: ScheduledItem; jobName?: string }) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const router = useRouter();
-  const [jobs, setJobs] = useState<Option[]>([]);
-  const [bots, setBots] = useState<Option[]>([]);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    name: task?.name ?? '',
-    description: task?.description ?? '',
-    enabled: task?.enabled ?? true,
-    cronExpr: task?.cronExpr ?? PRESETS.daily,
-    timezone: task?.timezone ?? '',
-    jobId: task?.jobId ?? '',
-    botId: task?.botId ?? '',
-  });
-  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  const [botId, setBotId] = useState(task?.botId ?? bots[0]?.id ?? '');
+  const [to, setTo] = useState<Recipient>(task?.message ?? { type: 'private', id: '', name: '' });
+  const [text, setText] = useState(task?.message?.text ?? '');
+  const parsed = task ? fromCron(task.cronExpr) : MORNING;
+  const [at, setAt] = useState(parsed ?? MORNING);
+  const [custom, setCustom] = useState(parsed === null);
+  const [cron, setCron] = useState(task?.cronExpr ?? toCron(MORNING));
+  const [timezone, setTimezone] = useState(task?.timezone ?? '');
+  /** 执行自己写的流水线，没有收件人和内容 */
+  const isJob = Boolean(task && !task.message);
+  const bot = bots.find((b) => b.id === botId);
 
   useEffect(() => {
-    // 新任务默认用浏览器所在的时区
-    setForm((f) => ({ ...f, timezone: f.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }));
-    void (async () => {
-      const res = await fetch('/api/scheduled-tasks').catch(() => null);
-      const data = res?.ok ? await res.json() : {};
-      setJobs(data.jobs ?? []);
-      setBots(data.bots ?? []);
-    })();
+    // 新建时用浏览器所在的时区
+    setTimezone((zone) => zone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isJob && !to.id.trim()) {
+      toast.error(t('needRecipient'));
+      return;
+    }
     setSaving(true);
-    const url = task ? `/api/scheduled-tasks/${task.id}` : '/api/scheduled-tasks';
-    const saved = await sendJson(url, task ? 'PATCH' : 'POST', form, ui('saveFailed'));
-    if (saved) router.push('/schedule');
-    else setSaving(false);
+    const body = {
+      botId,
+      timezone,
+      cronExpr: custom ? cron : toCron(at),
+      ...(isJob ? {} : { message: { ...to, text } }),
+    };
+    const saved = await sendJson(task ? `/api/scheduled-tasks/${task.id}` : '/api/scheduled-tasks', task ? 'PATCH' : 'POST', body, ui('saveFailed'));
+    if (saved) {
+      router.push('/schedule');
+      router.refresh();
+    } else {
+      setSaving(false);
+    }
   };
 
-  const preset = PRESET_KEYS.find((key) => PRESETS[key] === form.cronExpr.trim()) ?? CUSTOM;
-
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={submit} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="task-name">{t('name')}</Label>
-            <Input id="task-name" required value={form.name} placeholder={t('namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="task-description">{t('note')}</Label>
-            <Input id="task-description" value={form.description} onChange={(e) => set({ description: e.target.value })} />
-          </div>
+    <Card className="p-5 sm:p-6">
+      <form onSubmit={submit} className="space-y-6">
+        {isJob ? <p className="text-sm text-muted-foreground">{t('jobNote', { name: jobName ?? '' })}</p> : null}
+        <div className="space-y-2">
+          <Label htmlFor="task-bot">{t('bot')}</Label>
+          <Select
+            value={botId}
+            onValueChange={(id) => {
+              setBotId(id);
+              setTo({ type: 'private', id: '', name: '' });
+            }}
+          >
+            <SelectTrigger id="task-bot">
+              <SelectValue placeholder={ui('pleaseSelect')} />
+            </SelectTrigger>
+            <SelectContent>
+              {bots.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {bot && !canPush(bot.platform) ? (
+            <p className="text-sm text-warning">{t(bot.platform === 'qq' ? 'limit.qq' : bot.platform === 'wechat_mp' ? 'limit.wechat_mp' : 'limit.other')}</p>
+          ) : null}
+        </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+        {isJob ? null : (
+          <>
+            {bot ? <RecipientPicker bot={bot} value={to} onChange={setTo} /> : null}
             <div className="space-y-2">
-              <Label>{t('when')}</Label>
-              <Select
-                value={preset}
-                onValueChange={(key) => key !== CUSTOM && set({ cronExpr: PRESETS[key as keyof typeof PRESETS] })}
-              >
-                <SelectTrigger aria-label={t('when')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRESET_KEYS.map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {t(`preset.${key}`)}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value={CUSTOM}>{t('preset.custom')}</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label htmlFor="task-text">{t('text')}</Label>
+              <Textarea
+                id="task-text"
+                required
+                rows={4}
+                maxLength={4000}
+                value={text}
+                placeholder={t('textPlaceholder')}
+                onChange={(e) => setText(e.target.value)}
+              />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="task-timezone">{t('timezone')}</Label>
-              <Input id="task-timezone" required value={form.timezone} placeholder="Asia/Shanghai" onChange={(e) => set({ timezone: e.target.value })} />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="task-cron">{t('cron')}</Label>
-            <Input id="task-cron" required className="font-mono" value={form.cronExpr} onChange={(e) => set({ cronExpr: e.target.value })} />
-            <p className="text-xs text-muted-foreground">{t('cronHint')}</p>
-          </div>
+          </>
+        )}
 
-          {(
-            [
-              ['jobId', jobs, 'job', '/job'],
-              ['botId', bots, 'bot', '/adapter'],
-            ] as const
-          ).map(([field, options, key, href]) => (
-            <div key={field} className="space-y-2">
-              <Label>{t(key)}</Label>
-              <Select value={form[field]} onValueChange={(id) => id && set({ [field]: id })}>
-                <SelectTrigger aria-label={t(key)}>
-                  <SelectValue placeholder={ui('pleaseSelect')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {options.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>
-                      {o.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {t.rich(`${key}Hint`, {
-                  link: (chunks) => (
-                    <Link href={href} className="text-primary underline underline-offset-4">
-                      {chunks}
-                    </Link>
-                  ),
-                })}
-              </p>
-            </div>
-          ))}
+        <fieldset className="space-y-2">
+          <Label htmlFor="task-repeat">{t('when')}</Label>
+          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }} />
+        </fieldset>
 
-          <div className="flex items-center gap-3">
-            <Switch id="task-enabled" checked={form.enabled} onCheckedChange={(enabled) => set({ enabled })} />
-            <Label htmlFor="task-enabled">{t('enable')}</Label>
-          </div>
+        <details>
+          <summary className="w-fit cursor-pointer text-sm text-muted-foreground">{t('zone', { zone: timezone })}</summary>
+          <Input className="mt-3 max-w-xs" required aria-label={t('timezone')} value={timezone} placeholder="Asia/Shanghai" onChange={(e) => setTimezone(e.target.value)} />
+        </details>
 
-          <div className="flex gap-2">
-            <Button type="submit" disabled={saving || !form.jobId || !form.botId}>
-              {saving ? ui('saving') : ui('save')}
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/schedule">{ui('cancel')}</Link>
-            </Button>
-          </div>
-        </form>
-      </CardContent>
+        <div className="flex justify-end gap-2">
+          <Button asChild variant="outline">
+            <Link href="/schedule">{ui('cancel')}</Link>
+          </Button>
+          <Button type="submit" disabled={saving || !botId}>
+            {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
+            {ui('save')}
+          </Button>
+        </div>
+      </form>
     </Card>
   );
 }

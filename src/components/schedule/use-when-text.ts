@@ -1,0 +1,15 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { fromCron } from '@/lib/shared/schedule-time';
+
+/** 把 Cron 说成“每天 09:00”；自定义的原样显示 */
+export function useWhenText() {
+  const t = useTranslations('Dashboard.schedule');
+  return (cron: string) => {
+    const at = fromCron(cron);
+    if (!at) return cron;
+    const { repeat, time, weekday, day } = at;
+    return t(`whenText.${repeat}`, { time, minute: Number(time.slice(3)), day, weekday: t(`weekday.${weekday}` as 'weekday.0') });
+  };
+}

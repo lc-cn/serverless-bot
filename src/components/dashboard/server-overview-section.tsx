@@ -104,7 +104,7 @@ export async function ServerOverviewSection() {
     overview.installPhase === 'installed'
       ? 'text-emerald-700 dark:text-emerald-400'
       : overview.installPhase === 'needs_upgrade'
-        ? 'text-amber-700 dark:text-amber-400'
+        ? 'text-warning'
         : 'text-muted-foreground';
 
   const mem = overview.processMemory;

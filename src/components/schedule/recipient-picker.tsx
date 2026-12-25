@@ -1,0 +1,103 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { getJson } from '@/lib/http/get-json';
+
+export type Recipient = { type: 'private' | 'group'; id: string; name: string };
+type Peer = { id: string; name: string };
+const MANUAL = 'manual';
+const keyOf = (r: Recipient) => `${r.type}:${r.id}`;
+
+/** 从和机器人说过话的人和群里选；不在里面的可以手动填编号 */
+export function RecipientPicker({
+  bot,
+  value,
+  onChange,
+}: {
+  bot: { id: string; platform: string };
+  value: Recipient;
+  onChange: (value: Recipient) => void;
+}) {
+  const t = useTranslations('RecipientPicker');
+  const [peers, setPeers] = useState<Recipient[] | null>(null);
+  const [manual, setManual] = useState(false);
+
+  useEffect(() => {
+    let stale = false;
+    const query = new URLSearchParams({ platform: bot.platform, bot_id: bot.id });
+    setPeers(null);
+    setManual(false);
+    void Promise.all([
+      getJson<{ groups?: Peer[] }>(`/api/chat/groups?${query}`, '').catch(() => ({ groups: [] })),
+      getJson<{ contacts?: Peer[] }>(`/api/chat/contacts?${query}`, '').catch(() => ({ contacts: [] })),
+    ]).then(([{ groups = [] }, { contacts = [] }]) => {
+      if (stale) return;
+      setPeers([
+        ...groups.map(({ id, name }) => ({ type: 'group' as const, id, name })),
+        ...contacts.map(({ id, name }) => ({ type: 'private' as const, id, name })),
+      ]);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [bot.id, bot.platform]);
+
+  // 之前选的人可能已经不在列表里
+  const options = peers && value.id && !peers.some((p) => keyOf(p) === keyOf(value)) ? [value, ...peers] : (peers ?? []);
+  const byHand = manual || peers?.length === 0;
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="recipient">{t('label')}</Label>
+      {peers === null || peers.length > 0 ? (
+        <Select
+          value={byHand ? MANUAL : value.id ? keyOf(value) : ''}
+          disabled={peers === null}
+          onValueChange={(key) => {
+            setManual(key === MANUAL);
+            const picked = options.find((p) => keyOf(p) === key);
+            onChange(picked ?? { type: 'private', id: '', name: '' });
+          }}
+        >
+          <SelectTrigger id="recipient">
+            <SelectValue placeholder={t(peers === null ? 'loading' : 'choose')} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((p) => (
+              <SelectItem key={keyOf(p)} value={keyOf(p)}>
+                {p.type === 'group' ? t('groupName', { name: p.name || p.id }) : p.name || p.id}
+              </SelectItem>
+            ))}
+            <SelectItem value={MANUAL}>{t('manual')}</SelectItem>
+          </SelectContent>
+        </Select>
+      ) : null}
+      {byHand ? (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{t(peers?.length ? 'manualHint' : 'emptyHint')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              label={t('type')}
+              value={value.type}
+              onChange={(type) => onChange({ ...value, type })}
+              options={(['private', 'group'] as const).map((type) => ({ value: type, label: t(type) }))}
+            />
+            <Input
+              id={peers?.length ? 'recipient-id' : 'recipient'}
+              className="min-w-0 flex-1 basis-40"
+              aria-label={t('id')}
+              placeholder={t('id')}
+              maxLength={200}
+              value={value.id}
+              onChange={(e) => onChange({ ...value, id: e.target.value, name: '' })}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

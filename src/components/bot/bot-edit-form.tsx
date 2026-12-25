@@ -1,180 +1,106 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { useRouter } from '@/i18n/navigation';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
-import { Save, Copy } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import type { FormField } from '@/core/adapter';
+import { useRouter } from '@/i18n/navigation';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
-import { FormUISchema, FormField } from '@/core';
+import { sendJson } from '@/lib/http/send-json';
 
-interface BotEditFormProps {
-  platform: string;
-  bot: PublicBot;
-  botConfigSchema?: FormUISchema;
-}
-
-export function BotEditForm({ platform, bot, botConfigSchema }: BotEditFormProps) {
-  const ui = useTranslations('Ui');
-  const tb = useTranslations('Dashboard.botEdit');
+/** 名称和平台凭据；children 是接收地址 */
+export function BotEditForm({ bot, fields, children }: { bot: PublicBot; fields: FormField[]; children?: ReactNode }) {
+  const t = useTranslations('Dashboard.botEdit');
   const router = useRouter();
-  const [saving, setSaving] = useState(false);
-  const [config, setConfig] = useState<Record<string, unknown>>(bot.config || {});
+  const [config, setConfig] = useState<Record<string, unknown>>(bot.config);
   const [name, setName] = useState(bot.name);
-  const [enabled, setEnabled] = useState(bot.enabled);
-
-  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const save = async (body: Record<string, unknown>) => {
-    setSaving(true);
-    setFailed(false);
-    try {
-      const res = await fetch(`/api/adapters/${platform}/bots/${bot.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      if (res.ok) {
-        const saved = ((await res.json()) as { bot: PublicBot }).bot;
-        // 认领时不提交配置，保留表单里还没保存的修改
-        if (body.config) setConfig(saved.config);
-        router.refresh();
-      } else {
-        setFailed(true);
-      }
-    } catch (error) {
-      setFailed(true);
-      console.error('Failed to save bot:', error);
-    } finally {
-      setSaving(false);
+    setBusy(true);
+    const saved = await sendJson<{ bot: PublicBot }>(`/api/adapters/${bot.platform}/bots/${bot.id}`, 'PUT', body, t('saveFailed'));
+    if (saved) {
+      // 认领时不提交配置，保留表单里还没保存的修改
+      if (body.config) setConfig(saved.bot.config);
+      toast.success(t('saved'));
+      router.refresh();
     }
+    setBusy(false);
   };
-
-  const handleSave = () => save({ name, enabled, config });
-
-  const getWebhookUrl = () => {
-    if (typeof window !== 'undefined') {
-      return `${window.location.origin}/api/webhook/${platform}/${bot.id}`;
-    }
-    return `/api/webhook/${platform}/${bot.id}`;
-  };
-
-  const copyWebhookUrl = () => {
-    navigator.clipboard.writeText(getWebhookUrl());
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void save({ name, config });
   };
 
   return (
-    <div className="grid gap-6">
-      {!bot.ownerId && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{tb('unownedTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between gap-4">
-            <p className="text-sm text-muted-foreground">{tb('unownedHint')}</p>
-            <Button variant="outline" onClick={() => save({ claim: true })} disabled={saving}>
-              {tb('claim')}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{tb('webhookTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 p-2 rounded-md bg-muted text-sm break-all">
-              {getWebhookUrl()}
-            </code>
-            <Button variant="outline" size="icon" onClick={copyWebhookUrl}>
-              <Copy className="w-4 h-4" />
-            </Button>
+    <>
+      {!bot.ownerId ? (
+        <Card className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+          <div className="min-w-0 flex-1 basis-60">
+            <h2 className="text-base font-semibold">{t('unownedTitle')}</h2>
+            <p className="text-sm text-muted-foreground">{t('unownedHint')}</p>
           </div>
-          <p className="text-sm text-muted-foreground mt-2">{tb('webhookHint')}</p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{tb('basicTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">{tb('botNameLabel')}</label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={tb('botNamePlaceholder')}
-            />
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-medium">{tb('enabledTitle')}</div>
-              <div className="text-sm text-muted-foreground">{tb('enabledHint')}</div>
-            </div>
-            <Switch checked={enabled} onChange={setEnabled} />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{tb('configTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {bot.configUnreadable && (
-            <p className="text-sm text-red-500">{tb('configUnreadable')}</p>
-          )}
-          {botConfigSchema?.fields?.map((field: FormField) => (
-            <div key={field.name}>
-              <label className="block text-sm font-medium mb-1">
-                {field.label}
-                {field.required && <span className="text-red-500"> *</span>}
-              </label>
-              <Input
-                type={field.type || 'text'}
-                autoComplete={field.type === 'password' ? 'new-password' : undefined}
-                value={(config[field.name] as string) || ''}
-                onChange={(e) =>
-                  setConfig({ ...config, [field.name]: e.target.value })
-                }
-                placeholder={
-                  config[field.name] === null
-                    ? tb('secretCleared')
-                    : bot.configuredSecrets.includes(field.name)
-                      ? tb('secretSaved')
-                      : field.placeholder || ''
-                }
-              />
-              {!field.required &&
-                config[field.name] !== null &&
-                bot.configuredSecrets.includes(field.name) && (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto px-0"
-                    onClick={() => setConfig({ ...config, [field.name]: null })}
-                  >
-                    {tb('secretClear')}
-                  </Button>
-                )}
-            </div>
-          ))}
-        </CardContent>
-        <CardFooter className="gap-4">
-          <Button onClick={handleSave} disabled={saving}>
-            <Save className="w-4 h-4 mr-2" />
-            {saving ? ui('saving') : ui('saveBotConfig')}
+          <Button type="button" variant="outline" onClick={() => void save({ claim: true })} disabled={busy}>
+            {t('claim')}
           </Button>
-          {failed && <p className="text-sm text-red-500">{tb('saveFailed')}</p>}
-        </CardFooter>
+        </Card>
+      ) : null}
+
+      <Card className="p-5 sm:p-6">
+        <form onSubmit={submit} className="space-y-5">
+          <h2 className="text-base font-semibold">{t('configTitle')}</h2>
+          {bot.configUnreadable ? (
+            <Alert variant="destructive">
+              <AlertDescription>{t('configUnreadable')}</AlertDescription>
+            </Alert>
+          ) : null}
+          {children}
+          <div className="space-y-2">
+            <Label htmlFor="edit-name">{t('botNameLabel')}</Label>
+            <Input id="edit-name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          {fields.map((field) => {
+            const cleared = config[field.name] === null;
+            const configured = bot.configuredSecrets.includes(field.name);
+            return (
+              <div key={field.name} className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <Label htmlFor={`edit-${field.name}`}>{field.label}</Label>
+                  {!field.required && !cleared && configured ? (
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                      onClick={() => setConfig({ ...config, [field.name]: null })}
+                    >
+                      {t('secretClear')}
+                    </button>
+                  ) : null}
+                </div>
+                <Input
+                  id={`edit-${field.name}`}
+                  type={field.type || 'text'}
+                  autoComplete={field.type === 'password' ? 'new-password' : 'off'}
+                  value={(config[field.name] as string) || ''}
+                  placeholder={cleared ? t('secretCleared') : configured ? t('secretSaved') : field.placeholder}
+                  onChange={(e) => setConfig({ ...config, [field.name]: e.target.value })}
+                />
+              </div>
+            );
+          })}
+          <div className="flex justify-end">
+            <Button type="submit" variant="outline" disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              {t('save')}
+            </Button>
+          </div>
+        </form>
       </Card>
-    </div>
+    </>
   );
 }

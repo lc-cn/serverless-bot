@@ -1,0 +1,40 @@
+import { BotNotFound } from '@/components/bot/bot-not-found';
+import { CanvasEditor } from '@/components/canvas/canvas-editor';
+import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { getReplyOptions } from '@/lib/bots/reply-options';
+import { getCanvas } from '@/lib/canvas/store';
+import { hasAnyPermission } from '@/lib/persistence';
+
+interface FlowPageProps {
+  params: Promise<{ platform: string; bot_id: string; id: string }>;
+  searchParams: Promise<{ use?: string }>;
+}
+
+/** 全屏的画布；id 为 new 时新建 */
+export default async function FlowPage({ params, searchParams }: FlowPageProps) {
+  const { platform, bot_id, id } = await params;
+  const { user } = await requireAuth();
+  const bot = await getAccessibleBot(bot_id);
+  const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
+  if (
+    !bot ||
+    bot.platform !== platform ||
+    bot.ownerId !== user.id ||
+    !can('bots:update', 'bots:manage', 'adapters:manage') ||
+    !can('flows:update', 'flows:manage')
+  ) {
+    return <BotNotFound />;
+  }
+  const canvas = id === 'new' ? null : await getCanvas(id, bot.id);
+  if (id !== 'new' && canvas?.ownerId !== user.id) return <BotNotFound />;
+
+  return (
+    <CanvasEditor
+      key={id}
+      bot={{ id: bot.id, platform }}
+      saved={canvas ? { id: canvas.id, name: canvas.name, enabled: canvas.enabled, graph: canvas.graph } : undefined}
+      use={(await searchParams).use}
+      options={await getReplyOptions(user)}
+    />
+  );
+}

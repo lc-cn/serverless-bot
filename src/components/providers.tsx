@@ -2,6 +2,7 @@
 
 import { ThemeProvider } from 'next-themes';
 import { SessionProvider } from 'next-auth/react';
+import { ConsoleUiI18nProvider } from '@zhin.js/ui';
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 import { AppToaster } from '@/components/ui/toaster';
 import { APP_TIME_ZONE } from '@/i18n/constants';
@@ -19,8 +20,10 @@ export function AppProviders({
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <SessionProvider basePath="/api/auth">
         <NextIntlClientProvider locale={locale} messages={messages} timeZone={APP_TIME_ZONE}>
-          {children}
-          <AppToaster />
+          <ConsoleUiI18nProvider locale={locale}>
+            {children}
+            <AppToaster />
+          </ConsoleUiI18nProvider>
         </NextIntlClientProvider>
       </SessionProvider>
     </ThemeProvider>

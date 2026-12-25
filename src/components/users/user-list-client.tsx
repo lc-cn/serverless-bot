@@ -134,7 +134,7 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
       )}
       <div className="flex justify-end mb-6">
         <Button onClick={() => setShowCreateOverlay(true)}>
-          <Plus className="w-4 h-4 mr-2" />
+          <Plus className="w-4 h-4" />
           {t('addUser')}
         </Button>
       </div>
@@ -198,7 +198,7 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
                     <Switch
                       checked={user.isActive}
                       disabled={busy}
-                      onChange={() => handleToggleActive(user)}
+                      onCheckedChange={() => handleToggleActive(user)}
                     />
                     <Button
                       variant="ghost"

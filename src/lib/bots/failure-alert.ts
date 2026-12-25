@@ -48,8 +48,8 @@ export async function reportFailure(bot: Bot, failure: BotFailure, email: boolea
       // 注册邮箱不一定验证过，机器人名称和错误原文都由用户填写，不放进邮件，避免被拿来给别人发垃圾内容
       subject: 'Serverless Bot：自动回复出错 / An auto reply failed',
       text: [
-        '你的机器人刚才有一条消息没有处理成功。原因和处理办法在仪表盘里：',
-        'Your bot failed to handle a message. See the reason on the dashboard:',
+        '你的机器人刚才有一条消息没有处理成功。原因和处理办法在机器人页面里：',
+        'Your bot failed to handle a message. See the reason on the bot page:',
         `${getPublicAppUrl()}/dashboard`,
         '6 小时内最多提醒一次，可以在机器人的“设置”里关闭。',
         'Sent at most once every 6 hours. You can turn this off in the bot settings.',

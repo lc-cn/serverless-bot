@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteBot, getBotsByPlatform, saveBot } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
@@ -45,7 +46,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { platform } = await params;
     const body = await request.json();
 
-    if (!adapterRegistry.get(platform)) {
+    const adapter = adapterRegistry.get(platform);
+    if (!adapter) {
       return NextResponse.json({ error: 'Platform not supported' }, { status: 404 });
     }
 
@@ -53,9 +55,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const botConfig = {
       id: generateId(),
       platform,
-      name: body.name || 'Unnamed Bot',
+      name: String(body.name ?? '').trim(),
       enabled: body.enabled ?? true,
-      config: body.config || {},
+      config: { ...body.config } as Record<string, unknown>,
       ownerId: session!.user.id, // 记录创建者
       createdAt: now,
       updatedAt: now,
@@ -65,6 +67,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const invalid = await prepareTelegram(botConfig);
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
+    // 公众平台要求两边填同一个 Token，没填就生成一个，在机器人页面给主人复制过去
+    if (platform === 'wechat_mp' && !String(botConfig.config.token ?? '').trim()) {
+      botConfig.config.token = randomBytes(16).toString('hex');
+    }
+    botConfig.name ||= adapter.getInfo().name;
     const missing = missingBotFields(botConfig);
     if (missing.length > 0) {
       const error = await apiMessage('botFieldsMissing', { fields: missing.join('、') });

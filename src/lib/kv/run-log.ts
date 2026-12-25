@@ -1,4 +1,5 @@
 import { getEventLogs } from '@/lib/kv/kv-logs';
+import { listOwnerCanvases } from '@/lib/canvas/store';
 import { storage } from '@/lib/persistence';
 import type { BotConfig } from '@/types';
 
@@ -24,11 +25,12 @@ export async function getRunLog(
   limit: number,
 ): Promise<RunLogEntry[]> {
   const owners = [...new Set(bots.map((b) => b.ownerId))];
-  const [logs, flows] = await Promise.all([
+  const [logs, flows, canvases] = await Promise.all([
     Promise.all(bots.map((bot) => getEventLogs(bot.platform, bot.id, limit))),
     Promise.all(owners.map((id) => storage.getFlowsForWebhookBot(id))),
+    Promise.all(owners.map((id) => (id ? listOwnerCanvases(id) : []))),
   ]);
-  const names = new Map(flows.flat().map((f) => [f.id, f.name]));
+  const names = new Map([...flows.flat(), ...canvases.flat()].map((f) => [f.id, f.name]));
 
   return logs
     .flatMap((entries, i) =>

@@ -113,7 +113,7 @@ export function StepConfigForm({ schema, config, onChange, stepType }: StepConfi
           <div className="flex items-center gap-3">
             <Switch
               checked={value ?? false}
-              onChange={(checked) => handleFieldChange(fieldName, checked)}
+              onCheckedChange={(checked) => handleFieldChange(fieldName, checked)}
             />
             <span className="text-sm text-muted-foreground">
               {value ? ui('yes') : ui('no')}
