@@ -119,6 +119,18 @@ export class WechatMpBot extends Bot {
     );
   }
 
+  /** 只有确定有客服消息权限时才显示，不为一个提示去试没有权限的接口 */
+  startTyping(event: BotEvent): () => void {
+    const openId = event.type === 'message' ? event.sender.userId : undefined;
+    if (!openId) return () => undefined;
+    // 只是个提示，没显示出来不要紧。微信不允许重复下发，一次能显示约 15 秒，回复送到就会消失
+    void (async () => {
+      if ((await canSendLater(this.id)) !== 'yes') return;
+      await this.api.post('message/custom/typing', { touser: openId, command: 'Typing' });
+    })().catch(() => undefined);
+    return () => undefined;
+  }
+
   /** 微信有没有开放客服消息。用一个不存在的人去试，不会打扰任何人；看不出来时返回 null */
   private async canUseCustomMessage(): Promise<boolean | null> {
     try {

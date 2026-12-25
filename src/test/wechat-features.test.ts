@@ -235,3 +235,19 @@ it('查公众号能用哪些功能', async () => {
   expect(await check()).toMatchObject({ error: expect.stringContaining('1.2.3.4') });
   expect(await check('dc')).toBeNull();
 });
+
+it('确定能用客服消息时才显示正在输入，显示不出来也不影响回答', async () => {
+  const event = await parse({ MsgType: 'text', Content: '在吗' });
+  const show = async (can?: 'yes' | 'no') => {
+    const bot = newBot();
+    if (can) await rememberCanSend(bot.id, can);
+    calls = [];
+    bot.startTyping(event)();
+    await new Promise((r) => setTimeout(r, 20));
+    return calls.map((c) => c.body);
+  };
+  expect(await show()).toEqual([]);
+  expect(await show('no')).toEqual([]);
+  respond = () => ({ errcode: 45081, errmsg: 'already typing' });
+  expect(await show('yes')).toEqual([{ touser: 'o', command: 'Typing' }]);
+});
