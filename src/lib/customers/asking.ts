@@ -92,8 +92,8 @@ const sameSpot = (a: Saved, b: Saved | null) =>
 
 /** 又说了一遍开始时的词，例如“预约”“我要预约” */
 const startsOver = (graph: Graph, text: string) => {
-  const said = text.toLowerCase().replace(/^(我|想|要|再)+/, '').replace(/[\s。.!！~～]+$/, '');
-  return startOf(graph).data.words.some((w) => w.trim().toLowerCase() === said);
+  const bare = (x: string) => x.trim().toLowerCase().replace(/^[我想要再]+/, '').replace(/[\s。.!！~～]+$/, '');
+  return startOf(graph).data.words.some((w) => bare(w) === bare(text));
 };
 
 /** 正在问资料时，这句话先当成回答。没有在问时返回 null */

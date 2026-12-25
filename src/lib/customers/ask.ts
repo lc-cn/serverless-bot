@@ -27,6 +27,8 @@ export const AskingSchema = z.object({
   said: z.string().max(8000),
   /** 答得不对，或者岔开说了别的，一共几次 */
   misses: z.number().int().min(0),
+  /** 上一句像是在找别的回复，没有当成回答 */
+  aside: z.string().max(300).optional(),
 });
 export type Asking = z.infer<typeof AskingSchema>;
 
@@ -58,8 +60,11 @@ export const withAnswers = ({ said, got }: Pick<Asking, 'said' | 'got'>) => {
 
 const MAX_MISSES = 3;
 const END = String.raw`[\s。.!！~～]*$`;
-/** 一句话的最后一小句是这些就不填了：“算了，不约了”“临时有事，下次吧”。“算了，还是周六吧”不是 */
-const CANCEL = /^(那|那就|还是|先|我|想|要|我想|我要|都|就)*(取消(吧|了|预约|报名)*|算了(吧)?|不(填|报|约|来|去|想填|想报|想约|想来)了?(吧)?|(下次|改天|以后)(吧|再说(吧)?|再约(吧)?|再来(吧)?)|cancel( it)?|stop|never ?mind|forget it)$/i;
+/** 最后一小句是这些就不填了：“算了，不约了”“临时有事，下次吧”。“算了，还是周六吧”不是 */
+const CANCEL = /^(?:还是|[那就先我想要都])*(?:取消(?:吧|了|预约|报名){0,3}|退订|算了吧?|不(?:填|报|约|想填|想报|想约)了?吧?|不想?[来去]了吧?)$/;
+/** 前面说了几位、哪天的，这些是回答的一部分：“4 位，以后再说” */
+const LATER = /^(?:还是|[那就先我想要都])*(?:下次|改天|以后)(?:吧|再(?:说|约|来)吧?)$/;
+const CANCEL_EN = /^(?:cancel(?: it)?|stop|unsubscribe|never ?mind|forget it)$/i;
 /** 问“要停车位吗”时说“不用了”是回答 */
 const NO_NEED = /^(不用|不要|不需要)了?$/;
 const POLITE = /^(谢谢(你|您|啦|了)?|多谢|不好意思|抱歉|麻烦了|thanks?|thank you|sorry)$/i;
@@ -69,22 +74,27 @@ const NONE = new RegExp(`^\\s*(没有|没|无|none|no|i don'?t have (one|any))${
 const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|(多少钱|怎么走|怎么卖)[\s。]*$/;
 /** “3 位，可以吗？”“周六行吗”里前半句是回答 */
 const OK_ASK = /[\s，,]*(可以|行|好|ok)(的)?(吗|么|嘛|不|吧)?[\s?？~～]*$/i;
-const HAS_AMOUNT = /[\d一二两三四五六七八九十]|今天|明天|后天|周|星期|礼拜/;
+const HAS_AMOUNT = /[\d二两三四五六七八九十]|一[个位人]|今天|明天|后天|(?:周|星期|礼拜)[一二三四五六日天末]/;
 const HELLO = new RegExp(`^\\s*(你好|您好|哈喽|在吗|hi|hello|hey|/\\w+)${END}`, 'i');
 const YES = new RegExp(`^\\s*(好|好的|好啊|可以|行|嗯+|哦+|收到|ok|okay|yes|sure)${END}`, 'i');
 /** 平台把图片、贴纸这些写成的占位文字 */
 const STICKER = /\[贴纸[^[\]]*\]/g;
 const MEDIA = /\[(?:贴纸|图片|语音|音频|视频|文件|附件|链接)[^[\]]*\]/g;
+/** 这一项就是要对方发图片或文件 */
+const WANTS_MEDIA = /图|照片|文件|语音|视频|photo|picture|image|screenshot|file|video/i;
+/** 这一项问的也可能是号码 */
+const WANTS_NUMBER = /电话|手机|号|联系|微信|phone|mobile|number|contact|wechat|whatsapp/i;
 const MOBILE = /^\D{0,8}(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
 
 function isCancel(item: AskItem, text: string): boolean {
-  const parts = text.split(/[，,。.!！~～；;\n]+/).map((x) => x.trim()).filter(Boolean);
+  if (CANCEL_EN.test(text.trim().replace(/[\s.!~]+$/, ''))) return true;
+  const parts = text.split(/[，,。!！~～；;\n]+/).map((x) => x.trim()).filter(Boolean);
   while (parts.length > 1 && POLITE.test(parts.at(-1)!)) parts.pop();
-  const last = parts.at(-1) ?? '';
-  return CANCEL.test(last) || (item.key !== 'custom' && NO_NEED.test(last));
+  const last = parts.pop() ?? '';
+  return CANCEL.test(last) || (LATER.test(last) && !parts.some((x) => HAS_AMOUNT.test(x))) || (item.key !== 'custom' && NO_NEED.test(last));
 }
 
-function valueFrom(key: AskItem['key'], text: string): string | null {
+function valueFrom({ key, label, question }: AskItem, text: string): string | null {
   if (key === 'phone') {
     const value = text.match(/\+?\(?\d[\d\s().-]{4,22}\d/)?.[0].trim();
     const digits = value?.replace(/\D/g, '') ?? '';
@@ -93,11 +103,10 @@ function valueFrom(key: AskItem['key'], text: string): string | null {
     return digits.length >= 6 && digits.length <= 15 ? value! : null;
   }
   if (key === 'email') return text.match(/[\w.+-]{1,64}@[a-z\d-]+(?:\.[a-z\d-]+)+/i)?.[0] ?? null;
-  // 自己加的一项可能就是要对方发图片
-  let value = text.replace(key === 'custom' ? STICKER : MEDIA, '').trim();
+  let value = text.replace(key === 'custom' && WANTS_MEDIA.test(label + question) ? STICKER : MEDIA, '').trim();
   if (HELLO.test(value)) return null;
   if (key === 'callName') {
-    value = value.replace(/^(你好|您好)?[，,\s]*(我的名字(是|叫)|我叫|我是|叫我|my name is|i'?m|i am|call me)\s*/i, '').replace(/[\s。.!！~～]+$/, '');
+    value = value.replace(/^(你好|您好)?[，,\s]*(我的名字(是|叫)|我叫|我是|叫我|(my name is|i['’]m|i am|call me)\s)\s*/i, '').replace(/[\s。.!！~～]+$/, '');
     if (YES.test(value) || /^[\d\s+-]+$/.test(value)) return null;
   }
   return value ? Array.from(value).slice(0, 300).join('') : null;
@@ -137,20 +146,20 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   };
   const strict = item.key === 'phone' || item.key === 'email';
   if (SKIP.test(text) || (strict && NONE.test(text))) return next();
-  const missed = { ...asking, misses: asking.misses + 1 };
+  const missed = { ...asking, misses: asking.misses + 1, aside: other ? text.slice(0, 300) : undefined };
   const goOn = missed.misses < MAX_MISSES;
   // 刚才的号码发错了，补发一个对的
   const old = asking.got.find((x) => x.key === 'phone');
-  const fixed = item.key !== 'phone' && old && text.match(MOBILE)?.[1];
-  if (fixed) {
+  const fixed = item.key !== 'phone' && !WANTS_NUMBER.test(item.label + item.question) && text.match(MOBILE)?.[1];
+  if (old && fixed && fixed !== old.value) {
     const saved = { ...old, value: fixed };
     return { do: 'ask', say: item.question, asking: { ...asking, got: asking.got.map((x) => (x === old ? saved : x)) }, saved };
   }
   const plain = item.key === 'custom' && QUESTION.test(text) ? text.replace(OK_ASK, '') : text;
-  const answered = plain !== text && HAS_AMOUNT.test(plain) && !QUESTION.test(plain);
-  const value = valueFrom(item.key, answered ? plain : text);
+  const answered = plain !== text && HAS_AMOUNT.test(plain) && !/[不能]/.test(plain) && !QUESTION.test(plain);
+  const value = valueFrom(item, answered ? plain : text);
   // 问“哪天来”，正好又有一条说到“周六”的回复：再说一遍就当成回答
-  const insists = item.key === 'custom' && asking.misses > 0 && other !== 'human';
+  const insists = item.key === 'custom' && other !== 'human' && asking.aside === text;
   if (other === 'again' && !insists) return goOn ? { do: 'ask', say: item.question, asking: missed } : { do: 'aside' };
   const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && QUESTION.test(text);
   if (aside) return { do: 'aside', asking: goOn ? missed : undefined };

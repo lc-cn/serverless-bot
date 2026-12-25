@@ -49,26 +49,36 @@ it('名称和问的话都要写，名称不重复', () => {
 it('各种说法的不填了都停下，只是改主意的不算', () => {
   for (const text of ['算了，不约了', '临时有事，下次吧', '不约了，谢谢', '那就取消预约吧', '还是改天再说']) expect([text, takeAnswer(at(many), text).do]).toEqual([text, 'cancel']);
   expect(takeAnswer(at(many), '算了，还是周六吧')).toMatchObject({ do: 'done', saved: { value: '算了，还是周六吧' } });
-  expect(takeAnswer(at(many), '不用了').do).toBe('done');
+  for (const text of ['不用了', '2位，我不去', '4位，以后再说', 'Main St. stop', '不来']) expect([text, takeAnswer(at(many), text).do]).toEqual([text, 'done']);
+  // 很长的话也要很快判断完
+  const began = Date.now();
+  for (const x of ['我想', '那就', '我要', '还是', '取消了']) takeAnswer(at(many), x.repeat(2000) + '吃');
+  expect(Date.now() - began).toBeLessThan(500);
   expect(takeAnswer(at(phone), '不用了').do).toBe('cancel');
 });
 
 it('不把图片、招呼、少几位的号码当成答案，号码可以补发', () => {
   for (const text of ['[图片]', '[贴纸👍]', '你好', '好的', '/start', '13800138000']) expect([text, takeAnswer(at(name), text)]).toMatchObject([text, { do: 'ask', say: name.question }]);
-  expect(takeAnswer(at(many), '[图片]').do).toBe('done');
+  expect(takeAnswer(at(many), '[图片]').do).toBe('ask');
+  expect(takeAnswer(at({ ...many, question: '发张照片看看' }), '[图片]').do).toBe('done');
+  expect(takeAnswer(at(name), 'Imran')).toMatchObject({ saved: { value: 'Imran' } });
+  expect(takeAnswer(at(name), "I'm Ann")).toMatchObject({ saved: { value: 'Ann' } });
   expect(takeAnswer(at(name), '我叫周周。')).toMatchObject({ saved: { value: '周周' } });
   expect(takeAnswer(at(phone), '1380013')).toMatchObject({ do: 'ask', asking: { misses: 1 } });
   expect(takeAnswer(at(phone), '6512 3456')).toMatchObject({ do: 'done' });
   const wrong = { ...at(many), got: [{ key: 'phone' as const, label: '电话', value: '1234567' }] };
   expect(takeAnswer(wrong, '发错了，13800138000')).toMatchObject({ do: 'ask', say: many.question, saved: { key: 'phone', value: '13800138000' }, asking: { left: [many], got: [{ value: '13800138000' }] } });
+  // 问的就是另一个号码
+  expect(takeAnswer({ ...wrong, left: [{ ...many, label: '紧急联系人电话' }] }, '13900139000')).toMatchObject({ do: 'done', saved: { key: 'custom', value: '13900139000' } });
 });
 
 it('问句里的回答算数；和别的词一样的，再说一遍就算', () => {
   expect(takeAnswer(at(many), '3位，可以吗？')).toMatchObject({ do: 'done', saved: { value: '3位' } });
-  expect(takeAnswer(at(many), '带狗可以吗').do).toBe('aside');
+  for (const text of ['带狗可以吗', '一个人不可以吗？', '一起去可以吗？', '能带一只狗，可以吗？']) expect([text, takeAnswer(at(many), text).do]).toEqual([text, 'aside']);
   const once = takeAnswer(at(many), '周六', 'word');
   if (once.do !== 'aside' || !once.asking) throw new Error();
   expect(takeAnswer(once.asking, '周六', 'word')).toMatchObject({ do: 'done', saved: { value: '周六' } });
+  expect(takeAnswer(once.asking, '营业时间', 'word').do).toBe('aside');
   expect(takeAnswer(once.asking, '找真人', 'human').do).toBe('aside');
   expect(takeAnswer(at(name), '预约', 'again')).toMatchObject({ do: 'ask', say: name.question });
 });
