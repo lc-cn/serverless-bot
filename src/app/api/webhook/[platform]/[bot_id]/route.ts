@@ -334,7 +334,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
 
     } catch (processErr) {
-      if (rest && delivery) {
+      // 已经随响应送达的不再存
+      if (rest && delivery && inbound?.open) {
         await saveLate(botId, delivery.openid, rest, true).catch((e) =>
           console.warn(`[trace:${traceId}] [Webhook] keep late reply failed`, e),
         );

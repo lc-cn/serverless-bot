@@ -294,6 +294,14 @@ describe('微信公众号', () => {
     expect(menu.tries[0].body).toContain('选了 1');
   });
 
+  it('答案补发后聊了别的，再回复 1 时正常处理', async () => {
+    respond = () => Response.json({ errcode: 0 });
+    await (await slow('答案', 18)).settle();
+    await (await slow('请选 1 或 2', 0, '有什么服务')).settle();
+    const menu = await slow('选了 1', 0, '1');
+    expect(menu.tries[0].body).toContain('选了 1');
+  });
+
   it('两条都很慢时，前一条出来后还能取到后一条', async () => {
     respond = refused;
     const a = await slow('答案一', 18);

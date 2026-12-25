@@ -66,8 +66,14 @@ const takeAll = (pending: Pending): string | null => {
   return text;
 };
 
+/** 对方说了别的：之后再说「1」就不一定是来取答案的 */
 export const takeLate = (botId: string, openid: string) =>
-  quietly<string | null>(null, () => change(botId, openid, takeAll));
+  quietly<string | null>(null, () =>
+    change(botId, openid, (pending) => {
+      pending.asked = false;
+      return takeAll(pending);
+    }),
+  );
 
 /** 请对方稍后来取答案 */
 export const startWorking = (botId: string, openid: string, messageKey: string) =>
@@ -104,7 +110,8 @@ export async function fetchLate(
         expected ||= pending.asked || pending.late.length > 0;
         const text = takeAll(pending);
         const wait = !text && pending.working.some((key) => key !== messageKey);
-        if (text || !wait || tooLong) pending.asked = false;
+        // 等不到时保留标记，对方可能还会再来取
+        if (!wait) pending.asked = false;
         // 服务重启过，答案不会再来了
         if (wait && tooLong) pending.working = [];
         return { text, wait: wait && !tooLong };
