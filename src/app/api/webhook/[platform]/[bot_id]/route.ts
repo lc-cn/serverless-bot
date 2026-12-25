@@ -1,3 +1,4 @@
+import { eventIdForLog } from '@/lib/shared/log-privacy';
 import { randomUUID } from 'node:crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry, type WebhookResponse } from '@/core';
@@ -205,7 +206,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         ? NextResponse.json({ error: 'Bot is disabled' }, { status: 403 })
         : nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
     }
-    console.info('[Webhook] Event parsed', { type: event.type, subType: event.subType, sender: event.sender?.userId, groupId: (event as any).groupId });
+    console.info('[Webhook] Event parsed', { type: event.type, subType: event.subType });
 
     const dedupeAfterSuccess = await isWebhookFlowDedupeOnSuccessOnly();
     // 微信重发的请求接着等上一次的答案，不重新处理
@@ -238,14 +239,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       // 另一次投递还在处理：返回 503 让平台稍后再发，避免它中途失败后消息丢失。
       // 微信例外：收到非 success 响应会向用户提示「服务故障」。
       if (state === 'running' && platform !== 'wechat_mp') {
-        console.info(`[trace:${traceId}] [Webhook] Event still processing`, { eventId: event.id });
+        console.info(`[trace:${traceId}] [Webhook] Event still processing`, { eventId: eventIdForLog(event) });
         return NextResponse.json(
           { error: 'Event is still being processed' },
           { status: 503, headers: { 'Retry-After': '10' } },
         );
       }
       if (state !== 'claimed') {
-        console.info(`[trace:${traceId}] [Webhook] Duplicate event skipped`, { eventId: event.id });
+        console.info(`[trace:${traceId}] [Webhook] Duplicate event skipped`, { eventId: eventIdForLog(event) });
         return nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
       }
     } catch (dedupeErr) {
@@ -323,12 +324,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         enqueuedAt: Date.now(),
         attempt: 1,
       });
-      console.info(`[trace:${traceId}] [Webhook] Event enqueued for async flow`, { eventId: event.id });
+      console.info(`[trace:${traceId}] [Webhook] Event enqueued for async flow`, { eventId: eventIdForLog(event) });
       results = [];
     } else {
       results = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId });
       console.info(`[trace:${traceId}] [Webhook] Event processed`, {
-        eventId: event.id,
+        eventId: eventIdForLog(event),
         eventType: event.type,
         flowResults: results.map((r) => ({
           flowId: r.flowId,
@@ -347,7 +348,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     // 12. 记录执行结果（可选：存储到日志）
     console.log(`[trace:${traceId}] Event processed for bot ${botId}:`, {
-      eventId: event.id,
+      eventId: eventIdForLog(event),
       eventType: event.type,
       flowResults: results.map((r) => ({
         flowId: r.flowId,

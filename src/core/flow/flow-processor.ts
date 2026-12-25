@@ -1,8 +1,6 @@
 import type {
   BotEvent,
   MessageEvent,
-  RequestEvent,
-  NoticeEvent,
   Flow,
   Job,
   Trigger,
@@ -179,7 +177,6 @@ export class FlowProcessor {
         matchPattern: trigger.match.pattern,
         eventType: event.type,
         eventSubType: (event as any).subType,
-        eventContent: this.getEventContent(event),
       });
 
       if (!TriggerScopeChecker.passes(event, bot, trigger.scope)) {
@@ -378,22 +375,6 @@ export class FlowProcessor {
       createdAt: now,
       updatedAt: now,
     };
-  }
-
-  /**
-   * 获取事件的可读内容用于调试
-   */
-  private getEventContent(event: BotEvent): string {
-    switch (event.type) {
-      case 'message':
-        return (event as MessageEvent).rawContent;
-      case 'request':
-        return (event as RequestEvent).comment || '(no comment)';
-      case 'notice':
-        return Matcher.noticeMatchableContent(event as NoticeEvent);
-      default:
-        return '(unknown)';
-    }
   }
 
   /**

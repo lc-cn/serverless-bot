@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { withoutCommand } from '@/lib/shared/log-privacy';
 
 /**
  * 聊天缓存、事件日志等使用的 Redis 能力子集。
@@ -47,6 +48,22 @@ function decodeJson<T>(raw: string): T {
 }
 
 /** 将 Upstash/@upstash/redis 客户端适配为 KvRedisLike（列表项统一 JSON 序列化）。 */
+/** 出错时去掉错误里附带的命令，免得会话内容进日志 */
+const hideCommands = (kv: KvRedisLike): KvRedisLike =>
+  new Proxy(kv, {
+    get(target, name) {
+      const value = Reflect.get(target, name);
+      if (typeof value !== 'function') return value;
+      return async (...args: unknown[]) => {
+        try {
+          return await value.apply(target, args);
+        } catch (e) {
+          throw withoutCommand(e);
+        }
+      };
+    },
+  });
+
 class UpstashKvAdapter implements KvRedisLike {
   constructor(private readonly redis: Redis) {}
 
@@ -397,7 +414,7 @@ export function getKvRedis(): KvRedisLike {
       token: rest.token,
       automaticDeserialization: false,
     });
-    holder.__serverlessBotKv = { kv: new UpstashKvAdapter(redis), backend: 'redis-rest' };
+    holder.__serverlessBotKv = { kv: hideCommands(new UpstashKvAdapter(redis)), backend: 'redis-rest' };
   } else {
     holder.__serverlessBotKv = { kv: new MemoryKvRedis(), backend: 'memory' };
     if (process.env.NODE_ENV === 'development' && !forceMemory) {

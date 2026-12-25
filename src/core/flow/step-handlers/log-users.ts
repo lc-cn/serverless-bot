@@ -1,6 +1,7 @@
 import type { FlowAction } from '@/types';
 import type { MessageEvent } from '@/types';
 import type { JobContext } from '../types';
+import { eventIdForLog } from '@/lib/shared/log-privacy';
 import { interpolate } from '../step-template';
 
 export async function executeLog(
@@ -23,7 +24,8 @@ export async function executeLog(
     timestamp: Date.now(),
   };
 
-  console[level]('[Flow Log]', logEntry);
+  // 内容里常有对方说的话，只留在这一步的结果里
+  console[level]('[Flow Log]', { flowId: logEntry.flowId, eventId: eventIdForLog(context.event), messageLen: message.length });
 
   return logEntry;
 }
@@ -42,11 +44,7 @@ export async function executeGetUserInfo(
 
   const groupId = config.groupId ? interpolate(config.groupId, context) : undefined;
 
-  console.debug('[get_user_info] Fetching user detail', {
-    userId,
-    groupId,
-    saveAs: config.saveAs,
-  });
+  console.debug('[get_user_info] Fetching user detail', { inGroup: Boolean(groupId), saveAs: config.saveAs });
 
   let userInfo = await context.bot.getUserDetail(userId, groupId);
 
@@ -61,26 +59,9 @@ export async function executeGetUserInfo(
     };
   }
 
-  console.debug('[get_user_info] Got user info', {
-    userInfo,
-    type: typeof userInfo,
-    isNull: userInfo === null,
-    isUndefined: userInfo === undefined,
-    keys: userInfo ? Object.keys(userInfo as unknown as Record<string, unknown>) : 'N/A',
-    stringified: JSON.stringify(userInfo)?.substring(0, 200),
-  });
+  console.debug('[get_user_info] Got user info', { found: Boolean(userInfo), keys: Object.keys(userInfo ?? {}) });
 
-  if (config.saveAs) {
-    console.debug('[get_user_info] Saving to context.variables', {
-      varName: config.saveAs,
-      beforeCount: Object.keys(context.variables).length,
-    });
-    context.variables[config.saveAs] = userInfo;
-    console.debug('[get_user_info] After save, context.variables keys:', {
-      keys: Object.keys(context.variables),
-      newVarValue: JSON.stringify(context.variables[config.saveAs])?.substring(0, 200),
-    });
-  }
+  if (config.saveAs) context.variables[config.saveAs] = userInfo;
 
   return userInfo;
 }

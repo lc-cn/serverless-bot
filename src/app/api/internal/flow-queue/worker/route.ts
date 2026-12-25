@@ -1,3 +1,4 @@
+import { eventIdForLog } from '@/lib/shared/log-privacy';
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { isFailedFlowResult } from '@/core/flow/flow-run-policy';
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
         attempt,
         platform: job.platform,
         botId: job.botId,
-        eventId: job.event.id,
+        eventId: eventIdForLog(job.event),
         reason,
       });
       processed++;
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
           attempt,
           platform: job.platform,
           botId: job.botId,
-          eventId: job.event.id,
+          eventId: eventIdForLog(job.event),
         });
         processed++;
         continue;
@@ -143,7 +144,7 @@ export async function POST(request: NextRequest) {
         attempt,
         platform: job.platform,
         botId: job.botId,
-        eventId: job.event.id,
+        eventId: eventIdForLog(job.event),
       });
       processed++;
     } catch (e) {
@@ -161,7 +162,7 @@ export async function POST(request: NextRequest) {
           attempt,
           platform: job.platform,
           botId: job.botId,
-          eventId: job.event.id,
+          eventId: eventIdForLog(job.event),
           lastError: msg,
         });
       } else {
@@ -181,7 +182,7 @@ export async function POST(request: NextRequest) {
           attempt,
           platform: job.platform,
           botId: job.botId,
-          eventId: job.event.id,
+          eventId: eventIdForLog(job.event),
           nextAttempt: attempt + 1,
           lastError: msg,
         });
