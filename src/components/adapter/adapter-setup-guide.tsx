@@ -19,6 +19,7 @@ const codeInline = (chunks: React.ReactNode) => (
 const PORTAL_BY_NS: Record<string, string> = {
   discord: 'https://discord.com/developers/applications',
   qq: 'https://q.qq.com',
+  line: 'https://manager.line.biz/',
   onebot11: 'https://github.com/botuniverse/onebot-11',
   satori: 'https://satori.chat/zh-CN/introduction.html',
   milky: 'https://milky.ntqqrev.org/',

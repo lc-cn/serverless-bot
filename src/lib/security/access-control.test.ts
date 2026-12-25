@@ -192,7 +192,7 @@ it('第三方账号绑定凭证不能伪造、换平台或过期使用', () => {
 });
 
 it('默认只有走官方接口的平台', () => {
-  expect(adapterRegistry.getAll().map((a) => a.platform).sort()).toEqual(['discord', 'qq', 'telegram', 'wechat_mp']);
+  expect(adapterRegistry.getAll().map((a) => a.platform).sort()).toEqual(['discord', 'line', 'qq', 'telegram', 'wechat_mp']);
 });
 
 it('定时任务同一次触发只能被占用一次', async () => {

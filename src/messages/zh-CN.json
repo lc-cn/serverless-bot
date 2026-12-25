@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
+    "description": "把 Telegram、微信公众号、QQ、LINE 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
   },
   "Api": {
     "unauthorized": "未登录或会话已失效",
@@ -97,14 +97,16 @@
         "qq": "QQ 用户 · {tail}",
         "telegram": "Telegram 用户 · {tail}",
         "discord": "Discord 用户 · {tail}",
-        "other": "用户 · {tail}"
+        "other": "用户 · {tail}",
+        "line": "LINE 用户 · {tail}"
       },
       "group": {
         "wechat_mp": "群 · {tail}",
         "qq": "QQ 群 · {tail}",
         "telegram": "Telegram 群 · {tail}",
         "discord": "Discord 频道 · {tail}",
-        "other": "群 · {tail}"
+        "other": "群 · {tail}",
+        "line": "LINE 群 · {tail}"
       }
     },
     "customer": {
@@ -143,7 +145,8 @@
     "replyImage": {
       "invalid": "图片太大或格式不对，请换一张",
       "full": "这个机器人的图片已经有 30 张，请先去掉不用的"
-    }
+    },
+    "lineTokenInvalid": "LINE 不认可这个 Channel access token，请到 Messaging API 页重新复制"
   },
   "Common": {
     "home": "首页",
@@ -442,7 +445,7 @@
     "ctaDashboard": "进入控制台",
     "ctaDocs": "使用帮助",
     "heroTitle": "客户发来消息，机器人马上回复",
-    "heroSubtitle": "把 Telegram、微信公众号、QQ 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
+    "heroSubtitle": "把 Telegram、微信公众号、QQ、LINE 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
     "heroNote": "不用写代码，三步就能用上。",
     "closed": "目前不开放自助注册，已有账号可以直接登录。",
     "demo": {
@@ -509,7 +512,7 @@
       },
       "wechat": {
         "q": "个人微信能用吗？",
-        "a": "不能。只支持官方开放接口的平台：微信公众号、QQ、Telegram 和 Discord，避免账号被封。"
+        "a": "不能。只支持官方开放接口的平台：微信公众号、QQ、Telegram、LINE 和 Discord，避免账号被封。"
       },
       "data": {
         "q": "我的数据安全吗？",
@@ -933,6 +936,21 @@
       "step4Title": "提交并启用",
       "step4Body": "提交时微信会检查一次。没有通过时，核对 Token 和 EncodingAESKey 是否一致。",
       "tip": "没有认证的公众号也能用。14 秒内的回答会直接发给对方；更慢或太长时，会请对方回复「1」查看。已认证的公众号可以把本站服务器的 IP 加入公众平台的 IP 白名单，这样慢的回答会自动发出。"
+    },
+    "line": {
+      "setupTitle": "接入 LINE 官方账号",
+      "step1Title": "开一个官方账号",
+      "step1Body": "打开 <portal>LINE Official Account Manager</portal>，用邮箱或 LINE 账号登录并创建官方账号。个人就能开，不用认证。",
+      "step2Title": "打开 Messaging API",
+      "step2Body": "在「设置」→「Messaging API」里点启用，然后到 LINE Developers Console 打开这个 Channel。",
+      "step3Title": "复制两项内容",
+      "step3Body": "<code>Channel secret</code> 在 Basic settings 页；<code>Channel access token</code> 在 Messaging API 页最下面，点 Issue 生成长期有效的那种。粘贴到这个页面，点「接入」。",
+      "step4Title": "打开 Use webhook",
+      "step4Body": "地址会自动填好。在 Messaging API 页打开 <code>Use webhook</code>，再到 LINE Official Account Manager 的「回应设置」关掉自动回应，免得同一句话回两次。",
+      "tip": "想让机器人进群，在 Messaging API 页打开「Allow bot to join group chats」。",
+      "warnTitle": "LINE 的费用：",
+      "warnReply": "对方说话后 1 分钟内的第一次回复不收费",
+      "warnPush": "更晚的回复、定时消息和群发算主动发送，每月免费条数以 LINE 的套餐为准"
     }
   },
   "AgentFormPage": {
@@ -1576,7 +1594,8 @@
       "discord": "复制下面的地址，填到 Discord Developer Portal 应用页面的「Interactions Endpoint URL」，保存时 Discord 会当场核对。",
       "qq": "复制下面的地址，填到 QQ 开放平台「开发设置」里的回调地址。",
       "wechat_mp": "复制下面的地址和 Token，填到公众平台「服务器配置」的 URL 和 Token。加解密方式选明文模式最省事。",
-      "other": "复制下面的地址，填到平台的消息推送设置里。"
+      "other": "复制下面的地址，填到平台的消息推送设置里。",
+      "line": "地址已经自动填到 LINE。到 LINE Developers Console 的 Messaging API 页打开「Use webhook」，再给机器人发条消息，这个提示就会消失。那边的 Webhook URL 是空的或不一样时，复制下面的地址填进去；还是收不到，就核对 Channel secret。"
     },
     "copyAddress": "复制地址",
     "check": "重新检查",
@@ -1815,7 +1834,7 @@
     "help": {
       "getting-started": {
         "title": "开始使用",
-        "desc": "接入 Telegram、微信公众号、QQ、Discord，设置第一条回复"
+        "desc": "接入 Telegram、微信公众号、QQ、LINE、Discord，设置第一条回复"
       },
       "replies": {
         "title": "设置自动回复",
@@ -1970,13 +1989,15 @@
       "wechat_mp": "登录后打开「开发」里的「基本配置」，能看到 AppID 和 AppSecret。",
       "qq": "登录后打开你的机器人，在「开发设置」里能看到 AppID 和 AppSecret。",
       "discord": "Public Key 在 General Information 页，Token 在 Bot 页。",
-      "other": "在平台后台找到下面几项，复制过来。"
+      "other": "在平台后台找到下面几项，复制过来。",
+      "line": "在 LINE Developers Console 打开你的 Channel。Channel secret 在 Basic settings 页，Channel access token 在 Messaging API 页最下面。"
     },
     "open": {
       "telegram": "打开 @BotFather",
       "wechat_mp": "打开公众平台",
       "qq": "打开 QQ 开放平台",
-      "discord": "打开 Discord 开发者后台"
+      "discord": "打开 Discord 开发者后台",
+      "line": "打开 LINE 开发者后台"
     },
     "guide": "看详细步骤",
     "guideTitle": "接入 {platform}",
@@ -1993,14 +2014,17 @@
       "telegram": "在 Telegram 里创建机器人，拿到 Token",
       "wechat_mp": "在公众平台找到开发者信息",
       "qq": "在 QQ 开放平台找到开发设置",
-      "discord": "在 Discord 开发者后台打开你的应用"
+      "discord": "在 Discord 开发者后台打开你的应用",
+      "line": "在 LINE 开发者后台打开你的 Channel"
     },
     "pasteToken": "把 Token 粘贴到这里",
     "paste": "粘贴到这里",
     "after": {
       "telegram": "名字会自动取 Telegram 上的。接入后马上可以收到消息。",
-      "other": "接入后还差一步：把我们给的地址填回平台，页面上会一步步带你做。"
-    }
+      "other": "接入后还差一步：把我们给的地址填回平台，页面上会一步步带你做。",
+      "line": "名字和地址会自动填好。接入后到 LINE 打开「Use webhook」，就能收到消息。"
+    },
+    "nameFromPlatform": "不填就用它在 {platform} 上的名字"
   },
   "DeleteBot": {
     "title": "删除机器人",
@@ -2847,7 +2871,8 @@
       "errors": "连着几个都没发出去，先停下了。请看原因，处理好再接着发。",
       "limited": "平台一直限制发送，先停下了。可以晚些再接着发。",
       "botOff": "机器人停用了，所以停下了。",
-      "incomplete": "没有开始就中断了，一个都没发。请重新群发。"
+      "incomplete": "没有开始就中断了，一个都没发。请重新群发。",
+      "quota": "平台这个月能发的条数用完了，先停下了。升级套餐或等下个月，再接着发。"
     },
     "whyBlocked": {
       "contact": "对方停用或拉黑了机器人",

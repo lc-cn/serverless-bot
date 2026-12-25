@@ -30,6 +30,14 @@ In groups the bot only receives messages that mention it. To let it hear everyth
 
 Bots of individual developers can only join groups where the developer is the owner or an admin. Letting anyone add the bot needs a verified business account.
 
+### LINE
+
+1. Create an official account in LINE Official Account Manager (individuals can), then enable the Messaging API under Settings.
+2. Open the channel in the LINE Developers Console. Copy the Channel secret from Basic settings and the Channel access token from the bottom of the Messaging API tab, paste them here and choose “Connect”.
+3. The address is filled in for you. Turn on “Use webhook” on the Messaging API tab, then turn off auto-response in LINE Official Account Manager so people don’t get two replies.
+
+To use the bot in groups, also turn on “Allow bot to join group chats”. The first reply within 1 minute of a message is free. Later replies, scheduled messages and broadcasts use the monthly allowance of your LINE plan.
+
 ### Discord
 
 1. Create an application in the Discord Developer Portal. Paste its Bot Token and Public Key here and choose “Connect”.

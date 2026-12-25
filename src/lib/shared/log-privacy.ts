@@ -22,7 +22,7 @@ export function eventIdForLog(event: BotEvent): string {
 export const pathForLog = (path: string): string =>
   path
     .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, `$1${HIDDEN}`)
-    .replace(/(\/(?:users|groups|channels|guilds|members|dms)\/)[^/?]+/g, `$1${HIDDEN}`);
+    .replace(/(\/(?:users|groups|channels|guilds|members|dms|profile|group|room|member)\/)[^/?]+/g, `$1${HIDDEN}`);
 
 /**
  * 出错的说明。解析失败时引号里是原文，接口出错时状态码后面是对方返回的内容，都可能带着聊天内容。

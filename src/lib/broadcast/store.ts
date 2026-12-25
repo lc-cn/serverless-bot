@@ -13,7 +13,7 @@ const RECENT = 5;
 export const LEASE_MS = 5 * 60 * 1000;
 
 export type Peer = { type: PeerType; id: string; name: string; /** 主人贴的标签，只在选人时用 */ tags?: string[] };
-export type StopReason = 'user' | 'errors' | 'limited' | 'botOff' | 'incomplete';
+export type StopReason = 'user' | 'errors' | 'limited' | 'quota' | 'botOff' | 'incomplete';
 /** blocked：对方拉黑了、退群了或没有发言权限；unknown：发到一半中断，不确定有没有送到 */
 export type TargetState = 'todo' | 'sending' | 'sent' | 'failed' | 'blocked' | 'skipped' | 'unknown';
 export type Broadcast = {
