@@ -26,16 +26,24 @@ function toButton({ text, url }: ReplyButton, i: number, group: boolean) {
   };
 }
 
-/** 字少的两个排一行 */
+/** 字少的两个排一行；QQ 最多 5 行，放不下时也排两个 */
+const MAX_ROWS = 5;
 export function keyboardOf(buttons: ReplyButton[], group: boolean) {
-  const perRow = buttons.every((b) => [...b.text].length <= 6) ? 2 : 1;
+  const perRow = buttons.length > MAX_ROWS || buttons.every((b) => [...b.text].length <= 6) ? 2 : 1;
   const keys = buttons.map((b, i) => toButton(b, i, group));
   const rows = Array.from({ length: Math.ceil(keys.length / perRow) }, (_, i) => ({ buttons: keys.slice(i * perRow, (i + 1) * perRow) }));
   return { content: { rows } };
 }
 
-/** 照原样显示普通文字：每行单独成段，行首的 # 和 > 不当成标题和引用 */
+/**
+ * 照原样显示普通文字：每行单独成段，不当成标题、引用、分隔线、加粗、链接或 QQ 的标签。
+ * 文字里可能有客人的名字，不能让它变成机器人发出的链接。官方没有写转义的办法，所以插入看不见的空格来隔开。
+ */
 export const asMarkdown = (text: string) =>
   text
-    .replace(/^(?=[ \t]*[#>])/gm, '\u200B')
+    .replaceAll('*', '＊')
+    .replaceAll('](', ']\u200B(')
+    .replace(/<(?=\S)/g, '<\u200B')
+    .replace(/~(?=~)|`/g, '$&\u200B')
+    .replace(/^(?=[ \t]*(?:[#>]|[-_=]{3}))/gm, '\u200B')
     .replace(/([^\n])\n(?=[^\n])/g, '$1\n\n');

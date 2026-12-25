@@ -274,7 +274,7 @@ export class QQBot extends Bot {
   private async sendAsReply({ path, v2, id, eventId }: ReplyAddress, message: Message): Promise<SendResult> {
     const content = this.toContent(message);
     const { buttons } = extrasOf(message);
-    const media = message.filter((x) => FILE_TYPES[x.type] && x.data.url);
+    const media = message.filter((x) => FILE_TYPES[x.type] && x.data.url && !x.data.quoted);
     if (!content && !media.length && !buttons.length) return { success: false, error: '没有可发送的文字内容' };
 
     let source: Record<string, unknown> = { msg_id: id, event_id: eventId };
@@ -307,20 +307,27 @@ export class QQBot extends Bot {
       let messageId: string | undefined;
       // 只有一张图片和一段文字时合成一条，其他情况每个文件单独发
       const together = media.length === 1 && media[0].type === 'image' && !buttons.length && !parts.length;
+      const lost: MessageSegment[] = [];
       for (const file of media) {
         // 文件没传上去或 QQ 不收时，文字照样要发到
         const body = await this.mediaBody(path, v2, file).catch((error) => {
           if (!ways.length) throw error;
           return null;
         });
-        if (!body) continue;
+        if (!body) {
+          if (file.type !== 'image') lost.push(file);
+          continue;
+        }
         try {
           messageId = await post({ ...body, ...(together && last ? { content: last } : {}) });
           if (together) return { success: true, messageId };
         } catch (error) {
           if (!ways.length || (together && !refused(error))) throw error;
+          if (file.type !== 'image' && refused(error)) lost.push(file);
         }
       }
+      // 收的人要知道少了东西
+      if (lost.length) parts.push(`（有 ${lost.length} 个文件没能发过来）`);
       for (const part of parts) await post({ content: part, ...(v2 ? { msg_type: 0 } : {}) });
       if (ways.length) messageId = await firstAccepted(ways);
       return { success: true, messageId };
@@ -447,6 +454,7 @@ export class QQBot extends Bot {
 
   /** 禁言一段时间，0 秒是解除。机器人要是群管理员，管不了群主和别的管理员 */
   async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    if (!Number.isFinite(seconds)) return false;
     const until = new Date(Date.now() + Math.min(seconds, MAX_MUTE_SEC) * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     return this.succeeds('POST', `/v2/groups/${groupId}/restrict_chat_setting`, {
       members: [{ op: seconds > 0 ? 'add' : 'del', member_openid: userId, mute_expire_at: seconds > 0 ? until : '' }],

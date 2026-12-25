@@ -102,6 +102,10 @@ it('转发时文件和视频都带上，单独发', async () => {
   expect(await bot().sendMessage({ type: 'private', userId: 'O' }, [...text('看这个'), file, { type: 'video', data: { url: 'https://a.test/v' } }])).toMatchObject({ success: true });
   expect(calls.map((c) => c.body.file_type ?? c.body.content ?? c.body.msg_type)).toEqual([4, 7, 2, 7, '看这个']);
   expect(calls[0].body.file_name).toBe('报价.pdf');
+  calls = [];
+  respond = (c) => (c.path.endsWith('/files') ? Response.json({}, { status: 400 }) : Response.json({ id: 'sent' }));
+  await bot().sendMessage({ type: 'private', userId: 'O' }, [...text('看这个'), file]);
+  expect(calls.slice(1).map((c) => c.body.content)).toEqual(['（有 1 个文件没能发过来）', '看这个']);
 });
 
 it('禁言、解除和移出群；办不到时返回 false', async () => {
@@ -109,6 +113,7 @@ it('禁言、解除和移出群；办不到时返回 false', async () => {
   expect(await q.muteMember('G', 'P', 600)).toBe(true);
   const [{ op, mute_expire_at }] = calls[0].body.members;
   expect(op).toBe('add');
+  expect(await q.muteMember('G', 'P', Number.NaN)).toBe(false);
   expect(Date.parse(mute_expire_at) - Date.now()).toBeGreaterThan(590_000);
   await q.muteMember('G', 'P', 0);
   expect(calls[1]).toMatchObject({ path: '/v2/groups/G/restrict_chat_setting', body: { members: [{ op: 'del', member_openid: 'P', mute_expire_at: '' }] } });

@@ -28,6 +28,7 @@ export function plainText({ content, mentions }: QQInbound): string {
   if (typeof content !== 'string') return '';
   let text = content.replace(FACE, (_, ext: string) => faceName(ext));
   for (const m of Array.isArray(mentions) ? mentions : []) {
+    if (!m) continue;
     const name = m.member_nickname || m.username;
     for (const id of [m.member_openid, m.id]) {
       if (id) text = text.replaceAll(`<@${id}>`, m.is_you ? '' : name ? `@${name}` : '@');

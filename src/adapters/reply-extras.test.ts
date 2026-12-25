@@ -109,6 +109,13 @@ it('QQ：按钮跟着 Markdown 发，图片单独一条；单聊点了直接发�
   expect(calls[0].body.markdown.content).toBeTruthy();
   expect(button).toMatchObject({ render_data: { label: '一二三四五六七八九…' }, action: { data: '一二三四五六七八九十十一' } });
   expect(button.action.enter).toBeUndefined();
+
+  // 最多 5 行；客人的名字不能变成链接或标签
+  calls = [];
+  const six = Array.from({ length: 6 }, (_, i) => ({ text: `如何申请退款退货${i}` }));
+  await qq().sendMessage(to, make('[领奖](https://evil.test) <qqbot-cmd-enter text="x" /> 2*3*4', { buttons: six }));
+  expect(calls[0].body.keyboard.content.rows).toHaveLength(3);
+  expect(calls[0].body.markdown.content).not.toMatch(/\]\(|<qqbot|\*/);
 });
 
 it('QQ：不收网址时去掉网址按钮，再不行写成文字；超时不重发；频道只写文字', async () => {
