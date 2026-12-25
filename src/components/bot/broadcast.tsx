@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { Loader2, Megaphone, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -293,12 +294,22 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
     return () => clearTimeout(timer);
   }, [confirming]);
 
+  const resetForm = (peers: Peer[]) => {
+    setConfirming(null);
+    setText('');
+    setChosen(new Set(peers.filter((x) => x.type === 'contact').map(keyOf)));
+    attempt.current = { key: '', id: '' };
+  };
+  /** 上次没收到回应的那一次，其实已经发出去了 */
+  const wasSent = (list?: Sent[]) => Boolean(attempt.current.id && list?.some((x) => x.id === attempt.current.id));
+
   const loadAudience = async () => {
     setError('');
     try {
       const data = await getJson<Audience & { broadcasts: Sent[] }>(`${url}?audience=1`, t('loadFailed'));
       setRecent(data.broadcasts);
       setAudience({ peers: data.peers, optedOut: data.optedOut });
+      if (wasSent(data.broadcasts)) return resetForm(data.peers);
       const keys = new Set(data.peers.map(keyOf));
       // 群要自己选，免得把消息发到内部的群里
       setChosen((now) => (now.size ? new Set([...now].filter((x) => keys.has(x))) : new Set(data.peers.filter((x) => x.type === 'contact').map(keyOf))));
@@ -328,18 +339,22 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
     setBusy(true);
     const targets = to.map(({ type, id }) => ({ type, id }));
     const key = JSON.stringify([text.trim(), targets.map((x) => `${x.type}:${x.id}`).sort()]);
-    if (attempt.current.key !== key) attempt.current = { key, id: generateId() };
+    if (attempt.current.key !== key) {
+      // 改了内容或收件人就算新的一次，先确认上一次有没有发出去
+      if (attempt.current.id) {
+        const list = await load();
+        if (!list) toast.error(t('sendFailed'));
+        else if (wasSent(list)) resetForm(audience?.peers ?? []);
+        if (!list || !attempt.current.id) return setBusy(false);
+      }
+      attempt.current = { key, id: generateId() };
+    }
     const body = { id: attempt.current.id, text, to: targets };
     const data = await sendJson<{ broadcasts: Sent[] }>(url, 'POST', body, t('sendFailed'));
     // 没收到回应时可能已经在发了，看一下再决定要不要留着内容
     const now = data?.broadcasts ?? (await load());
     if (data) setRecent(data.broadcasts);
-    if (now?.some((x) => x.id === body.id)) {
-      setConfirming(null);
-      setText('');
-      setChosen(new Set(audience?.peers.filter((x) => x.type === 'contact').map(keyOf)));
-      attempt.current = { key: '', id: '' };
-    }
+    if (wasSent(now)) resetForm(audience?.peers ?? []);
     setBusy(false);
   };
 

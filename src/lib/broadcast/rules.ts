@@ -21,11 +21,18 @@ export const optOutLine = (text: string) =>
 
 export const withOptOut = (text: string) => `${text}\n\n${optOutLine(text)}`;
 
-const said = (words: string) => new RegExp(`^[「“"'/]?(?:${words})[\\s」”"'。.!！~～]*$`, 'i');
+const said = (words: string) => new RegExp(`^[「“"'/]?(?:${words})(?:[\\s,，、」”"'。.!！~～]*(?:谢谢|謝謝|thanks|thank you))?[\\s」”"'。.!！~～]*$`, 'i');
 const LEAVE = said(
-  '(?:请|我要|帮我)?(?:退订|取消订阅|取消接收|停止群发|停止发送)(?:群发|消息)?|(?:请)?(?:不要|别)再(?:给我)?(?:群)?发了?(?:消息|这种消息|这类消息)?了?|td|(?:please )?(?:stop|unsubscribe)(?: it| please| (?:sending|messaging)(?: me)?(?: (?:these|this|those))?(?: messages?)?| these messages)?',
+  [
+    '(?:请|請|我要|帮我|幫我|回复|回覆)?(?:退订|退訂|取消订阅|取消訂閱|取消接收|停止群发|停止发送)(?:群发|消息)?',
+    '(?:请|請)?(?:不要|别|別)再?(?:给我|給我)?群?(?:发|發)了?(?:这种|这类)?(?:消息)?了',
+    '不想再?收到(?:这种|这类)?(?:消息)?了?',
+    'td',
+    '(?:please )?stop(?: it| please| all| messages| these messages| (?:sending|messaging)(?: me)?(?: (?:these|this|those))?(?: messages?)?)?',
+    '(?:please )?unsubscribe(?: me| please)?',
+  ].join('|'),
 );
-const RETURN = said('(?:重新|恢复)?订阅|start|(?:please )?(?:re)?subscribe(?: again| please)?');
+const RETURN = said('(?:重新|恢复)?(?:订阅|訂閱)|start|(?:please )?(?:re)?subscribe(?: again| please)?');
 
 /** 对方说的是不是退订或重新订阅 */
 export function optOutWord(text: string): 'leave' | 'return' | null {

@@ -254,7 +254,10 @@ it('收到过群发的人能退订和重新订阅；没收到过的人也算退�
   await say(3, '退订');
   expect(sent).toEqual([]);
   expect((await state()).optedOut).toBe(1);
-  await db.execute("DELETE FROM broadcast_optouts WHERE bot_id = 'tg'");
+  await say(3, '退订');
+  await say(3, '订阅');
+  expect(sent).toEqual([]);
+  expect((await state()).optedOut).toBe(0);
   await post(['contact:1']);
   await flush();
   sent = [];
@@ -271,9 +274,9 @@ it('收到过群发的人能退订和重新订阅；没收到过的人也算退�
 });
 
 it('认得出退订的说法，不误伤普通的话', () => {
-  for (const x of ['退订', '「退订」', 'td', 'Stop!!', 'UNSUBSCRIBE', '/stop', 'STOP please', 'stop it', 'stop sending me these messages', '取消订阅', '不要再发了', '请不要再给我发消息了']) expect(optOutWord(x)).toBe('leave');
+  for (const x of ['退订', '「退订」', 'td', 'Stop!!', 'UNSUBSCRIBE', '/stop', 'STOP please', 'stop it', 'stop sending me these messages', '取消订阅', '退訂', '取消訂閱', '退订，谢谢', '回复退订', '别发了', '不想再收到', 'stop messages', 'unsubscribe me', 'STOP ALL', '不要再发了', '请不要再给我发消息了']) expect(optOutWord(x)).toBe('leave');
   for (const x of ['重新订阅', 'subscribe please', 'resubscribe', 'START']) expect(optOutWord(x)).toBe('return');
-  for (const x of ['怎么退订会员', 'stop by tomorrow', '我想订阅杂志', '/start', '不要再加糖了', '']) expect(optOutWord(x)).toBeNull();
+  for (const x of ['怎么退订会员', 'stop by tomorrow', '我想订阅杂志', '/start', '不要再加糖了', '别发货了', 'stop please help', '']) expect(optOutWord(x)).toBeNull();
 });
 
 it('群发不会把等回复的人从列表里挤掉，聊天记录里能看到', async () => {
