@@ -30,7 +30,7 @@ With “AI answers” selected, “What the AI refers to” appears below. Add p
 - Paste text, import a PDF, Word (docx), txt, md or csv file, or read a public web page. Text in scans and images can’t be read.
 - Questions the AI couldn’t answer are listed here. Choose “Add answer” to turn one into a document, or “Ignore” to hide it.
 - Leave an empty line between questions or topics.
-- When the content is longer than 6,000 characters, the AI first thinks of similar wording before it looks things up (for example, “cost” also finds “price”). This uses a little more of your model quota for each answer. WeChat needs a reply within 5 seconds, so only the original words are used there. Include the different words your customers use.
+- When the content is longer than 6,000 characters, the AI first thinks of similar wording before it looks things up (for example, “cost” also finds “price”). This uses a little more of your model quota for each answer. WeChat allows little time, so only the original words are used there. Include the different words your customers use.
 - Each bot holds up to 100 documents and 200,000 characters in total.
 
 Changes apply right away. Check them in “Try it”.
@@ -89,7 +89,7 @@ The bot sends the message to your URL with POST, then replies with the text it r
 { "text": "order 1024", "name": "Sam", "userId": "123", "groupId": "" }
 ```
 
-Whatever text you return is sent as the reply. Return nothing to stay silent. The URL must be reachable from the internet and answer within 15 seconds, or 5 seconds for WeChat.
+Whatever text you return is sent as the reply. Return nothing to stay silent. The URL must be reachable from the internet and answer within 15 seconds.
 
 
 ## More complex needs

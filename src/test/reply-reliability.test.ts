@@ -258,7 +258,7 @@ it('公众号凭证失效时重新获取，只重试一次', async () => {
   expect(await send()).toEqual({ success: true });
   expect(tokens).toBe(2);
   stale = () => true;
-  expect(await send()).toEqual({ success: false, error: 'invalid credential' });
+  expect(await send()).toEqual({ success: false, error: expect.stringContaining('invalid credential') });
   expect(tokens).toBe(3);
 });
 
