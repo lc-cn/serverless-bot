@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BotConfig, MessageEvent } from '@/types';
+import { isMenuReady, menuRulesFor, type MenuItem } from '@/lib/bots/chat-menu';
 import { QQAdapter } from './adapter';
+import { QQBot } from './bot';
+import { menuFromQQ, menuToQQ, panelOf } from './menu';
 
 /** QQ 发来的各种内容，和机器人在群里能做的事 */
 
@@ -120,4 +123,42 @@ it('禁言、解除和移出群；办不到时返回 false', async () => {
   respond = () => Response.json({ err_code: 40103012 }, { status: 400 });
   expect(await q.removeMember('G', 'P')).toBe(false);
   expect(calls[2]).toMatchObject({ path: '/v2/groups/G/batch_remove_members', body: { member_openids: ['P'] } });
+});
+
+describe('聊天菜单', () => {
+  const items: MenuItem[] = [
+    { name: '营业时间', do: 'say', text: '几点开门' },
+    { name: '售后', do: 'group', items: [{ name: '退换货', do: 'say', text: '买了七天以内的东西想退要怎么办' }, { name: '官网', do: 'open', url: 'https://shop.test' }] },
+    { name: '联网', do: 'keep', raw: { name: '联网', type: 'switch', switch: { switch_id: '1', default: false } } },
+  ];
+
+  it('发出去再读回来不变，平台上原有的开关留着', () => {
+    expect(menuFromQQ(menuToQQ(items))).toEqual(items);
+    expect(isMenuReady(items, menuRulesFor('qq')!)).toBe(true);
+  });
+
+  it('群里的指令：话短就用话本身，太长用菜单上的名字', () => {
+    expect(panelOf(items).items).toEqual([
+      { type: 'command', name: '几点开门', desc: '营业时间' },
+      { type: 'command', name: '退换货', desc: '买了七天以内的东西想退要怎么办' },
+      { type: 'link', name: '官网', link: 'https://shop.test' },
+    ]);
+  });
+
+  it('发布时更新自己建的指令面板，清空时删掉，不动别的', async () => {
+    let remark = 'chat-menu';
+    respond = ({ method, path }) => Response.json(method === 'GET' && path === '/v2/panels' ? { records: [{ panel_id: 'P', panel: { remark } }] } : {});
+    const bot = new QQBot(config);
+    const did = async (menu: MenuItem[]) => {
+      calls = [];
+      await bot.saveMenu(menu);
+      return calls.map(({ method, path }) => `${method} ${path}`);
+    };
+    const list = 'GET /v2/panels';
+    expect(await did(items)).toEqual(['PUT /v2/menu', list, 'PUT /v2/panels/P']);
+    expect(await did([])).toEqual(['PUT /v2/menu', list, 'DELETE /v2/panels/P']);
+    remark = '主人自己的';
+    expect(await did(items)).toEqual(['PUT /v2/menu', list, 'POST /v2/panels']);
+    expect(await did([])).toEqual(['PUT /v2/menu', list]);
+  });
 });

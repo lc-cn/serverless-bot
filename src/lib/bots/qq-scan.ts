@@ -14,7 +14,7 @@ export const canScanQQ = canHoldSockets;
 const LIFE_MS = 10 * 60_000;
 const MAX_SCANS = 200;
 
-type Scan = { userId: string; url: string; credentials: QrConnectCredentials | null; failed: boolean; end: () => void };
+type Scan = { userId: string; url: string; credentials: QrConnectCredentials | null; taken: boolean; botId: string; failed: boolean; end: () => void };
 const scans = ((globalThis as { __qqScans?: Map<string, Scan> }).__qqScans ??= new Map<string, Scan>());
 
 /** 每人同时只有一个；太多人在扫时返回 null */
@@ -22,7 +22,7 @@ export function startQQScan(userId: string): string | null {
   for (const scan of [...scans.values()]) if (scan.userId === userId) scan.end();
   if (scans.size >= MAX_SCANS) return null;
   const id = randomUUID();
-  const scan: Scan = { userId, url: '', credentials: null, failed: false, end: () => {} };
+  const scan: Scan = { userId, url: '', credentials: null, taken: false, botId: '', failed: false, end: () => {} };
   const stop = startQrConnect(
     {
       onQrDisplayed: (url) => (scan.url = url),
@@ -50,14 +50,30 @@ function toImage(url: string): string {
   return `data:image/svg+xml;base64,${Buffer.from(code.createSvgTag({ cellSize: 4, margin: 8, scalable: true })).toString('base64')}`;
 }
 
-export type ScanState = { state: 'waiting'; url: string; image: string } | { state: 'starting' } | { state: 'over' } | { state: 'failed' };
+export type ScanState = { state: 'waiting'; url: string; image: string } | { state: 'starting' } | { state: 'over' } | { state: 'failed' } | { state: 'done'; botId: string };
 
-/** 扫好以后凭据只能取一次，取走就结束 */
+/** 接好以后记下是哪个机器人：手机切到后台时，那次请求可能没有等到结果，回来会再问。没接好就结束 */
+export function finishQQScan(id: string, botId: string | null): void {
+  const scan = scans.get(id);
+  if (scan && botId) scan.botId = botId;
+  else scan?.end();
+}
+
+/** 扫好以后凭据只能取一次 */
 export function checkQQScan(id: string, userId: string): ScanState | { state: 'scanned'; credentials: QrConnectCredentials } {
   const scan = scans.get(id);
   if (!scan || scan.userId !== userId) return { state: 'over' };
-  if (scan.credentials || scan.failed) scan.end();
-  if (scan.credentials) return { state: 'scanned', credentials: scan.credentials };
-  if (scan.failed) return { state: 'failed' };
+  if (scan.botId) return { state: 'done', botId: scan.botId };
+  if (scan.taken) return { state: 'starting' };
+  if (scan.credentials) {
+    const { credentials } = scan;
+    scan.credentials = null;
+    scan.taken = true;
+    return { state: 'scanned', credentials };
+  }
+  if (scan.failed) {
+    scan.end();
+    return { state: 'failed' };
+  }
   return scan.url ? { state: 'waiting', url: scan.url, image: toImage(scan.url) } : { state: 'starting' };
 }
