@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI."
+    "description": "Connect your Telegram, WeChat, QQ, LINE and Discord bots, and answer customers with keywords or AI."
   },
   "Api": {
     "unauthorized": "Not signed in or session expired",
@@ -99,14 +99,16 @@
         "qq": "QQ user · {tail}",
         "telegram": "Telegram user · {tail}",
         "discord": "Discord user · {tail}",
-        "other": "User · {tail}"
+        "other": "User · {tail}",
+        "line": "LINE user · {tail}"
       },
       "group": {
         "wechat_mp": "Group · {tail}",
         "qq": "QQ group · {tail}",
         "telegram": "Telegram group · {tail}",
         "discord": "Discord channel · {tail}",
-        "other": "Group · {tail}"
+        "other": "Group · {tail}",
+        "line": "LINE group · {tail}"
       }
     },
     "customer": {
@@ -145,7 +147,8 @@
     "replyImage": {
       "invalid": "The picture is too large or not supported",
       "full": "This bot already has 30 pictures. Remove the ones you no longer use first"
-    }
+    },
+    "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab."
   },
   "Common": {
     "home": "Home",
@@ -444,7 +447,7 @@
     "ctaDashboard": "Open console",
     "ctaDocs": "Help",
     "heroTitle": "Customers write, your bot replies",
-    "heroSubtitle": "Connect your Telegram, WeChat, QQ and Discord bots, and answer customers with keywords or AI. Step in from the console when you need to.",
+    "heroSubtitle": "Connect your Telegram, WeChat, QQ, LINE and Discord bots, and answer customers with keywords or AI. Step in from the console when you need to.",
     "heroNote": "No code. Three steps to get going.",
     "closed": "Sign-up is closed for now. If you have an account, you can sign in.",
     "demo": {
@@ -511,7 +514,7 @@
       },
       "wechat": {
         "q": "Does it work with personal WeChat?",
-        "a": "No. It only supports platforms with an official API: WeChat Official Accounts, QQ, Telegram and Discord. That keeps your account safe from bans."
+        "a": "No. It only supports platforms with an official API: WeChat Official Accounts, QQ, Telegram, LINE and Discord. That keeps your account safe from bans."
       },
       "data": {
         "q": "Is my data safe?",
@@ -933,6 +936,21 @@
       "step4Title": "Submit and enable",
       "step4Body": "WeChat checks the address when you submit. If it fails, make sure the Token and EncodingAESKey match.",
       "tip": "Unverified accounts work too. Answers ready within 14 seconds go straight to the person. For slower or very long ones, they are asked to reply “1” to see the rest. Verified accounts can add this server’s IP to the account’s IP allowlist, and slow answers are then sent automatically."
+    },
+    "line": {
+      "setupTitle": "Connect a LINE Official Account",
+      "step1Title": "Create an official account",
+      "step1Body": "Open <portal>LINE Official Account Manager</portal>, sign in with email or LINE, and create an account. Individuals can do this without verification.",
+      "step2Title": "Turn on the Messaging API",
+      "step2Body": "Enable it under Settings > Messaging API, then open the channel in the LINE Developers Console.",
+      "step3Title": "Copy two values",
+      "step3Body": "<code>Channel secret</code> is on the Basic settings tab. <code>Channel access token</code> is at the bottom of the Messaging API tab: click Issue to get a long-lived one. Paste both here and click Connect.",
+      "step4Title": "Turn on Use webhook",
+      "step4Body": "The address is filled in for you. Turn on <code>Use webhook</code> on the Messaging API tab, then turn off auto-response in the LINE Official Account Manager so people don't get two replies.",
+      "tip": "To use the bot in groups, turn on “Allow bot to join group chats” on the Messaging API tab.",
+      "warnTitle": "What LINE charges for:",
+      "warnReply": "The first reply within 1 minute of a message is free",
+      "warnPush": "Later replies, scheduled messages and broadcasts count toward the monthly allowance of your LINE plan"
     }
   },
   "AgentFormPage": {
@@ -1576,7 +1594,8 @@
       "discord": "Copy this address into \"Interactions Endpoint URL\" on your app page in the Discord Developer Portal. Discord checks it when you save.",
       "qq": "Copy this address into the callback setting on the QQ Open Platform.",
       "wechat_mp": "Copy the address and token into URL and Token under Server configuration. Plaintext mode is the simplest encryption option.",
-      "other": "Copy this address into the platform's webhook setting."
+      "other": "Copy this address into the platform's webhook setting.",
+      "line": "We filled in the address on LINE for you. Turn on “Use webhook” on the Messaging API tab of the LINE Developers Console, then send your bot a message and this notice goes away. If the Webhook URL there is empty or different, paste the address below. Still nothing? Check the channel secret."
     },
     "copyAddress": "Copy address",
     "check": "Check again",
@@ -1815,7 +1834,7 @@
     "help": {
       "getting-started": {
         "title": "Getting started",
-        "desc": "Connect Telegram, WeChat, QQ or Discord and set up your first reply"
+        "desc": "Connect Telegram, WeChat, QQ, LINE or Discord and set up your first reply"
       },
       "replies": {
         "title": "Set up auto replies",
@@ -1970,13 +1989,15 @@
       "wechat_mp": "Sign in and open Development > Basic configuration to see the AppID and AppSecret.",
       "qq": "Sign in, open your bot, and look under Development settings for the AppID and AppSecret.",
       "discord": "The Public Key is on General Information and the token is on the Bot page.",
-      "other": "Copy these values from the platform’s settings."
+      "other": "Copy these values from the platform’s settings.",
+      "line": "Open your channel in the LINE Developers Console. The channel secret is under Basic settings, and the channel access token is at the bottom of the Messaging API tab."
     },
     "open": {
       "telegram": "Open @BotFather",
       "wechat_mp": "Open the platform",
       "qq": "Open the QQ Open Platform",
-      "discord": "Open the Developer Portal"
+      "discord": "Open the Developer Portal",
+      "line": "Open the LINE Developers Console"
     },
     "guide": "See detailed steps",
     "guideTitle": "Connect {platform}",
@@ -1993,14 +2014,17 @@
       "telegram": "Create a bot in Telegram and get its token",
       "wechat_mp": "Find the developer details",
       "qq": "Find the development settings",
-      "discord": "Open your app in the Developer Portal"
+      "discord": "Open your app in the Developer Portal",
+      "line": "Open your channel in the LINE Developers Console"
     },
     "pasteToken": "Paste the token here",
     "paste": "Paste them here",
     "after": {
       "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
-      "other": "One more step after this: copy an address back to the platform. The next page walks you through it."
-    }
+      "other": "One more step after this: copy an address back to the platform. The next page walks you through it.",
+      "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages."
+    },
+    "nameFromPlatform": "Leave empty to use its name on {platform}"
   },
   "DeleteBot": {
     "title": "Delete bot",
@@ -3112,7 +3136,8 @@
       "errors": "Stopped because several in a row failed. Check the reason, fix it, then continue.",
       "limited": "Stopped because the platform kept limiting messages. Continue later.",
       "botOff": "Stopped because the bot was turned off.",
-      "incomplete": "Interrupted before it started. Nothing was sent. Please send it again."
+      "incomplete": "Interrupted before it started. Nothing was sent. Please send it again.",
+      "quota": "Stopped because this month’s messages on the platform are used up. Upgrade the plan or wait until next month, then continue."
     },
     "whyBlocked": {
       "contact": "They stopped or blocked the bot",

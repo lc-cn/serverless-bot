@@ -212,6 +212,18 @@ it('拉黑的人不影响其他人；平台说太快时过一会儿再发给同�
   expect(sent).toHaveLength(1);
 });
 
+it('平台这个月的条数用完时马上停下，说明原因，之后还能接着发', async () => {
+  await chatted('tg', 'telegram', ['1', '2']);
+  respond = () => refused('LINE API error: 429 {"message":"You have reached your monthly limit."}');
+  await post(['contact:1', 'contact:2']);
+  await flush();
+  expect((await state()).broadcasts[0]).toMatchObject({ status: 'stopped', reason: 'quota' });
+  respond = () => ok;
+  await act(`broadcast-${n}`, 'resume');
+  await flush();
+  expect(sent.map((x) => x.to).sort()).toEqual(['1', '2']);
+});
+
 it('没等到平台回应的不重发，也能看到谁没收到', async () => {
   const id = 'timeout-broadcast';
   respond = (to) => {
