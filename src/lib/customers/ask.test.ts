@@ -88,9 +88,9 @@ it('问句里的回答算数；和别的词一样的，再说一遍就算', () =
   }
   for (const text of ['下午几点都行', '周六，几点都没问题']) expect(takeAnswer(at(many), text).do).toBe('done');
   for (const text of ['手机怎么都打不开', '怎么退款？']) expect(takeAnswer(at({ ...many, label: '问题', question: '遇到什么问题？' }), text)).toMatchObject({ do: 'done', saved: { value: text } });
-  for (const [question, text] of [['需要几位？', '你们几点关门？'], ['需要停车位吗？', '停车收费吗？'], ['What day do you need?', 'What time do you close?']]) expect(takeAnswer(at({ ...many, question }), text).do).toBe('aside');
+  for (const [question, text] of [['需要几位？', '你们几点关门？'], ['需要停车位吗？', '停车收费吗？'], ['帮您预约哪天？', '你们几点关门？'], ['What do you need the room for?', 'Is parking free?'], ['What day do you need?', 'What time do you close?']]) expect(takeAnswer(at({ ...many, question }), text).do).toBe('aside');
   expect(takeAnswer(at({ ...many, question: '需要几位？' }), '3位可以吗？')).toMatchObject({ saved: { value: '3位' } });
-  for (const [question, text] of [['您的需求是什么？', '想做个网站，大概多少钱？'], ['有特殊要求吗？', '能不能安排靠窗的位置？'], ['How can I help you?', 'How do I reset my password?'], ['请简单说明情况', '洗衣机怎么都不转'], ['Any questions?', 'Is it open?']])
+  for (const [question, text] of [['您的需求是什么？', '想做个网站，大概多少钱？'], ['有特殊要求吗？', '能不能安排靠窗的位置？'], ['How can I help you?', 'How do I reset my password?'], ['请简单说明情况', '洗衣机怎么都不转'], ['请问有什么可以帮您？', '怎么退款'], ['What do you need?', 'Is it open?'], ['Any questions?', 'Is it open?']])
     expect(takeAnswer(at({ ...many, question }), text)).toMatchObject({ do: 'done', saved: { value: text } });
   // 没认出来是回答，原样再说一遍就算
   const unsure = takeAnswer(at(many), '看你们几点有空');

@@ -76,7 +76,7 @@ const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|[吗呢?？][，,。
 const ASKS = /请问|有没有|能不能|可不可以|是不是|多少钱|怎么|几点|在哪|哪里|哪儿|为什么|什么时候|^(?:how|what|where|when|why|who|which|do you|does|is there|are you|are there|can i|can you)\b/i;
 const ANY_WILL_DO = /都行|都可以|都好|都ok|随便|不知道|无所谓|没问题|没定/i;
 /** 问的就是对方有什么问题、需求，怎么说都是回答 */
-const OPEN = /问题|咨询|了解什么|需求|要求|情况|原因|备注|留言|帮(?:您|你|到|忙|助)|(?:什么|哪些)(?:需要|事)|\b(?:questions?|issues?|problems?|requests?|reason|notes?|message|anything else|help you|help with|what do you need)/i;
+const OPEN = /问题|咨询|了解什么|需求|要求|情况|原因|备注|留言|[以能]帮[您你]|帮[到忙助]|(?:什么|哪些)(?:需要|事)|\b(?:questions?|issues?|problems?|requests?|reason|notes?|message|anything else|help you|help with)|what do you need\s*[?？]?$/i;
 const isQuestion = (item: AskItem, text: string) => {
   const open = item.key === 'custom' && OPEN.test(item.label + item.question);
   return !open && (QUESTION.test(text) || (ASKS.test(text) && !ANY_WILL_DO.test(text)));
