@@ -7,6 +7,7 @@
 - After you reply, the bot stays quiet in that chat for 1 hour so you don’t both answer. To keep it stopped, choose “I’ll reply” first, then “Hand back” when you’re done.
 - You can also choose “I’ll reply” first and take your time.
 - When you’re done, choose “Hand back to the bot”. If no answer is needed, choose “No reply needed” and the bot also resumes.
+- People who are clearly upset are marked “Upset” and listed first, with the reason. The AI notices this while answering, at no extra cost, and it can be wrong.
 - When you get a notification on Telegram, reply to that message (quote it) and your text goes straight to them. Without the quote they won’t see it.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
@@ -17,6 +18,22 @@ Some platforms limit messages a bot sends by itself, so a reply to an old chat m
 - **Discord**: the bot needs permission to post in that channel.
 
 Pausing affects only that conversation. Everyone else still gets auto replies.
+
+### Reply faster
+
+- **Saved replies**: keep the things you often say. Choose “Saved replies” or type `/` in the box, then a few letters to find one. The name is replaced with what you call this customer, and anything in 【】 must be filled in before sending.
+- **Draft for me**: the AI reads the chat and your documents and puts a draft in the box. Check and change it, then send. It never sends anything by itself. If your documents don’t cover the question, it tells you to check carefully.
+- Enter sends, Shift + Enter starts a new line. If you switch to another chat, what you were writing is kept.
+
+### Customer details
+
+In private chats, the customer’s details are on the right. On smaller screens, choose “Details”.
+
+- Only you see **your name for them**, **tags** and the **note**. You can search chats by name and tag.
+- **Call them** is used in saved replies and AI drafts, so the customer does see it. If it’s empty, their name on the platform is used.
+- When they mention a phone number or email, you’re asked whether to save it.
+- The AI writes the **summary** from the chat only when you ask, and it uses one AI request.
+- Deleting the bot deletes these details too.
 
 ## Scheduled messages
 

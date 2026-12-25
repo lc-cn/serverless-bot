@@ -2,8 +2,8 @@ import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
-/** human 要找真人；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回 */
-const REASONS = ['human', 'unsure', 'failed', 'missed'] as const;
+/** upset 着急或不满；human 要找真人；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回 */
+const REASONS = ['upset', 'human', 'unsure', 'failed', 'missed'] as const;
 export type WaitingReason = (typeof REASONS)[number];
 /** done：主人看过，不用回了 */
 type Mark = { reason: WaitingReason | 'done'; at: number };

@@ -105,6 +105,17 @@
         "discord": "Discord 频道 · {tail}",
         "other": "群 · {tail}"
       }
+    },
+    "customer": {
+      "tooLong": "内容太长了，请写短一点",
+      "full": "已经放满了，请先去掉几个",
+      "noAi": "还没有可用的 AI，请先在「回复」里添加",
+      "nothingYet": "对方还没有说过话",
+      "aiFailed": "AI 没有写出来：{reason}"
+    },
+    "phrase": {
+      "invalid": "请填写名称和内容，内容最多 2000 字",
+      "full": "最多存 200 条话术，请先删掉几条"
     }
   },
   "Common": {
@@ -392,6 +403,7 @@
     "byBot": "机器人：{text}",
     "byOwner": "我：{text}",
     "reason": {
+      "upset": "着急",
       "human": "要找你",
       "unsure": "没答上来",
       "failed": "回复出错",
@@ -2464,8 +2476,6 @@
     "loading": "加载中",
     "backToList": "返回会话列表",
     "noMessages": "暂无消息",
-    "inputPlaceholder": "回复{name}",
-    "send": "发送",
     "emptyTitle": "还没有人来聊天",
     "empty": "有人给机器人发消息后，会话会出现在这里，你可以随时自己接手回复。",
     "pauseFailed": "没有设置成功，请重试",
@@ -2483,20 +2493,22 @@
       "lost": "没有送到，对方 7 天没说话"
     },
     "byBot": "机器人",
-    "search": "搜索名字或内容",
+    "search": "搜索名字、标签或内容",
     "show": "显示",
     "all": "全部",
     "waitingCount": "等你回复 {count}",
     "noMatch": "没有找到",
     "nobodyWaiting": "没有人在等你",
     "waitingFor": {
-      "human": "要找你",
+      "upset": "着急",
+      "human": "想找真人",
       "unsure": "没答上来",
       "failed": "回复出错",
       "missed": "还没人回",
       "new": "还没人回"
     },
     "waitingWhy": {
+      "upset": "对方有点着急。",
       "human": "对方要找你。",
       "unsure": "有个问题机器人没答上来。",
       "failed": "刚才机器人回答时出错了，这个问题还没答上。原因在「记录」里。",
@@ -2511,11 +2523,136 @@
     "mineSaid": "我：{text}",
     "botSaid": "机器人：{text}",
     "handledAndResume": "不用回了，交还给机器人",
-    "copyId": "复制用户编号：{id}",
     "copyGroupId": "复制群编号：{id}",
     "idCopied": "已复制编号",
     "someone": "用户 · {tail}",
-    "someGroup": "群 · {tail}"
+    "someGroup": "群 · {tail}",
+    "customer": "资料",
+    "customerNew": "有新的资料可以存",
+    "side": "右边显示",
+    "sideBot": "机器人怎么回答",
+    "waited": "等了 {minutes} 分钟",
+    "upsetWhy": "有点着急：{why}",
+    "nextUp": "已处理。下一位等你的是{name}",
+    "goNext": "去回复",
+    "keepsHint": "这个公众号不能主动发消息。你的回复会先存下，等对方下次说话时送达。"
+  },
+  "Composer": {
+    "placeholder": "回复{name}",
+    "writing": "正在拟…",
+    "phrases": "话术",
+    "phrasesHint": "在输入框里打 / 也能打开",
+    "draft": "帮我拟一条",
+    "draftFailed": "没有拟出来，请重试",
+    "drafted": "AI 拟的，看过再发",
+    "draftFrom": "AI 按「{name}」拟的，看过再发",
+    "draftUnsure": "资料里没有写到这个问题，AI 只能先这样拟，请核对后再发",
+    "shorter": "短一点",
+    "longer": "详细一点",
+    "undo": "撤掉",
+    "send": "发送",
+    "blankLeft": "还有「{name}」没填，填好再发"
+  },
+  "Phrases": {
+    "title": "话术",
+    "empty": "常说的话存在这里，点一下就能用。",
+    "starters": "先放几条常用的",
+    "noMatch": "没有找到这样的话术",
+    "saveThis": "把正在写的存成话术",
+    "manage": "管理话术",
+    "keys": "↑↓ 选择，Enter 放入，Esc 关闭",
+    "new": "新话术",
+    "edit": "修改话术",
+    "editOne": "修改「{title}」",
+    "remove": "删除「{title}」",
+    "removeSure": "确定删除",
+    "content": "内容",
+    "contentExample": "例如：{称呼}，你的订单已经寄出，快递单号是【单号】。",
+    "insertName": "插入称呼",
+    "insertBlank": "插入要填的空",
+    "nameToken": "{称呼}",
+    "blankToken": "【要填的】",
+    "insertHint": "发送时「称呼」会换成这位客户的称呼，【】里的要你填好才能发。",
+    "name": "名称",
+    "nameExample": "不填就用开头几个字",
+    "group": "分组",
+    "groupExample": "例如：发货",
+    "cancel": "取消",
+    "save": "保存",
+    "saveFailed": "没有保存成功，请重试",
+    "starterList": [
+      {
+        "group": "常用",
+        "title": "问好",
+        "content": "{称呼}，你好，我是人工客服，请问有什么可以帮你？"
+      },
+      {
+        "group": "常用",
+        "title": "请稍等",
+        "content": "{称呼}，我去核实一下，马上回来告诉你。"
+      },
+      {
+        "group": "常用",
+        "title": "道歉",
+        "content": "{称呼}，抱歉让你久等了，这件事我来跟进，【时间】前给你答复。"
+      },
+      {
+        "group": "发货",
+        "title": "快递单号",
+        "content": "{称呼}，你的订单已经寄出，快递单号是【单号】，可以随时查物流。"
+      },
+      {
+        "group": "售后",
+        "title": "要照片",
+        "content": "麻烦拍一张照片发给我，我看一下是什么问题。"
+      },
+      {
+        "group": "常用",
+        "title": "结束",
+        "content": "不客气，还有别的需要随时找我。"
+      }
+    ]
+  },
+  "Customer": {
+    "loading": "加载中",
+    "loadFailed": "客户资料没有加载出来",
+    "saveFailed": "没有保存成功，请重试",
+    "remark": "备注名，只有你能看到",
+    "remarkPlaceholder": "{name}，点这里备注",
+    "visits": "来过 {count} 次，最早 {date}",
+    "firstVisit": "第一次来",
+    "summary": "大概情况",
+    "summarize": "让 AI 整理一下",
+    "summaryAgain": "重新整理",
+    "summaryAt": "{time} 整理",
+    "tags": "标签",
+    "addTag": "加标签",
+    "removeTag": "去掉「{tag}」",
+    "details": "资料",
+    "addField": "加一项",
+    "field": {
+      "callName": "称呼",
+      "phone": "电话",
+      "email": "邮箱",
+      "address": "地址",
+      "birthday": "生日"
+    },
+    "customField": "其他",
+    "customName": "名称",
+    "customValue": "内容",
+    "callNamePlaceholder": "话术里怎么叫对方",
+    "fieldPlaceholder": "点这里填",
+    "found": {
+      "phone": "聊天里提到电话",
+      "email": "聊天里提到邮箱"
+    },
+    "keep": "存下",
+    "ignore": "不用",
+    "note": "备注",
+    "notePlaceholder": "只有你能看到，对方看不到",
+    "before": "以前来过",
+    "copyId": "复制用户编号",
+    "idCopied": "已复制编号"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

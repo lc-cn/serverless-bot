@@ -105,6 +105,17 @@
         "discord": "Discord channel · {tail}",
         "other": "Group · {tail}"
       }
+    },
+    "customer": {
+      "tooLong": "That's too long. Please shorten it",
+      "full": "It's full. Please remove some first",
+      "noAi": "No AI is set up yet. Add one under Replies",
+      "nothingYet": "They haven't said anything yet",
+      "aiFailed": "The AI couldn't write it: {reason}"
+    },
+    "phrase": {
+      "invalid": "Enter a name and the text, up to 2000 characters",
+      "full": "You can keep up to 200 saved replies. Please delete some first"
     }
   },
   "Common": {
@@ -392,6 +403,7 @@
     "byBot": "Bot: {text}",
     "byOwner": "Me: {text}",
     "reason": {
+      "upset": "Upset",
       "human": "Needs you",
       "unsure": "Bot wasn’t sure",
       "failed": "Failed",
@@ -2464,8 +2476,6 @@
     "loading": "Loading",
     "backToList": "Back to chats",
     "noMessages": "No messages yet",
-    "inputPlaceholder": "Reply to {name}",
-    "send": "Send",
     "emptyTitle": "No chats yet",
     "empty": "When someone messages the bot, the chat appears here and you can take over at any time.",
     "pauseFailed": "That did not work. Try again",
@@ -2483,13 +2493,14 @@
       "lost": "Not delivered. They didn't write for 7 days"
     },
     "byBot": "Bot",
-    "search": "Search names or messages",
+    "search": "Search names, tags or messages",
     "show": "Show",
     "all": "All",
     "waitingCount": "Waiting {count}",
     "noMatch": "Nothing found",
     "nobodyWaiting": "Nobody is waiting",
     "waitingFor": {
+      "upset": "Upset",
       "human": "Needs you",
       "unsure": "Bot wasn’t sure",
       "failed": "Failed",
@@ -2497,6 +2508,7 @@
       "new": "No answer"
     },
     "waitingWhy": {
+      "upset": "They seem upset.",
       "human": "They asked for you.",
       "unsure": "The bot couldn’t answer one of their questions.",
       "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
@@ -2511,11 +2523,136 @@
     "mineSaid": "Me: {text}",
     "botSaid": "Bot: {text}",
     "handledAndResume": "No reply needed, hand back",
-    "copyId": "Copy user ID: {id}",
     "copyGroupId": "Copy group ID: {id}",
     "idCopied": "ID copied",
     "someone": "User · {tail}",
-    "someGroup": "Group · {tail}"
+    "someGroup": "Group · {tail}",
+    "customer": "Details",
+    "customerNew": "There's something new to save",
+    "side": "Show on the right",
+    "sideBot": "How the bot answers",
+    "waited": "{minutes} min",
+    "upsetWhy": "Getting upset: {why}",
+    "nextUp": "Done. Next up: {name}",
+    "goNext": "Reply",
+    "keepsHint": "This account can't send messages first. Your reply is saved and goes out when they next write."
+  },
+  "Composer": {
+    "placeholder": "Reply to {name}",
+    "writing": "Writing…",
+    "phrases": "Saved replies",
+    "phrasesHint": "You can also type / in the box",
+    "draft": "Draft for me",
+    "draftFailed": "Could not write a draft. Try again",
+    "drafted": "Drafted by AI. Check before sending",
+    "draftFrom": "Drafted by AI from “{name}”. Check before sending",
+    "draftUnsure": "Your documents don't cover this question. Check this draft carefully",
+    "shorter": "Shorter",
+    "longer": "Longer",
+    "undo": "Undo",
+    "send": "Send",
+    "blankLeft": "“{name}” still needs filling in"
+  },
+  "Phrases": {
+    "title": "Saved replies",
+    "empty": "Keep the things you often say here and use them with one click.",
+    "starters": "Add a few common ones",
+    "noMatch": "No saved reply matches",
+    "saveThis": "Save what I'm writing",
+    "manage": "Manage",
+    "keys": "↑↓ to choose, Enter to insert, Esc to close",
+    "new": "New saved reply",
+    "edit": "Edit saved reply",
+    "editOne": "Edit “{title}”",
+    "remove": "Delete “{title}”",
+    "removeSure": "Delete it",
+    "content": "Text",
+    "contentExample": "For example: {name}, your order is on its way. The tracking number is 【number】.",
+    "insertName": "Insert name",
+    "insertBlank": "Insert a blank",
+    "nameToken": "{name}",
+    "blankToken": "【fill in】",
+    "insertHint": "The name is replaced with what you call this customer. Anything in 【】 must be filled in before sending.",
+    "name": "Name",
+    "nameExample": "Leave empty to use the first words",
+    "group": "Group",
+    "groupExample": "For example: Shipping",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saveFailed": "Could not save. Try again",
+    "starterList": [
+      {
+        "group": "General",
+        "title": "Hello",
+        "content": "Hi {name}, this is a real person. How can I help?"
+      },
+      {
+        "group": "General",
+        "title": "One moment",
+        "content": "{name}, let me check and get right back to you."
+      },
+      {
+        "group": "General",
+        "title": "Sorry",
+        "content": "{name}, sorry to keep you waiting. I'm on it and will reply by 【time】."
+      },
+      {
+        "group": "Shipping",
+        "title": "Tracking number",
+        "content": "{name}, your order is on its way. The tracking number is 【number】."
+      },
+      {
+        "group": "After sales",
+        "title": "Ask for a photo",
+        "content": "Could you send me a photo so I can see what's wrong?"
+      },
+      {
+        "group": "General",
+        "title": "Goodbye",
+        "content": "You're welcome. Message me any time."
+      }
+    ]
+  },
+  "Customer": {
+    "loading": "Loading",
+    "loadFailed": "Could not load this customer's details",
+    "saveFailed": "Could not save. Try again",
+    "remark": "Your name for them. Only you see it",
+    "remarkPlaceholder": "{name}. Click to rename",
+    "visits": "{count} visits since {date}",
+    "firstVisit": "First visit",
+    "summary": "Summary",
+    "summarize": "Summarize with AI",
+    "summaryAgain": "Redo",
+    "summaryAt": "Written {time}",
+    "tags": "Tags",
+    "addTag": "Add a tag",
+    "removeTag": "Remove “{tag}”",
+    "details": "Details",
+    "addField": "Add",
+    "field": {
+      "callName": "Call them",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "birthday": "Birthday"
+    },
+    "customField": "Other",
+    "customName": "Label",
+    "customValue": "Value",
+    "callNamePlaceholder": "Used in saved replies",
+    "fieldPlaceholder": "Click to fill in",
+    "found": {
+      "phone": "They mentioned a phone number:",
+      "email": "They mentioned an email:"
+    },
+    "keep": "Save",
+    "ignore": "Ignore",
+    "note": "Note",
+    "notePlaceholder": "Only you see this",
+    "before": "Earlier visits",
+    "copyId": "Copy user ID",
+    "idCopied": "ID copied"
   },
   "NotFoundPage": {
     "title": "Page not found",

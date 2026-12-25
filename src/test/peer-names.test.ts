@@ -66,7 +66,7 @@ describe('名称', () => {
   it('公众号不给名字时用代称，不显示整串编号', async () => {
     const event = await say('wechat_mp', { userId: OPENID });
     await flows.appendInboundChatUserMessage(event);
-    expect(await look('wechat_mp', OPENID)).toEqual({ name: '微信用户 · 46O1', unnamed: true, avatar: null });
+    expect(await look('wechat_mp', OPENID)).toEqual({ name: '微信用户 · 46O1', unnamed: true, nick: '', avatar: null });
     const [thread] = await threads.listThreads({ id: 'wechat_mp', platform: 'wechat_mp' });
     expect(thread).toMatchObject({ id: OPENID, name: '微信用户 · 46O1', unnamed: true, avatar: null });
     expect(await threads.listThreads({ id: 'wechat_mp', platform: 'wechat_mp' }, '46o1')).toHaveLength(1);
@@ -92,7 +92,7 @@ describe('名称', () => {
     const group = { groupId: 'G1234', groupName: '客户群' };
     await say('qq', { userId: 'U5678', nickname: '小王', avatar: 'https://q.example/1' }, group);
     await say('qq', { userId: 'U5678' }, { groupId: 'G1234' });
-    expect(await look('qq', 'U5678')).toEqual({ name: '小王', unnamed: false, avatar: 'https://q.example/1' });
+    expect(await look('qq', 'U5678')).toEqual({ name: '小王', unnamed: false, nick: '小王', avatar: 'https://q.example/1' });
     expect((await look('qq', 'G1234', 'group')).name).toBe('客户群');
     expect((await look('qq', 'G9999', 'group')).name).toBe('QQ 群 · 9999');
   });
@@ -104,7 +104,7 @@ describe('名称', () => {
     await flows.lookUpSender(bot, event);
     await flows.lookUpSender(bot, event);
     expect(getUserDetail).toHaveBeenCalledTimes(1);
-    expect(await look('qq', 'Q0001')).toEqual({ name: '小李', unnamed: false, avatar: 'https://q.example/2' });
+    expect(await look('qq', 'Q0001')).toEqual({ name: '小李', unnamed: false, nick: '小李', avatar: 'https://q.example/2' });
   });
 
   it('Discord 带上显示名和头像地址', async () => {

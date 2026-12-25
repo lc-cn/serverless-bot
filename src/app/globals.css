@@ -28,6 +28,9 @@
   }
 }
 
+/* 会话列表、对话和客户资料能并排三列 */
+@custom-variant wide (@media (width >= 85rem) and (height >= 31.25rem));
+
 /* 手机横过来，高度很少 */
 @custom-variant short (@media (height < 31.25rem));
 
@@ -73,6 +76,7 @@
   --color-accent-foreground: hsl(var(--foreground));
   --color-destructive: hsl(var(--console-danger));
   --color-destructive-foreground: hsl(var(--console-on-danger-solid));
+  --color-danger-soft: hsl(var(--console-danger-bg));
   --color-success: hsl(var(--console-ok));
   --color-success-soft: hsl(var(--console-ok-bg));
   --color-warning: hsl(var(--console-warn));
