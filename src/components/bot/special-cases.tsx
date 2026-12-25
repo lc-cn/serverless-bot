@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
 import { toast } from 'sonner';
+import { EventPicker } from '@/components/canvas/event-picker';
 import { lookOf, useDescribe } from '@/components/canvas/kinds';
 import { TemplateCard } from '@/components/canvas/library';
 import { useTemplates, type Template } from '@/components/canvas/templates';
@@ -327,6 +328,10 @@ export function SpecialCases({
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </button>
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold">{c('blank')}</h3>
+              <EventPicker wide platform={bot.platform} onPick={(event) => router.push(`${flowPage('new')}?use=on-${event}`)} />
+            </section>
             {(['answer', 'manage'] as const).map((group) => {
               const items = templates.filter((x) => x.group === group);
               return items.length === 0 ? null : (
@@ -349,12 +354,6 @@ export function SpecialCases({
                   </Link>
                 </Button>
               ) : null}
-              <Button asChild variant="outline">
-                <Link href={`${flowPage('new')}?use=blank`}>
-                  <Plus aria-hidden />
-                  {t('blank')}
-                </Link>
-              </Button>
             </div>
           </div>
         ) : dialog?.type === 'delete' ? (

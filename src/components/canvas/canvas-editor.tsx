@@ -13,7 +13,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { useRouter } from '@/i18n/navigation';
 import { hasGroups } from '@/lib/bots/platform-abilities';
-import { canLink, checksFor, findProblems, kindsFor, MAX_NODES, nextOf, reach, repliesTo, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { canLink, checksFor, eventsFor, findProblems, kindsFor, MAX_NODES, nextOf, reach, repliesTo, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
@@ -102,12 +102,12 @@ function Editor({
   const base = `/api/bots/${encodeURIComponent(bot.id)}/canvases`;
 
   const [models, setModels] = useState(options.models);
-  const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
+  const { templates, blank, from } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
   /** 从简单的表单点“再加几步”过来时，接着用那边填的 */
   const [carried] = useState(() => carriedDraft(`${home}/flow/${initial?.id ?? `new?use=${use}`}`));
   useEffect(dropDraft, []);
-  const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
+  const [picked] = useState(() => (initial ? undefined : [blank, ...templates, ...eventsFor(bot.platform).map(from)].find((x) => x.id === use)));
   const [saved, setSaved] = useState(initial);
   const [name, setName] = useState((initial ? initial.name : carried?.name) ?? (picked ?? blank).name);
   const [picture, setPicture] = useState<Picture>(() => toPicture(carried?.graph ?? (initial ?? picked ?? blank).graph));
@@ -215,12 +215,35 @@ function Editor({
       const top = Math.min(...all.map((r) => r.top));
       const right = Math.max(...all.map((r) => r.right));
       const bottom = Math.max(...all.map((r) => r.bottom));
-      const edge = { left: box.left + 212, top: box.top + 80, right: box.right - 24, bottom: box.bottom - 24 };
+      // 左下角是缩放按钮，别压在上面
+      const edge = { left: box.left + 212, top: box.top + 80, right: box.right - 24, bottom: box.bottom - (left < box.left + 430 ? 78 : 24) };
       const dx = left < edge.left ? edge.left - left : right > edge.right ? Math.max(edge.right - right, edge.left - left) : 0;
       const dy = top < edge.top ? edge.top - top : bottom > edge.bottom ? Math.max(edge.bottom - bottom, edge.top - top) : 0;
       const { x, y, zoom } = flow.getViewport();
       if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 250 });
     }, 80);
+
+  const again = useRef(reveal);
+  useEffect(() => {
+    again.current = reveal;
+  });
+  // 编辑框里展开了更多内容，变高以后也要看得全
+  useEffect(() => {
+    if (!selected) return;
+    let height = 0;
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      if (height && contentRect.height > height) again.current();
+      height = contentRect.height;
+    });
+    const wait = setTimeout(() => {
+      const panel = canvas.current?.querySelector('[data-reveal]:has([data-step-fields])');
+      if (panel) observer.observe(panel);
+    }, 120);
+    return () => {
+      clearTimeout(wait);
+      observer.disconnect();
+    };
+  }, [selected]);
 
   /** 重新排列以后：放得下就让整张图都看得见，再给打开的编辑框让出位置 */
   const settle = () =>
@@ -732,7 +755,7 @@ function Editor({
           ) : null}
         </div>
       </div>
-      {library ? <Library templates={templates} blank={blank} onOpen={open} platform={bot.platform} onClose={() => (initial || saved || past.length > 0 || nodes.length > 1 ? setLibrary(false) : leave())} /> : null}
+      {library ? <Library templates={templates} from={from} onOpen={open} platform={bot.platform} onClose={() => (initial || saved || past.length > 0 || nodes.length > 1 ? setLibrary(false) : leave())} /> : null}
       <Overlay isOpen={leaving} onClose={() => setLeaving(false)} title={t('leaveTitle')}>
         <div className="space-y-5">
           <p className="text-sm">{t('leaveText')}</p>

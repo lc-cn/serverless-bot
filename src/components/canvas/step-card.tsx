@@ -255,7 +255,7 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
       <NodeToolbar isVisible={editing} position={Position.Bottom} align="start" offset={12}>
         <div
           data-reveal
-          className={cn(FLOAT, 'nodrag nopan nowheel max-h-[min(28rem,60dvh)] w-[21.5rem] max-w-[calc(100vw-2.5rem)] cursor-default space-y-4 overflow-auto p-4')}
+          className={cn(FLOAT, 'nodrag nopan nowheel max-h-[min(35rem,62dvh)] w-[21.5rem] max-w-[calc(100vw-2.5rem)] cursor-default space-y-4 overflow-auto p-4')}
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{data.kind === 'start' ? t('whenToStart') : label}</h2>

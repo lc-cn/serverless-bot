@@ -2439,7 +2439,7 @@
       "answer": "Answer customers",
       "manage": "Groups and reminders"
     },
-    "blank": "Start from scratch: choose when it starts",
+    "blank": "Build your own: choose when it starts",
     "templates": {
       "service": {
         "name": "Hand over to me",
@@ -2820,7 +2820,6 @@
       "answer": "Answer customers",
       "manage": "Groups and reminders"
     },
-    "blank": "None of these, build my own",
     "dialog": {
       "pick": "What should it do?",
       "add": "Reply to certain keywords",

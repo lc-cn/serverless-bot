@@ -1,5 +1,5 @@
 import { useTranslations } from 'next-intl';
-import { eventsFor, kindsFor, startOf, type CanvasLink, type Graph, type NodeData } from '@/lib/canvas/graph';
+import { eventsFor, kindsFor, startOf, type CanvasEvent, type CanvasLink, type Graph, type NodeData } from '@/lib/canvas/graph';
 import { useAskItem } from '@/components/bot/ask-fields';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import type { AskItem } from '@/lib/customers/ask';
@@ -79,7 +79,9 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
     graph: build([[newStart('message')]]),
     sample: c('sample'),
   };
-  return { templates, blank };
+  /** 只有开头的空白流程 */
+  const from = (event: CanvasEvent): Template => ({ ...blank, id: `on-${event}`, graph: build([[newStart(event)]]) });
+  return { templates, blank, from };
 }
 
 export const sampleOf = (graph: Graph, fallback: string) => {

@@ -3,10 +3,10 @@
 import { useTranslations } from 'next-intl';
 import { Overlay } from '@/components/ui/overlay';
 import { cn } from '@/lib/shared/utils';
-import { lookOf, newStart, TONE_CLASS } from './kinds';
+import { lookOf, TONE_CLASS } from './kinds';
 import { EventPicker } from './event-picker';
 import type { Template } from './templates';
-import { startOf } from '@/lib/canvas/graph';
+import { startOf, type CanvasEvent } from '@/lib/canvas/graph';
 
 /** 一件能做的事，用一来一回说明效果；和真的聊天一样，对方在左边 */
 export function TemplateCard({ template, onOpen, compact = false }: { template: Template; onOpen: (template: Template) => void; compact?: boolean }) {
@@ -38,11 +38,15 @@ export function TemplateCard({ template, onOpen, compact = false }: { template: 
 }
 
 /** 从能做的事里挑一个，打开就是连好的图 */
-export function Library({ templates, blank, platform, onOpen, onClose }: { templates: Template[]; blank: Template; platform: string; onOpen: (template: Template) => void; onClose: () => void }) {
+export function Library({ templates, from, platform, onOpen, onClose }: { templates: Template[]; from: (event: CanvasEvent) => Template; platform: string; onOpen: (template: Template) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
   return (
     <Overlay isOpen onClose={onClose} title={t('libraryTitle')} className="sm:max-w-4xl 2xl:max-w-6xl">
       <div className="space-y-5">
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">{t('blank')}</h3>
+          <EventPicker wide platform={platform} onPick={(event) => onOpen(from(event))} />
+        </section>
         {(['answer', 'manage'] as const).map((group) => {
           const list = templates.filter((x) => x.group === group);
           return list.length === 0 ? null : (
@@ -56,10 +60,6 @@ export function Library({ templates, blank, platform, onOpen, onClose }: { templ
             </section>
           );
         })}
-        <section className="space-y-2">
-          <h3 className="text-sm font-semibold">{t('blank')}</h3>
-          <EventPicker wide platform={platform} onPick={(event) => onOpen({ ...blank, graph: { ...blank.graph, nodes: blank.graph.nodes.map((n) => ({ ...n, data: newStart(event) })) } })} />
-        </section>
       </div>
     </Overlay>
   );
