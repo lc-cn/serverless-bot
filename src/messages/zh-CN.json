@@ -147,6 +147,11 @@
       "full": "这个机器人的图片已经有 30 张，请先去掉不用的"
     },
     "qqSecretInvalid": "QQ 不认可这组 AppID 和 AppSecret，请核对后重新复制",
+    "menu": {
+      "unsupported": "这个平台没有聊天菜单",
+      "invalid": "菜单还没有填好，请检查",
+      "refused": "平台没有接受这份菜单。{reason}"
+    },
     "discordTokenInvalid": "Discord 不认可这个 Bot Token，请到开发者后台的 Bot 页点「Reset Token」重新复制",
     "discordUnreachable": "现在连不上 Discord，请过一会儿再试",
     "botNotFound": "找不到这个机器人",
@@ -1699,7 +1704,8 @@
       "wechatPermission": "这个公众号不能主动发消息，没有认证的订阅号都是这样。对方发来消息时仍然能自动回复；想主动发，需要先完成微信认证。",
       "wechatSecret": "微信不认这个 AppID 或 AppSecret。到公众平台核对，重置过 AppSecret 的话要在机器人的「设置」里换成新的。",
       "wechatWindow": "微信只允许发给 48 小时内联系过你的人，而且连续发的条数有限。等对方再发消息后就能发。",
-      "wechatQuota": "今天调用微信接口的次数用完了，明天会恢复。"
+      "wechatQuota": "今天调用微信接口的次数用完了，明天会恢复。",
+      "wechatLeft": "对方已经取消关注，发不到了。对方重新关注后会恢复。"
     },
     "raw": "查看原始信息",
     "fix": "去检查 AI 模型"
@@ -2958,5 +2964,79 @@
       "address": "地址是哪里？",
       "birthday": "生日是哪天？"
     }
+  },
+  "ChatMenu": {
+    "title": "聊天菜单",
+    "hint": "显示在聊天窗口底部，点一下就能问或打开网页。",
+    "loading": "正在读取现在的菜单",
+    "loadFailed": "没有读到菜单，请刷新重试",
+    "empty": "还没有菜单",
+    "add": "加一项",
+    "addSub": "加一个子项",
+    "name": "第 {n} 项的名字",
+    "namePlaceholder": "例如：营业时间",
+    "subName": "「{group}」里第 {n} 项的名字",
+    "does": "点「{name}」以后",
+    "nth": "第 {n} 项",
+    "do": {
+      "say": "机器人回答",
+      "open": "打开网页",
+      "mini": "打开小程序",
+      "group": "展开几个子项",
+      "keep": "平台上原有的功能"
+    },
+    "say": "等于对方说了这句话",
+    "sayPlaceholder": "例如：你们几点营业？",
+    "url": "网址",
+    "appId": "小程序的 AppID",
+    "path": "小程序页面路径",
+    "miniUrl": "旧版微信打开的网址",
+    "remove": "删除「{name}」",
+    "publish": "发布",
+    "publishing": "正在发布",
+    "undo": "放弃修改",
+    "published": "已发布。对方重新打开聊天后会看到，微信上最多要等 5 分钟",
+    "removed": "菜单已删除",
+    "publishFailed": "没有发布成功，请重试",
+    "problem": {
+      "name": "给每一项起个名字",
+      "nameLong": "「{name}」太长了，平台会截断。最多 {max} 个汉字",
+      "say": "写上点「{name}」等于说哪句话",
+      "sayLong": "「{name}」要说的话太长了",
+      "url": "「{name}」的网址要以 http:// 或 https:// 开头",
+      "mini": "「{name}」的小程序信息要填完整",
+      "empty": "给「{name}」至少加一个子项",
+      "tooMany": "「{name}」的子项太多了",
+      "kind": "「{name}」的动作这个平台做不到，换一种",
+      "urlHttps": "「{name}」的网址要以 https:// 开头"
+    },
+    "readOnly": {
+      "wechat_mp": "微信只允许认证过的公众号从这里改菜单。没有认证的，请到公众平台的「自定义菜单」里设置。菜单不见了的话，在公众平台的「新的功能」里把「自定义菜单」重新开启。"
+    },
+    "current": "现在的菜单",
+    "sayHint": "选了「机器人回答」的，点一下等于对方说了下面那句话，按平时的规则回答。",
+    "retry": "重新读取"
+  },
+  "WechatAbilities": {
+    "title": "这个公众号能用的功能",
+    "hint": "由微信按账号类型和认证情况决定。",
+    "loading": "正在向微信查询",
+    "loadFailed": "没有查到，请刷新重试",
+    "recheck": "重新查询",
+    "reply": "自动回复对方的消息",
+    "replyOn": "所有公众号都能用。",
+    "image": "直接发出图片",
+    "imageOn": "单独一张图片会直接显示。",
+    "imageOff": "先解决上面的问题。在那之前，图片会用卡片或链接发出。",
+    "push": "主动发消息",
+    "pushOn": "可以发给 48 小时内联系过你的人，慢的回答也会自动补发。",
+    "pushOff": "需要微信认证。现在你的回复会先存下，对方再说话时一起带给对方。",
+    "menu": "从这里改聊天菜单",
+    "menuOn": "在旁边的「聊天菜单」里改。",
+    "menuOff": "订阅号需要微信认证。现在可以到公众平台的「自定义菜单」里设置。",
+    "unknown": "这次没有查到。",
+    "yes": "能用",
+    "no": "不能用",
+    "maybe": "没查到"
   }
 }

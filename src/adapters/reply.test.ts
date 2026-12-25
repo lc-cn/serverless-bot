@@ -63,7 +63,7 @@ beforeEach(() => {
   h.after = [];
   respond = () => Response.json({ id: 'm' });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (url.includes('getAppAccessToken') || url.includes('cgi-bin/token')) {
+    if (url.includes('getAppAccessToken') || url.includes('cgi-bin/stable_token')) {
       return Response.json({ access_token: 'tok', expires_in: 7200 });
     }
     const call = { method: init.method ?? 'GET', url, body: init.body ? JSON.parse(String(init.body)) : undefined };
