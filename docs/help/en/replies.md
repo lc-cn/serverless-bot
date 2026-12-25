@@ -109,7 +109,11 @@ In “Settings”:
 
 WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” in “Settings”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.
 
+<<<<<<< HEAD
 Telegram bots have one too, next to the message box, with up to 10 items. A tap is the same as saying the item’s name, and it can’t open web pages. In the chat it shows up as something like `/menu1`, but the bot reads the name. Commands you added in BotFather stay as they are.
+=======
+QQ bots have one too. Private chats show it as a menu at the bottom, and groups show the same items in the bot’s command panel, so you fill it in once. On QQ, a tap fills in the message and the person sends it.
+>>>>>>> origin/main
 
 WeChat only lets verified accounts change the menu from here. If yours isn’t verified, set it under 自定义菜单 (Custom menu) on the WeChat platform. “What this account can do” lists what works for your account and why the rest doesn’t.
 

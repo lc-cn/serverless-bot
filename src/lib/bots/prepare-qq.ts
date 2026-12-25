@@ -14,7 +14,7 @@ export async function prepareQQ(bot: BotConfig, checkSecret = true): Promise<'to
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ appId, clientSecret: appSecret }),
   })
-    .then((res) => (res.status < 500 ? res.json() : null))
+    .then((res) => (res.status < 500 && res.status !== 429 ? res.json() : null))
     .catch(() => null)) as { access_token?: string; code?: number } | null;
   // 只有 QQ 明确拒绝时才算填错；网络不通时照常保存
   if (reply && !reply.access_token && reply.code) return 'qqSecretInvalid';

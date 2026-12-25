@@ -124,8 +124,8 @@ it('扫码后自动接好，密钥不经过浏览器，接着就能收到消息�
   scan.callbacks.onSuccess([{ appId: '1001', appSecret: 'very-secret-value' }]);
   const done = await ask(id);
   expect(done).toEqual({ state: 'done', botId: expect.any(String) });
-  expect(scan.stopped).toBe(1);
-  expect(await ask(id)).toEqual({ state: 'over' });
+  // 手机切到后台、没等到结果的，回来再问还是这个机器人
+  expect(await ask(id)).toEqual(done);
 
   const [bot] = await bots('qq', 'alice');
   expect(bot).toMatchObject({ id: done.botId, name: '小店客服', config: { appId: '1001', appSecret: 'very-secret-value', receive: 'socket' } });
