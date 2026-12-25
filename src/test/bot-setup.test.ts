@@ -255,9 +255,9 @@ describe('Telegram 群成员变化', () => {
     expect(added).toMatchObject({ type: 'notice', recordOnly: true, groupName: '客户群' });
     const { cacheWebhookChatDirectory } = await import('@/lib/webhook/process-webhook-flows');
     const { getChatStore } = await import('@/lib/persistence');
-    await cacheWebhookChatDirectory({ platform: 'telegram', botId: 'b', event: added! });
-    expect(await getChatStore().listGroups({ platform: 'telegram', botId: 'b' })).toMatchObject([{ id: '-100', name: '客户群' }]);
-    expect(await getChatStore().listContacts({ platform: 'telegram', botId: 'b' })).toEqual([]);
+    await cacheWebhookChatDirectory({ platform: 'telegram', botId: 'alice-1', event: added! });
+    expect(await getChatStore().listGroups({ platform: 'telegram', botId: 'alice-1' })).toMatchObject([{ id: '-100', name: '客户群' }]);
+    expect(await getChatStore().listContacts({ platform: 'telegram', botId: 'alice-1' })).toEqual([]);
     expect(await parse(message({ left_chat_member: person(9, 'x', true) }))).toBeNull();
   });
 
