@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   bot: null as unknown,
   run: (async () => []) as (...args: any[]) => Promise<unknown>,
   after: [] as (() => Promise<unknown>)[],
+  dedupeOnSuccess: false,
 }));
 vi.mock('next/server', async (orig) => ({
   ...(await orig<typeof import('next/server')>()),
@@ -35,7 +36,7 @@ vi.mock('@/lib/webhook/process-webhook-flows', () => ({
 }));
 vi.mock('@/lib/platform-settings', async (orig) => {
   const m = await orig<typeof import('@/lib/platform-settings')>();
-  return { ...m, getPlatformSettings: async () => m.DEFAULT_PLATFORM_SETTINGS };
+  return { ...m, getPlatformSettings: async () => ({ ...m.DEFAULT_PLATFORM_SETTINGS, webhookFlowDedupeOnSuccessOnly: h.dedupeOnSuccess }) };
 });
 
 import { DiscordAdapter } from './discord';
@@ -278,6 +279,63 @@ describe('微信公众号', () => {
     await (await slow('旧答案', 20)).settle();
     const next = await slow('新答案', 0, '再问一句');
     expect(next.tries[0].body).toContain('<![CDATA[旧答案\n新答案]]>');
+  });
+
+  it('答案已经补发后才回复 1，不再问 AI', async () => {
+    respond = () => Response.json({ errcode: 0 });
+    const first = await slow('答案', 18);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(calls).toHaveLength(1);
+    const next = await slow('不该出现', 0, '1');
+    expect(next.tries[0].body).toBe('success');
+    expect(next.runs()).toBe(0);
+    await first.settle();
+    const menu = await slow('选了 1', 0, '1');
+    expect(menu.tries[0].body).toContain('选了 1');
+  });
+
+  it('两条都很慢时，前一条出来后还能取到后一条', async () => {
+    respond = refused;
+    const a = await slow('答案一', 18);
+    const b = await slow('答案二', 20);
+    const one = await slow('不该出现', 0, '1');
+    expect(one.tries[0].body).toContain('答案一');
+    const two = await slow('不该出现', 0, '1');
+    expect(two.tries[0].body).toContain('答案二');
+    await Promise.all([a.settle(), b.settle()]);
+  });
+
+  it('太长的答案没有请求来取时，存下的顺序不变', async () => {
+    respond = refused;
+    vi.useFakeTimers();
+    const pending = receive(async (bot, event) => {
+      await new Promise((r) => setTimeout(r, 6000));
+      await bot.reply(event, text(`开头${'字'.repeat(900)}结尾`));
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pending;
+    const one = await slow('不该出现', 0, '1');
+    expect(one.tries[0].body).toContain('<![CDATA[开头');
+    const two = await slow('不该出现', 0, '1');
+    expect(two.tries[0].body).toContain('结尾');
+  });
+
+  it('处理到一半出错时，存着的答案不丢', async () => {
+    respond = refused;
+    await (await slow('旧答案', 20)).settle();
+    const failed = receive(async () => Promise.reject(new Error('db')), '<MsgType>text</MsgType><Content>问</Content>');
+    expect((await failed).status).toBe(500);
+    const next = await slow('不该出现', 0, '1');
+    expect(next.tries[0].body).toContain('旧答案');
+  });
+
+  it('只在成功后去重时，剩下的内容也能取到', async () => {
+    h.dedupeOnSuccess = true;
+    respond = refused;
+    await receive((bot, event) => bot.reply(event, text('字'.repeat(1000))));
+    const res = await receive(async () => {}, '<MsgType>text</MsgType><Content>1</Content>');
+    expect(await res.text()).toContain('字字');
+    h.dedupeOnSuccess = false;
   });
 
   it('微信没有再来取时，用客服消息接口送达', async () => {

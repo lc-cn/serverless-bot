@@ -1,6 +1,6 @@
 import { after } from 'next/server';
 import type { WechatMpPassiveReplyStore } from '@/lib/runtime/wechat-mp-passive-context';
-import { canSendLater, setWorking } from '@/lib/runtime/wechat-mp-late';
+import { canSendLater, startWorking, stopWorking } from '@/lib/runtime/wechat-mp-late';
 
 /**
  * 微信 5 秒收不到响应会断开，并用同一个编号重发，一共发三次。没有客服消息权限的公众号只能随响应回复，
@@ -57,11 +57,15 @@ export async function holdFirst(
   const held: Held = { store, work, deliveries: 0, done: false, taken: false, onTaken };
   heldByKey.set(delivery.key, held);
 
+  // 只有请对方稍后来取时才会有这个标记
+  const finishWorking = async () => {
+    if (store.hint === 'slow') await stopWorking(delivery.botId, delivery.openid, delivery.key);
+  };
+
   const settled = work.then(
     async () => {
       held.done = true;
-      // 只有告诉过对方“还在整理”才会有这个标记
-      if (store.hint === 'slow') await setWorking(delivery.botId, delivery.openid, false);
+      await finishWorking();
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([picked, new Promise((resolve) => (timer = setTimeout(resolve, PICKUP_MS)))]);
       clearTimeout(timer);
@@ -69,6 +73,7 @@ export async function holdFirst(
       if (!held.taken && text) {
         held.taken = true;
         store.open = false;
+        store.unclaimed = true;
         store.text = undefined;
         await sendLater(text);
       }
@@ -79,7 +84,7 @@ export async function holdFirst(
       // 让重发的请求重新处理
       held.done = true;
       forget(delivery.key, held);
-      if (store.hint === 'slow') await setWorking(delivery.botId, delivery.openid, false);
+      await finishWorking();
       throw error;
     },
   );
@@ -87,13 +92,16 @@ export async function holdFirst(
   return waitInDelivery(held, delivery);
 }
 
+const success = () => new Response('success', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+
 function forget(key: string, held: Held): void {
   if (heldByKey.get(key) === held) heldByKey.delete(key);
 }
 
 async function waitInDelivery(held: Held, delivery: Delivery): Promise<Response> {
   const { store } = held;
-  const isLast = ++held.deliveries >= DELIVERIES;
+  const number = ++held.deliveries;
+  const isLast = number >= DELIVERIES;
   const take = () => {
     held.taken = true;
     held.onTaken();
@@ -103,22 +111,30 @@ async function waitInDelivery(held: Held, delivery: Delivery): Promise<Response>
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const finished = await Promise.race([
-    held.work.then(() => true),
+    held.work.then(
+      () => true,
+      (error) => {
+        // 重发的请求再返回错误，微信会对用户说“服务故障”
+        if (number === 1) throw error;
+        return null;
+      },
+    ),
     new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), Math.max(0, delivery.ackWithinMs - (Date.now() - delivery.receivedAt)));
     }),
   ]).finally(() => clearTimeout(timer));
+  if (finished === null) return success();
   if (finished || held.taken) return take();
 
   if (!isLast) {
     await sleep(PAST_DEADLINE_MS);
-    return new Response('success', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return success();
   }
 
   // 能补发的公众号不用打扰对方，答案出来后直接发
   if ((await canSendLater(delivery.botId)) !== 'yes') {
-    await setWorking(delivery.botId, delivery.openid, true);
-    if (held.done) await setWorking(delivery.botId, delivery.openid, false);
+    await startWorking(delivery.botId, delivery.openid, delivery.key);
+    if (held.done) await stopWorking(delivery.botId, delivery.openid, delivery.key);
     else store.hint = 'slow';
   }
   return take();

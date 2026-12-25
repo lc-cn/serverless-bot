@@ -121,7 +121,7 @@ export class WechatMpBot extends Bot {
       if (!rest) return;
       inbound.hint = 'more';
     }
-    await saveLate(this.id, inbound.inboundFields.FromUserName, rest);
+    await saveLate(this.id, inbound.inboundFields.FromUserName, rest, inbound.unclaimed);
   }
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {

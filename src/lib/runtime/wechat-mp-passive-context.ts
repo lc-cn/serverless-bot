@@ -14,6 +14,8 @@ export interface WechatMpPassiveReplyStore {
   text?: string;
   /** 告诉对方还有内容没发：答案还没出来，或一条放不下 */
   hint?: 'slow' | 'more';
+  /** 没有请求来取，改用别的办法送达；存下时排在它后面的部分之前 */
+  unclaimed?: boolean;
 }
 
 export const wechatMpPassiveReplyStorage = new AsyncLocalStorage<WechatMpPassiveReplyStore>();

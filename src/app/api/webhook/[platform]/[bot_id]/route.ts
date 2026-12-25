@@ -19,7 +19,7 @@ import {
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
-import { takeLate, waitForLate } from '@/lib/runtime/wechat-mp-late';
+import { fetchLate, saveLate, takeLate } from '@/lib/runtime/wechat-mp-late';
 import { holdFirst, joinHeld, type Delivery } from '@/lib/webhook/wechat-mp-hold';
 import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
 
@@ -198,7 +198,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 微信重发的请求接着等上一次的答案，不重新处理
     const inbound = wechatMpPassiveReplyStorage.getStore();
     const delivery: Delivery | null =
-      inbound?.open && !dedupeAfterSuccess && event.sender
+      platform === 'wechat_mp' && inbound?.open && event.sender
         ? {
             key: `${botId}:${event.id}`,
             botId,
@@ -244,6 +244,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     const processEvent = async (): Promise<void> => {
+    let rest: string | null = null;
     try {
     // 8. 获取或创建 Bot 实例
     const bot = adapter.getOrCreateBot(botConfig);
@@ -276,10 +277,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 公众号上次没来得及发完的内容，趁这次响应送达
     let gotRest = false;
     if (delivery && event.type === 'message') {
-      const asks = ASKS_FOR_REST.test(event.rawContent.trim());
-      const rest = await (asks ? waitForLate : takeLate)(botId, delivery.openid);
+      if (ASKS_FOR_REST.test(event.rawContent.trim())) {
+        const { expected, text } = await fetchLate(botId, delivery.openid, delivery.key);
+        gotRest = expected;
+        rest = text;
+      } else rest = await takeLate(botId, delivery.openid);
       if (rest) await bot.reply(event, [{ type: 'text', data: { text: rest } }]);
-      gotRest = asks && rest !== null;
     }
 
     // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
@@ -331,6 +334,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
 
     } catch (processErr) {
+      if (rest && delivery) {
+        await saveLate(botId, delivery.openid, rest, true).catch((e) =>
+          console.warn(`[trace:${traceId}] [Webhook] keep late reply failed`, e),
+        );
+      }
       if (claimed) {
         await releaseWebhookEvent(platform, botId, event.id).catch((e) =>
           console.warn(`[trace:${traceId}] [Webhook] release dedupe failed`, e),
@@ -351,7 +359,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return respond();
     }
     const work = processEvent();
-    if (delivery && inbound) {
+    if (delivery && inbound && !dedupeAfterSuccess) {
       const sender = { type: 'private' as const, userId: delivery.openid };
       return (await holdFirst(delivery, inbound, work, (text) =>
         adapter.getOrCreateBot(botConfig).sendMessage(sender, [{ type: 'text', data: { text } }]),

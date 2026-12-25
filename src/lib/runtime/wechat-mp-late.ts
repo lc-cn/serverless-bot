@@ -3,12 +3,20 @@ import { getKvRedis } from '@/lib/data-layer';
 /** 来不及随响应发出、又不能用客服消息补发的回复：先存下，对方下次发消息时送达 */
 
 const KEEP_SEC = 48 * 60 * 60;
-/** 超过这个时间还没答完，就不再让对方等 */
-const WORKING_SEC = 5 * 60;
+/** 对方来取还没出来的答案时，最多等这么久 */
+const MAX_WAIT_MS = 60_000;
 const CAN_SEND_SEC = { yes: 7 * 24 * 60 * 60, no: 60 * 60 };
 
-const lateKey = (botId: string, openid: string) => `wechat:late:${botId}:${openid}`;
-const workingKey = (botId: string, openid: string) => `wechat:working:${botId}:${openid}`;
+interface Pending {
+  /** 存下的内容，按送达的先后排 */
+  late: string[];
+  /** 正在整理答案的消息 */
+  working: string[];
+  /** 请对方回复过「1」，还没有回应 */
+  asked: boolean;
+}
+
+const pendingKey = (botId: string, openid: string) => `wechat:pending:${botId}:${openid}`;
 const canSendKey = (botId: string) => `wechat:can-send:${botId}`;
 
 async function quietly<T>(fallback: T, run: () => Promise<T>): Promise<T> {
@@ -20,37 +28,91 @@ async function quietly<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** 存下的内容加前缀，免得纯数字读出来时变成数字 */
-export async function saveLate(botId: string, openid: string, text: string): Promise<void> {
-  const kv = getKvRedis();
-  const key = lateKey(botId, openid);
-  const before = await kv.get<string>(key);
-  await kv.set(key, before ? `${before}\n${text}` : `m:${text}`, { ex: KEEP_SEC });
+const queues = new Map<string, Promise<unknown>>();
+
+/** 读出、修改、写回；同一个人的几条消息排队进行，免得互相覆盖 */
+async function change<T>(botId: string, openid: string, edit: (pending: Pending) => T): Promise<T> {
+  const key = pendingKey(botId, openid);
+  const run = async () => {
+    const kv = getKvRedis();
+    const saved = await kv.get<Pending>(key);
+    const pending = saved ?? { late: [], working: [], asked: false };
+    const before = JSON.stringify(pending);
+    const result = edit(pending);
+    if (JSON.stringify(pending) !== before) {
+      if (pending.late.length || pending.working.length || pending.asked) await kv.set(key, pending, { ex: KEEP_SEC });
+      else await kv.del(key);
+    }
+    return result;
+  };
+  const mine = (queues.get(key) ?? Promise.resolve()).then(run, run);
+  queues.set(key, mine);
+  try {
+    return await mine;
+  } finally {
+    if (queues.get(key) === mine) queues.delete(key);
+  }
 }
 
-export const takeLate = (botId: string, openid: string) =>
-  quietly<string | null>(null, async () => {
-    const kv = getKvRedis();
-    const saved = await kv.get<string>(lateKey(botId, openid));
-    if (!saved) return null;
-    await kv.del(lateKey(botId, openid));
-    return saved.slice(2);
-  });
+/** first：排在已经存下的前面 */
+export const saveLate = (botId: string, openid: string, text: string, first = false) =>
+  change(botId, openid, ({ late }) => void (first ? late.unshift(text) : late.push(text)));
 
-/** 已经告诉对方“还在整理”，答案还没出来 */
-export const setWorking = (botId: string, openid: string, working: boolean) =>
+const takeAll = (pending: Pending): string | null => {
+  const text = pending.late.join('\n');
+  if (!text) return null;
+  pending.late = [];
+  pending.asked = false;
+  return text;
+};
+
+export const takeLate = (botId: string, openid: string) =>
+  quietly<string | null>(null, () => change(botId, openid, takeAll));
+
+/** 请对方稍后来取答案 */
+export const startWorking = (botId: string, openid: string, messageKey: string) =>
   quietly<unknown>(null, () =>
-    working
-      ? getKvRedis().set(workingKey(botId, openid), 'yes', { ex: WORKING_SEC })
-      : getKvRedis().del(workingKey(botId, openid)),
+    change(botId, openid, (pending) => {
+      pending.working.push(messageKey);
+      pending.asked = true;
+    }),
   );
 
-/** 对方来取还没出来的答案：等它出来。没有在整理的，或者最后没有答案时返回 null */
-export async function waitForLate(botId: string, openid: string): Promise<string | null> {
+export const stopWorking = (botId: string, openid: string, messageKey: string) =>
+  quietly<unknown>(null, () =>
+    change(botId, openid, (pending) => {
+      pending.working = pending.working.filter((key) => key !== messageKey);
+    }),
+  );
+
+/**
+ * 对方回复「1」来取剩下的内容；答案还没出来时等它出来。
+ * expected 表示我们请对方这样回复过；答案已经补发过时没有内容可取，但也不该再问 AI。
+ */
+export async function fetchLate(
+  botId: string,
+  openid: string,
+  messageKey: string,
+): Promise<{ expected: boolean; text: string | null }> {
+  const nothing = { expected: false, text: null };
+  const until = Date.now() + MAX_WAIT_MS;
+  let expected = false;
   for (;;) {
-    const working = await quietly<string | null>(null, () => getKvRedis().get<string>(workingKey(botId, openid)));
-    const late = await takeLate(botId, openid);
-    if (late || !working) return late;
+    const tooLong = Date.now() >= until;
+    const step = await quietly<{ text: string | null; wait: boolean } | null>(null, () =>
+      change(botId, openid, (pending) => {
+        expected ||= pending.asked || pending.late.length > 0;
+        const text = takeAll(pending);
+        const wait = !text && pending.working.some((key) => key !== messageKey);
+        if (text || !wait || tooLong) pending.asked = false;
+        // 服务重启过，答案不会再来了
+        if (wait && tooLong) pending.working = [];
+        return { text, wait: wait && !tooLong };
+      }),
+    );
+    if (!step) return nothing;
+    if (step.wait) expected = true;
+    else return { expected, text: step.text };
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
