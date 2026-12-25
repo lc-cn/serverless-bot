@@ -72,6 +72,8 @@ it('不把图片、招呼、少几位的号码当成答案，号码可以补发'
     expect(takeAnswer({ ...wrong, left: [{ ...many, question }] }, '发错了，13900139000')).toMatchObject({ do: 'ask', say: question, saved: { key: 'phone', value: '13900139000' } });
   expect(takeAnswer(wrong, '不好意思刚才电话号码发错了，应该是13900139000')).toMatchObject({ do: 'ask', saved: { key: 'phone' } });
   for (const text of ['朝阳区建国路，收件人小王，13900139000', '请打我同事的手机 13900139000']) expect(takeAnswer({ ...wrong, left: [{ ...many, question: '送到哪里？' }] }, text)).toMatchObject({ do: 'done', saved: { key: 'custom', value: text } });
+  for (const text of ['我的手机号是13900139000', '换个号码 13900139000', 'my number is 13900139000']) expect(takeAnswer(wrong, text)).toMatchObject({ do: 'ask', saved: { key: 'phone', value: '13900139000' } });
+  expect(takeAnswer({ ...wrong, left: [{ ...many, question: '送到哪里？' }] }, '小王 13900139000')).toMatchObject({ do: 'done' });
   // 问的就是另一个号码
   for (const question of ['会员号是多少？', '备用号？', 'Backup number?']) expect(takeAnswer({ ...wrong, left: [{ ...many, question }] }, '13900139000')).toMatchObject({ do: 'done', saved: { key: 'custom' } });
   expect(takeAnswer({ ...wrong, left: [{ ...many, label: '紧急联系人电话' }] }, '13900139000')).toMatchObject({ do: 'done', saved: { key: 'custom', value: '13900139000' } });
@@ -88,6 +90,12 @@ it('问句里的回答算数；和别的词一样的，再说一遍就算', () =
   for (const text of ['手机怎么都打不开', '怎么退款？']) expect(takeAnswer(at({ ...many, label: '问题', question: '遇到什么问题？' }), text)).toMatchObject({ do: 'done', saved: { value: text } });
   for (const [question, text] of [['需要几位？', '你们几点关门？'], ['需要停车位吗？', '停车收费吗？'], ['What day do you need?', 'What time do you close?']]) expect(takeAnswer(at({ ...many, question }), text).do).toBe('aside');
   expect(takeAnswer(at({ ...many, question: '需要几位？' }), '3位可以吗？')).toMatchObject({ saved: { value: '3位' } });
+  for (const [question, text] of [['您的需求是什么？', '想做个网站，大概多少钱？'], ['有特殊要求吗？', '能不能安排靠窗的位置？'], ['How can I help you?', 'How do I reset my password?'], ['请简单说明情况', '洗衣机怎么都不转'], ['Any questions?', 'Is it open?']])
+    expect(takeAnswer(at({ ...many, question }), text)).toMatchObject({ do: 'done', saved: { value: text } });
+  // 没认出来是回答，原样再说一遍就算
+  const unsure = takeAnswer(at(many), '看你们几点有空');
+  if (unsure.do !== 'aside' || !unsure.asking) throw new Error();
+  expect(takeAnswer(unsure.asking, '看你们几点有空').do).toBe('done');
   const once = takeAnswer(at(many), '周六', 'word');
   if (once.do !== 'aside' || !once.asking) throw new Error();
   expect(takeAnswer(once.asking, '周六', 'word')).toMatchObject({ do: 'done', saved: { value: '周六' } });

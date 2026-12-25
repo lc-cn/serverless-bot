@@ -27,7 +27,7 @@ export const AskingSchema = z.object({
   said: z.string().max(8000),
   /** 答得不对，或者岔开说了别的，一共几次 */
   misses: z.number().int().min(0),
-  /** 上一句像是在找别的回复，没有当成回答 */
+  /** 上一句没有当成回答的话 */
   aside: z.string().max(300).optional(),
 });
 export type Asking = z.infer<typeof AskingSchema>;
@@ -76,7 +76,7 @@ const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|[吗呢?？][，,。
 const ASKS = /请问|有没有|能不能|可不可以|是不是|多少钱|怎么|几点|在哪|哪里|哪儿|为什么|什么时候|^(?:how|what|where|when|why|who|which|do you|does|is there|are you|are there|can i|can you)\b/i;
 const ANY_WILL_DO = /都行|都可以|都好|都ok|随便|不知道|无所谓|没问题|没定/i;
 /** 问的就是对方有什么问题、需求，怎么说都是回答 */
-const OPEN = /问题|咨询|备注|留言|(?:什么|哪些)(?:特别的?|其他)?(?:需求|需要|要求|事|情况|原因)|\b(?:question|issue|problem|how can we help|anything else|notes?)\b/i;
+const OPEN = /问题|咨询|了解什么|需求|要求|情况|原因|备注|留言|帮(?:您|你|到|忙|助)|(?:什么|哪些)(?:需要|事)|\b(?:questions?|issues?|problems?|requests?|reason|notes?|message|anything else|help you|help with|what do you need)/i;
 const isQuestion = (item: AskItem, text: string) => {
   const open = item.key === 'custom' && OPEN.test(item.label + item.question);
   return !open && (QUESTION.test(text) || (ASKS.test(text) && !ANY_WILL_DO.test(text)));
@@ -93,6 +93,8 @@ const MEDIA = /\[(?:贴纸|图片|语音|音频|视频|文件|附件|链接)[^[\
 const WANTS_MEDIA = /图|照片|文件|截屏|凭证|身份证|证件|简历|收据|发票|receipt|resume|语音|视频|photo|picture|image|screenshot|file|video/i;
 /** 这一项问的也可能是号码 */
 const WANTS_NUMBER = /电话|手机|号|联系|微信|phone|mobile|number|contact|wechat|whatsapp/i;
+/** 号码前面只有“我的手机号是”“换个号码”这类话 */
+const JUST_NUMBER = /^(?:[我的新换个重发一下手机电话号码是这：:，,\s]*|(?:my )?(?:new )?(?:phone )?(?:number)?(?: is)?:?\s*)$/i;
 const WRONG = /错|应该是|改成|wrong|typo/i;
 const MOBILE = /^(\D{0,40})(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
 
@@ -156,13 +158,13 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   };
   const strict = item.key === 'phone' || item.key === 'email';
   if (SKIP.test(text) || (strict && NONE.test(text))) return next();
-  const missed = { ...asking, misses: asking.misses + 1, aside: other ? text.slice(0, 300) : undefined };
+  const missed = { ...asking, misses: asking.misses + 1, aside: text.slice(0, 300) };
   const goOn = missed.misses < MAX_MISSES;
   // 刚才的号码发错了，补发一个对的
   const old = asking.got.find((x) => x.key === 'phone');
   const [, before = '', number] = text.match(MOBILE) ?? [];
   // 只发来一个号码，或者说了刚才的不对。“请打我同事的手机 139…”是回答
-  const fixed = item.key !== 'phone' && (WRONG.test(text) || (before.length <= 3 && !WANTS_NUMBER.test(item.label + item.question))) && number;
+  const fixed = item.key !== 'phone' && (WRONG.test(text) || (JUST_NUMBER.test(before) && !WANTS_NUMBER.test(item.label + item.question))) && number;
   if (old && fixed && fixed !== old.value) {
     const saved = { ...old, value: fixed };
     return { do: 'ask', say: item.question, asking: { ...asking, got: asking.got.map((x) => (x === old ? saved : x)) }, saved };
@@ -170,10 +172,10 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   const plain = item.key === 'custom' && isQuestion(item, text) ? text.replace(OK_ASK, '') : text;
   const answered = plain !== text && HAS_AMOUNT.test(plain) && !/[不能]/.test(plain) && !isQuestion(item, plain);
   const value = valueFrom(item, answered ? plain : text);
-  // 问“哪天来”，正好又有一条说到“周六”的回复：再说一遍就当成回答
-  const insists = item.key === 'custom' && other !== 'human' && asking.aside === text;
+  // 当成了找别的回复或者反问，又原样说一遍：就是回答
+  const insists = item.key === 'custom' && other !== 'human' && asking.aside === text.slice(0, 300);
   if (other === 'again' && !insists) return goOn ? { do: 'ask', say: item.question, asking: missed } : { do: 'aside' };
-  const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && isQuestion(item, text);
+  const aside = other ? other === 'human' || !insists : !insists && !answered && !(strict && value) && isQuestion(item, text);
   if (aside) return { do: 'aside', asking: goOn ? missed : undefined };
   if (value) return next({ key: item.key, label: item.label.trim(), value });
   // 说了几次都不对，按平时的方式回答，不一直追着问
