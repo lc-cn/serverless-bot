@@ -17,7 +17,6 @@ import type { ChatThread } from '@/lib/chat/threads';
 import { getJson } from '@/lib/http/get-json';
 import { cn } from '@/lib/shared/utils';
 import { AutoReplySwitch } from './auto-reply-switch';
-import { BotAvatar } from './bot-avatar';
 import { STATE_TONE } from './bot-card';
 import { AddressNotice, TelegramNotice, useTelegramConnection, WebhookAddress } from './bot-connection';
 import { BotSettingsForm } from './bot-settings-form';
@@ -30,6 +29,7 @@ import { ReplyEditor } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
 import type { BotFlow } from './special-cases';
+import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
 import { usePoll } from './use-poll';
 
@@ -130,7 +130,7 @@ export function BotHomeClient({
     <div className={cn('space-y-6 short:space-y-3', chatWith && 'max-pad:space-y-0')}>
       <PageCrumb label={bot.name} />
       <header className={cn('flex items-center gap-x-3 sm:gap-x-4', aside)}>
-        <BotAvatar name={bot.name} platform={bot.platform} className="!size-12 [--badge:1.125rem]" />
+        <PlatformMark platform={bot.platform} className="size-12" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="console-page-title min-w-0 truncate">{bot.name}</h1>

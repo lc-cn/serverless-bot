@@ -11,6 +11,7 @@ import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Segmented } from '@/components/ui/segmented';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { ShortTime } from '@/components/ui/short-time';
+import { tailOf } from '@/lib/chat/peer-tail';
 import type { ChatThread } from '@/lib/chat/threads';
 import { canBroadcast } from '@/lib/bots/platform-abilities';
 import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
@@ -486,7 +487,7 @@ export function ChatPanel({
     const at = opened.indexOf(':');
     const type = opened.slice(0, at);
     const id = opened.slice(at + 1);
-    return type === 'group' || type === 'contact' ? { type, id, name: t(type === 'group' ? 'someGroup' : 'someone', { tail: id.slice(-4) }), unnamed: true, nick: '', avatar: null } : null;
+    return type === 'group' || type === 'contact' ? { type, id, name: t(type === 'group' ? 'someGroup' : 'someone', { tail: tailOf(id) }), unnamed: true, nick: '', avatar: null } : null;
   }, [opened, thread, t]);
 
   if (error && !threads) return <ErrorAlert error={error} onRetry={() => void load()} />;

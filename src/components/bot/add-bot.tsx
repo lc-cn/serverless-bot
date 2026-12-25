@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { AdapterSetupGuide } from '@/components/adapter/adapter-setup-guide';
-import { PlatformTile } from '@/components/bot/bot-avatar';
+import { PlatformMark } from '@/components/bot/platform-mark';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -158,7 +158,7 @@ export function AddBot({
                 setError('');
               }}
             >
-              <PlatformTile platform={p.platform} />
+              <PlatformMark platform={p.platform} />
               <span className="min-w-0 break-words">{text.name(p.platform, p.name)}</span>
             </button>
           ))}

@@ -1,7 +1,7 @@
 @import "@zhin.js/ui/styles.css";
 @import "./zhin-theme.css";
 @import "./zhin-shell.css";
-@import "./zhin-bot-card.css";
+@import "./bot-card.css";
 @import "tailwindcss";
 
 /* 平板以上，而且不是横过来的手机：列表和详情可以并排 */

@@ -9,6 +9,8 @@ import { getBotStats, STATS_DAYS, type BotCounts } from './bot-stats';
 import { getLastFailure, type BotFailure } from './failure-alert';
 import { isBotReached } from './webhook-seen';
 
+/** 首页最多列这么多个会话 */
+export const RECENT = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** off 暂停了自动回复；address 平台那边还没填地址；silent 还没有设置回复；stopped 设置过但都停用了 */
@@ -25,8 +27,10 @@ export type BotListItem = {
   week: Counts;
   /** 近 7 天里在等主人回复的会话 */
   waiting: ChatThread[];
-  /** 最近一个会话 */
-  latest: ChatThread | null;
+  /** 不用等主人回的会话，最近的在前 */
+  recent: ChatThread[];
+  /** 近 30 天没有人来过，也没有留着的会话 */
+  quiet: boolean;
   failure: BotFailure | null;
 };
 
@@ -106,7 +110,8 @@ export async function listBotItems(bots: BotConfig[], locale: string): Promise<B
         day: count(1),
         week: count(7),
         waiting: threads.filter((x) => x.waiting),
-        latest: threads[0] ?? null,
+        recent: threads.filter((x) => !x.waiting).slice(0, RECENT),
+        quiet: threads.length === 0 && received === 0,
         failure,
       } satisfies BotListItem;
     }),

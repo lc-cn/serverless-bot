@@ -2,6 +2,7 @@ import { db } from '@/lib/data-layer';
 import { listRemarks } from '@/lib/customers/profile';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { PeerType } from '@/lib/persistence/chat-store';
+import { tailOf } from './peer-tail';
 
 export type Peer = {
   type: PeerType;
@@ -49,7 +50,7 @@ export async function lookOfPeers(bot: { id: string; platform: string }, peers: 
     const nick = [row?.name, peer.name].find((x) => x && x !== peer.id);
     const name = remark || nick;
     looks.set(keyOfPeer(peer), {
-      name: name ?? (await apiMessage(`unnamed.${peer.type}.${platform}`, { tail: peer.id.slice(-4) }, locale)),
+      name: name ?? (await apiMessage(`unnamed.${peer.type}.${platform}`, { tail: tailOf(peer.id) }, locale)),
       unnamed: !name,
       nick: nick ?? '',
       avatar: row?.avatar || null,

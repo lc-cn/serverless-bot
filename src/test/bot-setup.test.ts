@@ -232,6 +232,26 @@ describe('我的机器人', () => {
     await markWebhookSeen('carol-qq');
     expect(await states(qq)).toEqual(['silent']);
   });
+
+  it('等主人回的和别的会话分开列，没人来过的单独标出', async () => {
+    const { listBotItems } = await import('@/lib/bots/bot-list');
+    const { db } = await import('@/lib/data-layer');
+    const { saveBot } = await import('@/lib/persistence/data');
+    const qq = { ...bot('dave-qq', 'carol', 'qq'), createdAt: 1, updatedAt: 1 };
+    await saveBot(qq);
+    expect((await listBotItems([qq], 'zh-CN'))[0]).toMatchObject({ quiet: true, recent: [], waiting: [] });
+    const add = (id: string, peer: string, role: string, ago: number) =>
+      db.execute('INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+        id, 'qq', 'dave-qq', peer, 'contact', role, id, new Date(Date.now() - ago * 60_000).toISOString(),
+      ]);
+    await add('m1', 'answered', 'user', 9);
+    await add('m2', 'answered', 'bot', 8);
+    await add('m3', 'left', 'user', 5);
+    const [item] = await listBotItems([qq], 'zh-CN');
+    expect(item.quiet).toBe(false);
+    expect(item.waiting.map((x) => x.id)).toEqual(['left']);
+    expect(item.recent.map((x) => x.id)).toEqual(['answered']);
+  });
 });
 
 describe('Telegram 群成员变化', () => {
