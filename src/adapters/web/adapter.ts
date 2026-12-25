@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Adapter, type AdapterFeature, type FormUISchema } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
-import { visitorImagePath } from '@/lib/webchat/images';
+import { visitorContent } from '@/lib/webchat/messages';
 import { signBody } from '@/lib/webchat/visitor';
 import { secretEquals } from '@/lib/webhook/verify-secret';
 import type { BotConfig, BotEvent, MessageEvent } from '@/types';
@@ -74,11 +74,7 @@ export class WebAdapter extends Adapter {
       botId,
       timestamp: at,
       sender: { userId: visitorId, role: 'normal' },
-      content: [
-        ...(image ? [{ type: 'image' as const, data: { url: visitorImagePath(botId, image), file: image } }] : []),
-        ...(text ? [{ type: 'text' as const, data: { text } }] : []),
-      ],
-      rawContent: [image ? '[图片]' : '', text].filter(Boolean).join('\n'),
+      ...visitorContent(botId, { text, image }),
       raw: parsed.data,
     };
     return event;

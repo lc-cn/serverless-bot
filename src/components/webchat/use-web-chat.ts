@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toJpeg } from '@/lib/http/upload-image';
+import { MAX_VISITOR_IMAGE_BYTES } from '@/lib/webchat/look';
 import type { WebMessage } from '@/lib/webchat/messages';
 
 export type Shown = WebMessage & { state?: 'sending' | 'failed'; imageId?: string };
@@ -47,7 +48,9 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
   const isOpen = useRef(open);
   isOpen.current = open;
 
-  const forget = useCallback(() => {
+  /** 晚到的“凭证无效”说的可能是上一张 */
+  const forget = useCallback((bad: string | null) => {
+    if (token.current !== bad) return;
     token.current = null;
     last.current = 0;
     write(tokenKey, null);
@@ -58,7 +61,7 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
     const mine = token.current;
     if (!mine) return;
     const res = await fetch(`${base}/messages?since=${Math.max(0, last.current - OVERLAP_MS)}`, { headers: { Authorization: `Bearer ${mine}` }, cache: 'no-store' }).catch(() => null);
-    if (res?.status === 401) return forget();
+    if (res?.status === 401) return forget(mine);
     if (!res?.ok || token.current !== mine) return;
     const data = (await res.json().catch(() => null)) as { messages: WebMessage[]; typing: boolean } | null;
     if (!data) return;
@@ -152,7 +155,7 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
           }).catch(() => null)
         : null;
       if (res?.status === 401 && again) {
-        forget();
+        forget(mine);
         return deliver(message, false);
       }
       if (mine && !res?.ok) setProblem(res?.status === 429 ? 'busy' : res?.status === 404 ? 'closed' : 'failed');
@@ -169,14 +172,14 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
   const sendImage = useCallback(
     async (file: File): Promise<void> => {
       setProblem(null);
-      const jpeg = await toJpeg(file);
+      const jpeg = await toJpeg(file, MAX_VISITOR_IMAGE_BYTES);
       const mine = jpeg && (await getToken());
       if (!jpeg) return setProblem('image');
       if (!mine) return;
       const res = await fetch(`${base}/images`, { method: 'POST', headers: { Authorization: `Bearer ${mine}`, 'Content-Type': 'image/jpeg' }, body: jpeg }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (!res?.ok) return setProblem(res?.status === 429 ? 'busy' : 'image');
-      await deliver({ id: crypto.randomUUID(), by: 'visitor', text: '', at: Date.now(), image: data.url, imageId: data.id });
+      await deliver({ id: crypto.randomUUID(), by: 'visitor', text: '', at: Date.now(), images: [data.url], imageId: data.id });
     },
     [base, deliver, getToken],
   );

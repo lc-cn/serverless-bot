@@ -1,8 +1,8 @@
 import { getBotSettings } from '@/lib/bots/bot-settings';
-import { MAX_IMAGE_BYTES } from '@/lib/bots/reply-extras';
 import { isJpeg } from '@/lib/bots/reply-images';
 import { allowWebImage } from '@/lib/security/rate-limit';
 import { saveVisitorImage, visitorImagePath } from '@/lib/webchat/images';
+import { MAX_VISITOR_IMAGE_BYTES } from '@/lib/webchat/look';
 import { openWebBot } from '@/lib/webchat/open-bot';
 import { visitorOf } from '@/lib/webchat/visitor';
 import { bearerToken } from '@/lib/webhook/verify-secret';
@@ -20,9 +20,9 @@ export async function POST(request: Request, { params }: Route) {
   if (!(await getBotSettings(botId)).webChat.allowImages) return refuse('invalid', 400);
   // 没有长度就不读，免得边传边占内存
   const length = Number(request.headers.get('content-length'));
-  if (!length || length > MAX_IMAGE_BYTES) return refuse('invalid', 413);
+  if (!length || length > MAX_VISITOR_IMAGE_BYTES) return refuse('invalid', 413);
   const data = new Uint8Array(await request.arrayBuffer());
-  if (data.length > MAX_IMAGE_BYTES || !isJpeg(data)) return refuse('invalid', 400);
+  if (data.length > MAX_VISITOR_IMAGE_BYTES || !isJpeg(data)) return refuse('invalid', 400);
   const id = await saveVisitorImage(botId, data);
   return id ? Response.json({ id, url: visitorImagePath(botId, id) }) : refuse('busy', 429);
 }

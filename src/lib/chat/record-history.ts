@@ -1,30 +1,15 @@
 import type { Bot } from '@/core/bot';
 import { getChatStore } from '@/lib/persistence';
-import { saveMessage, type PeerType } from '@/lib/persistence/chat-store';
-import { stopTyping } from '@/lib/webchat/typing';
+import type { PeerType } from '@/lib/persistence/chat-store';
 import type { BotEvent, Message, MessageEvent, SendResult, SendTarget } from '@/types';
-import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { withoutMarks } from '@/lib/shared/plain-marks';
+import { messageText } from './message-text';
 import { OWNER_MESSAGE } from './owner-message';
 import { resolveChatMemoryPeer } from './chat-memory-peer';
 
 const CAP: Record<PeerType, number> = { contact: 500, group: 1000 };
 
-function messageText(message: Message): string {
-  return message
-    .map((seg) => {
-      const data = seg.data as { text?: string; userId?: string; name?: string };
-      if (seg.type === 'text') return data.text ?? '';
-      if (seg.type === 'at') return `@${data.name || data.userId || ''}`;
-      if (seg.type === 'image') return '[图片]\n';
-      if (seg.type === 'buttons') return `\n[按钮] ${(seg.data as { buttons: ReplyButton[] }).buttons.map((b) => b.text).join(' / ')}`;
-      return `[${seg.type}]`;
-    })
-    .join('')
-    .trim();
-}
-
-/** 把机器人发出的消息写进聊天记录，失败只记日志，不影响发送结果。网页聊天例外：写进去才算发出，没写进去就报错 */
+/** 把机器人发出的消息写进聊天记录，失败只记日志，不影响发送结果 */
 export async function recordBotMessage(
   bot: Pick<Bot, 'id' | 'platform'>,
   peer: { peerType: PeerType; peerId: string },
@@ -36,20 +21,17 @@ export async function recordBotMessage(
   // Telegram 会把这些符号显示成加粗，记录里只留文字
   const text = bot.platform === 'telegram' ? withoutMarks(said) : said;
   if (!text) return;
-  const onWeb = bot.platform === 'web';
-  const save: typeof saveMessage = onWeb ? saveMessage : (params) => getChatStore().appendMessage(params);
-  const plain = message.every((seg) => seg.type === 'text');
+  // 网页聊天发送时已经写进去了；主人回的在 sendAsOwner 里写
+  if (bot.platform === 'web') return;
   try {
-    await save({
+    await getChatStore().appendMessage({
       platform: bot.platform,
       botId: bot.id,
       ...peer,
-      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, broadcast: by === 'broadcast' || undefined, content: onWeb && !plain ? message : undefined },
+      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, broadcast: by === 'broadcast' || undefined },
       cap: CAP[peer.peerType],
     });
-    if (onWeb) stopTyping(bot.id, peer.peerId);
   } catch (e) {
-    if (onWeb) throw e;
     console.warn('[Chat] record bot message failed', e);
   }
 }

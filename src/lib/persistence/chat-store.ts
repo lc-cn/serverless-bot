@@ -203,6 +203,11 @@ export const BROADCAST_ROLE = 'broadcast';
 
 /** 关系库（libSQL / node:sqlite / MySQL）上的聊天持久化，经统一 DbClient */
 class SqlChatStore implements ChatStore {
+  /** 消息已经存好了，旧的没删掉不算失败，下次再删 */
+  private async trim(sql: string, params: (string | number)[]): Promise<void> {
+    await db.execute(sql, params).catch((e) => console.warn('[Chat] trim failed', e));
+  }
+
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
     const pt = peerType ?? 'contact';
     const pid = peerId ?? '';
@@ -214,7 +219,7 @@ class SqlChatStore implements ChatStore {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      await db.execute(
+      await this.trim(
         `DELETE FROM messages WHERE id IN (
            SELECT id FROM (
              SELECT id FROM messages
@@ -232,7 +237,7 @@ class SqlChatStore implements ChatStore {
          ON CONFLICT(id) DO NOTHING`,
         [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      await db.execute(
+      await this.trim(
         `DELETE FROM messages
          WHERE rowid IN (
            SELECT rowid FROM messages

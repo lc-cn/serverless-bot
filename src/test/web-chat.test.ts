@@ -32,7 +32,9 @@ const settle = async () => {
 };
 const visit = async (id = botId): Promise<string> => (await (await api.session.POST(json({}), at(id))).json()).token;
 const say = async (token: string, text: string, more: object = {}, id = botId) => {
-  const res: Response = await api.messages.POST(json({ id: crypto.randomUUID(), text, ...more }, token), at(id));
+  const request = json({ id: crypto.randomUUID(), text, ...more }, token);
+  request.headers.set('content-length', '100');
+  const res: Response = await api.messages.POST(request, at(id));
   await settle();
   return res.status;
 };
@@ -136,7 +138,7 @@ it('发图片：只收 JPEG，自己刷新后还看得到；关掉以后不收',
   expect(status).toBe(200);
   expect(await say(token, '', { image: body.id })).toBe(200);
   const [mine] = await hear(token);
-  expect(mine).toMatchObject({ by: 'visitor', text: '', image: body.url });
+  expect(mine).toMatchObject({ by: 'visitor', text: '', images: [body.url] });
   const get = (bot: string) => api.picture.GET(new Request('http://x'), { params: Promise.resolve({ bot_id: bot, id: body.id }) });
   expect((await get(botId)).status).toBe(200);
   expect((await get(otherBot)).status).toBe(404);
@@ -173,6 +175,46 @@ it('一个访客一分钟最多说 20 句', async () => {
   for (let i = 0; i < 21; i++) results.push(await say(token, '在吗', {}, otherBot));
   expect(results.filter((x) => x === 200)).toHaveLength(20);
   expect(results.at(-1)).toBe(429);
+  // 一直发的人只挡住自己
+  for (let i = 0; i < 300; i++) await say(token, '在吗', {}, otherBot);
+  expect(await say(await visit(otherBot), '在吗', {}, otherBot)).toBe(200);
+});
+
+it('存不进去时：访客的话不算收到，可以重发；回复没存上时补一句道歉', async () => {
+  const { db } = await import('@/lib/data-layer');
+  const { updateBotSettings } = await import('@/lib/bots/bot-settings');
+  await updateBotSettings(botId, (old) => ({ ...old, failureReply: '稍后再说' }));
+  const execute = db.execute.bind(db);
+  /** 第 n 次写进聊天记录时出错 */
+  const failAt = (n: number) => {
+    const spy = vi.spyOn(db, 'execute');
+    spy.mockImplementation(async (sql, params) => {
+      if (/INTO messages/.test(sql) && --n === 0) throw new Error('db is down');
+      return execute(sql, params);
+    });
+    return spy;
+  };
+  const token = await visit();
+  const id = crypto.randomUUID();
+  let spy = failAt(1);
+  expect(await say(token, '在吗', { id })).toBe(500);
+  spy.mockRestore();
+  expect(await say(token, '在吗', { id })).toBe(200);
+  expect((await hear(token)).map((m) => m.text)).toEqual(['在吗', '您好']);
+
+  const other = await visit();
+  // 访客的话存两次（第二次按编号跳过），第三次是回复
+  spy = failAt(3);
+  await say(other, '在吗');
+  spy.mockRestore();
+  expect((await hear(other)).map((m) => m.text)).toEqual(['在吗', '稍后再说']);
+});
+
+it('几张图都显示；别的网站的图片地址不改', async () => {
+  const { saveWebReply } = await import('@/lib/webchat/messages');
+  const token = await visit();
+  await saveWebReply(botId, token.split('.')[0], [{ type: 'image', data: { url: 'https://cdn.test/api/a.png' } }, { type: 'image', data: { url: 'https://bot.test/api/reply-images/b.jpg' } }, { type: 'at', data: { userId: '1', name: '小李' } }], 'bot');
+  expect(await hear(token)).toMatchObject([{ text: '@小李', images: ['https://cdn.test/api/a.png', '/api/reply-images/b.jpg'] }]);
 });
 
 it('营业时间按商家的时区算，能开到第二天；颜色太浅时用深色字', () => {

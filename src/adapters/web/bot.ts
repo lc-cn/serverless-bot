@@ -1,17 +1,18 @@
 import { Bot } from '@/core/bot';
 import { readVisitorImage } from '@/lib/webchat/images';
+import { saveWebReply } from '@/lib/webchat/messages';
 import { startTyping, stopTyping } from '@/lib/webchat/typing';
 import type { BotConfig, BotEvent, Group, GroupDetail, Message, SendResult, SendTarget, User, UserDetail } from '@/types';
 
-/** 访客的窗口从聊天记录里取回复，所以写进聊天记录（recordBotMessage）就是发出去了 */
+/** 访客的窗口从聊天记录里取回复，所以发送就是写进聊天记录 */
 export class WebBot extends Bot {
   constructor(config: BotConfig) {
     super(config.id, 'web', config.name, config.config, config.ownerId);
   }
 
-  async sendMessage(target: SendTarget, _message: Message): Promise<SendResult> {
+  async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     if (target.type === 'group' || !target.userId) return { success: false, error: '网页聊天没有群' };
-    return { success: true };
+    return saveWebReply(this.id, target.userId, message, 'bot');
   }
 
   startTyping(event: BotEvent): () => void {

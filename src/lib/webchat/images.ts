@@ -5,7 +5,7 @@ import { getKvRedis } from '@/lib/data-layer';
 /** 访客发来的图片，只留几天；编号猜不到，拿到地址就能看 */
 const KEEP_SEC = 3 * 24 * 60 * 60;
 /** 每个机器人一天最多收这么多张，免得把存储占满 */
-const MAX_PER_DAY = 200;
+const MAX_PER_DAY = 100;
 const keyOf = (botId: string, id: string) => `webchat:image:${botId}:${id}`;
 
 export async function saveVisitorImage(botId: string, data: Uint8Array): Promise<string | null> {

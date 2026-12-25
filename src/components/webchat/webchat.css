@@ -106,6 +106,8 @@
 
 .wc-problem { padding: 0.5rem 1rem; background: var(--wc-card); color: var(--wc-danger); font-size: 0.8125rem; }
 .wc-form { display: flex; align-items: flex-end; gap: 0.25rem; padding: 0.5rem; padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--wc-line); background: var(--wc-card); }
+/* 正在输入时，输入栏上沿变成主色 */
+.wc-form:has(textarea:focus-visible) { border-top-color: var(--wc-color); box-shadow: 0 -1px 0 var(--wc-color); }
 /* 小于 16px 时 iPhone 点输入框会放大整个页面 */
 .wc-form textarea { min-width: 0; flex: 1; resize: none; border: 0; background: transparent; padding: 0.5rem; color: inherit; font: inherit; font-size: 1rem; line-height: 1.5rem; outline: none !important; }
 .wc-form textarea::placeholder { color: var(--wc-soft); opacity: 1; }

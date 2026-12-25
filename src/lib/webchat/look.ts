@@ -5,6 +5,8 @@ import { ImageIdSchema } from '@/lib/bots/reply-extras';
 
 export const MAX_QUESTIONS = 6;
 export const MAX_QUESTION = 30;
+/** 访客发来的图片存在缓存里，比回复里的图片小，浏览器会先缩到这么大 */
+export const MAX_VISITOR_IMAGE_BYTES = 256 * 1024;
 const text = (max: number) => z.string().trim().max(max).default('');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 

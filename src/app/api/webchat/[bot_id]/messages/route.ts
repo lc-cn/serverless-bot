@@ -5,7 +5,7 @@ import { POST as receive } from '@/app/api/webhook/[platform]/[bot_id]/route';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { ImageIdSchema } from '@/lib/bots/reply-extras';
 import { allowWebMessage } from '@/lib/security/rate-limit';
-import { listWebMessages } from '@/lib/webchat/messages';
+import { listWebMessages, saveVisitorMessage } from '@/lib/webchat/messages';
 import { openWebBot } from '@/lib/webchat/open-bot';
 import { isTyping } from '@/lib/webchat/typing';
 import { signBody, visitorOf } from '@/lib/webchat/visitor';
@@ -35,7 +35,9 @@ export async function POST(request: NextRequest, { params }: Route) {
   const { bot_id: botId } = await params;
   const visitorId = visitorOf(botId, bearerToken(request.headers.get('authorization')));
   if (!visitorId) return refuse('visitor', 401);
-  if (Number(request.headers.get('content-length')) > MAX_BODY) return refuse('invalid', 413);
+  // 没写长度的不读，免得边传边占内存
+  const length = Number(request.headers.get('content-length'));
+  if (!length || length > MAX_BODY) return refuse('invalid', 413);
   const said = SaidSchema.safeParse(await request.json().catch(() => null));
   if (!said.success) return refuse('invalid', 400);
   if (!(await allowWebMessage(request.headers, botId, visitorId))) return refuse('busy', 429);
@@ -44,6 +46,12 @@ export async function POST(request: NextRequest, { params }: Route) {
   const { id, text, image } = said.data;
   if (image && !(await getBotSettings(botId)).webChat.allowImages) return refuse('invalid', 400);
 
+  try {
+    await saveVisitorMessage(botId, visitorId, id, { text, image });
+  } catch (e) {
+    console.error('[webchat] save message failed', e);
+    return refuse('failed', 500);
+  }
   // 后面和其他平台走同一条路：去重、记录、运行流程
   const body = JSON.stringify({ botId, id, visitorId, text, image, at: Date.now() } satisfies WebInbound);
   const response = await receive(

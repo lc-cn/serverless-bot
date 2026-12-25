@@ -91,7 +91,7 @@ export default function proxy(request: NextRequest) {
   }
 
   // 访客打开的聊天页，地址里不带语言
-  if (matchesPathPrefix(pathname, '/chat')) return NextResponse.next();
+  if (/^\/chat\/[^/]+$/.test(pathname)) return NextResponse.next();
 
   const intlResponse = handleI18nRouting(request);
   if (intlResponse.headers.get('location')) {

@@ -72,19 +72,15 @@ export async function allowImageUpload(userId: string): Promise<boolean> {
   return hit([{ name: 'image-upload', subject: userId, limit: 20, windowSec: 60 }]);
 }
 
-/** 网页聊天谁都能打开，按网络地址和机器人限制 */
-export const allowWebVisitor = (headers: Headers, botId: string): Promise<boolean> =>
-  hit([
-    { name: 'web-visitor-ip', subject: trustedClientIp(headers), limit: 60, windowSec: 3600 },
-    { name: 'web-visitor', subject: botId, limit: 2000, windowSec: 3600 },
-  ]);
+/** 网页聊天谁都能打开，按网络地址和机器人限制。超了自己那份的不再算进机器人的总数，免得一个人把别人都挡住 */
+export const allowWebVisitor = async (headers: Headers, botId: string): Promise<boolean> =>
+  (await hit([{ name: 'web-visitor-ip', subject: trustedClientIp(headers), limit: 60, windowSec: 3600 }])) &&
+  hit([{ name: 'web-visitor', subject: botId, limit: 2000, windowSec: 3600 }]);
 
-export const allowWebMessage = (headers: Headers, botId: string, visitorId: string): Promise<boolean> =>
-  hit([
-    { name: 'web-message', subject: `${botId}\n${visitorId}`, limit: 20, windowSec: 60 },
-    { name: 'web-message-ip', subject: trustedClientIp(headers), limit: 60, windowSec: 60 },
-    { name: 'web-message-bot', subject: botId, limit: 300, windowSec: 60 },
-  ]);
+export const allowWebMessage = async (headers: Headers, botId: string, visitorId: string): Promise<boolean> =>
+  (await hit([{ name: 'web-message', subject: `${botId}\n${visitorId}`, limit: 20, windowSec: 60 }])) &&
+  (await hit([{ name: 'web-message-ip', subject: trustedClientIp(headers), limit: 60, windowSec: 60 }])) &&
+  hit([{ name: 'web-message-bot', subject: botId, limit: 300, windowSec: 60 }]);
 
 export const allowWebImage = (headers: Headers, botId: string, visitorId: string): Promise<boolean> =>
   hit([

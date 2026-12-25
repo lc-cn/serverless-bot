@@ -67,19 +67,19 @@ function About({ look, texts, open }: { look: PublicLook; texts: WebChatTexts; o
 }
 
 function Bubble({ message, look, texts, clock, last, onSay, onRetry }: { message: Shown; look: PublicLook; texts: WebChatTexts; clock: string; last: boolean; onSay: (text: string) => void; onRetry: () => void }) {
-  const { by, text, image, buttons, state } = message;
+  const { by, text, images, buttons, state } = message;
   const speaker = by === 'person' ? texts.person : by === 'bot' ? look.botName : '';
   return (
     <div className="wc-row" data-by={by}>
       {by === 'visitor' ? null : <Picture image={look.avatar ?? look.logo} look={look} className="wc-avatar" />}
       <div className="wc-said">
-        {image ? (
-          <a href={image} target="_blank" rel="noopener noreferrer" className="wc-picture">
+        {images?.map((image) => (
+          <a key={image} href={image} target="_blank" rel="noopener noreferrer" className="wc-picture">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={image} alt={texts.image} onError={(e) => e.currentTarget.parentElement!.setAttribute('data-gone', '')} />
             <span>{texts.imageGone}</span>
           </a>
-        ) : null}
+        ))}
         {text ? <p className="wc-bubble"><RichText text={text} /></p> : null}
         {buttons?.length ? (
           <div className="wc-chips">

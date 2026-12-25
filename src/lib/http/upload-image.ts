@@ -5,7 +5,7 @@ import { errorText } from '@/lib/http/api-wire-error';
 const MAX_SIDE = 1600;
 
 /** 缩小并转成 JPEG，顺便去掉照片里的拍摄地点等信息。打不开时返回 null */
-export async function toJpeg(file: File): Promise<Blob | null> {
+export async function toJpeg(file: File, maxBytes = MAX_IMAGE_BYTES): Promise<Blob | null> {
   const picture = await createImageBitmap(file).catch(() => null);
   if (!picture) return null;
   try {
@@ -20,7 +20,7 @@ export async function toJpeg(file: File): Promise<Blob | null> {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-      if (blob && blob.size <= MAX_IMAGE_BYTES) return blob;
+      if (blob && blob.size <= maxBytes) return blob;
     }
     return null;
   } finally {
