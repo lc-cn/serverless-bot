@@ -114,15 +114,25 @@ function Conversation({
       if (found) found.scrollIntoView({ block: 'center' });
       else box.scrollTo({ top: box.scrollHeight });
     };
-    // 手机上只看列表时对话是藏着的，藏着不能滚动，等显示出来再滚
-    let hidden = true;
+    // 手机上只看列表时对话是藏着的，藏着不能滚动，等显示出来再滚；
+    // 弹出键盘、转屏让高度变了时，原来停在最后就还停在最后
+    let height = 0;
+    let atEnd = true;
+    const moved = () => {
+      atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    };
+    box.addEventListener('scroll', moved, { passive: true });
     const shown = new ResizeObserver(() => {
-      const was = hidden;
-      hidden = box.clientHeight === 0;
-      if (was && !hidden) settle();
+      const was = height;
+      height = box.clientHeight;
+      if (was === 0 && height > 0) settle();
+      else if (atEnd) box.scrollTo({ top: box.scrollHeight });
     });
     shown.observe(box);
-    return () => shown.disconnect();
+    return () => {
+      shown.disconnect();
+      box.removeEventListener('scroll', moved);
+    };
   }, [count, hit]);
 
   const setPaused = async (paused: boolean) => {
@@ -174,7 +184,8 @@ function Conversation({
   const clock = (at: number) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2">
+      <div className="shrink-0 short:flex short:items-center short:border-b short:border-border short:pr-3">
+      <div className="flex min-h-14 min-w-0 items-center gap-3 border-b border-border px-4 py-2 short:min-h-11 short:flex-1 short:border-b-0 short:py-0.5">
         <Button type="button" variant="ghost" size="icon" className="-ml-2 pad:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
@@ -199,7 +210,7 @@ function Conversation({
         ) : null}
       </div>
       {waiting && canSend ? (
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning">
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning short:border-b-0 short:bg-transparent short:p-0">
           <span>{t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
             <Check aria-hidden />
@@ -207,9 +218,10 @@ function Conversation({
           </Button>
         </div>
       ) : null}
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto bg-muted p-4">
+      </div>
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto bg-muted p-4 short:py-2">
         {/* 宽屏上两边的话不要隔得太远 */}
-        <div className="mx-auto max-w-4xl space-y-3">
+        <div className="mx-auto max-w-5xl space-y-3">
         {messages === null && !error ? <LoadingBlock label={t('loading')} lines={4} /> : null}
         {messages?.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p> : null}
         {messages?.map((m, i) => {
@@ -242,8 +254,8 @@ function Conversation({
         })}
         </div>
       </div>
-      <div className="border-t border-border p-3">
-        <div className="mx-auto max-w-4xl space-y-2">
+      <div className="border-t border-border p-3 short:p-2">
+        <div className="mx-auto max-w-5xl space-y-2">
         {error ? <ErrorAlert error={error} /> : null}
         {canSend ? (
           <>
@@ -259,7 +271,7 @@ function Conversation({
                 {t('send')}
               </Button>
             </form>
-            {!mine && !botPaused && peer.type === 'contact' ? <p className="text-xs text-muted-foreground">{t('pauseHint')}</p> : null}
+            {!mine && !botPaused && peer.type === 'contact' ? <p className="text-xs text-muted-foreground short:hidden">{t('pauseHint')}</p> : null}
           </>
         ) : null}
         </div>
@@ -277,6 +289,7 @@ export function ChatPanel({
   selected,
   onSelect,
   onThreads,
+  aside,
 }: {
   platform: string;
   botId: string;
@@ -287,6 +300,8 @@ export function ChatPanel({
   onSelect: (key: string | null) => void;
   /** 列表更新了，标签上的数字跟着变 */
   onThreads: (threads: ChatThread[]) => void;
+  /** 大屏幕上放在对话右边 */
+  aside?: React.ReactNode;
 }) {
   const t = useTranslations('ChatPanel');
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
@@ -337,7 +352,10 @@ export function ChatPanel({
       clearTimeout(timer);
     };
   }, [words, botId]);
-  const list = (words ? (found?.words === words ? found.threads : null) : threads)?.filter((x) => show === 'all' || x.waiting);
+  const list = (words ? (found?.words === words ? found.threads : null) : threads)
+    ?.filter((x) => show === 'all' || x.waiting)
+    // 等着处理的排在前面，其余按时间
+    .toSorted((a, b) => Number(Boolean(b.waiting)) - Number(Boolean(a.waiting)));
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
@@ -357,10 +375,10 @@ export function ChatPanel({
   }
 
   return (
-    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[20rem_minmax(0,1fr)] 3xl:grid-cols-[26rem_minmax(0,1fr)] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] [@media(height<31.25rem)]:h-[calc(100dvh-4.25rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')}>
+    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:2xl:grid-cols-[24rem_minmax(0,1fr)] pad:3xl:grid-cols-[24rem_minmax(0,1fr)_22rem] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)_30rem] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
       <div className={cn('flex min-h-0 flex-col border-border pad:flex pad:border-r', selected && 'max-pad:hidden')}>
-        <div className="space-y-2 border-b border-border p-3">
-          <div className="relative">
+        <div className="space-y-2 border-b border-border p-3 short:flex short:items-center short:gap-2 short:space-y-0">
+          <div className="relative short:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
           </div>
@@ -433,6 +451,7 @@ export function ChatPanel({
           />
         ) : null}
       </div>
+      {aside ? <div className="min-h-0 overflow-y-auto border-l border-border max-3xl:hidden">{aside}</div> : null}
     </Card>
   );
 }

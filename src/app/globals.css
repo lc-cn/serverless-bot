@@ -25,6 +25,9 @@
   }
 }
 
+/* 手机横过来，高度很少 */
+@custom-variant short (@media (height < 31.25rem));
+
 /* 颜色和字号都取自 zhin console 的变量，深浅色由 .dark 切换 */
 @theme {
   /* 1920 宽的屏幕，浏览器和系统会占掉一点 */

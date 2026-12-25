@@ -37,18 +37,22 @@ function Row({
   icon: Icon,
   children,
   actions,
+  onOpen,
 }: {
   icon: LucideIcon;
   children: React.ReactNode;
   actions: React.ReactNode;
+  /** 点这一行就打开；键盘和读屏用旁边的编辑按钮 */
+  onOpen?: () => void;
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
+    <li className="relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
+      {onOpen ? <button type="button" tabIndex={-1} aria-hidden className="absolute inset-0 rounded-xl" onClick={onOpen} /> : null}
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-brand" aria-hidden>
         <Icon className="size-4" />
       </span>
-      <div className="min-w-0 flex-1 space-y-0.5">{children}</div>
-      <div className="flex shrink-0 items-center gap-1">{actions}</div>
+      <div className="pointer-events-none relative min-w-0 flex-1 space-y-0.5 [&_a]:pointer-events-auto">{children}</div>
+      <div className="relative flex shrink-0 items-center gap-1 pointer-coarse:gap-2.5">{actions}</div>
     </li>
   );
 }
@@ -137,6 +141,7 @@ export function SpecialCases({
     return (
       <Row
         key={flow.id}
+        onOpen={canEdit ? () => (human ? setDialog({ type: 'editHuman', flow }) : router.push(flowPage(flow.id))) : undefined}
         icon={lookOf(start).icon}
         actions={
           <>
@@ -220,6 +225,7 @@ export function SpecialCases({
             return (
               <Row
                 key={reply.id}
+                onOpen={canEdit && !advanced ? () => setDialog({ type: 'edit', reply }) : undefined}
                 icon={advanced ? Settings2 : reply.kind === 'ai' ? Sparkles : MessageSquareText}
                 actions={
                   <>

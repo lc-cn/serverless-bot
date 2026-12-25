@@ -67,7 +67,7 @@ export async function runSandboxChatPipeline(opts: {
     traceId,
   });
 
-  return { traceId, event, flowResults, outbound: bot.outboundCaptures };
+  return { traceId, event, flowResults, outbound: bot.outboundCaptures.map((o) => (o.target.type === 'private' && o.target.userId !== opts.userId ? { ...o, notice: true } : o)) };
 }
 
 export function serializeFlowResultsForWire(flowResults: FlowExecutionResult[]) {

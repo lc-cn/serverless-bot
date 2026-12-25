@@ -23,6 +23,7 @@ import { AddressNotice, TelegramNotice, useTelegramConnection, WebhookAddress } 
 import { BotSettingsForm } from './bot-settings-form';
 import { BotStats } from './bot-stats';
 import { ChatPanel } from './chat-panel';
+import { ChatRules } from './chat-rules';
 import { DeleteBot } from './delete-bot';
 import { FailureText } from './failure-notice';
 import { ReplyEditor } from './reply-editor';
@@ -114,7 +115,7 @@ export function BotHomeClient({
   // 用浏览器的后退回到这里时，页面带来的可能是离开前的数字
   useEffect(() => void poll(), [poll]);
 
-  const gap = search.get('with') && tab === 'chat' ? 'mt-4 max-pad:mt-0' : 'mt-4';
+  const gap = search.get('with') && tab === 'chat' ? 'mt-4 max-pad:mt-0' : 'mt-4 short:mt-2';
   const keep = (key: BotTab) =>
     opened.includes(key) ? { forceMount: true as const, className: cn('data-[state=inactive]:hidden', gap) } : { className: gap };
   const { state, failure } = item;
@@ -124,7 +125,7 @@ export function BotHomeClient({
   const username = telegram.connection?.username;
 
   return (
-    <div className={cn('space-y-6', chatWith && 'max-pad:space-y-0')}>
+    <div className={cn('space-y-6 short:space-y-3', chatWith && 'max-pad:space-y-0')}>
       <PageCrumb label={bot.name} />
       <header className={cn('flex items-center gap-x-3 sm:gap-x-4', aside)}>
         <BotAvatar name={bot.name} platform={bot.platform} className="!size-12 [--badge:1.125rem]" />
@@ -196,6 +197,7 @@ export function BotHomeClient({
               selected={chatWith}
               onSelect={openChat}
               onThreads={onThreads}
+              aside={<ChatRules bot={bot} flows={flows} active={tab === 'chat'} onEdit={canEditReplies ? () => go('reply') : undefined} />}
             />
           ) : null}
         </TabsContent>
@@ -211,7 +213,7 @@ export function BotHomeClient({
           />
         </TabsContent>
         <TabsContent value="settings" {...keep('settings')}>
-          <div className="max-w-3xl space-y-6 xl:max-w-[100rem] min-[140rem]:max-w-none">
+          <div className="max-w-3xl space-y-6 xl:max-w-none">
             <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady}>
               {isTelegram || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>

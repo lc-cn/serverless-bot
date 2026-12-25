@@ -4,7 +4,7 @@
 @layer components {
   .console-app-shell {
     --zc-sidebar-width: 15.25rem;
-    --zc-sidebar-collapsed-width: 4rem;
+    --zc-sidebar-collapsed-width: 5rem;
     --zc-topbar-height: 3.5rem;
     background-color: hsl(var(--console-bg));
     background-image: var(--zc-aurora-canvas);
@@ -167,9 +167,18 @@
     transition: background-color var(--console-motion-fast) var(--console-ease-fast), color var(--console-motion-fast) var(--console-ease-fast), border-color var(--console-motion-fast) var(--console-ease-fast);
   }
 
+  /* 收起后图标下面还有小字，不用猜 */
   .console-sidebar.is-collapsed .console-nav-item {
+    flex-direction: column;
     justify-content: center;
-    padding: 0;
+    gap: 0.125rem;
+    padding: var(--console-space-1) 0;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+
+  .console-sidebar.is-collapsed .console-nav-item > :last-child {
+    max-width: 100%;
   }
 
   .console-nav-item:hover {
@@ -475,6 +484,13 @@
   background-image: var(--zc-aurora-canvas);
   pointer-events: none;
   content: "";
+}
+
+/* 手机横过来看对话时，顶栏先收起来，左上角有返回 */
+@media (height < 31.25rem) {
+  .console-app-shell:has([data-chat-open]) .console-topbar-chrome {
+    display: none;
+  }
 }
 
 /* 正好四个数字时要么一行四个，要么两行两个，不要剩一个单独占一行 */

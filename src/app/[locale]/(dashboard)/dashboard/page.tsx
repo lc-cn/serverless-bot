@@ -107,7 +107,7 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
-      <div className={cn('grid gap-4 md:grid-cols-2', waiting.length > 0 ? 'min-[150rem]:grid-cols-3' : '2xl:grid-cols-3 min-[150rem]:grid-cols-4')}>
+      <div className={cn('grid gap-4', items.length > 1 && 'md:grid-cols-2', items.length > 2 && (waiting.length > 0 ? 'min-[150rem]:grid-cols-3' : '2xl:grid-cols-3 min-[150rem]:grid-cols-4'))}>
         {items.map((bot) => (
           <BotCard
             key={bot.id}

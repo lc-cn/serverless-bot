@@ -11,7 +11,7 @@ export async function AuthShell({ children, wide = false }: { children: ReactNod
   const t = await getTranslations('Sidebar');
   return (
     <div className="auth-shell flex min-h-dvh flex-col bg-background px-4 pb-10 pt-3">
-      <header className={cn('mx-auto flex w-full items-center justify-between gap-3', wide ? 'max-w-3xl' : 'max-w-[440px]')}>
+      <header className={cn('mx-auto flex w-full items-center justify-between gap-3', wide ? 'max-w-3xl xl:max-w-5xl 2xl:max-w-[88rem]' : 'max-w-[440px]')}>
         <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-ring">
           <BrandMark />
           {t('brand')}
@@ -21,7 +21,7 @@ export async function AuthShell({ children, wide = false }: { children: ReactNod
           <LanguageSwitcher />
         </div>
       </header>
-      <main className={cn('mx-auto flex w-full flex-1 flex-col', wide ? 'max-w-3xl pt-6 sm:pt-10' : 'max-w-[440px] justify-center gap-5 py-8')}>
+      <main className={cn('mx-auto flex w-full flex-1 flex-col', wide ? 'max-w-3xl xl:max-w-5xl 2xl:max-w-[88rem] pt-6 sm:pt-10' : 'max-w-[440px] justify-center gap-5 py-8')}>
         {children}
       </main>
     </div>

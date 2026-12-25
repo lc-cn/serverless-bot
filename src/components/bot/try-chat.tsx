@@ -11,12 +11,13 @@ import { hasGroups } from '@/lib/bots/platform-abilities';
 import { runSandboxMessage } from '@/lib/sandbox/sandbox-client';
 import { cn } from '@/lib/shared/utils';
 
-type Line = { from: 'me' | 'bot' | 'note' | 'error'; text: string; by?: string };
+type Line = { from: 'me' | 'bot' | 'notice' | 'note' | 'error'; text: string; /** 写在下面的小字 */ by?: string };
 
 /** 和真的聊天一样，机器人的话在右边 */
 const LINE_CLASS: Record<Line['from'], string> = {
   me: 'mr-auto border border-border bg-card',
   bot: 'ml-auto border border-primary-line bg-primary-soft',
+  notice: 'ml-auto border border-dashed border-input bg-card',
   note: 'mx-auto text-center text-xs text-muted-foreground',
   error: 'ml-auto border border-destructive/40 bg-card text-destructive',
 };
@@ -69,11 +70,12 @@ export function TryChat({
       const reply = await runSandboxMessage(content, bot.id, { networkError: t('failed'), unknownError: t('failed') }, where === 'group');
       const by = reply.flowIds.map(nameOf).find(Boolean) ?? undefined;
       added = [
-        ...reply.outbound.map((o): Line => ({ from: 'bot', text: o.text })),
+        ...reply.outbound.map((o): Line => ({ from: o.notice ? 'notice' : 'bot', text: o.text, by: o.notice ? t('noticeBy') : undefined })),
         ...reply.errors.map((error): Line => ({ from: 'error', text: error })),
       ];
       if (added.length === 0) added = [{ from: 'note', text: t(where === 'group' && !content.includes('@') ? 'noReplyGroup' : 'noReply') }];
-      else added[added.length - 1].by = by;
+      const last = added.findLast((line) => line.from === 'bot');
+      if (last && by) last.by = t('by', { name: by });
     } catch (err) {
       added = [{ from: 'error', text: err instanceof Error ? err.message : t('failed') }];
     }
@@ -133,7 +135,7 @@ export function TryChat({
             {lines.map((line, i) => (
               <div key={i} className="flex flex-col gap-1">
                 <p className={cn('w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm', LINE_CLASS[line.from])}>{line.text}</p>
-                {line.by ? <p className="ml-auto text-[11px] text-muted-foreground">{t('by', { name: line.by })}</p> : null}
+                {line.by ? <p className="ml-auto text-[11px] text-muted-foreground">{line.by}</p> : null}
               </div>
             ))}
             {busy ? (

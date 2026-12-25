@@ -1776,7 +1776,7 @@
     "expiresAt": "Expires {date}",
     "expiredAt": "Your paid plan expired {date}",
     "bots": "Bots",
-    "flows": "Replies and flows",
+    "flows": "Replies and flows (incl. usual answer)",
     "scheduledTasks": "Scheduled tasks",
     "linkFirst": "Before you buy, link your ProfileHub account in <link>your profile</link>. Your plan then updates by itself after you pay.",
     "aiTitle": "Built-in AI usage ({month})",
@@ -1992,7 +1992,8 @@
       "price": "What should I know?"
     },
     "saveAndSend": "Save and send",
-    "introDirty": "Pretend to be a user and say something. Your changes are saved first."
+    "introDirty": "Pretend to be a user and say something. Your changes are saved first.",
+    "noticeBy": "Sent to the person you chose, not to the customer"
   },
   "ReplyRules": {
     "quoted": "“{word}”",
@@ -2070,7 +2071,7 @@
     "loadFailed": "Couldn’t load. Refresh and try again.",
     "loading": "Loading",
     "takenOver": "The flow “{name}” handles every message now.",
-    "hint": "Used whenever none of the special cases below apply.",
+    "hint": "Used whenever no special case applies.",
     "modeHint": {
       "ai": "Answers from your instructions and documents",
       "text": "Always sends what you wrote",
@@ -2079,7 +2080,7 @@
     "special": "Special case",
     "usualUnused": "Usual answer (not in use)",
     "openFlow": "Open flow",
-    "nothing": "Nothing is turned on below either, so nobody gets a reply.",
+    "nothing": "No special case is turned on either, so nobody gets a reply.",
     "try": "Try it"
   },
   "RecipientPicker": {
@@ -2188,7 +2189,7 @@
     "useModel": "Use this model",
     "joinHint": "Starts whenever someone joins the group. Nothing else to set.",
     "startWordsLabel": "Start only when they mention",
-    "startWordsHint": "Separate words with commas. Leave empty to handle every message (in groups, only those aimed at the bot). Your usual answer is then no longer used.",
+    "startWordsHint": "Separate words with commas; any one of them counts. Leave empty to handle every message, and your usual answer is no longer used. In groups, only messages aimed at the bot count.",
     "nameHint": "{tag} is replaced with the person’s name.",
     "promptLabel": "Tell the AI how to answer",
     "promptHint": "It also uses the knowledge you added to this bot.",
@@ -2314,8 +2315,8 @@
       "daily": {
         "name": "Send a message on schedule",
         "first": "Every day at 09:00",
-        "example": "Good morning! Don’t forget today’s report.",
-        "reply": "Good morning! Don’t forget today’s report."
+        "example": "Good morning! Have a great day.",
+        "reply": "Good morning! Have a great day."
       },
       "write": {
         "name": "Let AI write a daily message",
@@ -2522,5 +2523,12 @@
     "title": "This page can't be shown right now",
     "description": "Nothing was lost. Try again in a moment.",
     "retry": "Try again"
+  },
+  "ChatRules": {
+    "title": "How the bot answers",
+    "edit": "Edit",
+    "usual": "Usually",
+    "special": "Special cases",
+    "none": "No reply"
   }
 }

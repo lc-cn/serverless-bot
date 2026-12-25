@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { newStart, NOBODY, useJoinWords, useTags } from '@/components/canvas/kinds';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
-import { Link } from '@/i18n/navigation';
+import { carryDraft } from '@/components/canvas/carried-draft';
+import { useRouter } from '@/i18n/navigation';
 import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
@@ -78,13 +79,28 @@ export function RuleForm({
   const tags = useTags();
   const [to, setTo] = useState<Recipient>(old?.to ?? NOBODY);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+
+  /** 表单里现在填的，写成画布里的几步 */
+  const toGraph = (): Graph => {
+    const list = old && words === oldWords ? old.start.words : splitWords(words);
+    const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
+    const call: Parameters<typeof humanGraph>[3] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
+    const graph = humanGraph(list, where, texts.length ? texts : [''], call);
+    return kind === 'human' ? graph : { nodes: graph.nodes.slice(0, 2), links: graph.links.slice(0, 1) };
+  };
+  const openCanvas = () => {
+    const page = `/adapter/${bot.platform}/${bot.id}/flow/${human ? human.id : `new?use=${initial!.use}`}`;
+    carryDraft(page, toGraph());
+    router.push(page);
+  };
 
   // 修改时多半是改回复内容，光标放在它的末尾
   const editing = Boolean(reply || human);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     // 从例子里点进来时，弹窗还停在例子列表滚到的位置
-    if (!editing) form.current?.closest('[role=dialog]')?.scrollTo({ top: 0 });
+    if (!editing) form.current?.closest('[data-overlay-body]')?.scrollTo({ top: 0 });
     const field = editing ? document.querySelector<HTMLTextAreaElement>('#rule-text-0,#rule-prompt') : null;
     field?.focus();
     field?.setSelectionRange(field.value.length, field.value.length);
@@ -103,14 +119,11 @@ export function RuleForm({
         return;
       }
       setBusy(true);
-      const call: Parameters<typeof humanGraph>[3] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
-      const list = old && words === oldWords ? old.start.words : splitWords(words);
-      const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
       const url = `/api/bots/${encodeURIComponent(bot.id)}/canvases`;
       const saved = await sendJson(
         human ? `${url}/${human.id}` : url,
         human ? 'PATCH' : 'POST',
-        { name: human?.name ?? t('humanName'), enabled: human?.enabled ?? true, graph: humanGraph(list, where, texts, call) },
+        { name: human?.name ?? t('humanName'), enabled: human?.enabled ?? true, graph: toGraph() },
         t('saveFailed'),
       );
       if (saved) await onDone();
@@ -207,9 +220,9 @@ export function RuleForm({
         ) : null}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        {human || initial?.use ? (
-          <Button asChild variant="ghost" className="mr-auto">
-            <Link href={`/adapter/${bot.platform}/${bot.id}/flow/${human ? human.id : `new?use=${initial!.use}`}`}>{t('openCanvas')}</Link>
+        {(human || initial?.use) && kind !== 'ai' ? (
+          <Button type="button" variant="ghost" className="mr-auto" onClick={openCanvas}>
+            {t('openCanvas')}
           </Button>
         ) : null}
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>

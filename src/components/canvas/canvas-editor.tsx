@@ -15,6 +15,7 @@ import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, tak
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
+import { carriedDraft, dropDraft } from './carried-draft';
 import { DRAG_TYPE, SideMenu, ViewTools } from './canvas-tools';
 import { EditorContext, type CardNodeType, type EditorState } from './editor-context';
 import { lookOf, newStep, useTags } from './kinds';
@@ -104,9 +105,12 @@ function Editor({
   const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
   const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
+  /** 从简单的表单点“再加几步”过来时，接着用那边填的 */
+  const [carried] = useState(() => carriedDraft(`${home}/flow/${initial?.id ?? `new?use=${use}`}`));
+  useEffect(dropDraft, []);
   const [saved, setSaved] = useState(initial);
   const [name, setName] = useState((initial ?? picked ?? blank).name);
-  const [picture, setPicture] = useState<Picture>(() => toPicture((initial ?? picked ?? blank).graph));
+  const [picture, setPicture] = useState<Picture>(() => toPicture(carried ?? (initial ?? picked ?? blank).graph));
   const [sample, setSample] = useState(() => (initial ? sampleOf(initial.graph, t('sample')) : picked?.sample || t('sample')));
   const [library, setLibrary] = useState(!initial && !picked);
   const [saving, setSaving] = useState(false);
@@ -144,7 +148,7 @@ function Editor({
   const dirty = !library && (!saved || saved.name !== name.trim() || JSON.stringify(saved.graph) !== JSON.stringify(graph));
 
   /** 只打开了一个例子、什么都没改时，离开不用问 */
-  const touched = dirty && (Boolean(saved) || past.length > 0 || ![blank, ...templates].some((x) => x.name === name.trim()));
+  const touched = dirty && (Boolean(saved) || Boolean(carried) || past.length > 0 || ![blank, ...templates].some((x) => x.name === name.trim()));
 
   // 浏览器的后退不会触发 beforeunload：有修改时多放一层记录，退到这一层先问要不要保存
   const layered = useRef(false);
@@ -550,7 +554,7 @@ function Editor({
       <div className="bot-canvas-page relative flex h-dvh flex-col overflow-hidden bg-background">
         <header
           className={cn(
-            'glass-float z-20 flex flex-wrap items-center gap-2 border-b px-3 py-2',
+            'glass-float z-20 flex flex-wrap items-center gap-2 border-b px-3 py-2 md:flex-nowrap short:py-1',
             'stage:absolute stage:top-3.5 stage:left-3.5 stage:right-3.5 stage:flex-nowrap stage:rounded-xl stage:border',
           )}
         >
@@ -571,7 +575,7 @@ function Editor({
             </label>
           ) : null}
           {phone ? (
-            <div className="order-last flex w-full flex-wrap items-center gap-1 *:shrink-0">
+            <div className="order-last flex w-full flex-wrap items-center gap-1 *:shrink-0 md:order-none md:w-auto md:flex-nowrap">
               <Segmented
                 label={t('viewAs')}
                 value={view}
