@@ -78,7 +78,7 @@ beforeAll(async () => {
   const { TelegramBot } = await import('@/adapters/telegram/bot');
   vi.spyOn(TelegramBot.prototype, 'sendMessage').mockImplementation(async (target, message) => {
     state.sent.push({ target, text: message.map((s) => (s.data as { text?: string }).text ?? '').join('') });
-    return { success: true };
+    return { success: true, messageId: String(state.sent.length) };
   });
 });
 afterAll(() => {
@@ -358,12 +358,12 @@ describe('保存和运行', () => {
 });
 
 describe('叫我来回', () => {
-  const receive = async (text: string, from = '77', chat: Record<string, unknown> = {}) => {
+  const receive = async (text: string, from = '77', chat: Record<string, unknown> = {}, extra: object = {}) => {
     const { runWebhookFlowPipeline, appendInboundChatUserMessage } = await import('@/lib/webhook/process-webhook-flows');
     const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
     const adapter = new TelegramAdapter();
     const bot = adapter.getOrCreateBot((await data.getBot('alice-telegram'))!);
-    const message = { message_id: Math.floor(Math.random() * 1e9), date: Math.floor(Date.now() / 1000), text, from: { id: Number(from), first_name: '小明' }, chat: { id: Number(from), type: 'private', ...chat } };
+    const message = { message_id: Math.floor(Math.random() * 1e9), date: Math.floor(Date.now() / 1000), text, from: { id: Number(from), first_name: '小明' }, chat: { id: Number(from), type: 'private', ...chat }, ...extra };
     const event = (await adapter.parseEvent('alice-telegram', { update_id: message.message_id, message }, {}))!;
     await appendInboundChatUserMessage(event);
     return runWebhookFlowPipeline({ platform: 'telegram', botId: 'alice-telegram', event, bot, traceId: event.id });
@@ -403,6 +403,30 @@ describe('叫我来回', () => {
     expect(texts()).toEqual([]);
     expect(await put('pause', { paused: false })).toBe(200);
     expect((await thread()).pausedUntil).toBeNull();
+    await remove(body.canvas.id);
+  });
+
+  it('引用提醒回话就发给对方；没引用的、别人引用的不转', async () => {
+    const { body } = await create({ graph: graph([start({ words: ['人工'] }), reply('马上来'), human], 'n0 n1', 'n1 n2') });
+    state.sent.length = 0;
+    await receive('我要人工', '81');
+    expect(texts()[1]).toMatch(/^🔔 小明: 我要人工\n\n引用这条消息回复/);
+    await receive('还在吗', '81');
+    const quote = (id: string) => ({ reply_to_message: { message_id: Number(id), date: 1, chat: { id: 500, type: 'private' } } });
+    state.sent.length = 0;
+    await receive('马上处理', '500', undefined, quote('3'));
+    expect(state.sent).toEqual([
+      { target: { type: 'private', userId: '81' }, text: '马上处理' },
+      expect.objectContaining({ text: '已发给小明' }),
+    ]);
+    expect((await marks())['contact:81']).toBeUndefined();
+    const { getChatStore } = await import('@/lib/persistence');
+    const saved = await getChatStore().listMessages({ platform: 'telegram', botId: 'alice-telegram', peerId: '81', peerType: 'contact' });
+    expect(saved).toContainEqual(expect.objectContaining({ role: 'bot', text: '马上处理' }));
+    state.sent.length = 0;
+    await receive('冒充', '82', undefined, quote('2'));
+    await receive('没引用', '500');
+    expect(state.sent.filter((s) => (s.target as { userId?: string }).userId === '81')).toEqual([]);
     await remove(body.canvas.id);
   });
 

@@ -198,7 +198,7 @@ export function BotHomeClient({
           ) : null}
         </TabsContent>
         <TabsContent value="log" className="mt-4 space-y-4">
-          <BotStats botId={bot.id} />
+          <BotStats botId={bot.id} waiting={waiting.length} />
           <RunLog
             query={new URLSearchParams({ platform: bot.platform, bot_id: bot.id }).toString()}
             initialShow={search.get('show') === 'failed' ? 'failed' : 'all'}

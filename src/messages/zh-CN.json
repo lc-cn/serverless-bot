@@ -1044,7 +1044,7 @@
       "passwordNext": "新密码",
       "passwordRule": "至少 8 位。",
       "passwordFailed": "没有修改成功，请重试",
-      "passwordChanged": "密码已修改，下次用新密码登录",
+      "passwordChanged": "密码已修改，所有设备都已退出，请用新密码登录",
       "cancel": "取消",
       "developer": "开发者模式",
       "developerHint": "在侧栏里显示触发器、流水线等底层页面。平时用不到。"
@@ -1559,14 +1559,14 @@
     "show": "显示",
     "shows": {
       "all": "全部",
-      "unanswered": "还没人回",
-      "failed": "出错"
+      "failed": "出错",
+      "waiting": "等你回复"
     },
     "loadFailed": "加载失败，请重试",
     "loading": "加载中",
     "emptyShow": {
-      "unanswered": "没有漏掉的消息",
-      "failed": "最近没有出错"
+      "failed": "最近没有出错",
+      "waiting": "没有人在等你"
     },
     "notice": "通知",
     "someone": "有人",
@@ -1699,13 +1699,14 @@
     "loading": "加载中",
     "fromPeople": "来自 {count} 个人",
     "unanswered": "机器人没回",
-    "unansweredHint": "包括停着时由你来回的",
     "failedHint": "原因见下面",
     "noneFailed": "一切正常",
     "today": "今天",
     "nobodyToday": "今天还没有人来问。",
     "nobody": "这段时间没有人来问。",
-    "noneMissed": "都回了"
+    "noneMissed": "现在没有人在等",
+    "waiting": "等你回复",
+    "waitingHint": "现在，见下面"
   },
   "DeleteAccount": {
     "title": "注销账号",
@@ -1954,7 +1955,7 @@
     "shared": "这个 AI 还用在别的地方，请到<link>它的页面</link>修改。",
     "noPermission": "你的账号不能修改 AI 设置。",
     "needText": "请填写回复内容",
-    "needModel": "请选择模型，或把密钥填完整"
+    "needModel": "请先填 API 密钥，再选模型"
   },
   "TryChat": {
     "title": "试一试",
@@ -2041,7 +2042,9 @@
       "stay": "只通知，不打断。对方接着问，机器人照样回答。",
       "follow": "对方后面说的话也会转过去。"
     },
-    "groupHint": "在群里不用 @ 机器人，说到这些词就会回。"
+    "groupHint": "在群里不用 @ 机器人，说到这些词就会回。",
+    "wordsPlaceholderHuman": "例如：人工，退款",
+    "wordsHintHuman": "几个词用逗号隔开，说到任何一个就叫你。"
   },
   "ReplyEditor": {
     "title": "平时怎么回答",
@@ -2259,9 +2262,9 @@
       "service": {
         "name": "要找真人时，叫我来",
         "first": "转人工",
-        "example": "好的，已经帮你叫人了，马上来。",
+        "example": "好的，已经通知店主，看到就回你。",
         "words": "人工|真人|退款|投诉",
-        "reply": "好的，已经帮你叫人了，马上来。"
+        "reply": "好的，已经通知店主，看到就回你。"
       },
       "faq": {
         "name": "常见问题自动答",
@@ -2336,15 +2339,15 @@
     "takesAll": "已开启。以后所有消息都由它来回",
     "takesAllHint": "「平时怎么回答」不再用到。想让平时的回答继续工作，在开头写上要说到的词，或把「没说到」那边空着。",
     "savedLoose": "已保存",
-    "movedUp": "已移到「{name}」前面",
-    "movedDown": "已移到「{name}」后面",
+    "movedUp": "已往前移一步",
+    "movedDown": "已往后移一步",
     "takesAllHintPlain": "「平时怎么回答」不再用到。想让它继续工作，在开头写上要说到的词。"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
     "named": "{name}的自动回复",
     "failed": "没有设置成功，请重试",
-    "paused": "已暂停。对方发来的话会列在「等你回复」里，定时消息也不会发",
+    "paused": "已暂停：不回复、不通知你，也不发定时消息。对方的话列在「等你回复」里",
     "resumed": "自动回复已恢复",
     "stillWaiting": "还有 {count} 个会话没人回，机器人不会补答。",
     "see": "去看看"
@@ -2406,7 +2409,7 @@
     },
     "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
     "next": "，再",
-    "human": "叫你来回，先回一句「{text}」",
+    "human": "叫你来回（只在网页上提醒），先回一句「{text}」",
     "humanSends": "叫你来回，并发给「{name}」；先回一句「{text}」",
     "examples": "下面是例子，还没有生效。点一个照着改。",
     "humanStays": "把原话发给「{name}」，并回「{text}」",
@@ -2456,7 +2459,7 @@
       "new": "还没人回"
     },
     "waitingWhy": {
-      "human": "对方要找你。回完点「交还给机器人」。",
+      "human": "对方要找你。",
       "unsure": "有个问题机器人没答上来。",
       "failed": "刚才机器人回答时出错了，这个问题还没答上。原因在「记录」里。",
       "missed": "机器人停着时对方说了话，还没人回。",
@@ -2468,7 +2471,8 @@
     "unansweredHint": "机器人不会补答，会留在「等你回复」里。可以现在回{name}一句。",
     "handledResumed": "已处理，机器人会接着回",
     "mineSaid": "我：{text}",
-    "botSaid": "机器人：{text}"
+    "botSaid": "机器人：{text}",
+    "handledAndResume": "不用回了，交还给机器人"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

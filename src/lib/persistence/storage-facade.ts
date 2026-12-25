@@ -78,6 +78,7 @@ export const storage = {
   unlinkOAuthAccount: data.unlinkOAuthAccount,
   revokeOAuthSessions: data.revokeOAuthSessions,
   getSessionsRevokedAt: data.getSessionsRevokedAt,
+  revokeSessions: data.revokeSessions,
   createUser: data.createUser,
   updateUser: data.updateUser,
   deleteUser: data.deleteUser,

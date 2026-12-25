@@ -1,4 +1,5 @@
 import { flowProcessor } from '@/core';
+import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { hasActed, isFailedFlowResult, isPassed } from '@/core/flow/flow-run-policy';
@@ -216,10 +217,14 @@ export async function runWebhookFlowPipeline(params: {
   let answered = false;
   /** 群里的闲聊，不是对机器人说的 */
   let chatter = false;
-  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | undefined;
+  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | undefined;
   try {
-    // “试一试”不受暂停影响
-    if (settings.paused && platform !== 'sandbox') {
+    // 主人引用提醒回话，转给对方；暂停时也可以
+    if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent))) {
+      handledBy = 'passed';
+      answered = true;
+    } else if (settings.paused && platform !== 'sandbox') {
+      // “试一试”不受暂停影响
       handledBy = 'off';
     } else if (await isPaused(event)) {
       handledBy = 'paused';
@@ -271,7 +276,12 @@ export async function runWebhookFlowPipeline(params: {
       const owner = handledBy === 'paused' ? await calledFor(botId, peer) : null;
       if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
         const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;
-        await params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]).catch((e) => console.warn('[Webhook] tell owner failed', e));
+        try {
+          const sent = await params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]);
+          await rememberNotice(params.bot, owner, sent, { ...peer, name: event.sender?.nickname || peer.peerId });
+        } catch (e) {
+          console.warn('[Webhook] tell owner failed', e);
+        }
       }
     } else if (handledBy === 'limited') await markWaiting(botId, peer, 'unsure');
     else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');

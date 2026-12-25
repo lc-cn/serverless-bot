@@ -15,14 +15,14 @@ import { usePoll } from './use-poll';
 
 const POLL_MS = 10_000;
 type Outcome = 'replied' | 'failed' | 'unanswered' | 'manual';
-const SHOWS = ['all', 'unanswered', 'failed'] as const;
+const SHOWS = ['all', 'waiting', 'failed'] as const;
 export type RunLogShow = (typeof SHOWS)[number];
 
 const outcomeOf = ({ runs, handledBy }: RunLogEntry): Outcome => {
   if (runs.some((r) => r.error)) return 'failed';
   if (handledBy === 'limited') return 'unanswered';
   if (handledBy === 'off' || handledBy === 'paused') return 'manual';
-  return runs.length > 0 || handledBy === 'welcome' ? 'replied' : 'unanswered';
+  return runs.length > 0 || handledBy === 'welcome' || handledBy === 'passed' ? 'replied' : 'unanswered';
 };
 const LOOK = {
   replied: { icon: CircleCheck, className: 'text-success' },
@@ -72,10 +72,9 @@ export function RunLog({
     /：自动回复$|: auto reply$/.test(name) ? t('usual') : (/(?:：关键词|: keyword )[「"](.*)[」"]$/.exec(name)?.[1] ?? name);
   /** 机器人停着时来的，主人回过或说不用回了就算处理好了 */
   const isLeft = ({ peer }: RunLogEntry) => Boolean(peer && waiting.includes(`${peer.type}:${peer.id}`));
-  const list = entries?.filter((entry) => {
-    const outcome = outcomeOf(entry);
-    return show === 'all' || outcome === show || (show === 'unanswered' && outcome === 'manual' && isLeft(entry));
-  });
+  /** 每个在等的会话只列最近一条，和“会话”里的数字一致 */
+  const latest = new Set(waiting.map((key) => entries?.find(({ peer }) => peer && `${peer.type}:${peer.id}` === key)));
+  const list = entries?.filter((entry) => show === 'all' || (show === 'waiting' ? latest.has(entry) : outcomeOf(entry) === show));
 
   return (
     <Card className="gap-0 p-0">

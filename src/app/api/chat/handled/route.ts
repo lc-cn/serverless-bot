@@ -18,8 +18,9 @@ export async function PUT(request: NextRequest) {
   const { error, bot } = await apiRequireBotAccess(parsed.data.bot_id, 'write');
   if (error) return error;
   const peer = { peerType: parsed.data.peer_type, peerId: parsed.data.peer_id };
-  await markHandled(bot!.id, peer);
   await resumeChat(bot!.id, peer);
   await forgetCalled(bot!.id, peer);
+  // 还没执行数据库迁移时没有这张表，不影响机器人接着回
+  await markHandled(bot!.id, peer).catch((e) => console.warn('[Chat] mark handled failed', e));
   return NextResponse.json({ success: true });
 }

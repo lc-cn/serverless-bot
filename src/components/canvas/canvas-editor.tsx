@@ -347,7 +347,7 @@ function Editor({
     change(arrange({ nodes, links: next }));
     settle();
     // 手机上编辑框盖住了列表，说一声换到了哪里
-    if (phone) toast.success(t(by < 0 ? 'movedUp' : 'movedDown', { name: t(`kind.${(nodes.find((n) => n.id === other)!.data as { kind: StepKind }).kind}.label`) }), { duration: 2000 });
+    if (phone) toast.success(t(by < 0 ? 'movedUp' : 'movedDown'), { duration: 2000 });
   };
   /** 拖着的这一步盖住了哪条线 */
   const under = (id: string): CanvasLink | undefined => {
@@ -426,8 +426,8 @@ function Editor({
     if (hit) return insert(hit.from, hit.out, kind);
     // 放在还空着的出口旁边，就接在那里
     const open = [...(canvas.current?.querySelectorAll<HTMLElement>('[data-out]') ?? [])].find((x) => {
-      const r = x.getBoundingClientRect();
-      return e.clientX > r.left - 24 && e.clientX < r.right + 24 && e.clientY > r.top - 24 && e.clientY < r.bottom + 24;
+      const r = x.querySelector('button')?.getBoundingClientRect();
+      return r && e.clientX > r.left - 48 && e.clientX < r.right + 48 && e.clientY > r.top - 48 && e.clientY < r.bottom + 48;
     });
     if (open) {
       const [from, out] = open.dataset.out!.split(' ');

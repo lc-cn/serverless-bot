@@ -352,6 +352,7 @@ export class FlowProcessor {
             userPrompt:
               '${event.type === "message" ? event.rawContent : event.type === "request" ? (event.comment || "") : String(event.subType || "")}',
             saveAs: 'llmReply',
+            askOwner: reply,
           },
         },
         ...(reply

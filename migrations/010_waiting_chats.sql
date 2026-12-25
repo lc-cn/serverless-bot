@@ -8,3 +8,6 @@ CREATE TABLE IF NOT EXISTS waiting_chats (
   PRIMARY KEY (bot_id, peer_type, peer_id),
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
 );
+
+-- 会话列表按会话取最近一条，只读索引就够
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(bot_id, platform, peer_type, peer_id, created_at, role);

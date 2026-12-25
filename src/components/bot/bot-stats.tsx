@@ -107,7 +107,7 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
   );
 }
 
-export function BotStats({ botId }: { botId: string }) {
+export function BotStats({ botId, waiting }: { botId: string; /** 现在有几个会话在等主人回 */ waiting: number }) {
   const t = useTranslations('BotStats');
   const format = useFormatter();
   const [range, setRange] = useState<(typeof RANGES)[number]>('1');
@@ -158,7 +158,7 @@ export function BotStats({ botId }: { botId: string }) {
           <StatGrid label={rangeName(loaded.days)}>
             <StatCard label={t('received')} value={format.number(received)} sub={t('fromPeople', { count: format.number(stats.chatters.active) })} />
             <StatCard label={t('replied')} value={format.number(replied)} sub={sum('ai') > 0 ? `${share(replied)} · ${t('ai', { count: format.number(sum('ai')) })}` : share(replied)} />
-            <StatCard label={t('unanswered')} value={format.number(Math.max(0, received - replied - sum('failed')))} sub={t(received - replied - sum('failed') > 0 ? 'unansweredHint' : 'noneMissed')} />
+            <StatCard label={t('waiting')} value={format.number(waiting)} sub={t(waiting ? 'waitingHint' : 'noneMissed')} />
             <StatCard label={t('failed')} value={format.number(sum('failed'))} sub={t(sum('failed') ? 'failedHint' : 'noneFailed')} tone="danger" />
           </StatGrid>
           {loaded.days > 1 ? (

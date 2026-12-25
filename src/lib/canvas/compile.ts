@@ -56,16 +56,16 @@ function stepsOf({ data: d }: CanvasNode, index: number, event: 'message' | 'joi
     }
     case 'ai':
       return [
-        { type: 'llm_agent', config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: ASK[event], saveAs: saved } },
+        { type: 'llm_agent', config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: ASK[event], saveAs: saved, ...(event === 'message' ? { askOwner: true } : {}) } },
         ...sendVariable(saved),
       ];
     case 'notify':
-      return [{ type: 'send_message', config: { content: fillNote(d.text), target: { type: d.to.type, id: d.to.id.trim() } } }];
+      return [{ type: 'send_message', config: { content: fillNote(d.text), target: { type: d.to.type, id: d.to.id.trim() }, ...(event === 'message' ? { aboutSender: true } : {}) } }];
     case 'human':
       return [
         {
           type: 'ask_human',
-          config: d.to.id.trim() ? { content: `🔔 ${WHO}: ${SAID}`, target: { type: d.to.type, id: d.to.id.trim() } } : {},
+          config: d.to.id.trim() ? { content: `🔔 ${WHO}: ${SAID}`, target: { type: d.to.type, id: d.to.id.trim() }, aboutSender: true } : {},
         },
       ];
     case 'fetch': {

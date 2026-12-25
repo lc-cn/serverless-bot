@@ -1,0 +1,86 @@
+import type { Bot } from '@/core/bot';
+import { getBotSettings, getChatPausedUntil, PAUSE_AFTER_MANUAL_REPLY_MS, pauseChat, type ChatPeer } from '@/lib/bots/bot-settings';
+import { getKvRedis } from '@/lib/data-layer';
+import { getPublicAppUrl } from '@/lib/runtime/public-url';
+import type { Message, MessageEvent, SendResult, SendTarget } from '@/types';
+import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
+import { peerOfTarget, recordBotMessage, withHistory } from './record-history';
+import { clearWaiting } from './waiting';
+
+/** 在聊天软件里引用一条提醒回复，就发给提醒里说话的那个人；记这么久 */
+const KEEP_SEC = 7 * 24 * 60 * 60;
+type About = ChatPeer & { name: string };
+const keyOf = (botId: string, chat: ChatPeer, messageId: string) => `bots:notice:${botId}:${chat.peerType}:${chat.peerId}:${messageId}`;
+
+/** 能知道引用了哪条消息的平台 */
+const canQuote = (platform: string) => platform === 'telegram';
+
+/** 提醒发出以后，记住说的是谁 */
+export async function rememberNotice(bot: Bot, to: SendTarget, sent: SendResult, about: About): Promise<void> {
+  const chat = peerOfTarget(to);
+  if (!canQuote(bot.platform) || !chat || !sent.success || !sent.messageId) return;
+  // 自己试的时候，通知的人和说话的人是同一个
+  if (chat.peerType === about.peerType && chat.peerId === about.peerId) return;
+  await getKvRedis()
+    .set(keyOf(bot.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC })
+    .catch((e) => console.warn('[Chat] remember notice failed', e));
+}
+
+/** 提醒末尾说明在哪里回：直接在这个聊天里说话，对方是看不到的 */
+export async function howToAnswer(bot: Bot, peer: ChatPeer, said: string): Promise<string> {
+  const settings = await getBotSettings(bot.id).catch(() => null);
+  const zh = /\p{Script=Han}/u.test(settings?.failureReply || said);
+  const base = getPublicAppUrl();
+  const url = base && `${base}/${zh ? 'zh-CN' : 'en'}/adapter/${bot.platform}/${bot.id}?tab=chat&with=${encodeURIComponent(`${peer.peerType}:${peer.peerId}`)}`;
+  if (canQuote(bot.platform)) {
+    return zh ? `\n\n引用这条消息回复，就会发给对方。${url ? `也可以打开：${url}` : ''}` : `\n\nReply to this message and it goes to them.${url ? ` Or open: ${url}` : ''}`;
+  }
+  return url ? `\n\n${zh ? '在这里回复' : 'Answer here'}：${url}` : '';
+}
+
+/** 以主人的身份发给对方：记进会话、不再算等着，机器人在私聊里先停一会儿，避免两边同时答 */
+export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promise<SendResult & { pausedUntil: number | null }> {
+  const target: SendTarget = peer.peerType === 'group' ? { type: 'group', groupId: peer.peerId } : { type: 'private', userId: peer.peerId };
+  const content: Message = [{ type: 'text', data: { text } }];
+  const result = await bot.sendMessage(target, content);
+  if (!result.success) return { ...result, pausedUntil: null };
+  await recordBotMessage(bot, peer, content, true);
+  await clearWaiting(bot.id, peer);
+  return { ...result, pausedUntil: await holdAutoReply(bot.id, peer) };
+}
+
+/** 群里还有别人，不自动停 */
+async function holdAutoReply(botId: string, peer: ChatPeer): Promise<number | null> {
+  try {
+    const current = await getChatPausedUntil(botId, peer);
+    const until = Date.now() + PAUSE_AFTER_MANUAL_REPLY_MS;
+    if (peer.peerType === 'group' || (current && current > until)) return current;
+    await pauseChat(botId, peer, until);
+    return until;
+  } catch (e) {
+    console.warn('[Chat] pause auto reply failed', e);
+    return null;
+  }
+}
+
+/** 引用了一条提醒：把这句话发给对方，再告诉说话的人发到了没有。不是引用提醒时返回 false */
+export async function passAnswer(bot: Bot, event: MessageEvent): Promise<boolean> {
+  const quoted = event.content.find((seg) => seg.type === 'reply')?.data as { messageId?: string } | undefined;
+  const chat = resolveChatMemoryPeer(event);
+  if (!quoted?.messageId || !chat || !canQuote(bot.platform)) return false;
+  const saved = await getKvRedis()
+    .get<string | About>(keyOf(bot.id, chat, quoted.messageId))
+    .catch(() => null);
+  if (!saved) return false;
+  const about: About = typeof saved === 'string' ? JSON.parse(saved) : saved;
+  const text = messageTextFromMessageEvent(event).trim();
+  const zh = /\p{Script=Han}/u.test(text + about.name);
+  const sent = text ? await sendAsOwner(bot, about, text) : null;
+  const say = !sent
+    ? zh ? '只能转发文字，请到网页回复。' : 'Only text can be passed on. Please answer on the website.'
+    : sent.success
+      ? zh ? `已发给${about.name}` : `Sent to ${about.name}`
+      : zh ? `没有发出去：${sent.error ?? ''}` : `Not sent: ${sent.error ?? ''}`;
+  await withHistory(bot).reply(event, [{ type: 'text', data: { text: say } }]);
+  return true;
+}

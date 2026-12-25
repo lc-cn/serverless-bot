@@ -1139,6 +1139,12 @@ const revokedKey = (userId: string) => `auth:sessions-revoked:${userId}`;
 /** 与登录会话的最长有效期一致，之后旧会话自己会过期 */
 const REVOKED_KEEP_SEC = 30 * 24 * 60 * 60;
 
+/** 让这个人以前的登录都失效 */
+export async function revokeSessions(userId: string): Promise<void> {
+  // 留一秒，改完马上用新密码登录的不受影响
+  await getKvRedis().set(revokedKey(userId), Math.floor(Date.now() / 1000) - 1, { ex: REVOKED_KEEP_SEC });
+}
+
 /** 该时间（Unix 秒）及之前登录的会话已失效；0 表示没有 */
 export async function getSessionsRevokedAt(userId: string): Promise<number> {
   const accounts = await listOAuthAccountsForUser(userId);

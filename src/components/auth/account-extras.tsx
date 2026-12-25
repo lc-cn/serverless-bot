@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { signOut } from 'next-auth/react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDeveloperMode } from '@/components/layout/use-developer-mode';
@@ -15,6 +16,7 @@ import { PasswordInput } from './password-input';
 
 export function ChangePassword() {
   const t = useTranslations('Dashboard.profile');
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -30,7 +32,8 @@ export function ChangePassword() {
     setBusy(true);
     if (await sendJson('/api/account/password', 'PUT', { current, next }, t('passwordFailed'))) {
       toast.success(t('passwordChanged'));
-      close();
+      await signOut({ callbackUrl: `/${locale}/sign-in` });
+      return;
     }
     setBusy(false);
   };

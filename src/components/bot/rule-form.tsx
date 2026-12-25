@@ -145,10 +145,10 @@ export function RuleForm({
           required={where === 'all'}
           value={words}
           maxLength={1000}
-          placeholder={t('wordsPlaceholder')}
+          placeholder={t(kind === 'human' ? 'wordsPlaceholderHuman' : 'wordsPlaceholder')}
           onChange={(e) => setWords(e.target.value)}
         />
-        <p className="text-xs text-muted-foreground">{t(where === 'all' ? 'wordsHint' : 'wordsOptionalHint')}</p>
+        <p className="text-xs text-muted-foreground">{t(where !== 'all' ? 'wordsOptionalHint' : kind === 'human' ? 'wordsHintHuman' : 'wordsHint')}</p>
       </div>
       {!hasGroups(bot.platform) ? null : (
         <div className="space-y-2">
@@ -163,9 +163,10 @@ export function RuleForm({
         </div>
       )}
       <div className="space-y-4">
+        {human ? null : (
         <div className="space-y-2">
           <Label className="block">{t('thenLabel')}</Label>
-          {human ? null : (<Segmented
+          <Segmented
             label={t('thenLabel')}
             value={kind}
             onChange={setKind}
@@ -174,8 +175,9 @@ export function RuleForm({
               { value: 'ai', label: t('then.ai'), disabled: !options.canUseAi },
               ...(reply ? [] : [{ value: 'human' as const, label: t('then.human') }]),
             ]}
-          />)}
+          />
         </div>
+        )}
         <ReplyFields
           id="rule"
           kind={kind === 'human' ? 'text' : kind}

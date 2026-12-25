@@ -372,12 +372,12 @@
     "waitingHint": "Need your reply",
     "failed": "Failed replies",
     "waitingTitle": "Waiting for you",
-    "waitingMore": "{count} more in each bot's chats",
+    "waitingMore": "{count} more. Open a bot’s chats to see them",
     "byBot": "Bot: {text}",
     "byOwner": "Me: {text}",
     "reason": {
       "human": "Needs you",
-      "unsure": "Not sure",
+      "unsure": "Bot wasn’t sure",
       "failed": "Failed",
       "missed": "No answer",
       "new": "No answer"
@@ -1044,7 +1044,7 @@
       "passwordNext": "New password",
       "passwordRule": "At least 8 characters.",
       "passwordFailed": "Couldn’t change it. Please try again",
-      "passwordChanged": "Password changed. Use the new one next time you sign in",
+      "passwordChanged": "Password changed. All devices were signed out. Sign in with the new password",
       "cancel": "Cancel",
       "developer": "Developer mode",
       "developerHint": "Shows triggers, pipelines and other low-level pages in the sidebar. Most people don’t need it."
@@ -1559,14 +1559,14 @@
     "show": "Show",
     "shows": {
       "all": "All",
-      "unanswered": "Unanswered",
-      "failed": "Failed"
+      "failed": "Failed",
+      "waiting": "Waiting for you"
     },
     "loadFailed": "Could not load. Try again",
     "loading": "Loading",
     "emptyShow": {
-      "unanswered": "No missed messages",
-      "failed": "No recent failures"
+      "failed": "No recent failures",
+      "waiting": "Nobody is waiting"
     },
     "notice": "Notice",
     "someone": "Someone",
@@ -1699,13 +1699,14 @@
     "loading": "Loading",
     "fromPeople": "from {count, plural, one {# person} other {# people}}",
     "unanswered": "Bot didn’t reply",
-    "unansweredHint": "Includes chats you answered yourself",
     "failedHint": "See why below",
     "noneFailed": "All good",
     "today": "Today",
     "nobodyToday": "Nobody has written today.",
     "nobody": "Nobody wrote in this period.",
-    "noneMissed": "None"
+    "noneMissed": "Nobody right now",
+    "waiting": "Waiting for you",
+    "waitingHint": "Right now, see below"
   },
   "DeleteAccount": {
     "title": "Delete account",
@@ -1954,7 +1955,7 @@
     "shared": "This AI is also used elsewhere. Edit it on <link>its page</link>.",
     "noPermission": "Your account can’t change AI settings.",
     "needText": "Enter a reply",
-    "needModel": "Choose a model, or finish entering your key"
+    "needModel": "Enter your API key first, then pick a model"
   },
   "TryChat": {
     "title": "Try it",
@@ -2041,7 +2042,9 @@
       "stay": "You just get notified. The bot keeps answering follow-up questions.",
       "follow": "What they say next is forwarded too."
     },
-    "groupHint": "In groups it replies to these words without being mentioned."
+    "groupHint": "In groups it replies to these words without being mentioned.",
+    "wordsPlaceholderHuman": "e.g. real person, refund",
+    "wordsHintHuman": "Separate words with commas; any one calls you in."
   },
   "ReplyEditor": {
     "title": "How it usually answers",
@@ -2258,10 +2261,10 @@
     "templates": {
       "service": {
         "name": "Hand over to me",
-        "first": "I want a person",
-        "example": "OK, I’ve called someone. They’ll be right here.",
-        "words": "real person|talk to someone|human|refund|complaint",
-        "reply": "OK, I’ve called someone. They’ll be right here."
+        "first": "Can I talk to someone?",
+        "example": "OK, I’ve let the owner know. They’ll reply here soon.",
+        "words": "talk to someone|speak to someone|speak to somebody|real person|to a person|want a person|refund|complaint",
+        "reply": "OK, I’ve let the owner know. They’ll reply here soon."
       },
       "faq": {
         "name": "Answer common questions",
@@ -2327,8 +2330,8 @@
     "asUsual": "No next step: usual answer",
     "noLinkLoop": "That would make a loop. Remove the line going the other way first.",
     "noLinkStart": "Nothing can come before the start",
-    "moveBack": "Move back",
-    "moveOn": "Move on",
+    "moveBack": "Move earlier",
+    "moveOn": "Move later",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "comma": ", ",
@@ -2336,15 +2339,15 @@
     "takesAll": "It’s on, and now answers every message",
     "takesAllHint": "Your usual answer is no longer used. To keep it, add words to the first step or leave “Not mentioned” empty.",
     "savedLoose": "Saved",
-    "movedUp": "Moved before “{name}”",
-    "movedDown": "Moved after “{name}”",
+    "movedUp": "Moved one step earlier",
+    "movedDown": "Moved one step later",
     "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
     "named": "Auto reply for {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused. Messages wait for you, and scheduled messages aren’t sent",
+    "paused": "Paused: no replies, no notifications to you and no scheduled messages. Chats wait under “Waiting for you”",
     "resumed": "Auto reply is back on",
     "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
@@ -2406,7 +2409,7 @@
     },
     "deleteConfirm": "“{name}” cannot be restored after deletion. Delete it?",
     "next": ", then ",
-    "human": "Calls you in after replying “{text}”",
+    "human": "Calls you in (shown on this website only) after replying “{text}”",
     "humanSends": "Calls you in and tells {name}, after replying “{text}”",
     "examples": "These are examples and aren’t active yet. Pick one to adapt it.",
     "humanStays": "Forwards the message to {name} and replies “{text}”",
@@ -2450,13 +2453,13 @@
     "nobodyWaiting": "Nobody is waiting",
     "waitingFor": {
       "human": "Needs you",
-      "unsure": "Unsure",
+      "unsure": "Bot wasn’t sure",
       "failed": "Failed",
       "missed": "No answer",
       "new": "No answer"
     },
     "waitingWhy": {
-      "human": "They asked for you. Hand back when you’re done.",
+      "human": "They asked for you.",
       "unsure": "The bot couldn’t answer one of their questions.",
       "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
       "missed": "They wrote while the bot was stopped. Nobody has answered.",
@@ -2468,7 +2471,8 @@
     "unansweredHint": "The bot won’t go back to it, so it stays under Waiting. You can reply to {name} now.",
     "handledResumed": "Done. The bot will answer from now on",
     "mineSaid": "Me: {text}",
-    "botSaid": "Bot: {text}"
+    "botSaid": "Bot: {text}",
+    "handledAndResume": "No reply needed, hand back"
   },
   "NotFoundPage": {
     "title": "Page not found",

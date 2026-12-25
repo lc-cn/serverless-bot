@@ -190,7 +190,7 @@ function Conversation({
           <span>{t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
             <Check aria-hidden />
-            {t('handled')}
+            {t(mine ? 'handledAndResume' : 'handled')}
           </Button>
         </div>
       ) : null}

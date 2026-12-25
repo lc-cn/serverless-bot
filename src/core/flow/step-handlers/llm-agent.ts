@@ -101,6 +101,8 @@ export async function executeLlmAgent(
     modelId?: string;
     systemPrompt?: string;
     userPrompt?: string;
+    /** 回答会直接发给对方：答不上来或对方要找真人时，交给主人 */
+    askOwner?: boolean;
     saveAs?: string;
     saveRawAs?: string;
     temperature?: number;
@@ -375,7 +377,7 @@ export async function executeLlmAgent(
       console.warn('[llm_agent] load knowledge failed', e);
       return '';
     });
-    marked = !jsonMode && Boolean(knowledge || systemContent.trim());
+    marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
     if (knowledge || marked) {
       const content = [systemContent.trim() && systemContent, knowledge, marked && UNANSWERED_PROMPT]
         .filter(Boolean)
