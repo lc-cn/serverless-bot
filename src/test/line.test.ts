@@ -114,6 +114,8 @@ it('token 不对时不接入；接入时取名并自动填好接收地址', asyn
   const bad = await add({ channelSecret: 'sec', accessToken: 'bad' });
   expect(bad).toMatchObject({ status: 400, body: { error: expect.stringContaining('LINE 不认可') } });
 
+  expect((await add({ channelSecret: 'sec', accessToken: 'tok\u200b' })).status).toBe(400);
+
   calls = [];
   respond = () => undefined;
   const { status, body } = await add({ channelSecret: ' sec ', accessToken: 'tok' });
@@ -180,17 +182,22 @@ it('群里只回答 @ 它和引用它的话', async () => {
   expect(sent()).toHaveLength(1);
 });
 
+it('群里点了按钮也回答', async () => {
+  await push([event({ ...inGroup, type: 'postback', postback: { data: '营业时间' } })]);
+  expect(sent()).toHaveLength(1);
+});
+
 it('图片、长文字和按钮；一次最多 5 条，后面的主动发送', async () => {
   const { LineBot } = await import('@/adapters/line');
   const bot = new LineBot({ id: botId, platform: 'line', name: 'n', config: { accessToken: 'tok' } } as never);
-  const extras = [{ type: 'buttons' as const, data: { buttons: [{ text: '营业时间' }, { text: '官网', url: 'https://shop.test/' }] } }];
+  const extras = [{ type: 'buttons' as const, data: { buttons: [{ text: '营业时间' }, { text: '官网', url: 'https://shop.test/菜单' }] } }];
   const raw = says('x');
   const incoming = { type: 'message', subType: 'private', timestamp: Date.now(), sender: { userId: USER }, raw } as never;
   await bot.reply(incoming, [{ type: 'image', data: { url: 'https://bot.test/a.jpg' } }, { type: 'text', data: { text: '长'.repeat(20_001) } }, ...extras] as never);
   expect(sent().map(([path, ...m]) => [path, m.length])).toEqual([['/message/reply', 5], ['/message/push', 2]]);
   expect(calls[0].body.messages[0]).toEqual({ type: 'image', originalContentUrl: 'https://bot.test/a.jpg', previewImageUrl: 'https://bot.test/a.jpg' });
   expect(calls[1].body.messages[1].contents.body.contents.map((b: any) => b.action)).toEqual([
-    { type: 'message', label: '营业时间', text: '营业时间' },
-    { type: 'uri', label: '官网', uri: 'https://shop.test/' },
+    { type: 'postback', label: '营业时间', data: '营业时间', displayText: '营业时间' },
+    { type: 'uri', label: '官网', uri: 'https://shop.test/%E8%8F%9C%E5%8D%95' },
   ]);
 });

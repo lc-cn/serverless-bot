@@ -12,8 +12,8 @@ import type { LineEvent, LineMessage } from './types';
  * 文档: https://developers.line.biz/en/docs/messaging-api/
  */
 export class LineAdapter extends Adapter {
-  /** LINE 建议先响应再处理，免得后面的消息跟着等 */
-  readonly ackWithinMs = 0;
+  /** LINE 建议尽快响应，免得后面的消息跟着等；留一点时间，马上就出错的还能让它重发 */
+  readonly ackWithinMs = 1000;
 
   constructor() {
     super('line', 'LINE', 'LINE Messaging API 适配器', '🟢');

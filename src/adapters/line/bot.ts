@@ -92,7 +92,8 @@ export class LineBot extends Bot {
               style: 'secondary',
               height: 'sm',
               adjustMode: 'shrink-to-fit',
-              action: url ? { type: 'uri', label, uri: url } : { type: 'message', label, text: label },
+              // 用 postback：在群里点按钮算是对机器人说的，和随口说的话分得开。网址里的中文要转码，否则整条都发不出去
+              action: url ? { type: 'uri', label, uri: new URL(url).href } : { type: 'postback', label, data: label, displayText: label },
             })),
           },
         },

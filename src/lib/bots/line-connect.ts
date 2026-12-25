@@ -7,6 +7,8 @@ import type { BotConfig } from '@/types';
 export async function prepareLine(bot: BotConfig, checkToken = true): Promise<'tooManyRequests' | 'lineTokenInvalid' | null> {
   for (const key of ['channelSecret', 'accessToken']) bot.config[key] = String(bot.config[key] ?? '').trim();
   if (!checkToken || !bot.config.accessToken) return null;
+  // 混进了看不见的字符或中文时请求发不出去
+  if (!/^[\x21-\x7e]+$/.test(String(bot.config.accessToken))) return 'lineTokenInvalid';
   if (!(await allowBotAction(bot.ownerId || 'global'))) return 'tooManyRequests';
   try {
     bot.name ||= (await new LineBot(bot).getInfo()).displayName;

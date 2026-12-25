@@ -2018,8 +2018,10 @@
     "paste": "Paste them here",
     "after": {
       "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
-      "other": "One more step after this: copy an address back to the platform. The next page walks you through it."
-    }
+      "other": "One more step after this: copy an address back to the platform. The next page walks you through it.",
+      "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages."
+    },
+    "nameFromPlatform": "Leave empty to use its name on {platform}"
   },
   "DeleteBot": {
     "title": "Delete bot",
@@ -2866,7 +2868,8 @@
       "errors": "Stopped because several in a row failed. Check the reason, fix it, then continue.",
       "limited": "Stopped because the platform kept limiting messages. Continue later.",
       "botOff": "Stopped because the bot was turned off.",
-      "incomplete": "Interrupted before it started. Nothing was sent. Please send it again."
+      "incomplete": "Interrupted before it started. Nothing was sent. Please send it again.",
+      "quota": "Stopped because this month’s messages on the platform are used up. Upgrade the plan or wait until next month, then continue."
     },
     "whyBlocked": {
       "contact": "They stopped or blocked the bot",
