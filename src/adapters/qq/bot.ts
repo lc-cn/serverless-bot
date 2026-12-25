@@ -6,8 +6,10 @@ import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
+import { asMarkdown, keyboardOf } from './keyboard';
 import {
   Message,
+  MessageSegment,
   SendResult,
   SendTarget,
   User,
@@ -21,6 +23,7 @@ interface QQMessageData {
   id?: string;
   author?: { user_openid?: string };
   group_openid?: string;
+  user_openid?: string;
   guild_id?: string;
   channel_id?: string;
 }
@@ -39,6 +42,8 @@ interface ReplyAddress {
 // 平台只允许在这段时间内回复一条消息，过后算主动推送
 const REPLY_MS = 60 * 60 * 1000;
 const CHANNEL_REPLY_MS = 5 * 60 * 1000;
+/** 平台最多允许禁言 30 天 */
+const MAX_MUTE_SEC = 30 * 24 * 60 * 60;
 const LAST_MESSAGE_SEC = 7 * 24 * 60 * 60;
 
 export const lastMessageKey = (botId: string, group: boolean, peerId: string) =>
@@ -52,6 +57,12 @@ function replyAddress(event: BotEvent): ReplyAddress | null {
     const at = { eventId, at: event.timestamp, v2: true };
     if (t === 'FRIEND_ADD') return { ...at, path: `/v2/users/${event.sender.userId}/messages` };
     if (t === 'GROUP_ADD_ROBOT') return { ...at, path: `/v2/groups/${event.groupId}/messages` };
+  }
+  if (t === 'INTERACTION_CREATE' && event.type === 'message' && eventId) {
+    const at = { eventId, at: event.timestamp };
+    if (d?.group_openid) return { ...at, path: `/v2/groups/${d.group_openid}/messages`, v2: true };
+    if (d?.user_openid) return { ...at, path: `/v2/users/${d.user_openid}/messages`, v2: true };
+    return d?.channel_id ? { ...at, path: `/channels/${d.channel_id}/messages`, v2: false } : null;
   }
   if (event.type !== 'message' || !t || !d?.id) return null;
   const base = { id: d.id, at: event.timestamp };
@@ -91,8 +102,15 @@ function splitContent(content: string): string[] {
   return parts;
 }
 
-/** QQ 明确不收；超时这类说不准的可能已经发出去了 */
-const isRefused = (error: unknown) => /QQ API error: 4/.test(String(error));
+/** 原消息已经过期，或回复它的次数用完了 */
+const REPLY_USED_UP = /QQ API error: 4\d\d [^]*\b(?:304103|40034005|40034024|40034025|40034026|40034128)\b/;
+/** 发得太快、对方不收或不是好友，换一种写法也发不出去 */
+const HOPELESS = /QQ API error: 429|\b(?:40034100|40054004|40054013)\b/;
+/** QQ 不收这种写法，没有发出去；超时的可能已经发出去了，不能再发 */
+const refused = (error: unknown) => /QQ API error: 4/.test(String(error)) && !HOPELESS.test(String(error));
+
+/** 上传文件时的类型编号 */
+const FILE_TYPES: Partial<Record<MessageSegment['type'], number>> = { image: 1, video: 2, audio: 3, file: 4 };
 
 function nextMsgSeq(): number {
   return Math.floor(Math.random() * 1_000_000) + 1;
@@ -105,7 +123,7 @@ function nextMsgSeq(): number {
 export class QQBot extends Bot {
   private appId: string;
   private appSecret: string;
-  private apiBase: string = 'https://api.sgroup.qq.com';
+  private apiBase: string = 'https://api.bot.qq.com';
   private tokenEndpoint: string = 'https://bots.qq.com/app/getAppAccessToken';
 
   // Access Token 缓存
@@ -185,19 +203,19 @@ export class QQBot extends Bot {
     }
   }
 
-  private toContent(message: Message): string {
+  /** markdown：@ 人的写法和普通文字不一样 */
+  private toContent(message: Message, markdown = false): string {
     let content = '';
     for (const segment of message) {
       if (segment.type === 'text') {
-        content += segment.data.text;
+        // 客人的名字或 AI 的回答里带着这个标签时，不能真的 @ 所有人
+        const text = String(segment.data.text).replace(/<(?=\s*qqbot-at-everyone)|@(?=everyone\b)/gi, '$&\u200B');
+        content += markdown ? asMarkdown(text) : text;
       } else if (segment.type === 'at') {
-        // QQ @格式
-        content += `<@${segment.data.userId}>`;
+        content += markdown ? `<qqbot-at-user id="${segment.data.userId}" />` : `<@${segment.data.userId}>`;
       }
     }
-    // QQ 的按钮要单独申请，先写成可以照着回复的几个词。没有登记的网址 QQ 会拒绝整条消息，不写
-    const words = extrasOf(message).buttons.filter((b) => !b.url).map((b) => `「${b.text}」`);
-    return [content, words.length ? `可以回复：${words.join('、')}` : ''].filter(Boolean).join('\n\n');
+    return content;
   }
 
   /**
@@ -210,6 +228,7 @@ export class QQBot extends Bot {
 
   /** 记下每个会话最近一条消息，之后在控制台人工回复时要用 */
   async noteIncoming(event: BotEvent): Promise<void> {
+    await this.answerClick(event);
     const to = replyAddress(event);
     const peer = resolveChatMemoryPeer(event);
     if (!to || !peer) return;
@@ -219,55 +238,123 @@ export class QQBot extends Bot {
     if (!last || last.at <= to.at) await getKvRedis().set(key, to, { ex: LAST_MESSAGE_SEC });
   }
 
-  /** 单聊和群聊先把图片交给 QQ，换一个编号；频道直接带上网址 */
-  private async imageBody(path: string, v2: boolean, url: string): Promise<Record<string, unknown>> {
-    if (!v2) return { image: url };
-    const { file_info } = await this.callApi<{ file_info: string }>('POST', path.replace(/\/messages$/, '/files'), { file_type: 1, url, srv_send_msg: false });
+  /** 单聊和群聊先把图片、视频、语音、文件交给 QQ，换一个编号；频道只能发图片，直接带上网址 */
+  private async mediaBody(path: string, v2: boolean, { type, data }: MessageSegment): Promise<Record<string, unknown>> {
+    if (!v2) {
+      if (type !== 'image') throw new Error('QQ 频道只能发图片');
+      return { image: data.url };
+    }
+    const { file_info } = await this.callApi<{ file_info: string }>('POST', path.replace(/\/messages$/, '/files'), {
+      file_type: FILE_TYPES[type],
+      url: data.url,
+      srv_send_msg: false,
+      ...(type === 'file' && data.file_name ? { file_name: data.file_name } : {}),
+    });
     return { msg_type: 7, media: { file_info } };
+  }
+
+  /** 从好到差的几种发法：带全部按钮、去掉打开网页的按钮（网址可能没登记）、把按钮写成文字 */
+  private waysToSend(path: string, v2: boolean, message: Message, last: string): Record<string, unknown>[] {
+    const { buttons } = extrasOf(message);
+    const says = buttons.filter((b) => !b.url);
+    const words = says.length ? `可以回复：${says.map((b) => `「${b.text}」`).join('、')}` : '';
+    const plain = [last, words].filter(Boolean).join('\n\n');
+    const ways = v2 ? [buttons, ...(says.length < buttons.length ? [says] : [])].filter((x) => x.length) : [];
+    return [
+      ...ways.map((list) => ({
+        msg_type: 2,
+        // 按钮上面一定要有内容
+        markdown: { content: (last === this.toContent(message) ? this.toContent(message, true) : asMarkdown(last)) || '👇' },
+        keyboard: keyboardOf(list, path.startsWith('/v2/groups/')),
+      })),
+      ...(plain ? [{ content: plain, ...(v2 ? { msg_type: 0 } : {}) }] : []),
+    ];
   }
 
   private async sendAsReply({ path, v2, id, eventId }: ReplyAddress, message: Message): Promise<SendResult> {
     const content = this.toContent(message);
-    const { image } = extrasOf(message);
-    if (!content && !image) return { success: false, error: '没有可发送的文字内容' };
+    const { buttons } = extrasOf(message);
+    const media = message.filter((x) => FILE_TYPES[x.type] && x.data.url && !x.data.quoted);
+    if (!content && !media.length && !buttons.length) return { success: false, error: '没有可发送的文字内容' };
+
+    let source: Record<string, unknown> = { msg_id: id, event_id: eventId };
+    const post = async (body: Record<string, unknown>): Promise<string | undefined> => {
+      // 同一条消息回复多次时序号不能重复
+      const send = () => this.callApi<{ id?: string }>('POST', path, { ...body, ...source, ...(v2 ? { msg_seq: nextMsgSeq() } : {}) });
+      const sent = await send().catch((error) => {
+        if (!v2 || !(source.msg_id || source.event_id) || !REPLY_USED_UP.test(String(error))) throw error;
+        // 不能再当回复发的，改成主动消息
+        source = {};
+        return send();
+      });
+      return sent?.id;
+    };
+    /** 换着发法试，直到有一种 QQ 肯收 */
+    const firstAccepted = async (ways: Record<string, unknown>[]): Promise<string | undefined> => {
+      for (const [i, way] of ways.entries()) {
+        try {
+          return await post(way);
+        } catch (error) {
+          if (!refused(error)) throw error;
+          if (i < ways.length - 1) continue;
+          // 最简单的写法也不收，多半是这条消息不能再回复了
+          if (!source.msg_id && !source.event_id) throw error;
+          source = {};
+          return post(way);
+        }
+      }
+    };
+
     try {
-      let picture: Record<string, unknown> | null = null;
-      if (image) {
-        picture = await this.imageBody(path, v2, image).catch((error) => {
-          // 图片没传上去时，文字照样要发到
-          if (!content) throw error;
+      const parts = splitContent(content);
+      const last = parts.pop() ?? '';
+      const ways = this.waysToSend(path, v2, message, last);
+      let messageId: string | undefined;
+      // 只有一张图片和一段文字时合成一条，其他情况每个文件单独发
+      const together = media.length === 1 && media[0].type === 'image' && !buttons.length && !parts.length;
+      const lost: MessageSegment[] = [];
+      for (const file of media) {
+        // 文件没传上去或 QQ 不收时，文字照样要发到
+        const body = await this.mediaBody(path, v2, file).catch((error) => {
+          if (!ways.length) throw error;
           return null;
         });
+        if (!body) {
+          if (file.type !== 'image') lost.push(file);
+          continue;
+        }
+        try {
+          messageId = await post({ ...body, ...(together && last ? { content: last } : {}) });
+          if (together) return { success: true, messageId };
+        } catch (error) {
+          if (!ways.length || (together && !refused(error))) throw error;
+          if (file.type !== 'image' && refused(error)) lost.push(file);
+        }
       }
-      let messageId: string | undefined;
-      for (const [i, part] of splitContent(content).entries()) {
-        const post = (extra: Record<string, unknown> | null, about: Record<string, unknown>) =>
-          this.callApi<{ id?: string }>('POST', path, {
-            ...(part ? { content: part } : {}),
-            ...about,
-            // 同一条消息回复多次时序号不能重复
-            ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
-            ...extra,
-          });
-        const send = (extra: Record<string, unknown> | null) =>
-          post(extra, { msg_id: id, event_id: eventId }).catch((error) => {
-            // 一条消息只能回复几次，用完了就当主动消息发
-            if (!(id || eventId) || !isRefused(error)) throw error;
-            return post(extra, {});
-          });
-        const result = await (i === 0 && picture
-          ? send(picture).catch((error) => {
-              // QQ 不收这张图片时只发文字；超时的可能已经发出去了，不再发
-              if (!part || !isRefused(error)) throw error;
-              return send(null);
-            })
-          : send(null));
-        messageId = result?.id;
-      }
+      // 收的人要知道少了东西
+      if (lost.length) parts.push(`（有 ${lost.length} 个文件没能发过来）`);
+      for (const part of parts) await post({ content: part, ...(v2 ? { msg_type: 0 } : {}) });
+      if (ways.length) messageId = await firstAccepted(ways);
       return { success: true, messageId };
     } catch (error) {
       return { success: false, error: String(error) };
     }
+  }
+
+  /** 应答按钮点击，否则按钮会一直显示加载中。只能应答一次，也有时限，所以在运行流程之前做 */
+  private async answerClick(event: BotEvent): Promise<void> {
+    const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
+    if (t !== 'INTERACTION_CREATE' || !d?.id) return;
+    await this.callApi('PUT', `/interactions/${d.id}`, { code: 0 }).catch(() => {});
+  }
+
+  /** 单聊里显示“对方正在输入”，最长 60 秒，回复发出后自动消失 */
+  startTyping(event: BotEvent): () => void {
+    const to = replyAddress(event);
+    if (to?.id && to.path.startsWith('/v2/users/')) {
+      void this.callApi('POST', to.path, { msg_type: 6, input_notify: { input_type: 1, input_second: 60 }, msg_id: to.id, msg_seq: nextMsgSeq() }).catch(() => {});
+    }
+    return () => {};
   }
 
   /**
@@ -368,6 +455,20 @@ export class QQBot extends Bot {
   async isAddressed(event: BotEvent): Promise<boolean> {
     const { t, d } = (event.raw ?? {}) as { t?: string; d?: { mentions?: { is_you?: boolean }[] } };
     return t !== 'GROUP_MESSAGE_CREATE' || Boolean(d?.mentions?.some((m) => m.is_you));
+  }
+
+  /** 禁言一段时间，0 秒是解除。机器人要是群管理员，管不了群主和别的管理员 */
+  async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    if (!Number.isFinite(seconds)) return false;
+    const until = new Date(Date.now() + Math.min(seconds, MAX_MUTE_SEC) * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+    return this.succeeds('POST', `/v2/groups/${groupId}/restrict_chat_setting`, {
+      members: [{ op: seconds > 0 ? 'add' : 'del', member_openid: userId, mute_expire_at: seconds > 0 ? until : '' }],
+    });
+  }
+
+  /** 移出群。群主要给机器人打开“移除群成员” */
+  async removeMember(groupId: string, userId: string): Promise<boolean> {
+    return this.succeeds('POST', `/v2/groups/${groupId}/batch_remove_members`, { member_openids: [userId] });
   }
 
   private succeeds(method: string, path: string, body?: unknown): Promise<boolean> {

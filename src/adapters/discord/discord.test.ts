@@ -186,6 +186,9 @@ describe('管理服务器', () => {
     ]);
     expect(Date.parse(calls[3].body.communication_disabled_until)).toBeGreaterThan(Date.now() + 50_000);
     expect(calls[4].body.communication_disabled_until).toBeNull();
+    expect(await b.removeMember('200', '1')).toBe(true);
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', path: '/guilds/100/members/1' });
+    expect(await b.removeMember('200', '../x')).toBe(false);
     await expect(b.setMemberRole('200', '../x', '3')).rejects.toThrow('成员编号');
     expect(await b.recallMessage('5')).toBe(false);
     await b.sendMessage({ type: 'group', groupId: '200' }, [{ type: 'text', data: { text: 'a' } }]);

@@ -24,7 +24,11 @@ AI answers work on unverified accounts too. Answers ready within 14 seconds go s
 
 1. Create a bot on the QQ Open Platform. Paste its AppID and AppSecret here and choose “Connect”.
 2. Copy the address on the bot page into the callback address in the platform’s development settings.
-3. Under event subscriptions, select private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE). Without them the bot receives nothing.
+3. Under event subscriptions, select the events. If unsure, select them all. Private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE) are required, or the bot receives nothing. The welcome message needs FRIEND_ADD.
+
+In groups the bot only receives messages that mention it. To let it hear everything, select GROUP_MESSAGE_CREATE, then ask the group owner to open the bot in the member list in QQ on a phone and allow it to receive all messages. To accept join requests, delete messages or mute people, the bot has to be a group admin. To remove people, the owner has to turn on “移除群成员” (remove members).
+
+Bots of individual developers can only join groups where the developer is the owner or an admin. Letting anyone add the bot needs a verified business account.
 
 ### LINE
 

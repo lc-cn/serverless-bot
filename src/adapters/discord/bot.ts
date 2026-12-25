@@ -302,7 +302,7 @@ export class DiscordBot extends Bot {
   }
 
   // ==================== 管理服务器：流程里用「调用机器人方法」 ====================
-  // 第一个参数填频道或服务器的编号都可以。做不到时抛错，运行记录里能看到 Discord 说的原因
+  // 第一个参数填频道或服务器的编号都可以
 
   /** 给人加上或去掉身份组 */
   async setMemberRole(groupId: string, userId: string, roleId: string, on = true): Promise<void> {
@@ -310,18 +310,27 @@ export class DiscordBot extends Bot {
     await this.callApi(on ? 'PUT' : 'DELETE', `/guilds/${guild}/members/${snowflake(userId, '成员编号')}/roles/${snowflake(roleId, '身份组')}`);
   }
 
-  /** 禁言这么多秒；0 表示解除 */
-  async muteMember(groupId: string, userId: string, seconds: number): Promise<void> {
-    const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
-    const time = Number(seconds);
-    if (!Number.isFinite(time) || time < 0) throw new Error('禁言时长不对');
-    const until = time ? new Date(Date.now() + Math.min(time, MAX_MUTE_SEC) * 1000 - 1000).toISOString() : null;
-    await this.callApi('PATCH', `/guilds/${guild}/members/${snowflake(userId, '成员编号')}`, { communication_disabled_until: until });
+  /** 改动一个成员。和别的平台一样，办不到时返回 false，原因在 callApi 里记下 */
+  private async changeMember(method: string, groupId: string, userId: string, body?: object): Promise<boolean> {
+    try {
+      const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
+      await this.callApi(method, `/guilds/${guild}/members/${snowflake(userId, '成员编号')}`, body);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  async kickMember(groupId: string, userId: string): Promise<void> {
-    const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
-    await this.callApi('DELETE', `/guilds/${guild}/members/${snowflake(userId, '成员编号')}`);
+  /** 禁言这么多秒；0 表示解除 */
+  async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    const time = Number(seconds);
+    if (!Number.isFinite(time) || time < 0) return false;
+    const until = time ? new Date(Date.now() + Math.min(time, MAX_MUTE_SEC) * 1000 - 1000).toISOString() : null;
+    return this.changeMember('PATCH', groupId, userId, { communication_disabled_until: until });
+  }
+
+  async removeMember(groupId: string, userId: string): Promise<boolean> {
+    return this.changeMember('DELETE', groupId, userId);
   }
 
   /** 开一个讨论串，返回它的编号，可以当成频道往里发。messageId：从这条消息开始 */

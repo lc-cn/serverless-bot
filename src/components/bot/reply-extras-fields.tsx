@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { canLinkButtons, canSendExtras } from '@/lib/bots/platform-abilities';
+import { canSendExtras } from '@/lib/bots/platform-abilities';
 import { imagePath, MAX_BUTTONS, MAX_BUTTON_TEXT, type ReplyButton, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { uploadReplyImage } from '@/lib/http/upload-image';
 import { cn } from '@/lib/shared/utils';
@@ -111,17 +111,15 @@ export function ReplyExtrasFields({
                     placeholder={i === 0 ? t('buttonPlaceholder') : undefined}
                     onChange={(e) => setButton(i, { text: e.target.value })}
                   />
-                  {canLinkButtons(bot.platform) || button.url !== undefined ? (
-                    <Select value={button.url === undefined ? 'say' : 'open'} disabled={disabled} onValueChange={(x) => setButton(i, { url: x === 'open' ? '' : undefined })}>
-                      <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label={t('onClick', { n: i + 1 })}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="say">{t('say')}</SelectItem>
-                        <SelectItem value="open">{t('open')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  ) : null}
+                  <Select value={button.url === undefined ? 'say' : 'open'} disabled={disabled} onValueChange={(x) => setButton(i, { url: x === 'open' ? '' : undefined })}>
+                    <SelectTrigger className="min-w-0 flex-1 basis-36" aria-label={t('onClick', { n: i + 1 })}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="say">{t('say')}</SelectItem>
+                      <SelectItem value="open">{t('open')}</SelectItem>
+                    </SelectContent>
+                  </Select>
                   {button.url === undefined ? null : (
                     <Input
                       type="url"

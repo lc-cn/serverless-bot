@@ -27,7 +27,9 @@ Platforms show them differently:
 | --- | --- | --- |
 | Telegram, LINE, Discord | Shown directly | Real buttons |
 | WeChat | Shown directly with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap |
-| QQ | Shown directly | Written as “可以回复：「…」” (“You can reply: …”). Web pages can’t be opened |
+| QQ | Shown directly | Real buttons in private and group chats, showing up to 10 characters. In channels, written as “可以回复：「…」” (“You can reply: …”) |
+
+In QQ groups, a tap fills in the message and the person sends it. Buttons that open a web page need the address registered on the QQ Open Platform; otherwise only the other buttons may appear.
 
 Pictures are made smaller automatically, so photos from a phone are fine. Chat platforms have to fetch the picture, so anyone with its address can open it. Don’t use private pictures. Each bot holds up to 30, and unused ones are cleared first when it is full.
 
@@ -98,10 +100,10 @@ You can describe its role, its tone and what it must not answer. For example:
 
 In “Settings”:
 
-- **Welcome message**: sent when someone first opens the Telegram chat, adds you on LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
+- **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
-- **Stay quiet in groups**: for Telegram and LINE groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.
+- **Stay quiet in groups**: for Telegram and LINE groups, and QQ groups that let the bot receive all messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.
 
 ## When it takes several steps
 
