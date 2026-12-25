@@ -6,7 +6,7 @@
 
 - After you reply, the bot stays quiet in that chat for 1 hour so you don’t both answer. To keep it stopped, choose “I’ll reply” first, then “Hand back” when you’re done.
 - You can also choose “I’ll reply” first and take your time.
-- When you’re done, choose “Hand back to the bot”.
+- When you’re done, choose “Hand back to the bot”. If no answer is needed, choose “No reply needed” and the bot also resumes.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.

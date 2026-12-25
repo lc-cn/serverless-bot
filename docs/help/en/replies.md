@@ -21,7 +21,7 @@ When someone says “person” or “refund”, the bot can send one reply, then
 3. On Telegram and Discord you can also choose who gets their message. If you don’t see yourself, send the bot a message from your account and you’ll appear in the list.
 4. Choose what the bot does after that. “Stops for me” suits refunds and complaints. “Keeps replying” only forwards the message to you, which suits sign-ups and bookings.
 
-If it stops, the chat is marked “Needs you” under “My bots” and “Chats”. The bot starts again when you choose to hand it back, or after a day. In groups the chat is only marked, because other people are still talking.
+If it stops, the chat is marked “Needs you” under “My bots” and “Chats”. If you chose who to notify, what the person says next is forwarded too. The bot starts again when you choose to hand it back, or after a day. In groups the chat is only marked, because other people are still talking.
 
 ## Let the AI answer from your content
 
