@@ -65,9 +65,9 @@ function imageType(bytes: Buffer): LlmImage['mediaType'] | null {
 /** 超时就不等了，不管 openImage 里面用了什么时限 */
 function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    work.then(resolve, reject);
     if (signal.aborted) return reject(signal.reason);
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    work.then(resolve, reject);
   });
 }
 
@@ -111,6 +111,7 @@ function rememberKey(event: BotEvent): string | null {
 const sameImage = (a: ImageData) => (b: ImageData) => (a.file ?? a.url) === (b.file ?? b.url);
 
 /** 几张图同时到时，一张一张记，免得互相覆盖 */
+const PREVIOUS_WAIT_MS = 3_000;
 const remembering = new Map<string, Promise<void>>();
 
 /** 记下私聊里刚发来的图片（只记在哪里取），接着问的那句话要用 */
@@ -118,7 +119,10 @@ export async function rememberImages(event: BotEvent): Promise<void> {
   const images = imagesIn(event);
   const key = rememberKey(event);
   if (images.length === 0 || !key) return;
-  const work = (remembering.get(key) ?? Promise.resolve()).then(async () => {
+  const previous = remembering.get(key);
+  // 前一张卡住时不一直等
+  const ready = previous && Promise.race([previous, new Promise<void>((resolve) => setTimeout(resolve, PREVIOUS_WAIT_MS))]);
+  const work = (ready ?? Promise.resolve()).then(async () => {
     const before = (await getKvRedis().get<ImageData[]>(key)) ?? [];
     const others = before.filter((image) => !images.some(sameImage(image)));
     await getKvRedis().set(key, [...others, ...images].slice(-MAX_IMAGES), { ex: REMEMBER_SEC });
@@ -166,6 +170,11 @@ export async function loadImages(bot: Bot, event: BotEvent): Promise<AnswerImage
       if (item.own || own.length === 0) missed = true;
       console.warn('[Chat] load image failed', e instanceof Error ? e.message : e);
     }
+  }
+  // 这次发来的一张都没取到时，前面的也不给，免得模型把旧图当成新图来答
+  if (own.length > 0 && !loaded.some((l) => l.own)) {
+    free(MAX_BYTES);
+    return none;
   }
   // 按实际大小占用
   free(left);

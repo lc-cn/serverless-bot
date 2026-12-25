@@ -426,6 +426,11 @@ it('放不下时先保住最新的图', async () => {
   expect(await load([B])).toEqual({ urls: [B], earlier: 0, missed: false });
 });
 
+it('这次发来的图取不到时，不拿前面的图充数', async () => {
+  const { load } = await pictures([A], { [B]: 5 * 1024 * 1024 });
+  expect(await load([B])).toEqual({ urls: [], earlier: 0, missed: true });
+});
+
 it('公众号随响应回复时不排队等图片', async () => {
   const { lib, bot, event, load } = await pictures([], { [A]: 3 * 1024 * 1024 });
   const held = [await lib.loadImages(bot, event([A])), await lib.loadImages(bot, event([A]))];
