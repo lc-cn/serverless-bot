@@ -64,6 +64,7 @@
     "botSettingsChanged": "“Keep for” was changed in another window. Reload the page and try again",
     "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
     "webChatDomainOff": "Custom domains aren’t available here",
+    "webChatDomainBusy": "You’ve changed domains too many times today. Try again tomorrow",
     "webChatDomainInvalid": "That domain won’t work. Use a subdomain, such as chat.example.com",
     "canvas": {
       "invalid": "This flow is not valid. Reload the page and try again.",
@@ -3369,6 +3370,7 @@
       "issuing": "Getting a certificate, usually a few minutes",
       "ready": "Ready to use",
       "how": "Add this DNS record where you bought your domain:",
+      "slow": "The certificate isn’t ready yet. Make sure this record is still there, and that no CAA record on your domain limits who can issue certificates:",
       "type": "Type",
       "name": "Name",
       "value": "Points to",

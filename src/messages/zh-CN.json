@@ -64,6 +64,7 @@
     "botSettingsChanged": "保留多久在别的页面改过了，请刷新页面再改",
     "botSettingsInvalid": "设置没有保存：内容过长或格式不对",
     "webChatDomainOff": "还没有开放自定义域名",
+    "webChatDomainBusy": "今天换域名的次数太多了，请明天再试",
     "webChatDomainInvalid": "域名不对。请填子域名，例如 chat.example.com",
     "canvas": {
       "invalid": "流程内容不对，请刷新页面再试",
@@ -3369,6 +3370,7 @@
       "issuing": "正在办理证书，一般几分钟就好",
       "ready": "可以用了",
       "how": "到你买域名的地方，添加一条解析记录：",
+      "slow": "证书还没有办好。请确认这条解析还在，并且域名没有设置只允许别家机构发证书的 CAA 记录：",
       "type": "记录类型",
       "name": "域名",
       "value": "指向",

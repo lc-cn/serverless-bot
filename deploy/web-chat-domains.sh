@@ -2,6 +2,8 @@
 # 给网页聊天的自定义域名办证书，并写好 Nginx 配置。由 cron 每分钟运行一次，步骤见 docs/runbook/server.md
 # 只管自己的 $CONF 和名字以 web-chat- 开头的证书，不动其他站点。续期由 certbot 自带的定时任务负责
 set -euo pipefail
+# cron 给的 PATH 里没有 nginx
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 PORT=${PORT:-3100}
 ENV_FILE=${ENV_FILE:-/opt/serverless-bot/app.env}
@@ -20,9 +22,10 @@ flock -n 9 || exit 0
 secret=$(sed -n 's/^CRON_TICK_SECRET=//p' "$ENV_FILE" | tail -1)
 # 密钥走标准输入，不出现在进程列表里
 list=$(printf 'x-cron-tick-secret: %s\n' "$secret" | curl -fsS -m 20 -H @- "http://127.0.0.1:$PORT/api/internal/web-chat-domains")
+# 名字超过 46 个字符时 Nginx 默认不认，会连累其他域名，程序里也不收
 # 没收全就当没收到，免得把正在用的域名去掉
 [ "$(tail -n 1 <<<"$list")" = end ] || { echo "域名列表不完整" >&2; exit 1; }
-domains=$(sed '$d' <<<"$list" | grep -xE '[a-z0-9-]+(\.[a-z0-9-]+){2,}' || true)
+domains=$(sed '$d' <<<"$list" | grep -xE '[a-z0-9-]+(\.[a-z0-9-]+){2,}' | grep -xE '.{1,46}' || true)
 
 has_cert() { [ -s "$CERTS/web-chat-$1/fullchain.pem" ]; }
 
@@ -66,15 +69,13 @@ NGINX
   done
 }
 
-# 写好配置并重新加载；Nginx 不认就放回原来的，其他站点不受影响
+# 写好配置并重新加载；没有成功就放回原来的，下次再试，其他站点不受影响
 apply() {
   render >"$STATE/new.conf"
   cmp -s "$STATE/new.conf" "$CONF" && return 0
   if [ -e "$CONF" ]; then cp -p "$CONF" "$STATE/old.conf"; else : >"$STATE/old.conf"; fi
   cat "$STATE/new.conf" >"$CONF"
-  if nginx -t 2>"$STATE/nginx.log"; then
-    nginx -s reload
-  else
+  if ! { nginx -t && nginx -s reload; } 2>"$STATE/nginx.log"; then
     cat "$STATE/old.conf" >"$CONF"
     cat "$STATE/nginx.log" >&2
     return 1
@@ -83,8 +84,9 @@ apply() {
 
 apply
 
+# 顺序打乱，免得一直办不成的排在前面，后面的轮不上
 tried=0
-for d in $domains; do
+for d in $(shuf <<<"$domains"); do
   if has_cert "$d"; then rm -f "$STATE/failed-$d"; continue; fi
   [ -z "$(find "$STATE" -name "failed-$d" -mmin "-$RETRY_MINUTES")" ] || continue
   [ "$tried" -lt "$PER_RUN" ] || break

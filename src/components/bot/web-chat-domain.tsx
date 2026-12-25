@@ -13,6 +13,8 @@ import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 
 const RETRY_MS = 10_000;
+/** 等这么久还打不开，多半是解析改了，或者域名不让这家机构发证书 */
+const SLOW_MS = 5 * 60_000;
 
 /** 没开这个功能或没读到时返回 null，页面上就没有这一项 */
 export function useWebChatDomain(botId: string) {
@@ -29,17 +31,24 @@ export function useWebChatDomain(botId: string) {
     };
   }, [url]);
 
+  /** 等了很久还没办好的域名 */
+  const [slow, setSlow] = useState<string | null>(null);
+
   const waitingFor = state?.saved?.verified && state.saved.domain !== ready ? state.saved.domain : null;
   useEffect(() => {
     if (!waitingFor) return;
     let timer: ReturnType<typeof setTimeout>;
     let stale = false;
+    const since = Date.now();
     const look = async () => {
       // 证书还没有时浏览器连不上，这里会失败
       const ok = document.hidden ? false : await fetch(`https://${waitingFor}/api/webchat/${encodeURIComponent(botId)}/config`, { cache: 'no-store' }).then((res) => res.ok, () => false);
       if (stale) return;
       if (ok) setReady(waitingFor);
-      else timer = setTimeout(look, RETRY_MS);
+      else {
+        if (Date.now() - since > SLOW_MS) setSlow(waitingFor);
+        timer = setTimeout(look, RETRY_MS);
+      }
     };
     void look();
     return () => {
@@ -49,11 +58,11 @@ export function useWebChatDomain(botId: string) {
   }, [botId, waitingFor]);
 
   const saved = state?.saved ?? null;
-  return { url, state: state?.target ? state : null, setState: useCallback((next: WebChatDomainState) => setState(next), []), ready: saved?.verified && saved.domain === ready };
+  return { url, state: state?.target ? state : null, setState: useCallback((next: WebChatDomainState) => setState(next), []), ready: saved?.verified && saved.domain === ready, slow: waitingFor !== null && waitingFor === slow };
 }
 
 /** 用商家自己的域名打开聊天页 */
-export function WebChatDomain({ canEdit, url, state, setState, ready }: { canEdit: boolean } & ReturnType<typeof useWebChatDomain>) {
+export function WebChatDomain({ canEdit, url, state, setState, ready, slow }: { canEdit: boolean } & ReturnType<typeof useWebChatDomain>) {
   const t = useTranslations('WebChatTab.domain');
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
@@ -125,9 +134,9 @@ export function WebChatDomain({ canEdit, url, state, setState, ready }: { canEdi
               </span>
             ) : null}
           </div>
-          {saved.verified ? null : (
+          {saved.verified && !slow ? null : (
             <div className="space-y-3">
-              <p className="text-sm">{t('how')}</p>
+              <p className="text-sm">{t(slow ? 'slow' : 'how')}</p>
               <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
                 {([['type', 'CNAME'], ['name', saved.domain], ['value', target!]] as const).map(([key, value]) => (
                   <div key={key} className="contents">

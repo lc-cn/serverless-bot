@@ -10,8 +10,8 @@ import { getPublicAppUrl } from '@/lib/runtime/public-url';
  * 证书由服务器上的 deploy/web-chat-domains.sh 按 verifiedDomains 签发，没装它时不设 WEB_CHAT_CNAME_BASE，页面上不出现这一项。
  */
 
-/** 证书里能放下的长度 */
-const MAX_LENGTH = 64;
+/** 再长的 Nginx 默认不认（server_names_hash_bucket_size） */
+const MAX_LENGTH = 46;
 const LABEL = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 const cnameBase = () => process.env.WEB_CHAT_CNAME_BASE?.trim().toLowerCase() || null;
@@ -43,17 +43,23 @@ export async function getDomain(botId: string): Promise<WebChatDomain | null> {
 
 /** 换了域名要重新检查解析 */
 export async function setDomain(botId: string, domain: string | null): Promise<void> {
-  if (domain && (await getDomain(botId))?.domain === domain) return;
   await db.execute('DELETE FROM web_chat_domains WHERE bot_id = ?', [botId]);
   if (domain) await db.execute('INSERT INTO web_chat_domains (bot_id, domain, verified_at) VALUES (?, ?, NULL)', [botId, domain]);
 }
 
-/** 看解析有没有指过来。指过来了，之前用着同一个域名的机器人就不再用它 */
+/** 看解析有没有指过来，改走了的也不再算数。指过来了，之前用着同一个域名的机器人就不再用它 */
 export async function checkDomain(botId: string): Promise<WebChatDomain | null> {
   const saved = await getDomain(botId);
-  if (!saved || saved.verified) return saved;
-  const names = await resolveCname(saved.domain).catch(() => []);
-  if (!names.some((name) => name.toLowerCase().replace(/\.$/, '') === cnameTarget(botId))) return saved;
+  if (!saved) return null;
+  // 确实没有这条记录时是空的；一时查不到时是 null，保持原样
+  const names = await resolveCname(saved.domain).catch((e: NodeJS.ErrnoException) => (e.code === 'ENODATA' || e.code === 'ENOTFOUND' ? [] : null));
+  if (!names) return saved;
+  const pointsHere = names.some((name) => name.toLowerCase().replace(/\.$/, '') === cnameTarget(botId));
+  if (pointsHere === saved.verified) return saved;
+  if (!pointsHere) {
+    await db.execute('UPDATE web_chat_domains SET verified_at = NULL WHERE bot_id = ?', [botId]);
+    return { ...saved, verified: false };
+  }
   await db.execute('UPDATE web_chat_domains SET verified_at = NULL WHERE domain = ? AND bot_id <> ?', [saved.domain, botId]);
   await db.execute('UPDATE web_chat_domains SET verified_at = ? WHERE bot_id = ? AND domain = ?', [Date.now(), botId, saved.domain]);
   return getDomain(botId);

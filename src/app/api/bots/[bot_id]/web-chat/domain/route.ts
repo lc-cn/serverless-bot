@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { writeAuditLog } from '@/lib/audit';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { apiMessage } from '@/lib/i18n/api-message';
+import { allowWebDomain } from '@/lib/security/rate-limit';
 import { canUseDomains, checkDomain, cleanDomain, cnameTarget, getDomain, setDomain, type WebChatDomain } from '@/lib/webchat/domain';
 
 type Route = { params: Promise<{ bot_id: string }> };
@@ -28,6 +29,9 @@ export async function PUT(request: NextRequest, { params }: Route) {
   const text = parsed.data?.domain.trim();
   const domain = text ? cleanDomain(text) : null;
   if (text === undefined || (text && !domain)) return NextResponse.json({ error: await apiMessage('webChatDomainInvalid') }, { status: 400 });
+  if (domain && domain === (await getDomain(bot!.id))?.domain) return state(bot!.id, await checkDomain(bot!.id));
+  // 每个域名都要办一张证书，全站共用签发机构给的名额
+  if (domain && !(await allowWebDomain(session!.user.id))) return NextResponse.json({ error: await apiMessage('webChatDomainBusy') }, { status: 429 });
   await setDomain(bot!.id, domain);
   await writeAuditLog({ actorUserId: session!.user.id, action: 'bot.update', entityType: 'bot', entityId: bot!.id, payload: { source: 'web-chat-domain', domain }, request });
   return state(bot!.id, await checkDomain(bot!.id));

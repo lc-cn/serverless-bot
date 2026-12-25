@@ -73,7 +73,9 @@ sudo nginx -t && sudo systemctl reload nginx
 
 脚本只写 `/etc/nginx/conf.d/web-chat-domains.conf` 和名字以 `web-chat-` 开头的证书，不动其他站点；`nginx -t` 不通过就放回原来的配置。自定义域名上只能打开聊天页，打不开控制台。办不成的隔 15 分钟再试，原因用 `sudo journalctl -t web-chat-domains` 看。
 
-不想用了：删掉 `/etc/cron.d/web-chat-domains` 和上面那个 Nginx 配置文件，重新加载 Nginx，再从 `app.env` 去掉这个变量。
+`app.env` 里去掉或改错 `WEB_CHAT_CNAME_BASE`，一分钟内所有自定义域名都会停用；改回来就恢复。
+
+不想用了：从 `app.env` 去掉这个变量并重新运行 `deploy.sh`，删掉 `/etc/cron.d/web-chat-domains` 和上面那个 Nginx 配置文件，重新加载 Nginx，再用 `sudo certbot delete` 删掉名字以 `web-chat-` 开头的证书。
 
 ## 首次上线
 
