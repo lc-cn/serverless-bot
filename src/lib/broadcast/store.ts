@@ -12,7 +12,7 @@ const RECENT = 5;
 /** 正在发的进程至少这么久没有动静，才由别的进程接着发。发一条最慢要两分钟左右 */
 export const LEASE_MS = 5 * 60 * 1000;
 
-export type Peer = { type: PeerType; id: string; name: string };
+export type Peer = { type: PeerType; id: string; name: string; /** 主人贴的标签，只在选人时用 */ tags?: string[] };
 export type StopReason = 'user' | 'errors' | 'limited' | 'botOff' | 'incomplete';
 /** blocked：对方拉黑了、退群了或没有发言权限；unknown：发到一半中断，不确定有没有送到 */
 export type TargetState = 'todo' | 'sending' | 'sent' | 'failed' | 'blocked' | 'skipped' | 'unknown';
@@ -31,7 +31,7 @@ export const MAX_LISTED = 300;
 
 /** 能群发给谁：私聊过机器人的人（不含退订的）和机器人所在的群 */
 export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Promise<{ peers: Peer[]; optedOut: number }> {
-  const [people, groups, out] = await Promise.all([
+  const [people, groups, out, tagged] = await Promise.all([
     canBroadcastToPeople(bot.platform)
       ? db.query<{ id: string }>(
           `SELECT m.peer_id AS id FROM messages m
@@ -46,10 +46,16 @@ export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Pro
       [bot.id, bot.platform],
     ),
     db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM broadcast_optouts WHERE bot_id = ?', [bot.id]),
+    // 还没执行数据库迁移时没有这张表
+    db.query<{ peer_id: string; tag: string }>('SELECT peer_id, tag FROM customer_tags WHERE bot_id = ? ORDER BY tag', [bot.id]).catch(() => []),
   ]);
+  const tagsOf = Map.groupBy(tagged, (x) => String(x.peer_id));
   const peers = [...people.map((x) => ({ type: 'contact' as const, id: String(x.id) })), ...groups.map((x) => ({ type: 'group' as const, id: String(x.id) }))];
   const looks = await lookOfPeers(bot, peers);
-  return { peers: peers.map((x) => ({ ...x, name: looks.get(keyOfPeer(x))!.name })), optedOut: Number(out?.n ?? 0) };
+  return { peers: peers.map((x) => {
+    const tags = x.type === 'contact' ? tagsOf.get(x.id)?.map((y) => y.tag) : undefined;
+    return { ...x, name: looks.get(keyOfPeer(x))!.name, ...(tags ? { tags } : {}) };
+  }), optedOut: Number(out?.n ?? 0) };
 }
 
 const sameBroadcast = (botId: string, id: string) =>

@@ -52,6 +52,7 @@ export const stepConfigSchemas: Record<StepType, StepConfigSchema> = {
   },
 
   ask_human: {},
+  ask_customer: {},
 
   call_api: {
     url: {

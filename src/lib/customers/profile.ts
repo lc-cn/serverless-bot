@@ -1,13 +1,11 @@
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
+import { FIELD_KEYS } from './fields';
 
 /** 私聊里的一个人：主人记的资料、标签、备注。备注名和备注只给主人看，不能放进发给对方的话里 */
 
 export const CUSTOMER_LIMITS = { fields: 30, tags: 20, tagChars: 20, valueChars: 300, noteChars: 2000, remarkChars: 40 } as const;
-
-/** 有固定名称的几项；自己加的写成 custom:名称 */
-export const FIELD_KEYS = ['callName', 'phone', 'email', 'address', 'birthday'] as const;
 
 const FieldSchema = z.object({
   key: z.union([z.enum(FIELD_KEYS), z.string().regex(/^custom:.{1,40}$/u)]),

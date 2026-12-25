@@ -39,6 +39,12 @@ const ASK = {
 };
 
 type Draft = Pick<Step, 'type' | 'config'>;
+type CompileOptions = {
+  quick?: boolean;
+  canvasId?: string;
+  /** 从这一步的后面开始：客人答完资料以后接着走 */
+  after?: string;
+};
 
 /** 有内容才发 */
 const sendVariable = (name: string): Draft[] => [
@@ -46,7 +52,7 @@ const sendVariable = (name: string): Draft[] => [
   { type: 'send_message', config: { content: `\${String(${name}).slice(0, 4000)}` } },
 ];
 
-function stepsOf({ data: d }: CanvasNode, index: number, event: 'message' | 'join' | 'time', quick: boolean): Draft[] {
+function stepsOf({ id, data: d }: CanvasNode, index: number, event: 'message' | 'join' | 'time', { quick, canvasId = '' }: CompileOptions): (Draft & { goto?: null })[] {
   const saved = `canvas_${index}`;
   switch (d.kind) {
     case 'reply': {
@@ -60,6 +66,12 @@ function stepsOf({ data: d }: CanvasNode, index: number, event: 'message' | 'joi
       return [
         { type: 'llm_agent', config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: ASK[event], saveAs: saved, ...(event === 'message' ? { askOwner: true } : {}) } },
         ...sendVariable(saved),
+      ];
+    case 'ask':
+      return [
+        { type: 'ask_customer', config: { canvasId, node: id, items: d.items.map((x) => ({ ...x, label: x.label.trim(), question: x.question.trim() })), saveAs: saved } },
+        // 问了就先停在这里，等对方回答
+        { type: 'conditional', config: { condition: `${saved} === true` }, goto: null },
       ];
     case 'notify':
       return [{ type: 'send_message', config: { content: fillNote(d.text), target: { type: d.to.type, id: d.to.id.trim() }, ...(event === 'message' ? { aboutSender: true } : {}) } }];
@@ -105,9 +117,11 @@ function inOrder({ nodes, links }: Graph, start: string): CanvasNode[] {
 }
 
 /** 引擎按顺序执行步骤，只会往后跳。节点按先后排好，下一步不挨着时补一个跳转 */
-export function compileSteps(graph: Graph, options: { quick?: boolean } = {}): Step[] {
+export function compileSteps(graph: Graph, options: CompileOptions = {}): Step[] {
   const start = startOf(graph);
-  const order = inOrder(graph, start.id);
+  const first = options.after === undefined ? start.id : nextOf(graph.links, options.after, 'out');
+  if (!first) return [];
+  const order = inOrder(graph, first);
   const passes = passesOn(graph);
   type Item = Draft & { node: string; goto?: string | null };
   const items: Item[] = [];
@@ -124,7 +138,7 @@ export function compileSteps(graph: Graph, options: { quick?: boolean } = {}): S
       if (yes !== following) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: yes });
       return;
     }
-    for (const step of stepsOf(node, i, start.data.event, options.quick ?? false)) items.push({ node: node.id, ...step });
+    for (const step of stepsOf(node, i, start.data.event, options)) items.push({ node: node.id, ...step });
     const next = nextOf(graph.links, node.id, 'out') ?? null;
     if (next !== (following ?? null)) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: next });
   });
@@ -141,9 +155,9 @@ export function compileSteps(graph: Graph, options: { quick?: boolean } = {}): S
   }));
 }
 
-export function compileJob(canvas: CompilableCanvas, options?: { quick?: boolean }): Job {
+export function compileJob(canvas: CompilableCanvas, options?: CompileOptions): Job {
   const { id, name, ownerId, createdAt, updatedAt } = canvas;
-  return { id: `canvas_job_${id}`, name, enabled: true, ownerId, createdAt, updatedAt, steps: compileSteps(canvas.graph, options) };
+  return { id: `canvas_job_${id}`, name, enabled: true, ownerId, createdAt, updatedAt, steps: compileSteps(canvas.graph, { ...options, canvasId: id }) };
 }
 
 /** 收到消息或有人进群时运行的流程；到点运行的由定时检查处理，返回 null */

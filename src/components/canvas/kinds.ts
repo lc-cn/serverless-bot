@@ -1,7 +1,8 @@
 import { useTranslations } from 'next-intl';
-import { Bell, Bot, CalendarClock, Clock, GitFork, Globe, MessageCircle, MessageSquare, UserPlus, UserRound, type LucideIcon } from 'lucide-react';
+import { Bell, Bot, CalendarClock, Clock, ClipboardList, GitFork, Globe, MessageCircle, MessageSquare, UserPlus, UserRound, type LucideIcon } from 'lucide-react';
 import { useExtrasText } from '@/components/bot/reply-extras-fields';
 import { localTimeZone } from '@/lib/shared/time-zone';
+import type { AskItem } from '@/lib/customers/ask';
 import type { CanvasEvent, NodeData, StepKind } from '@/lib/canvas/graph';
 
 export type Tone = 'brand' | 'warning' | 'success' | 'plain' | 'solid';
@@ -16,6 +17,7 @@ export const TONE_CLASS: Record<Tone, string> = {
 export const KINDS: Record<StepKind, { icon: LucideIcon; tone: Tone }> = {
   reply: { icon: MessageSquare, tone: 'brand' },
   ai: { icon: Bot, tone: 'brand' },
+  ask: { icon: ClipboardList, tone: 'brand' },
   check: { icon: GitFork, tone: 'warning' },
   human: { icon: UserRound, tone: 'success' },
   notify: { icon: Bell, tone: 'success' },
@@ -26,7 +28,7 @@ export const EVENTS: Record<CanvasEvent, LucideIcon> = { message: MessageCircle,
 
 /** 左侧菜单的分组 */
 export const GROUPS = [
-  { key: 'answer', kinds: ['reply', 'ai'] },
+  { key: 'answer', kinds: ['reply', 'ai', 'ask'] },
   { key: 'decide', kinds: ['check', 'wait'] },
   { key: 'act', kinds: ['human', 'notify', 'fetch'] },
 ] as const satisfies { key: string; kinds: StepKind[] }[];
@@ -38,12 +40,14 @@ export const NOBODY = { type: 'private' as const, id: '', name: '' };
 /** note：转给别人时默认写的内容 */
 export type Tags = { name: string; message: string; note: string };
 
-export function newStep(kind: StepKind, defaults: { modelId: string; prompt: string; tags: Tags }): NodeData {
+export function newStep(kind: StepKind, defaults: { modelId: string; prompt: string; tags: Tags; asks: AskItem[] }): NodeData {
   switch (kind) {
     case 'reply':
       return { kind, texts: [''] };
     case 'ai':
       return { kind, prompt: defaults.prompt, modelId: defaults.modelId };
+    case 'ask':
+      return { kind, items: defaults.asks };
     case 'check':
       return { kind, words: [] };
     case 'notify':
@@ -111,6 +115,8 @@ export function useDescribe() {
       }
       case 'ai':
         return { label, text: data.prompt.trim() || t('noPrompt') };
+      case 'ask':
+        return { label, text: data.items.length ? t('askFor', { items: data.items.map((x) => x.label.trim()).filter(Boolean).join(t('comma')) }) : '' };
       case 'check':
         return { label, text: data.words.length ? t('checkWords', { words: list(data.words) }) : '' };
       case 'notify':

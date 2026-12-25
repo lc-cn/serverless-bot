@@ -1507,7 +1507,8 @@
       "delay": "Delay",
       "log": "Log",
       "handle_request": "Handle request",
-      "ask_human": "Call the owner"
+      "ask_human": "Call the owner",
+      "ask_customer": "Ask for details"
     },
     "descriptions": {
       "send_message": "Send a message to a user or group",
@@ -1533,7 +1534,8 @@
       "base64_decode": "Decode Base64 to UTF-8 text",
       "url_encode": "encodeURIComponent for query strings and paths",
       "url_decode": "decodeURIComponent to restore encoded values",
-      "ask_human": "Marks the chat for the owner and stops the bot in private chats"
+      "ask_human": "Marks the chat for the owner and stops the bot in private chats",
+      "ask_customer": "Asks the customer a few things in order, then goes on. Used in the canvas"
     }
   },
   "LlmAssetForms": {
@@ -2113,7 +2115,8 @@
     "then": {
       "text": "Fixed text",
       "ai": "AI answer",
-      "human": "Hand over to me"
+      "human": "Hand over",
+      "ask": "Ask details"
     },
     "cancel": "Cancel",
     "save": "Save",
@@ -2156,7 +2159,13 @@
     },
     "groupHint": "In groups it replies to these words without being mentioned.",
     "wordsPlaceholderHuman": "e.g. real person, refund",
-    "wordsHintHuman": "Separate words with commas; any one calls you in."
+    "wordsHintHuman": "Separate words with commas; any one calls you in.",
+    "needAsks": "Finish every item to ask for, with a different name each",
+    "askName": "Ask for details",
+    "afterAsk": "Reply when done",
+    "sendAnswers": "Send the answers to",
+    "askPrivate": "Asked in private chats only, so nobody in a group sees the phone number.",
+    "wordsPlaceholderAsk": "e.g. sign up, booking"
   },
   "ReplyEditor": {
     "title": "How it usually answers",
@@ -2252,6 +2261,10 @@
       "human": {
         "label": "Hand over to me",
         "hint": "The bot stops and the chat is marked “Needs you”"
+      },
+      "ask": {
+        "label": "Ask for details",
+        "hint": "Asks for name, phone and so on, and saves them"
       }
     },
     "group": {
@@ -2275,7 +2288,9 @@
       "step": "No next step yet. Use the plus on the right",
       "unsupported": "This step does not work here. Choose another",
       "stepBelow": "No next step yet. Use the plus below",
-      "button": "Finish the buttons"
+      "button": "Finish the buttons",
+      "ask": "Open to write what to ask",
+      "private": "Works in private chats only: open the first step and choose “Private chats”"
     },
     "addStep": "Add a step",
     "addHere": "Add a step here",
@@ -2401,11 +2416,13 @@
         "wait": "One moment, let me check."
       },
       "signup": {
-        "name": "Send sign-ups to me",
-        "first": "sign up, two people on Saturday",
-        "example": "Got it, you’re on the list.",
-        "words": "sign up",
-        "reply": "Got it, you’re on the list."
+        "name": "Take sign-ups and bookings",
+        "first": "I’d like to sign up",
+        "example": "Sure. What should we call you?",
+        "words": "sign up|book a",
+        "item": "Party size",
+        "question": "How many people?",
+        "reply": "Got it all. We’ll contact you to confirm."
       },
       "welcome": {
         "name": "Welcome new members",
@@ -2455,7 +2472,8 @@
     "movedUp": "Moved one step earlier",
     "movedDown": "Moved one step later",
     "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step.",
-    "withExtras": "{text} (with {extras})"
+    "withExtras": "{text} (with {extras})",
+    "askFor": "Ask for {items}"
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
@@ -2517,7 +2535,8 @@
       "edit": "Edit",
       "delete": "Delete",
       "editHuman": "Hand over to me",
-      "addHuman": "Hand over to me"
+      "addHuman": "Hand over to me",
+      "addAsk": "Take sign-ups and bookings"
     },
     "deleteConfirm": "“{name}” cannot be restored after deletion. Delete it?",
     "next": ", then ",
@@ -2533,7 +2552,9 @@
     "order": "If a message fits several, the one on top is used.",
     "replies": "reply “{text}”",
     "saved": "Saved. See how it looks in “Try it”",
-    "greet": "Greet first-time visitors"
+    "greet": "Greet first-time visitors",
+    "asks": "Ask for {items} and save them",
+    "asksSends": "Ask for {items}, save them and send them to “{name}”"
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",
@@ -2852,6 +2873,25 @@
     "listCut": "Only the first {count} are listed",
     "separator": ", ",
     "cancel": "Cancel",
-    "whySkipped": "Opted out"
+    "whySkipped": "Opted out",
+    "byTag": "Only people with these tags"
+  },
+  "AskFields": {
+    "label": "Ask these in order",
+    "nth": "item {n}",
+    "name": "Name of item {n}",
+    "namePlaceholder": "Party size",
+    "how": "How to ask for “{name}”",
+    "questionPlaceholder": "Question, e.g. How many people?",
+    "remove": "Don’t ask for “{name}”",
+    "custom": "Something else",
+    "hint": "One question at a time. Answers go into the customer details next to the chat. Name, phone and the like are not asked again once known.",
+    "question": {
+      "callName": "What should we call you?",
+      "phone": "What’s your phone number, so we can reach you?",
+      "email": "What’s your email?",
+      "address": "What’s your address?",
+      "birthday": "When is your birthday?"
+    }
   }
 }

@@ -38,6 +38,7 @@ export async function takeFlowRequest(kind: FlowRequestKind, context: JobContext
 }
 
 const BOT_STEPS = new Set([
+  'ask_customer',
   'call_bot',
   'send_message',
   'hardcode',

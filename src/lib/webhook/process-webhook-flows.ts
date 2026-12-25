@@ -1,4 +1,6 @@
 import { flowProcessor } from '@/core';
+import { Matcher } from '@/core/flow/matcher';
+import { toWords } from '@/lib/bots/match-words';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
 import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
@@ -25,6 +27,7 @@ import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
 import { clearWaiting, markWaiting } from '@/lib/chat/waiting';
 import { angryWord } from '@/lib/bots/reply-marks';
+import { continueAsking, forgetAsking } from '@/lib/customers/asking';
 import { saveMood } from '@/lib/customers/profile';
 import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -149,6 +152,23 @@ async function isPaused(event: BotEvent): Promise<boolean> {
   }
 }
 
+type Snapshot = Parameters<typeof flowProcessor.process>[2];
+
+/** 这句话正好是别的回复要的词（多半是点了按钮），或者说到了要找真人的词 */
+function isAnotherAsk(event: MessageEvent, { flows, jobs, triggers }: Snapshot): 'human' | 'word' | undefined {
+  const said = messageTextFromMessageEvent(event).trim().toLowerCase();
+  const calls = new Set(jobs.filter((j) => j.steps.some((s) => s.type === 'ask_human')).map((j) => j.id));
+  const hits = (human: boolean) => flows.some((flow) => {
+    if (flow.jobIds.some((id) => calls.has(id)) !== human) return false;
+    return triggers.some((x) => {
+      const bots = x.scope?.adapter?.allowBotIds;
+      if (!flow.enabled || !x.enabled || x.eventType !== 'message' || !flow.triggerIds.includes(x.id) || (bots?.length && !bots.includes(event.botId))) return false;
+      return human && x.match.type !== 'always' ? Matcher.match(event, x.match) : (toWords(x.match) ?? []).some((w) => w.toLowerCase() === said);
+    });
+  });
+  return hits(true) ? 'human' : hits(false) ? 'word' : undefined;
+}
+
 const isChatterLimited = (r: FlowExecutionResult) => r.rateLimited === 'chatter';
 
 const isAiAnswer = ({ success, data }: StepResult) =>
@@ -244,6 +264,8 @@ export async function runWebhookFlowPipeline(params: {
   let answered = false;
   /** 群里的闲聊，不是对机器人说的 */
   let chatter = false;
+  /** 对方岔开问的事没人回答 */
+  let unsure = false;
   let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout' | undefined;
   try {
     // 主人引用提醒回话，转给对方；暂停时也可以
@@ -287,12 +309,24 @@ export async function runWebhookFlowPipeline(params: {
         jobs: [...saved.jobs, ...canvases.jobs],
         triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
-      results = await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
+      const without = (id: string) => ({ ...snapshot, flows: snapshot.flows.filter((f) => f.id !== id) });
+      // 正在问资料时先当成回答；在问别的、点了按钮或要找真人时照常回答，再接着问
+      const asks = !onlyFlowIds && event.type === 'message' && event.subType === 'private' && canvases.jobs.some((j) => j.steps.some((s) => s.type === 'ask_customer'));
+      const turn = asks ? await continueAsking(bot, event as MessageEvent, (id) => isAnotherAsk(event as MessageEvent, without(id)), traceId) : null;
+      results = turn && 'results' in turn ? turn.results : await flowProcessor.process(turn?.event ?? event, bot, turn ? without(turn.without) : snapshot, { traceId, onlyFlowIds });
       // 交给了后面的流程，不算是它处理的
       results = results.map((r) => (isPassed(r) ? { ...r, matched: false } : r));
       const ofCanvas = new Set(canvases.flows.map((f) => f.id));
-      results = results.map((r) => (ofCanvas.has(r.flowId) && hasActed(r) ? { ...r, noRetry: true } : r));
+      results = results.map((r) => (turn || (ofCanvas.has(r.flowId) && hasActed(r)) ? { ...r, noRetry: true } : r));
       answered = replied;
+      if (turn && 'after' in turn && turn.after && !(await isPaused(event))) {
+        // 出错和次数用完另有话说，合并的由后一条回答
+        const handled = replied || results.some((r) => r.error || isMerged(r));
+        unsure = await turn.after(handled).catch((e) => {
+          console.warn(`[trace:${traceId}] [Webhook] ask again failed`, e);
+          return !handled;
+        });
+      }
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';
       else if (!answered && results.some(isMerged)) handledBy = 'merged';
@@ -300,6 +334,9 @@ export async function runWebhookFlowPipeline(params: {
   } finally {
     await bot.finishEvent(event);
   }
+
+  // 主人接手以后不再等他回答资料
+  if (handledBy === 'off' || handledBy === 'paused' || handledBy === 'optout') await forgetAsking(event);
 
   const peer = event.type === 'message' && platform !== 'sandbox' ? resolveChatMemoryPeer(event) : null;
   if (peer?.peerType === 'contact') {
@@ -318,7 +355,7 @@ export async function runWebhookFlowPipeline(params: {
           console.warn('[Webhook] tell owner failed', e);
         }
       }
-    } else if (handledBy === 'limited') await markWaiting(botId, peer, 'unsure');
+    } else if (handledBy === 'limited' || unsure) await markWaiting(botId, peer, 'unsure');
     else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');
     else if (answered) await clearWaiting(botId, peer, 'failed');
   }

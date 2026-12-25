@@ -372,6 +372,85 @@ describe('叫我来回', () => {
   const human: NodeData = { kind: 'human', to: { type: 'private', id: '500', name: '店主' } };
   const texts = () => state.sent.map((s) => s.text);
 
+  it('依次问资料：记进客户资料，反问时先答再接着问，问完把结果发给店主', async () => {
+    const { getProfile } = await import('@/lib/customers/profile');
+    const profile = async (id: string) => (await getProfile('alice-telegram', id)).fields.map(({ key, value, source }) => [key, value, source]);
+    const ask: NodeData = {
+      kind: 'ask',
+      items: [
+        { key: 'callName', label: '称呼', question: '怎么称呼你？' },
+        { key: 'phone', label: '电话', question: '电话是多少？' },
+        { key: 'custom', label: '人数', question: '一共几位？' },
+      ],
+    };
+    const notify: NodeData = { kind: 'notify', to: { type: 'private', id: '500', name: '店主' }, text: '{名字}：{原话}' };
+    const g = (where: 'private' | 'all') => graph([start({ words: ['预约'], where }), ask, reply('都记下了'), notify], 'n0 n1', 'n1 n2', 'n2 n3');
+    // 群里不能问
+    expect(findProblems(g('all'), 'telegram')).toEqual([{ id: 'n1', code: 'private' }]);
+    const { body } = await create({ graph: g('private') });
+    const hours = await create({ graph: graph([start({ words: ['营业时间'] }), reply('10 点到 8 点')], 'n0 n1') });
+
+    await receive('我要预约', '90');
+    await receive('营业时间', '90');
+    expect(texts()).toEqual(['怎么称呼你？', '10 点到 8 点', '怎么称呼你？']);
+    // 连着发来两句也各算各的
+    await Promise.all([receive('小林', '90'), new Promise((r) => setTimeout(r, 20)).then(() => receive('13800000000', '90'))]);
+    expect(texts().slice(3)).toEqual(['电话是多少？', '一共几位？']);
+    expect(await profile('90')).toEqual([['callName', '小林', 'bot'], ['phone', '13800000000', 'bot']]);
+    state.sent.length = 0;
+    await receive('4 位', '90');
+    expect(texts()).toEqual(['都记下了', expect.stringContaining('小林：我要预约\n称呼：小林\n电话：13800000000\n人数：4 位')]);
+    expect(state.sent[1].target).toEqual({ type: 'private', userId: '500' });
+    expect((await profile('90')).at(-1)).toEqual(['custom:人数', '4 位', 'bot']);
+
+    // 知道的不再问；中途取消就不问了
+    state.sent.length = 0;
+    await receive('再预约一次', '90');
+    await receive('算了', '90');
+    expect(texts()).toEqual(['一共几位？', expect.stringContaining('先不填了')]);
+    await receive('3 位', '90');
+    expect((await profile('90')).at(-1)).toEqual(['custom:人数', '4 位', 'bot']);
+    await remove(body.canvas.id);
+    await remove(hours.body.canvas.id);
+  });
+
+  it('问资料时：说到自己的词、反问、主人插话、没连的分支', async () => {
+    const items = [{ key: 'custom' as const, label: '人数', question: '一共几位？' }, { key: 'custom' as const, label: '日期', question: '哪天来？' }];
+    const { body } = await create({ graph: graph([start({ words: ['订座'], where: 'private' }), { kind: 'ask', items }, check('十位'), reply('大桌')], 'n0 n1', 'n1 n2', 'n2 yes n3') });
+    await receive('订座', '91');
+    await receive('订座要多少钱？', '91');
+    // 平时的回答答了，再接着问；不从头开始
+    expect(texts()).toEqual(['一共几位？', '平时', '一共几位？']);
+    await receive('4位', '91');
+    await receive('订座', '91');
+    expect(texts().slice(3)).toEqual(['哪天来？', '哪天来？']);
+    state.sent.length = 0;
+    await receive('周六', '91');
+    // 没连的分支按平时的方式回答
+    expect(texts()).toEqual(['平时']);
+
+    // 主人回复过就不再等
+    const { PAUSE_AFTER_MANUAL_REPLY_MS, pauseChat, resumeChat } = await import('@/lib/bots/bot-settings');
+    const { getProfile } = await import('@/lib/customers/profile');
+    await receive('订座', '92');
+    await pauseChat('alice-telegram', { peerType: 'contact', peerId: '92' }, Date.now() + PAUSE_AFTER_MANUAL_REPLY_MS);
+    await resumeChat('alice-telegram', { peerType: 'contact', peerId: '92' });
+    await receive('太好了谢谢老板', '92');
+    expect((await getProfile('alice-telegram', '92')).fields).toEqual([]);
+    await remove(body.canvas.id);
+  });
+
+  it('试运行也能一句一句答', async () => {
+    const g = graph([start({ words: ['报名'], where: 'private' }), { kind: 'ask', items: [{ key: 'phone', label: '电话', question: '电话？' }] }, reply('好了')], 'n0 n1', 'n1 n2');
+    const { POST } = await import('@/app/api/bots/[bot_id]/canvases/try/route');
+    const turn = async (text: string, waiting?: unknown) => (await read(await POST(request({ graph: g, text, waiting }), on('alice-telegram')))).body;
+    const first = await turn('我要报名');
+    expect(first).toMatchObject({ sent: [{ text: '电话？' }], waiting: { node: 'n1' } });
+    const second = await turn('13800000000', first.waiting);
+    expect(second).toMatchObject({ sent: [{ text: '好了' }], path: ['n2'] });
+    expect(second.waiting).toBeUndefined();
+  });
+
   it('回一句、停下、标记、把原话发给店主；看过或交还后去掉标记', async () => {
     const { body } = await create({ graph: graph([start({ words: ['人工'] }), reply('马上来'), human], 'n0 n1', 'n1 n2') });
     await receive('我要人工');

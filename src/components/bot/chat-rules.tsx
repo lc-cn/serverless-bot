@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { asHumanRule, takesAll } from '@/lib/canvas/graph';
+import { asAskRule, asHumanRule, takesAll } from '@/lib/canvas/graph';
 import { getJson } from '@/lib/http/get-json';
 import { useExtrasText } from './reply-extras-fields';
 import { useWordList } from './rule-form';
@@ -39,7 +39,7 @@ export function ChatRules({ bot, flows, active, onEdit }: { bot: { id: string };
     ...flows
       .filter((x) => x.enabled && x !== taking)
       .map((x) => {
-        const human = asHumanRule(x.graph);
+        const human = asHumanRule(x.graph) ?? asAskRule(x.graph);
         return { id: x.id, name: human?.start.words.length ? r('when', { words: list(human.start.words) }) : x.name, text: human?.texts[0] };
       }),
     ...on

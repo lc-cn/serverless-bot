@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { toMatch } from '@/lib/bots/match-words';
 import { cleanExtras, DraftExtrasSchema, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { canPush, canWelcomeMembers, hasGroups } from '@/lib/bots/platform-abilities';
+import { AskItemSchema, goodAsks, MAX_ASKS, type AskItem } from '@/lib/customers/ask';
 import { REPEATS } from '@/lib/shared/schedule-time';
 
 /** 画布上的流程：节点和连线。浏览器和服务端共用 */
@@ -31,6 +32,8 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10), extras: DraftExtrasSchema.optional() }),
   z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200) }),
+  // 依次问几项资料，记进客户资料；对方都答完了才走下一步
+  z.object({ kind: z.literal('ask'), items: z.array(AskItemSchema).max(MAX_ASKS) }),
   z.object({ kind: z.literal('check'), words: WordsSchema }),
   z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000) }),
   // 叫主人来回；to 不填就只在控制台里提醒
@@ -135,6 +138,16 @@ export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts:
   return { start: start.data, texts: reply.texts, extras: reply.extras, to: call.to, stops: call.kind === 'human' };
 }
 
+/** “说到这些词就问几项资料”：开头 → 问 → 回一句（→ 把结果发给谁），可以用简单的表单改 */
+export function asAskRule({ nodes, links }: Graph): { start: StartData; items: AskItem[]; texts: string[]; extras?: ReplyExtras; to: Recipient | null } | null {
+  const start = startOf({ nodes });
+  if (start.data.event !== 'message' || nodes.length < 3 || nodes.length > 4 || links.length !== nodes.length - 1) return null;
+  const [ask, reply, call] = stepsOf({ nodes, links });
+  if (ask?.kind !== 'ask' || reply?.kind !== 'reply') return null;
+  if (nodes.length === 4 && !(call?.kind === 'notify' && isPlainNote(call.text))) return null;
+  return { start: start.data, items: ask.items, texts: reply.texts, extras: reply.extras, to: call?.kind === 'notify' ? call.to : null };
+}
+
 /** 从开头往后依次执行的步骤，分支走“说到了”那边 */
 export function stepsOf({ nodes, links }: Graph): NodeData[] {
   const byId = new Map(nodes.map((n) => [n.id, n.data]));
@@ -157,7 +170,7 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
   return [
     'reply',
     'ai',
-    ...(event === 'message' ? (['check', 'human'] as const) : []),
+    ...(event === 'message' ? (['ask', 'check', 'human'] as const) : []),
     // 公众号要在 5 秒内回复
     ...(platform === 'wechat_mp' ? [] : (['wait'] as const)),
     ...(canPush(platform) ? (['notify'] as const) : []),
@@ -165,7 +178,7 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
   ];
 }
 
-export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'step' | 'unsupported';
+export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'ask' | 'private' | 'step' | 'unsupported';
 export type Problem = { id: string; code: ProblemCode };
 
 export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
@@ -184,6 +197,9 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
       return cleanExtras(d.extras) ? null : 'button';
     case 'ai':
       return d.modelId ? null : 'model';
+    case 'ask':
+      if (!goodAsks(d.items)) return 'ask';
+      return hasGroups(platform) && startOf(graph).data.where !== 'private' ? 'private' : null;
     case 'check':
       return d.words.length ? null : 'words';
     case 'notify':

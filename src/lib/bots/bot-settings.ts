@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { db } from '@/lib/data-layer';
+import { askingKey } from '@/lib/customers/asking-key';
+import { db, getKvRedis } from '@/lib/data-layer';
 import { ReplyExtrasSchema } from './reply-extras';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
@@ -129,6 +130,8 @@ export async function pauseChat(botId: string, peer: ChatPeer, until: number): P
     peer.peerId,
     until,
   ]);
+  // 主人接手了，机器人不再等对方回答刚才问的资料
+  if (peer.peerType === 'contact') await getKvRedis().del(askingKey(botId, peer.peerId)).catch((e) => console.warn('[ask] forget failed', e));
 }
 
 export async function resumeChat(botId: string, peer: ChatPeer): Promise<void> {

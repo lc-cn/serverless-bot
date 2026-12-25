@@ -59,6 +59,7 @@ export function ReplyFields({
   reply,
   disabled,
   unanswered,
+  label,
 }: {
   id: string;
   bot: { id: string; platform: string };
@@ -71,6 +72,8 @@ export function ReplyFields({
   disabled?: boolean;
   /** 点了这个按钮，只会再收到同一句话 */
   unanswered?: (text: string) => boolean;
+  /** 不写时是“回复内容” */
+  label?: string;
 }) {
   const t = useTranslations('ReplyFields');
   const { texts } = draft;
@@ -80,7 +83,7 @@ export function ReplyFields({
     return (
       <fieldset disabled={disabled} className="min-w-0 space-y-3">
         <div className="space-y-2">
-          <Label htmlFor={`${id}-text-0`}>{t(texts.length > 1 ? 'textsRandom' : 'text')}</Label>
+          <Label htmlFor={`${id}-text-0`}>{label && texts.length < 2 ? label : t(texts.length > 1 ? 'textsRandom' : 'text')}</Label>
           {texts.map((text, i) => (
             <div key={i} className="flex items-start gap-2">
               <Textarea

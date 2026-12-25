@@ -5,12 +5,14 @@ import { useTranslations } from 'next-intl';
 import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge, type OnConnectEnd, type OnReconnect } from '@xyflow/react';
 import { ArrowLeft, LayoutGrid, Loader2, Play, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAskItem } from '@/components/bot/ask-fields';
 import type { ReplyOptions } from '@/components/bot/reply-fields';
 import { Button } from '@/components/ui/button';
 import { Overlay } from '@/components/ui/overlay';
 import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { useRouter } from '@/i18n/navigation';
+import { hasGroups } from '@/lib/bots/platform-abilities';
 import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
@@ -93,6 +95,7 @@ function Editor({
   const flow = useReactFlow<CardNodeType>();
   const phone = usePhone();
   const tags = useTags();
+  const askItem = useAskItem();
   const f = useTranslations('ReplyFields');
   const defaultPrompt = usualPrompt || f('defaultPrompt');
   const home = `/adapter/${bot.platform}/${bot.id}`;
@@ -237,9 +240,12 @@ function Editor({
     editing.current = null;
   };
   const change = (next: Picture) => {
+    const asks = (list: CardNodeType[]) => list.filter((n) => n.data.kind === 'ask').length;
+    // 资料只能在私聊里问，加上这一步时把开头也改好
+    const privately = asks(next.nodes) > asks(latest.current.nodes) && hasGroups(bot.platform);
     remember();
     setRun(null);
-    setPicture(next);
+    setPicture(privately ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where: 'private' } } : n)) } : next);
   };
   const travel = (from: Picture[], setFrom: typeof setPast, setTo: typeof setPast) => {
     const to = from.at(-1);
@@ -280,7 +286,7 @@ function Editor({
       toast.error(t('tooMany', { max: MAX_NODES }), BELOW);
       return null;
     }
-    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags });
+    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags, asks: [askItem('callName'), askItem('phone')] });
     return { id: `n${crypto.randomUUID().slice(0, 8)}`, type: 'card', position, data, selected: true };
   };
   const show = (id: string) => {
@@ -394,7 +400,7 @@ function Editor({
     const after = firstNext(links, id);
     const next = links.filter((l) => l.from !== id);
     if (after) next.push({ from: id, out: kind === 'check' ? 'yes' : 'out', to: after });
-    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags });
+    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags, asks: [askItem('callName'), askItem('phone')] });
     change({ nodes: nodes.map((n) => (n.id === id ? { ...n, data } : n)), links: next });
     reveal();
   };
