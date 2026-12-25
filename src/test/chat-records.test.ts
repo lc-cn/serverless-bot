@@ -126,6 +126,30 @@ it('默认什么都不删；选了天数后只删这个机器人更早的', asyn
   expect((await logs.getEventLogs('telegram', 'shop')).map((x) => x.id)).toEqual(['new']);
 });
 
+it('保存别的设置时不带保留天数，就不会改掉它，也不会删记录', async () => {
+  await add('1', '旧的', 40);
+  await setKeep(30);
+  later.length = 0;
+  await setKeep(0);
+  const { keepDays: _, ...rest } = defaults;
+  const res = await save(new NextRequest('http://t/api', { method: 'PUT', body: JSON.stringify({ ...rest, welcome: '你好' }) }), params());
+  expect((await res.json()).settings).toMatchObject({ welcome: '你好', keepDays: 0 });
+  expect(later).toHaveLength(0);
+  expect(await texts()).toEqual(['旧的']);
+});
+
+it('全部过期时，正好写进来的新记录留得下', async () => {
+  const entry = (id: string, timestamp: number) => ({ id, type: 'message', platform: 'telegram', botId: 'trim', timestamp });
+  await logs.appendEventLog('telegram', 'trim', entry('a', 1));
+  await logs.appendEventLog('telegram', 'trim', entry('b', 2));
+  await logs.trimEventLog('telegram', 'trim', 1000);
+  expect(await logs.getEventLogs('telegram', 'trim')).toEqual([]);
+  await logs.appendEventLog('telegram', 'trim', entry('c', 1));
+  await logs.appendEventLog('telegram', 'trim', entry('d', 5000));
+  await logs.trimEventLog('telegram', 'trim', 1000);
+  expect((await logs.getEventLogs('telegram', 'trim')).map((x) => x.id)).toEqual(['d']);
+});
+
 it('每小时检查一次，只处理设了天数的', async () => {
   await add('1', '旧的', 100);
   await add('9', '其他机器人的旧消息', 400, {}, 'other');

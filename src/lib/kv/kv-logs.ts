@@ -33,8 +33,7 @@ export async function trimEventLog(platform: string, botId: string, before: numb
   const kv = getKvRedis();
   const key = eventLogKey(platform, botId);
   const logs = (await kv.lrange<EventLogEntry>(key, 0, -1)) || [];
-  const keep = logs.filter((x) => x.timestamp >= before).length;
-  if (keep === logs.length) return;
-  if (keep === 0) await kv.del(key);
-  else await kv.ltrim(key, 0, keep - 1);
+  const expired = logs.filter((x) => x.timestamp < before).length;
+  // 按过期的条数从后面截，这时刚写进来的新记录不受影响
+  if (expired > 0) await kv.ltrim(key, 0, -(expired + 1));
 }

@@ -1,6 +1,5 @@
 import { db } from '@/lib/data-layer';
-import { getChatStore } from '@/lib/persistence';
-import type { ChatMessage, PeerType } from '@/lib/persistence/chat-store';
+import { listSavedMessages, type ChatMessage, type PeerType } from '@/lib/persistence/chat-store';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { OWNER_MESSAGE } from './owner-message';
 import { keyOfPeer, lookOfPeers } from './peer-name';
@@ -38,14 +37,14 @@ export async function* exportChats(bot: { id: string; platform: string }, timeZo
     return m.id.startsWith(OWNER_MESSAGE) ? byOwner : bySelf;
   };
 
-  // 开头的标记让 Excel 认出是 UTF-8，不然中文是乱码
-  yield `\uFEFF${csvRow(await Promise.all(['time', 'type', 'chat', 'chatId', 'speaker', 'text'].map((x) => word(`column.${x}`))))}`;
-
   const peers = await db.query<{ peer_type: PeerType; peer_id: string }>(
     `SELECT peer_type, peer_id FROM messages WHERE bot_id = ? AND platform = ? AND peer_id <> ''
      GROUP BY peer_type, peer_id ORDER BY MAX(created_at) DESC`,
     [bot.id, bot.platform],
   );
+  // 开头的标记让 Excel 认出是 UTF-8，不然中文是乱码
+  yield `\uFEFF${csvRow(await Promise.all(['time', 'type', 'chat', 'chatId', 'speaker', 'text'].map((x) => word(`column.${x}`))))}`;
+
   for (let i = 0; i < peers.length; i += PEERS_AT_ONCE) {
     const some = peers.slice(i, i + PEERS_AT_ONCE).map((x) => ({ type: x.peer_type, id: String(x.peer_id) }));
     const looks = await lookOfPeers(bot, some, locale);
@@ -54,7 +53,7 @@ export async function* exportChats(bot: { id: string; platform: string }, timeZo
       const rows: ChatMessage[] = [];
       // 每个会话最多存一千条
       for (let offset = 0; ; offset += MESSAGES_AT_ONCE) {
-        const page = await getChatStore().listMessages({ platform: bot.platform, botId: bot.id, peerType: peer.type, peerId: peer.id, limit: MESSAGES_AT_ONCE, offset });
+        const page = await listSavedMessages({ platform: bot.platform, botId: bot.id, peerType: peer.type, peerId: peer.id, limit: MESSAGES_AT_ONCE, offset });
         rows.push(...page);
         if (page.length < MESSAGES_AT_ONCE) break;
       }

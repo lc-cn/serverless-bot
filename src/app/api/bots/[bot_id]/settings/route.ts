@@ -16,11 +16,13 @@ export async function GET(_request: NextRequest, { params }: Route) {
 export async function PUT(request: NextRequest, { params }: Route) {
   const { error, session, bot } = await apiRequireBotAccess((await params).bot_id, 'write');
   if (error) return error;
-  const parsed = BotSettingsSchema.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const parsed = BotSettingsSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
   // 暂停和恢复走 auto-reply 接口，这张表单里不改
   const old = await getBotSettings(bot!.id);
-  const settings = { ...parsed.data, paused: old.paused };
+  // 没带保留时间就是没改，不能用默认值盖掉
+  const settings = { ...parsed.data, paused: old.paused, keepDays: 'keepDays' in body ? parsed.data.keepDays : old.keepDays };
   await saveBotSettings(bot!.id, settings);
   if (settings.keepDays && settings.keepDays !== old.keepDays) {
     after(() => purgeOldChats(bot!).catch((e) => console.error('[retention] failed', { botId: bot!.id }, e)));

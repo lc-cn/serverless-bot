@@ -1693,7 +1693,7 @@
       "hint": "Older chats and activity are deleted automatically and can’t be recovered. People who haven’t written in that time also leave the broadcast list.",
       "capHint": "The latest 500 messages are kept for each person, and 1,000 for each group.",
       "confirmTitle": "Delete old chats?",
-      "confirm": "Once saved, chats older than {days} days are deleted right away, and then automatically every day. They can’t be recovered. Export a copy first if you need one.",
+      "confirm": "Once saved, chats and activity older than {days} days are deleted right away, and automatically from then on. They can’t be recovered. People who haven’t written in that time also leave the broadcast list. Export a copy first if you need one.",
       "cancel": "Not now",
       "submit": "Save and delete"
     },

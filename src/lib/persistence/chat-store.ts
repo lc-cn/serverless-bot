@@ -493,6 +493,9 @@ class HybridChatStore implements ChatStore {
   }
 }
 
+/** 只从数据库读，读不到就报错。导出时不能悄悄用缓存里不完整的内容 */
+export const listSavedMessages: ChatStore['listMessages'] = (params) => new SqlChatStore().listMessages(params);
+
 let _store: ChatStore | null = null;
 export function getChatStore(): ChatStore {
   if (_store) return _store;

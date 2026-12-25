@@ -133,8 +133,12 @@ export function BotSettingsForm({
     let next = saved;
     let ok = true;
     if (!same(settings, saved.settings)) {
-      ok = Boolean(await sendJson(url, 'PUT', settings, t('saveFailed')));
-      if (ok) next = { ...next, settings };
+      // 没改保留时间就不带上：在别的页面改过的话，这里还是旧的，带上会把记录删掉
+      const { keepDays, ...rest } = settings;
+      const body = keepDays === saved.settings.keepDays ? rest : settings;
+      const result = await sendJson<{ settings: BotSettings }>(url, 'PUT', body, t('saveFailed'));
+      ok = Boolean(result);
+      if (result) next = { ...next, settings: result.settings };
     }
     if (ok && !same(access, saved.access)) {
       const result = await putAccess(access);
