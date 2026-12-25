@@ -1,15 +1,31 @@
+import type { Happening } from '@/types';
+
 /** 各平台能做到的事不一样，做不到的不在页面上出现，接口也不接受 */
 
-/** 会告诉机器人有新人进群；QQ 和 Discord 目前的接入方式收不到 */
-const JOIN = ['telegram', 'line'];
-/** 能随时主动发消息；QQ 主动消息次数很少，公众号只能发给 48 小时内联系过的人；LINE 每月有免费条数 */
-const PUSH = ['telegram', 'discord', 'line'];
+/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 目前的接入方式只收得到命令和按钮 */
+const HAPPENINGS: Record<Happening | 'request', string[]> = {
+  follow: ['telegram', 'wechat_mp', 'qq', 'line'],
+  unfollow: ['telegram', 'wechat_mp', 'qq', 'line'],
+  join: ['telegram', 'qq', 'line'],
+  leave: ['telegram', 'qq', 'line'],
+  request: ['telegram', 'qq'],
+  added: ['telegram', 'qq', 'line'],
+  menu: ['wechat_mp'],
+};
+/** 能随时主动发消息；QQ 每个人、每个群一天最多 1000 条，公众号只能发给 48 小时内联系过的人；LINE 每月有免费条数 */
+const PUSH = ['telegram', 'discord', 'qq', 'line'];
 /** 能群发给私聊过的人；Discord 的规则不许机器人主动私信没同意的人，只能发到频道 */
 const BROADCAST_PEOPLE = ['telegram', 'qq', 'line'];
 /** 能群发；公众号只能回复，发不了 */
 const BROADCAST = [...BROADCAST_PEOPLE, 'discord'];
-/** 对方第一次打开聊天或关注时会发来通知 */
-const GREET = ['telegram', 'wechat_mp', 'line'];
+/** 能把收到的消息原样转走，图片、语音、文件都带上 */
+const FORWARD = ['telegram'];
+/** 是管理员时能删掉群里别人发的消息 */
+const RECALL = ['telegram', 'qq'];
+/** 分得出群主和管理员 */
+const ROLES = ['telegram', 'qq', 'discord'];
+/** 拒绝进群申请时能写理由 */
+const REFUSE_REASON = ['qq'];
 /** 没有群聊 */
 const PRIVATE_ONLY = ['wechat_mp'];
 
@@ -21,10 +37,14 @@ const HEARS_GROUP = ['telegram', 'line'];
 export const canSendExtras = (platform: string) => EXTRAS.includes(platform);
 /** QQ 会拒绝带有没登记过的网址的消息 */
 export const canLinkButtons = (platform: string) => platform !== 'qq';
-export const canWelcomeMembers = (platform: string) => JOIN.includes(platform);
+export const tells = (platform: string, what: Happening | 'request') => HAPPENINGS[what].includes(platform);
+export const canForward = (platform: string) => FORWARD.includes(platform);
+export const canRecall = (platform: string) => RECALL.includes(platform);
+export const knowsRoles = (platform: string) => ROLES.includes(platform);
+export const canGiveReason = (platform: string) => REFUSE_REASON.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);
 export const canBroadcast = (platform: string) => BROADCAST.includes(platform);
 export const canBroadcastToPeople = (platform: string) => BROADCAST_PEOPLE.includes(platform);
 export const hearsWholeGroup = (platform: string) => HEARS_GROUP.includes(platform);
-export const canGreet = (platform: string) => GREET.includes(platform);
+export const canGreet = (platform: string) => tells(platform, 'follow');
 export const hasGroups = (platform: string) => !PRIVATE_ONLY.includes(platform);

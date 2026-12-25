@@ -111,14 +111,15 @@ export class LineAdapter extends Adapter {
       }
       case 'follow':
       case 'unfollow':
-        return notice('custom');
+        return notice('custom', { happening: event.type });
       case 'join':
-        return notice('group_member_increase', { recordOnly: true });
+        return notice('custom', { happening: 'added' });
       case 'memberJoined':
       case 'memberLeft': {
         const joined = event.type === 'memberJoined';
         const userId = (joined ? event.joined : event.left)?.members[0]?.userId ?? '';
         return notice(joined ? 'group_member_increase' : 'group_member_decrease', {
+          happening: joined ? 'join' : 'leave',
           sender: { userId, role: 'normal' },
           targetId: userId || undefined,
         });

@@ -22,6 +22,8 @@ export function normalizeTriggerScope(scope: TriggerScope | undefined): TriggerS
     ({
       ...(e.allowSubTypes?.length ? { allowSubTypes: e.allowSubTypes } : {}),
       ...(e.denySubTypes?.length ? { denySubTypes: e.denySubTypes } : {}),
+      ...(e.allowHappenings?.length ? { allowHappenings: e.allowHappenings } : {}),
+      ...(e.allowKeys?.length ? { allowKeys: e.allowKeys } : {}),
     } as TriggerEventScope);
   const eventClean =
     eventPart && Object.keys(eventPart as object).length > 0 ? eventPart : undefined;

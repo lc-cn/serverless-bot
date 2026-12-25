@@ -110,7 +110,7 @@ export function ScheduleForm({
             </SelectContent>
           </Select>
           {bot && !canPush(bot.platform) ? (
-            <p className="text-sm text-warning">{t(bot.platform === 'qq' ? 'limit.qq' : bot.platform === 'wechat_mp' ? 'limit.wechat_mp' : 'limit.other')}</p>
+            <p className="text-sm text-warning">{t(bot.platform === 'wechat_mp' ? 'limit.wechat_mp' : 'limit.other')}</p>
           ) : null}
         </div>
 

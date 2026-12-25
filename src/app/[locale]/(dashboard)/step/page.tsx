@@ -29,6 +29,7 @@ const stepTypeIcons: Record<StepType, typeof MessageSquare> = {
   send_message: MessageSquare,
   ask_human: UserRound,
   ask_customer: UserRound,
+  customer_tag: UserRound,
   call_api: Globe,
   call_bot: Zap,
   hardcode: FileText,

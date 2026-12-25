@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { toMatch } from '@/lib/bots/match-words';
 import { cleanExtras, DraftExtrasSchema, type ReplyExtras } from '@/lib/bots/reply-extras';
-import { canPush, canWelcomeMembers, hasGroups } from '@/lib/bots/platform-abilities';
+import { canPush, hasGroups, tells } from '@/lib/bots/platform-abilities';
 import { AskItemSchema, goodAsks, MAX_ASKS, type AskItem } from '@/lib/customers/ask';
 import { REPEATS } from '@/lib/shared/schedule-time';
 
@@ -163,7 +163,7 @@ export function stepsOf({ nodes, links }: Graph): NodeData[] {
 /** 平台做不到的不提供 */
 export const eventsFor = (platform: string): CanvasEvent[] => [
   'message',
-  ...(canWelcomeMembers(platform) ? (['join'] as const) : []),
+  ...(tells(platform, 'join') ? (['join'] as const) : []),
   ...(canPush(platform) ? (['time'] as const) : []),
 ];
 export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {

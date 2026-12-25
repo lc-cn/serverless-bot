@@ -7,6 +7,9 @@ import { generateId } from '@/lib/shared/utils';
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { DiscordEd25519 } from '@/lib/crypto/ed25519';
 
+/** 权限位里有“管理员”或“管理服务器” */
+const isManager = (permissions: unknown) => typeof permissions === 'string' && /^\d+$/.test(permissions) && (BigInt(permissions) & BigInt(0x28)) !== BigInt(0);
+
 
 export class DiscordAdapter extends Adapter {
   /** Discord 要求 3 秒内响应：先回“正在思考”，再运行流程 */
@@ -158,7 +161,7 @@ export class DiscordAdapter extends Adapter {
       nickname: user?.username || '',
       fullName: user?.global_name || undefined,
       avatar: user?.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
-      role: 'normal' as UserRole,
+      role: isManager(interaction.member?.permissions) ? 'admin' : 'normal',
     };
   }
 

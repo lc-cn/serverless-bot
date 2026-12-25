@@ -138,8 +138,14 @@ export abstract class Bot {
   /**
    * 撤回消息
    * @param messageId 消息ID
+   * @param event 这条消息来自哪个事件，有的平台要知道在哪个群
    */
-  abstract recallMessage(messageId: string): Promise<boolean>;
+  abstract recallMessage(messageId: string, event?: BotEvent): Promise<boolean>;
+
+  /** 把收到的消息转给别人；平台能原样转发时重写它 */
+  async forward(target: SendTarget, event: MessageEvent): Promise<SendResult> {
+    return this.sendMessage(target, event.content);
+  }
 
   /**
    * 获取登录信息

@@ -121,7 +121,7 @@ export async function saveProfile(botId: string, peerId: string, change: Custome
   if (Object.keys(texts).length > 0) await setColumns(botId, peerId, texts);
   const { ignore } = change;
   if (ignore) await editJson<string>(botId, peerId, 'ignored_json', (old) => (old.includes(ignore) ? old : [...old, ignore].slice(-50)));
-  if (change.removeTag) await db.execute('DELETE FROM customer_tags WHERE bot_id = ? AND peer_id = ? AND tag = ?', [botId, peerId, change.removeTag]);
+  if (change.removeTag) await db.execute('DELETE FROM customer_tags WHERE bot_id = ? AND peer_id = ? AND LOWER(tag) = LOWER(?)', [botId, peerId, change.removeTag]);
   if (change.addTag && !(await addTag(botId, peerId, change.addTag))) return false;
   return change.field ? setField(botId, peerId, change.field) : true;
 }

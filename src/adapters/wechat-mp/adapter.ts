@@ -17,6 +17,8 @@ import { processWechatMpWebhook } from './inbound';
 import { buildWechatMpEncryptedPassiveXml, buildWechatMpPassiveCardXml, buildWechatMpPassiveTextXml } from './passive-reply';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 
+const HAPPENINGS: Record<string, NoticeEvent['happening']> = { subscribe: 'follow', unsubscribe: 'unfollow', CLICK: 'menu' };
+
 export class WechatMpAdapter extends Adapter {
   /** 微信 5 秒收不到响应会重发，并提示用户「服务故障」 */
   readonly ackWithinMs = 4500;
@@ -165,6 +167,7 @@ export class WechatMpAdapter extends Adapter {
           : generateId(),
         type: 'notice',
         subType: 'custom',
+        happening: HAPPENINGS[evName],
         platform: 'wechat_mp',
         botId,
         timestamp: createTime * 1000,
