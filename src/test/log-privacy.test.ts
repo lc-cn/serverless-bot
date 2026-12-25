@@ -50,15 +50,22 @@ it('出错的说明里没有原文，留下原因、状态码和调用位置', (
   expect(errorForLog(parse)).not.toContain('秘密');
   expect(errorForLog('HTTP 502: 我的秘密')).toBe('HTTP 502');
   expect(errorForLog('QQ API error: 400 {"message":"oABC"}')).toBe('QQ API error: 400');
+  for (const said of ['秘密 HTTP 200', '秘密 error: 400 x', `it's "秘密" HTTP 200`, '秘密'.repeat(500)]) {
+    const reason = `Unexpected token '${said[0]}', "${said}" is not valid JSON`;
+    expect(errorForLog(`Job 'n' failed: Step 's' failed: ${reason}`)).toBe("Job 'n' failed: Step 's' failed: Unexpected token ***");
+    expect(errorForLog(`Headers.append: "${said}" is an invalid header value.`)).toBe('Headers.append: ***');
+    expect(errorForLog(`Job 'n' failed: HTTP 502: it's ${said}`)).toBe("Job 'n' failed: HTTP 502");
+  }
   expect(errorForLog('call_api: timeout after 5000ms')).toBe('call_api: timeout after 5000ms');
   expect(errorForLog(undefined)).toBeUndefined();
 });
 
 it('MySQL 的错误不带写入的值，错误码不变', () => {
-  const clean = (message: string) => withoutValues(Object.assign(new Error(message), { code: 'X' })) as Error & { code: string };
+  const clean = (message: string) => withoutValues(Object.assign(new Error(message), { code: 'X', sqlMessage: message })) as Error & { code: string };
   const dup = clean("Duplicate entry 'b-oABC' for key 'contacts.PRIMARY'");
-  expect(dup).toMatchObject({ message: "Duplicate entry '***' for key 'contacts.PRIMARY'", code: 'X' });
+  expect(dup).toMatchObject({ message: "Duplicate entry '***' for key 'contacts.PRIMARY'", sqlMessage: "Duplicate entry '***' for key 'contacts.PRIMARY'", code: 'X' });
   expect(dup.stack).not.toContain('oABC');
   expect(clean("Incorrect string value: '\\xF0' for column 'text' at row 1").message).toBe("Incorrect string value: '***' for column 'text' at row 1");
+  expect(clean("Truncated incorrect DOUBLE value: 'oABC'").message).toBe("Truncated incorrect DOUBLE value: '***'");
   expect(clean("Unknown column 'a' in 'field list'").message).toBe("Unknown column 'a' in 'field list'");
 });

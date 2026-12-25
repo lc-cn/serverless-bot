@@ -24,9 +24,18 @@ export const pathForLog = (path: string): string =>
     .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, `$1${HIDDEN}`)
     .replace(/(\/(?:users|groups|channels|guilds|members|dms)\/)[^/?]+/g, `$1${HIDDEN}`);
 
-/** 出错的说明。解析失败时引号里是原文，接口出错时状态码后面是对方返回的内容，都可能带着聊天内容 */
-const reasonForLog = (reason: string): string =>
-  reason.replace(/\b((?:HTTP|error:) \d{3})\b[\s\S]*/, '$1').replace(/(["'`])[\s\S]*["'`]/, `$1${HIDDEN}$1`);
+/**
+ * 出错的说明。解析失败时引号里是原文，接口出错时状态码后面是对方返回的内容，都可能带着聊天内容。
+ * 原文里什么都可能有，所以从第一个引号或状态码起整段去掉，不去找它在哪里结束；开头的任务和步骤名是自己起的，留下。
+ */
+const reasonForLog = (reason: string): string => {
+  const names = /^(?:(?:Flow|Job|Step) (?:'[^'\n]*' )?failed: )*/.exec(reason)![0];
+  const rest = reason.slice(names.length);
+  const at = /\b(?:HTTP|error:) \d{3}\b|["'`]/.exec(rest);
+  if (!at) return reason;
+  const kept = names + rest.slice(0, at.index);
+  return kept + (at[0].length > 1 ? at[0] : HIDDEN);
+};
 
 /** 流程里的错误写进日志时用；完整的说明在控制台的运行记录里 */
 export function errorForLog(error: unknown): string | undefined {
@@ -44,6 +53,8 @@ function reword(error: unknown, change: (message: string) => string): unknown {
   if (message === full) return error;
   error.message = message;
   if (error.stack) error.stack = error.stack.replace(full, () => message);
+  // mysql2 在 sqlMessage 里又放了一份
+  if ('sqlMessage' in error) error.sqlMessage = message;
   return error;
 }
 
@@ -52,4 +63,4 @@ export const withoutCommand = (error: unknown): unknown => reword(error, (m) => 
 
 /** MySQL 会在错误里引用写入的值，例如 Duplicate entry '…' for key、Incorrect string value: '…' for column */
 export const withoutValues = (error: unknown): unknown =>
-  reword(error, (m) => m.replace(/^(Duplicate entry|[^']*\bvalue:?) '[\s\S]*' for (key|column)/, `$1 '${HIDDEN}' for $2`));
+  reword(error, (m) => m.replace(/^(Duplicate entry|[^']*\bvalue:?) '(?:[\s\S]*'(?= for (?:key|column) )|[\s\S]*'$)/, `$1 '${HIDDEN}'`));
