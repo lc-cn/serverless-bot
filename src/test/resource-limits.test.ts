@@ -186,7 +186,7 @@ it('连接 MCP 服务、大模型的每一轮和每次 MCP 调用都计数', asy
   const job = { id: 'j', name: 'j', enabled: true, steps: [step], createdAt: 0, updatedAt: 0 } as unknown as Job;
   const event = { id: 'e', type: 'notice', platform: 't', botId: 'b', timestamp: 0 } as unknown as BotEvent;
   const run = () =>
-    flowProcessor.runStandaloneJob(job, { id: 'b', ownerId: 'erin' } as unknown as Bot, event);
+    flowProcessor.runStandaloneJob(job, { id: 'b', ownerId: 'erin', startTyping: () => () => undefined } as unknown as Bot, event);
   const calls = () =>
     [mcp.listMcpToolsOpenAiStyle, chat, mcp.invokeMcpTool].map((fn) => fn.mock.calls.length);
 
