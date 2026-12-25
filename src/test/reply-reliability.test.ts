@@ -70,7 +70,8 @@ const sayQQ = async (value: string, { at = 1000, image = false } = {}) => {
   await cacheDirectory({ platform: 'qq', botId: 'qq', event });
   await pipeline({ platform: 'qq', botId: 'qq', event, bot: new QQBot(config('qq', { appId: '1', appSecret: 's' })), traceId: 't' });
 };
-const sentQQ = () => calls.filter((c) => c.url.endsWith('/messages')).map((c) => c.body.content);
+/** msg_type 6 是“正在输入” */
+const sentQQ = () => calls.filter((c) => c.url.endsWith('/messages') && c.body.msg_type !== 6).map((c) => c.body.content);
 const setReply = async (botId: string, body: object) => {
   const res = await addReply(new NextRequest('http://t/api', { method: 'POST', body: JSON.stringify(body) }), {
     params: Promise.resolve({ bot_id: botId }),
@@ -153,8 +154,8 @@ afterAll(() => {
 
 it('Telegram 说发得太快时，等一会儿重发，不道歉', async () => {
   let n = 0;
-  respond = () =>
-    n++ === 0 ? Response.json({ ok: false, description: 'Too Many Requests', parameters: { retry_after: 0.05 } }, { status: 429 }) : ok;
+  respond = (url) =>
+    url.includes('sendMessage') && n++ === 0 ? Response.json({ ok: false, description: 'Too Many Requests', parameters: { retry_after: 0.05 } }, { status: 429 }) : ok;
   await say({ text: '要退款' });
   expect(sent()).toEqual(['答:要退款', '答:要退款']);
 });

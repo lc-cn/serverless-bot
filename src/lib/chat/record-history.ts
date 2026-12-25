@@ -3,6 +3,7 @@ import { getChatStore } from '@/lib/persistence';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import type { BotEvent, Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import type { ReplyButton } from '@/lib/bots/reply-extras';
+import { withoutMarks } from '@/lib/shared/plain-marks';
 import { OWNER_MESSAGE } from './owner-message';
 import { resolveChatMemoryPeer } from './chat-memory-peer';
 
@@ -30,7 +31,9 @@ export async function recordBotMessage(
   /** owner：主人在控制台里亲自发的；broadcast：群发 */
   by: 'bot' | 'owner' | 'broadcast' = 'bot',
 ): Promise<void> {
-  const text = messageText(message);
+  const said = messageText(message);
+  // Telegram 会把这些符号显示成加粗，记录里只留文字
+  const text = bot.platform === 'telegram' ? withoutMarks(said) : said;
   if (!text) return;
   try {
     await getChatStore().appendMessage({

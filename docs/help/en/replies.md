@@ -78,7 +78,17 @@ With “AI answers” selected, pictures sent on Telegram, QQ, LINE and WeChat g
 
 - Use a model that can read images. Other models ask the person to describe the picture in words.
 - Up to 3 pictures and 4 MB per answer. Pictures use more of your model quota.
-- In groups, only pictures in the message that calls the bot are used.
+- In groups, only pictures in the message that calls the bot are used. On Telegram, replying to a picture with a question works too.
+
+## What Telegram bots do on their own
+
+There is nothing to set up:
+
+- While the AI is thinking, people see “typing”.
+- In groups, answers quote the question. In groups with topics, they stay in the same topic.
+- When someone quotes a message and asks “how much is this?”, the AI knows which one they mean.
+- Locations, contacts and polls reach the AI as text. When someone shares their own contact card, it counts as their phone number.
+- `**bold**`, `# headings` and `[text](url)` in replies show with proper formatting.
 
 ## Tell the AI how to answer
 

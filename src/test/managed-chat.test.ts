@@ -283,7 +283,7 @@ it('Agent 的自定义字段不能换掉内置模型和长度，多轮工具调�
   const { executeLlmAgent } = await import('@/core/flow/step-handlers/llm-agent');
   const context = {
     variables: {},
-    bot: { id: 'b1', ownerId: 'alice' },
+    bot: { id: 'b1', ownerId: 'alice', startTyping: () => () => undefined },
     flow: { id: 'f1', ownerId: 'alice' },
     event: { type: 'message', sender: { userId: 'u1' }, content: [{ type: 'text', data: { text: 'hi' } }], rawContent: 'hi' },
   } as unknown as JobContext;
