@@ -25,7 +25,7 @@ const SAID = '${event.rawContent || ""}';
 const fill = (text: string) => text.replaceAll(/\{(名字|name)\}/g, () => NAME).replaceAll(/\{(原话|message)\}/g, () => SAID);
 
 /** 发给别人看时写上是哪个群说的 */
-const WHO = `${NAME}\${event.groupName ? "（" + event.groupName + "）" : ""}`;
+const WHO = `${NAME}\${event.groupName ? " (" + event.groupName + ")" : ""}`;
 const fillNote = (text: string) => fill(text.replaceAll(/\{(名字|name)\}/g, () => WHO));
 
 /** 写进表达式里的文字：$ 换成转义，免得 ${ 被当成变量 */

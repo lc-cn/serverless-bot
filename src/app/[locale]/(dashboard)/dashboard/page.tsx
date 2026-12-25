@@ -1,6 +1,7 @@
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { ChevronRight, CircleAlert, MessageCircleReply, MessagesSquare, Plus, Reply } from 'lucide-react';
 import { AddBot } from '@/components/bot/add-bot';
+import { AutoRefresh } from '@/components/bot/auto-refresh';
 import { BotCard } from '@/components/bot/bot-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <AutoRefresh />
       <PageHeader
         className="max-md:-order-2"
         title={t('title')}

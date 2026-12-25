@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +11,18 @@ import type { ModelConnection } from '@/lib/bots/auto-reply';
 import { errorText } from '@/lib/http/api-wire-error';
 
 export const NEW_MODEL = 'new';
+/** 英文界面里的厂商名 */
+const LATIN: Record<string, string> = {
+  zhipu: 'Zhipu GLM',
+  siliconflow: 'SiliconFlow',
+  dashscope: 'Alibaba Cloud (Qwen)',
+  volcengine_ark: 'Volcengine Ark',
+  baidu_qianfan: 'Baidu Qianfan',
+  tencent_hunyuan: 'Tencent Hunyuan',
+  anthropic: 'Anthropic Claude',
+  google_gemini: 'Google Gemini',
+  openai_compatible: 'Other (OpenAI-compatible)',
+};
 
 export type ReplyModel = { id: string; name: string };
 export type ReplyVendor = { id: string; label: string; baseUrl: string; keyUrl?: string };
@@ -106,6 +118,7 @@ export function ModelPicker({
   onChange: (value: ModelDraft) => void;
 }) {
   const t = useTranslations('ModelPicker');
+  const locale = useLocale();
   const own = value.modelId === NEW_MODEL;
   const vendor = vendors.find((v) => v.id === value.vendorId);
   const fixedUrl = vendor?.baseUrl;
@@ -173,7 +186,7 @@ export function ModelPicker({
                 {vendors.map((v) => (
                   <SelectItem key={v.id} value={v.id}>
                     {/* 括号里是协议说明，选厂商时用不到 */}
-                    {v.label.replace(/（.*）$/, '')}
+                    {(locale === 'en' && LATIN[v.id]) || v.label.replace(/（.*）$/, '')}
                   </SelectItem>
                 ))}
               </SelectContent>

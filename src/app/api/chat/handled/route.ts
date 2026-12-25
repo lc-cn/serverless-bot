@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { resumeChat } from '@/lib/bots/bot-settings';
+import { forgetCalled } from '@/lib/chat/call-owner';
 import { markHandled } from '@/lib/chat/waiting';
 
 const Body = z.object({
@@ -9,12 +11,15 @@ const Body = z.object({
   peer_type: z.enum(['contact', 'group']),
 });
 
-/** 不用回了，从“等你回复”里去掉；对方再说话时照常重新判断 */
+/** 不用回了，从“等你回复”里去掉，停着的机器人也接着回；对方再说话时照常重新判断 */
 export async function PUT(request: NextRequest) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'bot_id, peer_id and peer_type required' }, { status: 400 });
   const { error, bot } = await apiRequireBotAccess(parsed.data.bot_id, 'write');
   if (error) return error;
-  await markHandled(bot!.id, { peerType: parsed.data.peer_type, peerId: parsed.data.peer_id });
+  const peer = { peerType: parsed.data.peer_type, peerId: parsed.data.peer_id };
+  await markHandled(bot!.id, peer);
+  await resumeChat(bot!.id, peer);
+  await forgetCalled(bot!.id, peer);
   return NextResponse.json({ success: true });
 }

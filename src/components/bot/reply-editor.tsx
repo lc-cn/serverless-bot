@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Ban, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
+import { Ban, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -58,6 +58,8 @@ export function ReplyEditor({
   const [error, setError] = useState('');
   const loaded = useRef(false);
   const [saving, setSaving] = useState(false);
+  /** 手机上打开了“试一试” */
+  const [trying, setTrying] = useState(false);
 
   /** 停用的那条留着原来的内容，切回去时接着用 */
   const mains = (list: AutoReply[]) => list.filter(isMain).sort((a, b) => Number(b.enabled) - Number(a.enabled));
@@ -219,11 +221,17 @@ export function ReplyEditor({
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
-      <div className="min-w-0 space-y-4 max-lg:pb-16">
+      <div className="min-w-0 space-y-4">
         <Card className="gap-4 p-5">
-          <div>
-            <h2 className="text-base font-semibold">{t('title')}</h2>
-            <p className="text-sm text-muted-foreground">{t('hint')}</p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">{t('title')}</h2>
+              <p className="text-sm text-muted-foreground">{t('hint')}</p>
+            </div>
+            <Button type="button" variant="outline" className="shrink-0 lg:hidden" onClick={() => setTrying(true)}>
+              <FlaskConical aria-hidden />
+              {t('try')}
+            </Button>
           </div>
           {taking ? (
             <>
@@ -270,7 +278,7 @@ export function ReplyEditor({
 
         <SaveBar dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
       </div>
-      <TryChat bot={bot} dirty={dirty} onSave={save} nameOf={nameOf} ready={mode !== null || rules.length > 0} />
+      <TryChat bot={bot} dirty={dirty} onSave={save} nameOf={nameOf} ready={mode !== null || rules.length > 0} open={trying} setOpen={setTrying} />
     </div>
   );
 }

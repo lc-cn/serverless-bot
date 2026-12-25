@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { forgetCalled } from '@/lib/chat/call-owner';
 import { listThreads } from '@/lib/chat/threads';
 import { clearWaiting, markHandled, markWaiting } from '@/lib/chat/waiting';
 import { PAUSE_FOREVER, pauseChat, resumeChat } from '@/lib/bots/bot-settings';
@@ -25,6 +26,7 @@ export async function PUT(request: NextRequest) {
   if (paused) await pauseChat(bot!.id, peer, PAUSE_FOREVER);
   else {
     await resumeChat(bot!.id, peer);
+    await forgetCalled(bot!.id, peer);
     const thread = (await listThreads(bot!).catch(() => [])).find((x) => x.type === peerType && x.id === peerId);
     unanswered = peerType === 'contact' && thread?.last.from === 'them' && thread.waiting !== null;
     if (unanswered) {

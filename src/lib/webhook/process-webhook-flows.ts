@@ -1,4 +1,6 @@
 import { flowProcessor } from '@/core';
+import { calledFor } from '@/lib/chat/call-owner';
+import { allowBotAction } from '@/lib/security/rate-limit';
 import { hasActed, isFailedFlowResult, isPassed } from '@/core/flow/flow-run-policy';
 import { appendEventLog } from '@/lib/kv/kv-logs';
 import { getChatStore, storage } from '@/lib/persistence';
@@ -264,7 +266,14 @@ export async function runWebhookFlowPipeline(params: {
 
   const peer = event.type === 'message' && platform !== 'sandbox' ? resolveChatMemoryPeer(event) : null;
   if (peer?.peerType === 'contact') {
-    if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) await markWaiting(botId, peer, 'missed');
+    if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
+      await markWaiting(botId, peer, 'missed');
+      const owner = handledBy === 'paused' ? await calledFor(botId, peer) : null;
+      if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
+        const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;
+        await params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]).catch((e) => console.warn('[Webhook] tell owner failed', e));
+      }
+    } else if (handledBy === 'limited') await markWaiting(botId, peer, 'unsure');
     else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');
     else if (answered) await clearWaiting(botId, peer, 'failed');
   }

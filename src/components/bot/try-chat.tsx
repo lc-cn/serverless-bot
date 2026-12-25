@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { FlaskConical, SendHorizontal, X } from 'lucide-react';
+import { SendHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -29,6 +29,8 @@ export function TryChat({
   onSave,
   nameOf,
   ready,
+  open,
+  setOpen,
 }: {
   bot: { id: string; platform: string };
   /** 有没保存的修改，发送前先保存 */
@@ -38,14 +40,15 @@ export function TryChat({
   nameOf: (flowId: string) => string | null;
   /** 已经选过怎么回答 */
   ready: boolean;
+  /** 手机上平时收起，点标题旁的按钮打开 */
+  open: boolean;
+  setOpen: (open: boolean) => void;
 }) {
   const t = useTranslations('TryChat');
   const [text, setText] = useState('');
   const [where, setWhere] = useState<'private' | 'group'>('private');
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
-  /** 手机上平时收起，点右下角的按钮打开 */
-  const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,12 +86,6 @@ export function TryChat({
   };
 
   return (
-    <>
-      {/* 手机上有没保存的修改时，把位置让给保存条 */}
-      <Button type="button" className={cn('try-open fixed bottom-4 right-4 z-20 h-12 rounded-full px-5 shadow-surface-lg lg:hidden', dirty && 'hidden')} onClick={() => setOpen(true)}>
-        <FlaskConical aria-hidden />
-        {t('title')}
-      </Button>
       <div
         className={cn('lg:sticky lg:top-4', open ? 'max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/40' : 'max-lg:hidden')}
         onClick={(e) => e.target === e.currentTarget && setOpen(false)}
@@ -165,6 +162,5 @@ export function TryChat({
           </form>
         </Card>
       </div>
-    </>
   );
 }

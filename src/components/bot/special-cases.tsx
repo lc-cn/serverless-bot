@@ -112,6 +112,76 @@ export function SpecialCases({
     </Button>
   );
 
+  /** 说到某些词的流程先于关键词规则，不挑内容的排在最后；列表和运行的先后一致 */
+  const isLast = ({ graph }: BotFlow) => {
+    const { event, words } = startOf(graph).data;
+    return event !== 'message' || words.length === 0;
+  };
+  const flowRow = (flow: BotFlow) => {
+    const url = `${base}/canvases/${flow.id}`;
+    const unfinished = findProblems(flow.graph, bot.platform).length;
+    const start = startOf(flow.graph).data;
+    const { label, text } = describe(start);
+    const human = asHumanRule(flow.graph);
+    const name = human ? r(human.start.words.length ? 'when' : 'whenAny', { words: list(human.start.words) }) : flow.name;
+    const steps = stepsOf(flow.graph);
+    const fork = steps.findIndex((data) => data.kind === 'check');
+    // 分了岔就写到分岔为止，后面走哪边要看对方说什么
+    const shown = steps.slice(0, fork < 0 ? 3 : Math.min(3, fork + 1));
+    const does =
+      shown
+        .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : (describe(data).text || describe(data).label).replace(/[。.，,！!]+$/, '')))
+        .join(t('next')) + (fork < 0 && steps.length > shown.length ? t('more', { count: steps.length }) : '');
+    // 分岔后面会通知谁，也写出来
+    const told = fork < 0 ? undefined : flow.graph.nodes.map((n) => n.data).find((d) => d.kind === 'notify');
+    return (
+      <Row
+        key={flow.id}
+        icon={lookOf(start).icon}
+        actions={
+          <>
+            {canEdit ? (
+              <>
+                {human ? (
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'editHuman', flow })}>
+                    <Pencil />
+                  </Button>
+                ) : (
+                  <Button asChild variant="ghost" size="icon-sm">
+                    <Link href={flowPage(flow.id)} aria-label={t('editNamed', { name })} title={t('edit')}>
+                      <Pencil />
+                    </Link>
+                  </Button>
+                )}
+                {deleteButton(name, url)}
+              </>
+            ) : null}
+            <Switch
+              checked={flow.enabled}
+              disabled={busy || !canEdit || (unfinished > 0 && !flow.enabled)}
+              aria-label={t('toggle', { name })}
+              onCheckedChange={(on) => toggle(url, on)}
+            />
+          </>
+        }
+      >
+        <p className="flex flex-wrap items-center gap-x-2 font-medium">
+          <span className="min-w-0 break-words">{name}</span>
+          {human && human.start.where !== 'all' ? <Badge variant="secondary">{r(`where.${human.start.where}`)}</Badge> : null}
+        </p>
+        {unfinished ? (
+          <p className="text-warning">{t('unfinished', { count: unfinished })}</p>
+        ) : (
+          <p className="line-clamp-2 break-words text-muted-foreground">
+            {human
+              ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
+              : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
+          </p>
+        )}
+      </Row>
+    );
+  };
+
   return (
     <Card className="gap-0 p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-5">
@@ -142,6 +212,7 @@ export function SpecialCases({
         <>
         {replies.length + flows.length > 1 ? <p className="px-5 pb-2 text-[13px] text-muted-foreground">{t('order')}</p> : null}
         <ul className="space-y-1 px-2 pb-3">
+          {flows.filter((flow) => !isLast(flow)).map(flowRow)}
           {replies.map((reply) => {
             const url = `${base}/replies/${encodeURIComponent(reply.id)}`;
             const advanced = reply.kind === 'advanced';
@@ -193,70 +264,7 @@ export function SpecialCases({
               </Row>
             );
           })}
-          {flows.map((flow) => {
-            const url = `${base}/canvases/${flow.id}`;
-            const unfinished = findProblems(flow.graph, bot.platform).length;
-            const start = startOf(flow.graph).data;
-            const { label, text } = describe(start);
-            const human = asHumanRule(flow.graph);
-            const name = human ? r(human.start.words.length ? 'when' : 'whenAny', { words: list(human.start.words) }) : flow.name;
-            const steps = stepsOf(flow.graph);
-            const fork = steps.findIndex((data) => data.kind === 'check');
-            // 分了岔就写到分岔为止，后面走哪边要看对方说什么
-            const shown = steps.slice(0, fork < 0 ? 3 : Math.min(3, fork + 1));
-            const does =
-              shown
-                .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : describe(data).text || describe(data).label))
-                .join(t('next')) + (fork < 0 && steps.length > shown.length ? t('more', { count: steps.length }) : '');
-            // 分岔后面会通知谁，也写出来
-            const told = fork < 0 ? undefined : flow.graph.nodes.map((n) => n.data).find((d) => d.kind === 'notify');
-            return (
-              <Row
-                key={flow.id}
-                icon={lookOf(start).icon}
-                actions={
-                  <>
-                    {canEdit ? (
-                      <>
-                        {human ? (
-                          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'editHuman', flow })}>
-                            <Pencil />
-                          </Button>
-                        ) : (
-                          <Button asChild variant="ghost" size="icon-sm">
-                            <Link href={flowPage(flow.id)} aria-label={t('editNamed', { name })} title={t('edit')}>
-                              <Pencil />
-                            </Link>
-                          </Button>
-                        )}
-                        {deleteButton(name, url)}
-                      </>
-                    ) : null}
-                    <Switch
-                      checked={flow.enabled}
-                      disabled={busy || !canEdit || (unfinished > 0 && !flow.enabled)}
-                      aria-label={t('toggle', { name })}
-                      onCheckedChange={(on) => toggle(url, on)}
-                    />
-                  </>
-                }
-              >
-                <p className="flex flex-wrap items-center gap-x-2 font-medium">
-                  <span className="min-w-0 break-words">{name}</span>
-                  {human && human.start.where !== 'all' ? <Badge variant="secondary">{r(`where.${human.start.where}`)}</Badge> : null}
-                </p>
-                {unfinished ? (
-                  <p className="text-warning">{t('unfinished', { count: unfinished })}</p>
-                ) : (
-                  <p className="line-clamp-2 break-words text-muted-foreground">
-                    {human
-                      ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
-                      : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
-                  </p>
-                )}
-              </Row>
-            );
-          })}
+          {flows.filter(isLast).map(flowRow)}
           {schedules > 0 ? (
             <Row
               icon={CalendarClock}

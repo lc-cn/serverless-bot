@@ -369,7 +369,7 @@
     "received": "收到消息",
     "share": "占收到的 {value}",
     "waiting": "等你回复",
-    "waitingHint": "叫你来的，或还没人回的",
+    "waitingHint": "需要你处理",
     "failed": "回复出错",
     "waitingTitle": "等你回复",
     "waitingMore": "还有 {count} 个，在各个机器人的会话里",
@@ -1547,7 +1547,7 @@
       "log": "记录",
       "settings": "设置"
     },
-    "failing": "刚才有消息没有回成功",
+    "failing": "有消息没有回成功",
     "openChat": "去回复"
   },
   "RunLog": {
@@ -1776,7 +1776,7 @@
     "ledgerDesc": "最近 30 次，包括内置 AI 和你自己的模型。",
     "ledgerEmpty": "还没有 AI 回答",
     "sourceBuiltIn": "内置",
-    "sourceOwn": "自己的",
+    "sourceOwn": "自己的模型",
     "failed": "失败",
     "loading": "加载中",
     "limits": "数量上限",
@@ -2026,7 +2026,7 @@
     "elsewhere": "其他机器人也在用",
     "global": "由管理员设置",
     "humanName": "叫我来",
-    "openCanvas": "在画布里加步骤",
+    "openCanvas": "再加几步",
     "sendTo": "把原话发给",
     "needTo": "请选把原话发给谁",
     "afterCall": "叫了你以后，机器人",
@@ -2035,7 +2035,7 @@
       "stay": "继续自动回复"
     },
     "callHint": {
-      "stop": "会话会标成「要找你」。你交还，或过一天，机器人再接着回。",
+      "stop": "会话标成「要找你」，对方后面说的话也会发给上面选的人。你点「交还给机器人」，或过一天，它再接着回。群里还有别人在聊，不会停。",
       "stay": "只通知，不打断。对方接着问，机器人照样回答。"
     },
     "groupHint": "在群里不用 @ 机器人，说到这些词就会回。"
@@ -2062,14 +2062,15 @@
     "special": "特定情况",
     "usualUnused": "平时怎么回答（现在用不到）",
     "openFlow": "打开流程",
-    "nothing": "下面也没有开启的特定情况，现在谁来都不会回复。"
+    "nothing": "下面也没有开启的特定情况，现在谁来都不会回复。",
+    "try": "试一试"
   },
   "RecipientPicker": {
     "label": "发给谁",
     "loading": "正在加载",
     "choose": "选择人或群",
     "groupName": "{name}（群）",
-    "manual": "列表里没有，直接填账号编号",
+    "manual": "知道账号编号？直接填",
     "manualHint": "填平台上的用户编号或群编号，一般用不到。",
     "emptyHint": "还没有人和这个机器人说过话。用你的账号给它发一句话，或者把它拉进群里说一句，再点刷新。",
     "type": "类型",
@@ -2122,8 +2123,8 @@
         "hint": "把对方的话转给你或同事"
       },
       "fetch": {
-        "label": "查我的系统",
-        "hint": "把对方的话交给你的网址，用返回的内容回复"
+        "label": "查自己的系统",
+        "hint": "例如订单、库存：把对方的话发到你的网址，回复查到的内容"
       },
       "wait": {
         "label": "等一会儿",
@@ -2169,12 +2170,12 @@
     "useModel": "使用这个模型",
     "joinHint": "有人进群就开始，不用再设置。",
     "startWordsLabel": "对方说到这些词才开始",
-    "startWordsHint": "几个词用逗号隔开。不填就是每句话都处理。",
+    "startWordsHint": "几个词用逗号隔开。不填就是每句话都处理（群里只有找机器人的），平时的回答不再用到。",
     "nameHint": "写 {tag} 会换成对方的名字。",
     "promptLabel": "告诉 AI 怎么回答",
     "promptHint": "会同时参考你给机器人添加的资料。",
     "checkLabel": "看他有没有说到",
-    "checkHint": "几个词用逗号隔开，说到任何一个就走「说到了」那边。",
+    "checkHint": "只看这一次说的那句话。几个词用逗号隔开，说到任何一个就走「说到了」那边。",
     "notifyLabel": "发什么",
     "notifyHint": "{name} 会换成对方的名字，{message} 会换成对方说的话。",
     "urlLabel": "你的网址",
@@ -2329,7 +2330,10 @@
     "comma": "，",
     "looseCount": "有 {count} 步没连上，不会执行",
     "takesAll": "已开启。以后所有消息都由它来回",
-    "takesAllHint": "「平时怎么回答」不再用到。想让平时的回答继续工作，在开头写上要说到的词，或把「没说到」那边空着。"
+    "takesAllHint": "「平时怎么回答」不再用到。想让平时的回答继续工作，在开头写上要说到的词，或把「没说到」那边空着。",
+    "savedLoose": "已保存",
+    "movedUp": "已移到「{name}」前面",
+    "movedDown": "已移到「{name}」后面"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -2337,7 +2341,7 @@
     "failed": "没有设置成功，请重试",
     "paused": "已暂停。对方发来的话不会有回音，会列在「等你回复」里",
     "resumed": "自动回复已恢复",
-    "stillWaiting": "停着的时候有 {count} 个人还没人回，机器人不会补答。",
+    "stillWaiting": "还有 {count} 个会话没人回，机器人不会补答。",
     "see": "去看看"
   },
   "BotCard": {
@@ -2345,7 +2349,7 @@
       "on": "自动回复中",
       "off": "已暂停",
       "address": "还差一步",
-      "silent": "现在不会回复",
+      "silent": "还没设置怎么回答",
       "stopped": "回复都停用了"
     },
     "said": "{name}：{text}",
@@ -2397,10 +2401,10 @@
     },
     "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
     "next": "，再",
-    "human": "回「{text}」，然后停下等你来",
-    "humanSends": "回「{text}」，然后停下等你来，并通知「{name}」",
+    "human": "叫你来回，先回一句「{text}」",
+    "humanSends": "叫你来回，并发给「{name}」；先回一句「{text}」",
     "examples": "下面是例子，还没有生效。点一个照着改。",
-    "humanStays": "回「{text}」，并把原话发给「{name}」",
+    "humanStays": "把原话发给「{name}」，并回「{text}」",
     "schedules": "{count} 条定时消息",
     "fork": "看有没有说到{words}，分两路",
     "more": "，共 {count} 步",
@@ -2425,8 +2429,8 @@
     "empty": "有人给机器人发消息后，会话会出现在这里，你可以随时自己接手回复。",
     "pauseFailed": "没有设置成功，请重试",
     "autoOn": "自动回复开着",
-    "autoOff": "你已接手，机器人停着",
-    "autoOffUntil": "你已接手，机器人停到{time}",
+    "autoOff": "机器人停着，由你来回",
+    "autoOffUntil": "机器人停到{time}，由你来回",
     "botPaused": "自动回复已整体暂停",
     "resume": "交还给机器人",
     "takeOver": "我来回复",
@@ -2447,15 +2451,19 @@
       "new": "还没人回"
     },
     "waitingWhy": {
-      "human": "机器人叫你来回。处理完再交还给它。",
+      "human": "对方要找你。回完点「交还给机器人」。",
       "unsure": "有个问题机器人没答上来。",
       "failed": "刚才机器人回答时出错了，这个问题还没答上。原因在「记录」里。",
       "missed": "机器人停着时对方说了话，还没人回。",
-      "new": "最后一句还没有人回。"
+      "new": "最后一句还没有人回。",
+      "humanGroup": "群里有人要找你。机器人在群里照常回。"
     },
     "handled": "不用回了",
     "unanswered": "对方最后一句还没人回",
-    "unansweredHint": "机器人不会补答，会留在「等你回复」里。可以现在回{name}一句。"
+    "unansweredHint": "机器人不会补答，会留在「等你回复」里。可以现在回{name}一句。",
+    "handledResumed": "已处理，机器人会接着回",
+    "mineSaid": "我：{text}",
+    "botSaid": "机器人：{text}"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

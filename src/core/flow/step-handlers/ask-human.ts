@@ -1,5 +1,6 @@
 import { PAUSE_FOR_HUMAN_MS, getChatPausedUntil, pauseChat } from '@/lib/bots/bot-settings';
 import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
+import { rememberCalled } from '@/lib/chat/call-owner';
 import { markWaiting } from '@/lib/chat/waiting';
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
@@ -15,6 +16,8 @@ export async function executeAskHuman(action: FlowAction, context: JobContext): 
     // 群里还有别人在聊，不让机器人停下
     if (peer.peerType === 'contact' && ((await getChatPausedUntil(peer.botId, peer)) ?? 0) < until) {
       await pauseChat(peer.botId, peer, until);
+      const to = action.config.target as { type: 'private' | 'group'; id: string } | undefined;
+      if (to?.id) await rememberCalled(peer.botId, peer, to);
     }
   }
   if (action.config.target) await executeSendMessage(action, context);

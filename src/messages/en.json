@@ -369,7 +369,7 @@
     "received": "Messages received",
     "share": "{value} of received",
     "waiting": "Waiting for you",
-    "waitingHint": "Called you in, or unanswered",
+    "waitingHint": "Need your reply",
     "failed": "Failed replies",
     "waitingTitle": "Waiting for you",
     "waitingMore": "{count} more in each bot's chats",
@@ -1547,7 +1547,7 @@
       "log": "Activity",
       "settings": "Settings"
     },
-    "failing": "A recent reply failed",
+    "failing": "A reply failed",
     "openChat": "Open"
   },
   "RunLog": {
@@ -2026,7 +2026,7 @@
     "elsewhere": "Also used by other bots",
     "global": "Set by an administrator",
     "humanName": "Hand over to me",
-    "openCanvas": "Add steps on the canvas",
+    "openCanvas": "Add more steps",
     "sendTo": "Forward the message to",
     "needTo": "Choose who to forward the message to",
     "afterCall": "After that, the bot",
@@ -2035,7 +2035,7 @@
       "stay": "Keeps replying"
     },
     "callHint": {
-      "stop": "The chat is marked “Needs you”. The bot resumes when you hand it back, or after a day.",
+      "stop": "The chat is marked “Needs you”, and what they say next is forwarded too. The bot resumes when you hand back, or after a day. In groups it doesn’t stop.",
       "stay": "You just get notified. The bot keeps answering follow-up questions."
     },
     "groupHint": "In groups it replies to these words without being mentioned."
@@ -2062,14 +2062,15 @@
     "special": "Special case",
     "usualUnused": "Usual answer (not in use)",
     "openFlow": "Open flow",
-    "nothing": "Nothing is turned on below either, so nobody gets a reply."
+    "nothing": "Nothing is turned on below either, so nobody gets a reply.",
+    "try": "Try it"
   },
   "RecipientPicker": {
     "label": "Send to",
     "loading": "Loading",
     "choose": "Choose a person or group",
     "groupName": "{name} (group)",
-    "manual": "Not listed? Enter the account ID",
+    "manual": "Know the account ID? Enter it",
     "manualHint": "The user or group ID on the platform. You rarely need this.",
     "emptyHint": "Nobody has messaged this bot yet. Send it a message from your account, or add it to a group and say something, then refresh.",
     "type": "Type",
@@ -2123,7 +2124,7 @@
       },
       "fetch": {
         "label": "Ask my system",
-        "hint": "Send their message to your URL and reply with what it returns"
+        "hint": "Orders, stock: send their message to your URL and reply with the result"
       },
       "wait": {
         "label": "Wait a moment",
@@ -2169,12 +2170,12 @@
     "useModel": "Use this model",
     "joinHint": "Starts whenever someone joins the group. Nothing else to set.",
     "startWordsLabel": "Start only when they mention",
-    "startWordsHint": "Separate words with commas. Leave empty to handle every message.",
+    "startWordsHint": "Separate words with commas. Leave empty to handle every message (in groups, only those aimed at the bot). Your usual answer is then no longer used.",
     "nameHint": "{tag} is replaced with the person’s name.",
     "promptLabel": "Tell the AI how to answer",
     "promptHint": "It also uses the knowledge you added to this bot.",
     "checkLabel": "Look for these words",
-    "checkHint": "Separate words with commas. Any one of them takes the “Mentioned” path.",
+    "checkHint": "Looks only at the message that started this flow. Separate words with commas. Any one of them takes the “Mentioned” path.",
     "notifyLabel": "What to send",
     "notifyHint": "{name} becomes the person’s name and {message} becomes what they said.",
     "urlLabel": "Your URL",
@@ -2329,7 +2330,10 @@
     "comma": ", ",
     "looseCount": "{count, plural, one {# step isn’t} other {# steps aren’t}} linked and won’t run",
     "takesAll": "It’s on, and now answers every message",
-    "takesAllHint": "Your usual answer is no longer used. To keep it, add words to the first step or leave “Not mentioned” empty."
+    "takesAllHint": "Your usual answer is no longer used. To keep it, add words to the first step or leave “Not mentioned” empty.",
+    "savedLoose": "Saved",
+    "movedUp": "Moved before “{name}”",
+    "movedDown": "Moved after “{name}”"
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
@@ -2337,7 +2341,7 @@
     "failed": "Could not change this. Try again.",
     "paused": "Paused. People get no answer, and their messages wait for you",
     "resumed": "Auto reply is back on",
-    "stillWaiting": "{count, plural, one {# person} other {# people}} wrote while it was paused. The bot won’t answer those.",
+    "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
   },
   "BotCard": {
@@ -2345,7 +2349,7 @@
       "on": "Replying",
       "off": "Paused",
       "address": "One step left",
-      "silent": "Not replying",
+      "silent": "No replies set up yet",
       "stopped": "Replies are off"
     },
     "said": "{name}: {text}",
@@ -2397,10 +2401,10 @@
     },
     "deleteConfirm": "“{name}” cannot be restored after deletion. Delete it?",
     "next": ", then ",
-    "human": "Replies “{text}”, then stops and waits for you",
-    "humanSends": "Replies “{text}”, then stops, waits for you and notifies {name}",
+    "human": "Calls you in after replying “{text}”",
+    "humanSends": "Calls you in and tells {name}, after replying “{text}”",
     "examples": "These are examples and aren’t active yet. Pick one to adapt it.",
-    "humanStays": "Replies “{text}” and forwards the message to {name}",
+    "humanStays": "Forwards the message to {name} and replies “{text}”",
     "schedules": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
     "fork": "splits on whether they mention {words}",
     "more": " ({count} steps in total)",
@@ -2425,8 +2429,8 @@
     "empty": "When someone messages the bot, the chat appears here and you can take over at any time.",
     "pauseFailed": "That did not work. Try again",
     "autoOn": "Auto reply is on",
-    "autoOff": "You’ve taken over, the bot is stopped",
-    "autoOffUntil": "You’ve taken over. The bot is stopped until {time}",
+    "autoOff": "The bot is stopped here, replies are up to you",
+    "autoOffUntil": "The bot is stopped until {time}, replies are up to you",
     "botPaused": "Auto reply is paused for this bot",
     "resume": "Hand back",
     "takeOver": "I’ll reply",
@@ -2447,15 +2451,19 @@
       "new": "No answer"
     },
     "waitingWhy": {
-      "human": "The bot called you in. Hand back when you’re done.",
+      "human": "They asked for you. Hand back when you’re done.",
       "unsure": "The bot couldn’t answer one of their questions.",
       "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
       "missed": "They wrote while the bot was stopped. Nobody has answered.",
-      "new": "Nobody has answered the last message."
+      "new": "Nobody has answered the last message.",
+      "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups."
     },
     "handled": "No reply needed",
     "unanswered": "Their last message is still unanswered",
-    "unansweredHint": "The bot won’t go back to it, so it stays under Waiting. You can reply to {name} now."
+    "unansweredHint": "The bot won’t go back to it, so it stays under Waiting. You can reply to {name} now.",
+    "handledResumed": "Done. The bot will answer from now on",
+    "mineSaid": "Me: {text}",
+    "botSaid": "Bot: {text}"
   },
   "NotFoundPage": {
     "title": "Page not found",

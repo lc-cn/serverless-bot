@@ -30,7 +30,11 @@ type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; con
 /** 命中内容前后各留一点，长消息里也看得到查的词 */
 const around = (text: string, words: string) => {
   const at = text.toLowerCase().indexOf(words.toLowerCase());
-  return at > 20 ? `…${text.slice(at - 12, at + 160)}` : text.slice(0, 200);
+  if (at <= 20) return text.slice(0, 200);
+  // 英文不从单词中间切开
+  const from = Math.max(at - 12, text.lastIndexOf(' ', at - 12) + 1 || at - 12);
+  const word = text.slice(from, at).search(/(?<=\s)\S/);
+  return `…${text.slice(/[a-z]/i.test(text[from - 1]) && word > 0 ? from + word : from, at + 160)}`;
 };
 
 /** 说过这些字的会话，值是最近的那句 */

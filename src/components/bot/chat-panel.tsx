@@ -54,6 +54,7 @@ function Conversation({
   waiting,
   botPaused,
   canSend,
+  find,
   onBack,
   onChanged,
 }: {
@@ -64,6 +65,8 @@ function Conversation({
   /** 整个机器人都暂停了自动回复 */
   botPaused: boolean;
   canSend: boolean;
+  /** 正在查的字，打开时停在说到它的那句 */
+  find: string;
   onBack: () => void;
   /** 发了消息或接手后，更新左边的列表 */
   onChanged: () => void;
@@ -102,9 +105,12 @@ function Conversation({
   usePoll(load, POLL_MS);
 
   const count = messages?.length ?? 0;
+  const hit = find ? messages?.findLast((m) => m.text.toLowerCase().includes(find))?.id : undefined;
   useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [count]);
+    const found = hit ? list.current?.querySelector(`[data-id="${CSS.escape(hit)}"]`) : null;
+    if (found) found.scrollIntoView({ block: 'center' });
+    else list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [count, hit]);
 
   const setPaused = async (paused: boolean) => {
     setPausing(true);
@@ -121,7 +127,11 @@ function Conversation({
   const markHandled = async () => {
     setPausing(true);
     const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type };
-    if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) onChanged();
+    if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) {
+      if (mine) toast.success(t('handledResumed'));
+      setPausedUntil(null);
+      onChanged();
+    }
     setPausing(false);
   };
 
@@ -176,7 +186,7 @@ function Conversation({
       </div>
       {waiting && canSend ? (
         <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning">
-          <span>{t(`waitingWhy.${waiting}`)}</span>
+          <span>{t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
             <Check aria-hidden />
             {t('handled')}
@@ -194,13 +204,14 @@ function Conversation({
           const owner = !theirs && m.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE);
           return (
             <Fragment key={m.id}>
-            {newDay ? <p className="py-1 text-center text-xs text-muted-foreground">{day(m.timestamp)}</p> : null}
-            <div className={cn('flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]', !theirs && 'ml-auto items-end')}>
+            {newDay ? <p className="py-1 text-center text-xs first-letter:uppercase text-muted-foreground">{day(m.timestamp)}</p> : null}
+            <div data-id={m.id} className={cn('flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]', !theirs && 'ml-auto items-end')}>
               {speaker ? <p className="text-xs font-medium text-muted-foreground">{speaker}</p> : null}
               <p
                 className={cn(
                   'w-fit whitespace-pre-wrap break-words rounded-xl border px-3 py-2 text-sm',
                   theirs ? 'border-border bg-card' : owner ? 'border-transparent bg-primary text-primary-foreground' : 'border-primary-line bg-primary-soft',
+                  m.id === hit && 'ring-2 ring-warning',
                 )}
               >
                 {m.text}
@@ -307,7 +318,7 @@ export function ChatPanel({
       clearTimeout(timer);
     };
   }, [words, botId]);
-  const list = (words ? (found?.words === words ? found.threads : null) : threads)?.filter((x) => show === 'all' || x.waiting || keyOf(x) === opened);
+  const list = (words ? (found?.words === words ? found.threads : null) : threads)?.filter((x) => show === 'all' || x.waiting);
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
@@ -371,7 +382,7 @@ export function ChatPanel({
                       </span>
                       <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate">
-                          {x.found ?? x.asked ?? x.last.text}
+                          {x.found ?? (x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from === 'owner' ? 'mineSaid' : 'botSaid', { text: x.last.text }))}
                         </span>
                         {x.waiting ? (
                           <span className="shrink-0 rounded-full bg-warning-soft px-2 text-[11px] font-medium leading-5 text-warning">{t(`waitingFor.${x.waiting}`)}</span>
@@ -397,6 +408,7 @@ export function ChatPanel({
             waiting={thread?.waiting ?? null}
             botPaused={botPaused}
             canSend={canSend}
+            find={found?.words === words ? words : ''}
             onBack={() => onSelect(null)}
             onChanged={() => void load(true)}
           />

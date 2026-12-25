@@ -86,7 +86,7 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
             ) : null}
             <p className="text-sm text-muted-foreground">{t(registrationEnabled ? 'heroNote' : 'closed')}</p>
           </div>
-          <Card className="mx-auto w-full max-w-md" role="group" aria-label={t('demo.label')}>
+          <Card className="mx-auto w-full max-w-md lg:mr-0" role="group" aria-label={t('demo.label')}>
             <p className="border-b border-border px-4 py-3 text-sm font-medium">{t('demo.bot')}</p>
             <CardContent className="space-y-3 p-4">
               <Bubble>{t('demo.q1')}</Bubble>

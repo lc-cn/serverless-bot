@@ -379,7 +379,9 @@ describe('叫我来回', () => {
     expect((await marks())['contact:77']).toBe('human');
     // 停下以后说的话不回，也不把原因改成没那么要紧的
     await receive('在吗，人工');
-    expect(state.sent).toHaveLength(2);
+    // 不回对方，只把这句也转给店主
+    expect(state.sent).toHaveLength(3);
+    expect(state.sent[2]).toEqual({ target: { type: 'private', userId: '500' }, text: '🔔 小明: 在吗，人工' });
     expect((await marks())['contact:77']).toBe('human');
 
     const { listThreads } = await import('@/lib/chat/threads');
@@ -393,7 +395,12 @@ describe('叫我来回', () => {
     expect(await put('handled')).toBe(403);
     state.user = { ...state.user, id: 'alice' };
     expect(await put('handled')).toBe(200);
-    expect((await thread()).waiting).toBeNull();
+    // 不用回了就接着由机器人回，也不再转给店主
+    expect(await thread()).toMatchObject({ waiting: null, pausedUntil: null });
+    state.sent.length = 0;
+    await put('pause', { paused: true });
+    await receive('再问一句');
+    expect(texts()).toEqual([]);
     expect(await put('pause', { paused: false })).toBe(200);
     expect((await thread()).pausedUntil).toBeNull();
     await remove(body.canvas.id);

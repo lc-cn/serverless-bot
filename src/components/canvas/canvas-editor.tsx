@@ -112,6 +112,8 @@ function Editor({
   const [hand, setHand] = useState(true);
   const [locked, setLocked] = useState(false);
   const [over, setOver] = useState<string | null>(null);
+  /** 松手时插进亮着的那条，不重新算 */
+  const overLink = useRef<CanvasLink | undefined>(undefined);
   const [trying, setTrying] = useState(false);
   const [run, setRun] = useState<string[] | null>(null);
   const [asCanvas, setAsCanvas] = useState(false);
@@ -340,6 +342,8 @@ function Editor({
     });
     change(arrange({ nodes, links: next }));
     settle();
+    // 手机上编辑框盖住了列表，说一声换到了哪里
+    if (phone) toast.success(t(by < 0 ? 'movedUp' : 'movedDown', { name: t(`kind.${(nodes.find((n) => n.id === other)!.data as { kind: StepKind }).kind}.label`) }), BELOW);
   };
   /** 拖着的这一步盖住了哪条线 */
   const under = (id: string): CanvasLink | undefined => {
@@ -354,7 +358,8 @@ function Editor({
   };
   /** 把画布上已有的一步拖到一条线上：从原来的地方取出来，插进这条线 */
   const dropNode = (id: string) => {
-    const hit = under(id);
+    const hit = overLink.current;
+    overLink.current = undefined;
     setOver(null);
     if (!hit) return;
     const { nodes, links } = latest.current;
@@ -484,8 +489,9 @@ function Editor({
     setName((now) => (now === name ? body.name : now));
     // 地址换成这个流程自己的，刷新后还在这里
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
-    if (loose) toast.warning(t('looseCount', { count: nodes.length - connected.size }), BELOW);
-    else if (enabled && !saved?.enabled && event === 'message' && start.data.where === 'all' && takesAll(graph)) toast.warning(t('takesAll'), { ...BELOW, duration: 10_000, description: t('takesAllHint') });
+    const took = saved?.enabled && startOf(saved.graph).data.where === 'all' && takesAll(saved.graph);
+    if (loose) toast.warning(t('savedLoose'), { ...BELOW, description: t('looseCount', { count: nodes.length - connected.size }) });
+    else if (enabled && !took && event === 'message' && start.data.where === 'all' && takesAll(graph)) toast.warning(t('takesAll'), { ...BELOW, duration: 10_000, description: t('takesAllHint') });
     else toast.success(t(enabled ? (saved?.enabled ? 'saved' : bot.paused ? 'savedOnPaused' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
     return true;
   };
@@ -609,6 +615,7 @@ function Editor({
                 onNodeDragStart={remember}
                 onNodeDrag={(_, node) => {
                   const hit = under(node.id);
+                  overLink.current = hit;
                   setOver(hit ? edgeIdOf(hit) : null);
                 }}
                 onNodeDragStop={(_, node) => dropNode(node.id)}

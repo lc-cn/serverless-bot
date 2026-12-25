@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { ExternalLink, History, MessagesSquare, Reply, Settings2, TriangleAlert } from 'lucide-react';
 import { PageCrumb } from '@/components/layout/page-crumb';
 import { Card } from '@/components/ui/card';
+import { LocalTime } from '@/components/ui/local-time';
 import { StatusBadge } from '@/components/ui/page';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FormField } from '@/core/adapter';
@@ -159,7 +160,7 @@ export function BotHomeClient({
         <Card className={cn('flex flex-row items-start gap-4 p-4', aside)} role="status">
           <TriangleAlert className="size-5 shrink-0 text-destructive" aria-hidden />
           <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="text-sm font-semibold">{t('failing')}</h2>
+            <h2 className="text-sm font-semibold">{t('failing')} <LocalTime value={failure.at} /></h2>
             <FailureText error={failure.error} href={`/adapter/${bot.platform}/${bot.id}`} />
           </div>
         </Card>

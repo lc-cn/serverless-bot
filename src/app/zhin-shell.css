@@ -425,8 +425,3 @@
     radial-gradient(52rem 24rem at 88% 0%, hsl(var(--console-ok) / 0.1), transparent 70%);
   background-repeat: no-repeat;
 }
-
-/* 底部有“保存”条时，手机上的“试一试”往上让开 */
-body:has([data-save-bar]) .try-open {
-  bottom: 7.75rem;
-}
