@@ -15,6 +15,8 @@ vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
+// 合并连发消息的等待另外测试（reply-reliability）
+vi.mock('@/lib/chat/quick-messages', () => ({ isAnsweredWithLater: async () => false }));
 
 let data: typeof import('@/lib/persistence/data');
 let start: (body: { botId: string; [key: string]: unknown }) => Promise<{ status: number; body: any }>;

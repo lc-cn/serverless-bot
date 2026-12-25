@@ -20,15 +20,20 @@ export interface LlmExecutionTarget {
 export interface ExecuteWithFallbackOptions {
   /** 每个目标失败后的重试次数（默认 0，上限 3） */
   retries?: number;
+  /** 只重试明确没有生成回答的错误；超时不算，再等一轮太久，也可能重复计费 */
+  onlyRefused?: boolean;
   /** 初始退避毫秒（默认 400） */
   retryDelayMs?: number;
 }
 
-function isRetryableError(err: unknown): boolean {
+const REFUSED = /HTTP (429|500|502|503|529)|ECONNRESET|fetch failed/i;
+const TEMPORARY = /HTTP (429|500|502|503|504|529)|AbortError|timeout|ECONNRESET|fetch failed/i;
+
+function isRetryableError(err: unknown, onlyRefused = false): boolean {
   // 内置模型给用户看的错误不带原文，原因在 cause 里
   const reason = err instanceof Error && err.cause instanceof Error ? err.cause : err;
   const msg = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason);
-  return /HTTP (429|500|502|503|504|529)|AbortError|timeout|ECONNRESET|fetch failed/i.test(msg);
+  return (onlyRefused ? REFUSED : TEMPORARY).test(msg);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -71,7 +76,7 @@ export async function executeLlmWithFallback(
         if (target.afterCall) {
           await target.afterCall({ ok: false, error: err, latencyMs }).catch(() => undefined);
         }
-        if (attempt < maxRetries && isRetryableError(err)) {
+        if (attempt < maxRetries && isRetryableError(err, opts.onlyRefused)) {
           await sleep(baseDelay * Math.pow(2, attempt));
           continue;
         }

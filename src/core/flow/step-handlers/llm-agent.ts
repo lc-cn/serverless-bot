@@ -3,6 +3,7 @@ import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
 import { allowChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
+import { isAnsweredWithLater } from '@/lib/chat/quick-messages';
 import { markWaiting } from '@/lib/chat/waiting';
 import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
@@ -32,6 +33,18 @@ const searchTermsPaused = new Map<string, number>();
 function pauseSearchTerms(agentId: string): void {
   if (searchTermsPaused.size >= 1_000) searchTermsPaused.clear();
   searchTermsPaused.set(agentId, Date.now() + SEARCH_TERMS_RETRY_MS);
+}
+
+const UNSEEN_MEDIA_PROMPT =
+  '对方发来了图片、语音、视频或文件，你看不到里面的内容。不要猜，也不要假装看过：告诉对方你暂时看不了，请对方用文字说明。文字里能回答的部分照常回答。';
+const MEDIA_PLACEHOLDER = /\[(?:图片|语音|音频|视频|视频消息|附件|文件|(?:文件|附件):[^\]]*)\]/;
+
+/** 这条消息，或前面还没回答的消息里，有模型看不到的内容。平台已经把语音转成文字的不算 */
+function hasUnseenMedia(event: MessageEvent, history: ChatMessage[]): boolean {
+  if (event.content.some((seg) => ['image', 'video', 'file'].includes(seg.type))) return true;
+  const answered = history.findLastIndex((m) => m.role === 'assistant');
+  const waiting = history.slice(answered + 1).filter((m) => m.role === 'user').map((m) => m.content);
+  return [messageTextFromMessageEvent(event), ...waiting].some((text) => typeof text === 'string' && MEDIA_PLACEHOLDER.test(text));
 }
 
 export type LlmToolRunner = (
@@ -103,6 +116,8 @@ export async function executeLlmAgent(
     userPrompt?: string;
     /** 回答会直接发给对方：答不上来或对方要找真人时，交给主人 */
     askOwner?: boolean;
+    /** 对方接连发来几条时，合成一次回答 */
+    mergeQuick?: boolean;
     saveAs?: string;
     saveRawAs?: string;
     temperature?: number;
@@ -152,6 +167,13 @@ export async function executeLlmAgent(
   });
   if (!runtime) {
     throw new Error(`LLM Agent not found or access denied: ${agentId}`);
+  }
+
+  const varName = (config.saveAs && String(config.saveAs).trim()) || 'llmReply';
+  // 后一条要靠聊天记录才知道前面说了什么，没有记忆时不合并
+  if (config.mergeQuick && runtime.memoryMode === 'sliding_window' && (await isAnsweredWithLater(context.event, agentId))) {
+    context.variables[varName] = '';
+    return { type: 'llm_agent', saveAs: varName, contentLength: 0, hasRaw: false, merged: true };
   }
 
   if (!(await allowChatterAi(context.bot.id, context.event))) {
@@ -378,8 +400,9 @@ export async function executeLlmAgent(
       return '';
     });
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
-    if (knowledge || marked) {
-      const content = [systemContent.trim() && systemContent, knowledge, marked && UNANSWERED_PROMPT]
+    const unseen = hasUnseenMedia(context.event as MessageEvent, history);
+    if (knowledge || marked || unseen) {
+      const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, marked && UNANSWERED_PROMPT]
         .filter(Boolean)
         .join('\n\n');
       if (messages[0]?.role === 'system') messages[0] = { role: 'system', content };
@@ -391,7 +414,8 @@ export async function executeLlmAgent(
     if (round > 0) await takeFlowRequest('ai', context);
     const targets = await buildExecutionTargets();
     const { result } = await executeLlmWithFallback(targets, {
-      retries: runtime.extra.retryCount ?? 0,
+      // 没有设置重试次数时，模型临时出错也再试一次
+      ...(runtime.extra.retryCount ? { retries: runtime.extra.retryCount } : { retries: 1, retryDelayMs: 1000, onlyRefused: true }),
     });
     lastRaw = result.raw;
     lastContent = result.content;
@@ -487,7 +511,6 @@ export async function executeLlmAgent(
   // 这些平台不认识 Markdown，标题和加粗的符号会原样显示出来
   if (['telegram', 'qq', 'wechat_mp', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
 
-  const varName = (config.saveAs && String(config.saveAs).trim()) || 'llmReply';
   context.variables[varName] = lastContent;
 
   if (config.saveRawAs && String(config.saveRawAs).trim()) {

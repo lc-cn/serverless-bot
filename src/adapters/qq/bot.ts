@@ -1,6 +1,8 @@
 import { Bot } from '@/core/bot';
 import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getKvRedis } from '@/lib/data-layer';
+import { platformFetch } from '@/lib/http/platform-fetch';
+import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
 import {
   Message,
@@ -58,6 +60,19 @@ function replyAddress(event: BotEvent): ReplyAddress | null {
   return null;
 }
 
+/** 官方没有写单条长度上限，按较保守的长度拆分 */
+const MAX_CONTENT = 2000;
+/** 单聊里一条消息最多回复 4 次 */
+const MAX_PARTS = 4;
+
+/** 太长时每段放长一些，段数不超过平台允许的回复次数 */
+function splitContent(content: string): string[] {
+  let max = MAX_CONTENT;
+  let parts = splitText(content, max);
+  while (parts.length > MAX_PARTS) parts = splitText(content, (max *= 2));
+  return parts;
+}
+
 function nextMsgSeq(): number {
   return Math.floor(Math.random() * 1_000_000) + 1;
 }
@@ -92,7 +107,7 @@ export class QQBot extends Bot {
     }
 
     try {
-      const response = await fetch(this.tokenEndpoint, {
+      const response = await platformFetch(this.tokenEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -126,7 +141,7 @@ export class QQBot extends Bot {
     const url = `${this.apiBase}${path}`;
 
     try {
-      const response = await fetch(url, {
+      const response = await platformFetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -184,13 +199,17 @@ export class QQBot extends Bot {
     const content = this.toContent(message);
     if (!content) return { success: false, error: '没有可发送的文字内容' };
     try {
-      const result = await this.callApi<{ id?: string }>('POST', path, {
-        content,
-        msg_id: id,
-        // 同一条消息回复多次时序号不能重复
-        ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
-      });
-      return { success: true, messageId: result?.id };
+      let messageId: string | undefined;
+      for (const part of splitContent(content)) {
+        const result = await this.callApi<{ id?: string }>('POST', path, {
+          content: part,
+          msg_id: id,
+          // 同一条消息回复多次时序号不能重复
+          ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
+        });
+        messageId = result?.id;
+      }
+      return { success: true, messageId };
     } catch (error) {
       return { success: false, error: String(error) };
     }

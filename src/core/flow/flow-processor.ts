@@ -353,6 +353,7 @@ export class FlowProcessor {
               '${event.type === "message" ? event.rawContent : event.type === "request" ? (event.comment || "") : String(event.subType || "")}',
             saveAs: 'llmReply',
             askOwner: reply,
+            mergeQuick: reply,
           },
         },
         ...(reply
