@@ -62,6 +62,11 @@ export async function allowPageImport(userId: string): Promise<boolean> {
   return hit([{ name: 'page-import', subject: userId, limit: 20, windowSec: 60 }]);
 }
 
+/** 导出聊天记录要把整个机器人的记录读一遍 */
+export async function allowChatExport(userId: string): Promise<boolean> {
+  return hit([{ name: 'chat-export', subject: userId, limit: 5, windowSec: 60 }]);
+}
+
 export type FlowRequestKind = 'api' | 'ai' | 'bot';
 
 /** 流程向外发的请求，按机器人归属的用户计数 */

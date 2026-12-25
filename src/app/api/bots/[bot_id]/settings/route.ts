@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
-import { BotSettingsSchema, getBotSettings, saveBotSettings } from '@/lib/bots/bot-settings';
+import { BotSettingsSchema, getBotSettings, updateBotSettings } from '@/lib/bots/bot-settings';
+import { purgeOldChats } from '@/lib/chat/retention';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 type Route = { params: Promise<{ bot_id: string }> };
@@ -15,11 +16,22 @@ export async function GET(_request: NextRequest, { params }: Route) {
 export async function PUT(request: NextRequest, { params }: Route) {
   const { error, session, bot } = await apiRequireBotAccess((await params).bot_id, 'write');
   if (error) return error;
-  const parsed = BotSettingsSchema.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const parsed = BotSettingsSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
-  // 暂停和恢复走 auto-reply 接口，这张表单里不改
-  const settings = { ...parsed.data, paused: (await getBotSettings(bot!.id)).paused };
-  await saveBotSettings(bot!.id, settings);
+  const result = await updateBotSettings(bot!.id, (old) => {
+    // 没带保留时间就是没改，不能用默认值盖掉
+    const keepDays = 'keepDays' in body ? parsed.data.keepDays : old.keepDays;
+    // 会删记录，所以只有主人看到的就是现在的保留时间，才按这次的改
+    if (keepDays !== old.keepDays && body.keepDaysWas !== old.keepDays) return null;
+    // 暂停和恢复走 auto-reply 接口，这张表单里不改
+    return { ...parsed.data, paused: old.paused, keepDays };
+  });
+  if (!result) return NextResponse.json({ error: await apiMessage('botSettingsChanged') }, { status: 409 });
+  const { old, settings } = result;
+  if (settings.keepDays && settings.keepDays !== old.keepDays) {
+    after(() => purgeOldChats(bot!).catch((e) => console.error('[retention] failed', { botId: bot!.id }, e)));
+  }
   await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'bot.update',

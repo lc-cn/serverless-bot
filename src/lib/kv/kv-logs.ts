@@ -27,3 +27,13 @@ export async function getEventLogs(platform: string, botId: string, limit = 50):
   const logs = (await kv.lrange<EventLogEntry>(key, 0, limit - 1)) || [];
   return logs;
 }
+
+/** 只留这个时间之后的。新的在前面，所以从后面截掉 */
+export async function trimEventLog(platform: string, botId: string, before: number): Promise<void> {
+  const kv = getKvRedis();
+  const key = eventLogKey(platform, botId);
+  const logs = (await kv.lrange<EventLogEntry>(key, 0, -1)) || [];
+  const expired = logs.filter((x) => x.timestamp < before).length;
+  // 按过期的条数从后面截，这时刚写进来的新记录不受影响
+  if (expired > 0) await kv.ltrim(key, 0, -(expired + 1));
+}

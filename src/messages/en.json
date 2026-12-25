@@ -61,6 +61,7 @@
       "botMissing": "That bot does not exist or is turned off",
       "incomplete": "Choose a bot and a recipient, and enter the message and time"
     },
+    "botSettingsChanged": "“Keep for” was changed in another window. Reload the page and try again",
     "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
     "canvas": {
       "invalid": "This flow is not valid. Reload the page and try again.",
@@ -123,6 +124,21 @@
       "nobody": "None of the people you chose can be reached anymore. Refresh and choose again",
       "busy": "The last broadcast is still going. Wait for it to finish or stop it first",
       "tooMany": "You can send up to {max} broadcasts in 24 hours. Try again later"
+    },
+    "export": {
+      "bot": "Bot",
+      "owner": "Me",
+      "broadcast": "Broadcast",
+      "person": "Private",
+      "group": "Group",
+      "column": {
+        "time": "Time",
+        "type": "Type",
+        "chat": "Chat",
+        "chatId": "Chat ID",
+        "speaker": "Who",
+        "text": "Message"
+      }
     }
   },
   "Common": {
@@ -1680,7 +1696,25 @@
       "textsHint": "Sent as written at these moments.",
       "limits": "AI usage",
       "limitsHint": "Keep spending under control.",
-      "alerts": "Alerts"
+      "alerts": "Alerts",
+      "records": "Chat history"
+    },
+    "keepDays": {
+      "label": "Keep for",
+      "forever": "Keep everything",
+      "days": "{days} days",
+      "hint": "Older chats and activity are deleted automatically and can’t be recovered. People who haven’t written in that time also leave the broadcast list.",
+      "capHint": "The latest 500 messages are kept for each person, and 1,000 for each group.",
+      "confirmTitle": "Delete old chats?",
+      "confirm": "Once saved, chats and activity older than {days} days are deleted right away, and automatically from then on. They can’t be recovered. People who haven’t written in that time also leave the broadcast list. Export a copy first if you need one.",
+      "cancel": "Not now",
+      "submit": "Save and delete"
+    },
+    "records": {
+      "export": "Export chats",
+      "exporting": "Exporting",
+      "exportHint": "Downloads a spreadsheet file (CSV) for Excel or similar. It contains what customers wrote, so keep it safe.",
+      "exportFailed": "Could not export. Try again"
     }
   },
   "Knowledge": {

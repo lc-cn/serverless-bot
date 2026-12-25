@@ -224,7 +224,8 @@ class MemoryKvRedis implements KvRedisLike {
       return x < 0 ? 0 : Math.min(x, len - 1);
     };
     const from = toIdx(start);
-    const to = toIdx(end);
+    // 和 Redis 一样：结尾比整个列表还靠前时，全部截掉
+    const to = end < 0 ? len + end : toIdx(end);
     if (from > to || from >= len) {
       list.length = 0;
       return 'OK';
