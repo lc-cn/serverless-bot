@@ -345,7 +345,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return await wechatMpPassiveReplyStorage.run(
         {
           inboundFields: rawData as Record<string, string>,
-          token: String(cfg.token || ''),
+          token: String(cfg.token || '').trim(),
           appId: String(cfg.appId || '').trim(),
           encodingAESKey: aes,
           encrypted: !!aes && /<Encrypt>/.test(bodyText),

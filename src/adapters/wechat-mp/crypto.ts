@@ -58,10 +58,11 @@ export function wechatMpDecrypt(encryptBase64: string, encodingAESKey: string, a
   return msg;
 }
 
-const AES_BLOCK = 16;
+/** 微信规定按 32 字节补位，不是 AES 的 16；补错时微信会直接丢弃回复，也不返回错误 */
+const PAD_BLOCK = 32;
 
 /**
- * 被动回复内层明文 → Base64 密文（与解密对称，PKCS#7，块长 16）。
+ * 被动回复内层明文 → Base64 密文（与解密对称，PKCS#7，补到 32 字节的倍数）。
  */
 export function wechatMpEncrypt(plainUtf8: string, encodingAESKey: string, appId: string): string {
   const { key, iv } = wechatMpAesKeyIv(encodingAESKey);
@@ -71,7 +72,7 @@ export function wechatMpEncrypt(plainUtf8: string, encodingAESKey: string, appId
   msgLenBuf.writeUInt32BE(msgBuf.length, 0);
   const appBuf = Buffer.from(appId, 'utf8');
   let plainBuf = Buffer.concat([randomPart, msgLenBuf, msgBuf, appBuf]);
-  const pad = AES_BLOCK - (plainBuf.length % AES_BLOCK);
+  const pad = PAD_BLOCK - (plainBuf.length % PAD_BLOCK);
   const padBuf = Buffer.alloc(pad, pad);
   plainBuf = Buffer.concat([plainBuf, padBuf]);
   const cipher = createCipheriv('aes-256-cbc', key, iv);
