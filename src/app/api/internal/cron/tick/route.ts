@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
 import { syncPurchasesIfDue } from '@/lib/billing/accesshub-events';
+import { resumeBroadcasts } from '@/lib/broadcast/send';
 import { runDueCanvases } from '@/lib/canvas/run';
 import { storage } from '@/lib/persistence';
 import { runScheduledTaskExecution } from '@/lib/runtime/scheduled-task-runner';
@@ -15,6 +16,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // 群发可能要几分钟，不耽误到点的消息
+  after(resumeBroadcasts);
   const purchases = syncPurchasesIfDue();
   const tasks = await storage.listEnabledScheduledTasks();
   const ran: string[] = [];

@@ -11,11 +11,13 @@ import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Segmented } from '@/components/ui/segmented';
 import { ShortTime } from '@/components/ui/short-time';
 import type { ChatThread } from '@/lib/chat/threads';
+import { canBroadcast } from '@/lib/bots/platform-abilities';
 import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { errorText } from '@/lib/http/api-wire-error';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
+import { Broadcast } from './broadcast';
 import { usePoll } from './use-poll';
 
 /** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
@@ -23,7 +25,7 @@ const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name'>;
-type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string };
+type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
 
@@ -231,7 +233,7 @@ function Conversation({
                 {m.text}
               </p>
               <p className="text-[11px] tabular-nums text-muted-foreground">
-                {theirs ? null : `${t(owner ? 'byOwner' : 'byBot')} · `}
+                {theirs ? null : `${t(m.broadcast ? 'byBroadcast' : owner ? 'byOwner' : 'byBot')} · `}
                 {clock(m.timestamp)}
               </p>
             </div>
@@ -355,9 +357,12 @@ export function ChatPanel({
     <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] lg:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')}>
       <div className={cn('flex min-h-0 flex-col border-border lg:flex lg:border-r', selected && 'max-lg:hidden')}>
         <div className="space-y-2 border-b border-border p-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            {canSend && canBroadcast(platform) ? <Broadcast botId={botId} platform={platform} /> : null}
           </div>
           <Segmented
             label={t('show')}

@@ -1,0 +1,24 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { startBroadcast } from '@/lib/broadcast/send';
+import { listBroadcasts, resumeBroadcast, stopBroadcast } from '@/lib/broadcast/store';
+import { apiMessage } from '@/lib/i18n/api-message';
+
+export const maxDuration = 300;
+
+const Body = z.object({ action: z.enum(['stop', 'resume']) });
+
+/** 停止，或接着发剩下的 */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ bot_id: string; id: string }> }) {
+  const { bot_id, id } = await params;
+  const { error, bot } = await apiRequireBotAccess(bot_id, 'write');
+  if (error) return error;
+  const parsed = Body.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'action required' }, { status: 400 });
+  if (parsed.data.action === 'stop') await stopBroadcast(bot!.id, id, 'user');
+  else if (!bot!.enabled) return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
+  else if (await resumeBroadcast(bot!.id, id)) startBroadcast(id);
+  else return NextResponse.json({ error: await apiMessage('broadcast.busy') }, { status: 409 });
+  return NextResponse.json({ broadcasts: await listBroadcasts(bot!.id) });
+}

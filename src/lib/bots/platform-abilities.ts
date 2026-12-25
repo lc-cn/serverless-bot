@@ -4,6 +4,10 @@
 const JOIN = ['telegram'];
 /** 能随时主动发消息；QQ 主动消息次数很少，公众号只能发给 48 小时内联系过的人 */
 const PUSH = ['telegram', 'discord'];
+/** 能群发给私聊过的人；Discord 的规则不许机器人主动私信没同意的人，只能发到频道 */
+const BROADCAST_PEOPLE = ['telegram', 'qq'];
+/** 能群发；公众号只能回复，发不了 */
+const BROADCAST = [...BROADCAST_PEOPLE, 'discord'];
 /** 对方第一次打开聊天或关注时会发来通知 */
 const GREET = ['telegram', 'wechat_mp'];
 /** 没有群聊 */
@@ -11,5 +15,7 @@ const PRIVATE_ONLY = ['wechat_mp'];
 
 export const canWelcomeMembers = (platform: string) => JOIN.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);
+export const canBroadcast = (platform: string) => BROADCAST.includes(platform);
+export const canBroadcastToPeople = (platform: string) => BROADCAST_PEOPLE.includes(platform);
 export const canGreet = (platform: string) => GREET.includes(platform);
 export const hasGroups = (platform: string) => !PRIVATE_ONLY.includes(platform);

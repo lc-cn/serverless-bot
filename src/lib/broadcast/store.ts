@@ -1,0 +1,149 @@
+import { canBroadcastToPeople } from '@/lib/bots/platform-abilities';
+import { db } from '@/lib/data-layer';
+import type { PeerType } from '@/lib/persistence/chat-store';
+import type { BotConfig } from '@/types';
+import { MAX_AUDIENCE, MAX_PER_DAY } from './rules';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEEP_MS = 90 * DAY_MS;
+const INSERT_BATCH = 100;
+const RECENT = 5;
+/** 正在发的进程至少这么久没有动静，才由别的进程接着发。发一条最慢要两分钟左右 */
+export const LEASE_MS = 5 * 60 * 1000;
+
+export type Peer = { type: PeerType; id: string; name: string };
+export type StopReason = 'user' | 'errors' | 'limited' | 'botOff' | 'incomplete';
+/** blocked：对方拉黑了、退群了或没有发言权限；unknown：发到一半中断，不确定有没有送到 */
+export type TargetState = 'todo' | 'sending' | 'sent' | 'failed' | 'blocked' | 'skipped' | 'unknown';
+export type Broadcast = {
+  id: string;
+  text: string;
+  status: 'sending' | 'done' | 'stopped';
+  reason: StopReason | null;
+  createdAt: number;
+  total: number;
+  counts: Record<TargetState, number>;
+  /** 没送到的，只列前几个 */
+  missed: { name: string; state: TargetState; error: string | null }[];
+};
+
+/** 能群发给谁：私聊过机器人的人（不含退订的）和机器人所在的群 */
+export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Promise<{ peers: Peer[]; optedOut: number }> {
+  const [people, groups, out] = await Promise.all([
+    canBroadcastToPeople(bot.platform)
+      ? db.query<{ id: string; name: string | null }>(
+          `SELECT m.peer_id AS id, MAX(c.name) AS name FROM messages m
+           LEFT JOIN contacts c ON c.peer_id = m.peer_id AND c.platform = m.platform AND c.bot_id = m.bot_id
+           WHERE m.bot_id = ? AND m.platform = ? AND m.peer_type = 'contact' AND m.role = 'user' AND m.peer_id <> ''
+             AND NOT EXISTS (SELECT 1 FROM broadcast_optouts o WHERE o.bot_id = m.bot_id AND o.peer_id = m.peer_id)
+           GROUP BY m.peer_id ORDER BY MAX(m.created_at) DESC LIMIT ${MAX_AUDIENCE}`,
+          [bot.id, bot.platform],
+        )
+      : [],
+    db.query<{ id: string; name: string | null }>(
+      `SELECT group_id AS id, name FROM \`groups\` WHERE bot_id = ? AND platform = ? ORDER BY updated_at DESC LIMIT ${MAX_AUDIENCE}`,
+      [bot.id, bot.platform],
+    ),
+    db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM broadcast_optouts WHERE bot_id = ?', [bot.id]),
+  ]);
+  const toPeer = (type: PeerType) => (x: { id: string; name: string | null }) => ({ type, id: String(x.id), name: x.name || String(x.id) });
+  return { peers: [...people.map(toPeer('contact')), ...groups.map(toPeer('group'))], optedOut: Number(out?.n ?? 0) };
+}
+
+const sameBroadcast = (botId: string, id: string) =>
+  db.queryOne<{ id: string }>('SELECT id FROM broadcasts WHERE id = ? AND bot_id = ?', [id, botId]);
+
+/**
+ * 建一次群发。id 由页面给出，重复提交同一次不会再发一遍。
+ * 同一个机器人一次只发一个。
+ */
+export async function createBroadcast(
+  botId: string,
+  { id, text, peers }: { id: string; text: string; peers: Peer[] },
+): Promise<'created' | 'exists' | 'busy' | 'tooMany'> {
+  if (await sameBroadcast(botId, id)) return 'exists';
+  const now = Date.now();
+  await db.execute('DELETE FROM broadcasts WHERE bot_id = ? AND created_at < ?', [botId, now - KEEP_MS]);
+  const today = await db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM broadcasts WHERE bot_id = ? AND created_at > ?', [botId, now - DAY_MS]);
+  if (Number(today?.n ?? 0) >= MAX_PER_DAY) return 'tooMany';
+  // 名单写完之前占着，不让别的进程开始发
+  const { changes } = await db.execute(
+    `INSERT INTO broadcasts (id, bot_id, content, total, status, reason, lease_until, started_at, created_at)
+     SELECT ?, ?, ?, ?, 'sending', NULL, ?, ?, ? FROM (SELECT 1 AS one) x
+     WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE bot_id = ? AND status = 'sending')`,
+    [id, botId, text, peers.length, now + LEASE_MS, now, now, botId],
+  );
+  if (!changes) return (await sameBroadcast(botId, id)) ? 'exists' : 'busy';
+  for (let from = 0; from < peers.length; from += INSERT_BATCH) {
+    const batch = peers.slice(from, from + INSERT_BATCH);
+    await db.execute(
+      `INSERT INTO broadcast_targets (broadcast_id, position, peer_type, peer_id, name, state) VALUES ${batch.map(() => "(?, ?, ?, ?, ?, 'todo')").join(', ')}`,
+      batch.flatMap((p, i) => [id, from + i, p.type, p.id, p.name.slice(0, 200)]),
+    );
+  }
+  await db.execute('UPDATE broadcasts SET lease_until = 0 WHERE id = ?', [id]);
+  return 'created';
+}
+
+export async function listBroadcasts(botId: string): Promise<Broadcast[]> {
+  const rows = await db.query<{ id: string; content: string; status: Broadcast['status']; reason: StopReason | null; total: number; created_at: number }>(
+    `SELECT id, content, status, reason, total, created_at FROM broadcasts WHERE bot_id = ? ORDER BY created_at DESC LIMIT ${RECENT}`,
+    [botId],
+  );
+  return Promise.all(
+    rows.map(async (row) => {
+      const [states, missed] = await Promise.all([
+        db.query<{ state: TargetState; n: number }>('SELECT state, COUNT(*) AS n FROM broadcast_targets WHERE broadcast_id = ? GROUP BY state', [row.id]),
+        db.query<{ name: string; state: TargetState; error: string | null }>(
+          "SELECT name, state, error FROM broadcast_targets WHERE broadcast_id = ? AND state IN ('failed', 'blocked', 'unknown') ORDER BY position LIMIT 20",
+          [row.id],
+        ),
+      ]);
+      const counts = { todo: 0, sending: 0, sent: 0, failed: 0, blocked: 0, skipped: 0, unknown: 0 };
+      for (const { state, n } of states) counts[state] = Number(n);
+      return {
+        id: row.id,
+        text: row.content,
+        status: row.status,
+        reason: row.reason,
+        createdAt: Number(row.created_at),
+        total: Number(row.total),
+        counts,
+        missed: missed.map(({ name, state, error }) => ({ name, state, error })),
+      };
+    }),
+  );
+}
+
+export async function stopBroadcast(botId: string, id: string, reason: StopReason): Promise<boolean> {
+  const { changes } = await db.execute("UPDATE broadcasts SET status = 'stopped', reason = ? WHERE id = ? AND bot_id = ? AND status = 'sending'", [reason, id, botId]);
+  return changes > 0;
+}
+
+/** 接着发剩下的。已经有别的在发时不行 */
+export async function resumeBroadcast(botId: string, id: string): Promise<boolean> {
+  if (await db.queryOne("SELECT 1 AS one FROM broadcasts WHERE bot_id = ? AND status = 'sending'", [botId])) return false;
+  const { changes } = await db.execute(
+    "UPDATE broadcasts SET status = 'sending', reason = NULL, started_at = ? WHERE id = ? AND bot_id = ? AND status = 'stopped' AND COALESCE(reason, '') <> 'incomplete'",
+    [Date.now(), id, botId],
+  );
+  return changes > 0;
+}
+
+export const isOptedOut = async (botId: string, peerId: string) =>
+  Boolean(await db.queryOne('SELECT 1 AS one FROM broadcast_optouts WHERE bot_id = ? AND peer_id = ?', [botId, peerId]));
+
+/** 收到过这个机器人的群发 */
+export const hasReceived = async (botId: string, peerId: string) =>
+  Boolean(
+    await db.queryOne(
+      `SELECT 1 AS one FROM broadcast_targets t JOIN broadcasts b ON b.id = t.broadcast_id
+       WHERE t.peer_id = ? AND t.peer_type = 'contact' AND t.state IN ('sent', 'sending', 'unknown') AND b.bot_id = ? LIMIT 1`,
+      [peerId, botId],
+    ),
+  );
+
+export const optOut = (botId: string, peerId: string) =>
+  db.execute('REPLACE INTO broadcast_optouts (bot_id, peer_id, created_at) VALUES (?, ?, ?)', [botId, peerId, Date.now()]);
+export const optIn = (botId: string, peerId: string) =>
+  db.execute('DELETE FROM broadcast_optouts WHERE bot_id = ? AND peer_id = ?', [botId, peerId]);

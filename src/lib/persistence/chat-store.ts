@@ -14,6 +14,8 @@ export interface ChatMessage {
   peerType?: PeerType;
   /** 群里是谁说的 */
   from?: string;
+  /** 群发出去的，不算在和对方的一问一答里 */
+  broadcast?: boolean;
 }
 
 export interface ContactRecord {
@@ -157,6 +159,9 @@ function senderOf(raw: unknown): string | undefined {
   return (JSON.parse(raw) as { from: string }).from;
 }
 
+/** 群发的消息在 messages 表里用这个 role，会话列表据此跳过 */
+export const BROADCAST_ROLE = 'broadcast';
+
 /** 关系库（libSQL / node:sqlite / MySQL）上的聊天持久化，经统一 DbClient */
 class SqlChatStore implements ChatStore {
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
@@ -168,7 +173,7 @@ class SqlChatStore implements ChatStore {
       await db.execute(
         `INSERT IGNORE INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, platform, botId, pid, pt, message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
+        [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
       );
       await db.execute(
         `DELETE FROM messages WHERE id IN (
@@ -186,7 +191,7 @@ class SqlChatStore implements ChatStore {
         `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO NOTHING`,
-        [id, platform, botId, pid, pt, message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
+        [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
       );
       await db.execute(
         `DELETE FROM messages
@@ -215,7 +220,7 @@ class SqlChatStore implements ChatStore {
     );
     return rows.map((r: any) => ({
       id: String(r.id).startsWith(prefix) ? String(r.id).slice(prefix.length) : String(r.id),
-      role: r.role,
+      ...(r.role === BROADCAST_ROLE ? { role: 'bot', broadcast: true } : { role: r.role }),
       text: r.text,
       timestamp: new Date(r.timestamp).getTime(),
       peerId: r.peerId || undefined,

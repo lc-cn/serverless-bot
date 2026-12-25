@@ -53,7 +53,7 @@ export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promi
   const content: Message = [{ type: 'text', data: { text } }];
   const result = await bot.sendMessage(target, content);
   if (!result.success) return { ...result, pausedUntil: null };
-  await recordBotMessage(bot, peer, content, true);
+  await recordBotMessage(bot, peer, content, 'owner');
   await clearWaiting(bot.id, peer);
   return { ...result, pausedUntil: await holdAutoReply(bot.id, peer) };
 }

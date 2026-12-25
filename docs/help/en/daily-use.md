@@ -18,6 +18,17 @@ Some platforms limit messages a bot sends by itself, so a reply to an old chat m
 
 Pausing affects only that conversation. Everyone else still gets auto replies.
 
+## Broadcast
+
+Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. You can send to everyone who has messaged the bot privately, or to only some of them. Groups are never chosen for you.
+
+- Messages to people end with a line saying they can reply STOP. After that, broadcasts skip them, and normal replies still work. They can reply SUBSCRIBE to get broadcasts again.
+- Sending follows each platform’s speed limits. On QQ that is just under 30 a minute. You can close the page and it keeps going, or stop it and send the rest later.
+- “Recent broadcasts” shows who didn’t get it and why. If several in a row fail, sending stops by itself.
+- Each bot can send up to 10 broadcasts in 24 hours, one at a time.
+
+On Discord you can only send to channels, because its rules don’t let bots message people who haven’t agreed. WeChat Official Accounts can only reply, so they can’t broadcast.
+
 ## Scheduled messages
 
 Under “Scheduled messages”, choose “New scheduled message”, then pick the bot, who to send to, the message and the time. For example, remind a group every morning at 9.

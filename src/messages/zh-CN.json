@@ -89,6 +89,13 @@
       "failed": "没有注销成功，请重试",
       "passwordTooShort": "新密码至少 8 位",
       "noPassword": "这个账号没有密码，用关联的方式登录就好"
+    },
+    "broadcast": {
+      "unsupported": "这个平台不能群发",
+      "invalid": "请写好内容，并选好发给谁",
+      "nobody": "选中的人都不能再发了，请刷新后重新选择",
+      "busy": "上一次群发还没结束，请等它发完或先停止",
+      "tooMany": "24 小时内最多群发 {max} 次，请晚些再发"
     }
   },
   "Common": {
@@ -1582,7 +1589,8 @@
       "handled": "机器人停着，你已处理",
       "waiting": "机器人回了，但还需要你处理"
     },
-    "sent": "已发出"
+    "sent": "已发出",
+    "optOutName": "退订群发"
   },
   "FailureNotice": {
     "hint": {
@@ -2484,7 +2492,65 @@
     "handledResumed": "已处理，机器人会接着回",
     "mineSaid": "我：{text}",
     "botSaid": "机器人：{text}",
-    "handledAndResume": "不用回了，交还给机器人"
+    "handledAndResume": "不用回了，交还给机器人",
+    "byBroadcast": "群发"
+  },
+  "Broadcast": {
+    "open": "群发",
+    "title": "群发",
+    "confirmTitle": "确认群发",
+    "text": "发什么",
+    "placeholder": "例如：本周六店庆，全场八折，欢迎来玩",
+    "to": "发给谁",
+    "people": "私聊过机器人的人",
+    "groups": "群",
+    "channels": "频道",
+    "countPeople": "{count} 人",
+    "count": {
+      "groups": "{count} 个群",
+      "channels": "{count} 个频道"
+    },
+    "and": "{a}和{b}",
+    "pick": "只发给其中几个",
+    "searchName": "搜索名字",
+    "noMatch": "没有找到",
+    "more": "还有 {count} 个，搜索名字可以找到",
+    "optedOut": "另有 {count} 人已退订，不会收到。",
+    "next": "下一步，发给 {who}",
+    "nextNobody": "选好发给谁",
+    "confirm": "这条消息会发给 {who}，发出后不能撤回。",
+    "lineOnlyPeople": "最后一行只加给个人，群里不显示。",
+    "takes": "平台限制发送速度，大约要 {minutes} 分钟。可以关掉页面，会继续发。",
+    "back": "返回修改",
+    "sendNow": "确定发送",
+    "sending": "正在群发",
+    "sentTo": "已发给 {count} 个",
+    "sentOf": "已发 {count} / {total}",
+    "blocked": "{count} 个收不到",
+    "failed": "{count} 个出错",
+    "unknown": "{count} 个不确定",
+    "skipped": "{count} 个已退订",
+    "stop": "停止",
+    "resume": "接着发剩下 {count} 个",
+    "canLeave": "可以关掉页面，会继续发。发完或停止后才能开始下一次。",
+    "stopped": {
+      "user": "已停止。",
+      "errors": "连着几个都没发出去，先停下了。请看原因，处理好再接着发。",
+      "limited": "平台一直限制发送，先停下了。可以晚些再接着发。",
+      "botOff": "机器人停用了，所以停下了。",
+      "incomplete": "没有开始就中断了，一个都没发。请重新群发。"
+    },
+    "whoMissed": "谁没收到",
+    "whyBlocked": "对方停用或拉黑了机器人，或机器人在那里没有发言权限",
+    "whyUnknown": "发到一半中断，可能已经收到",
+    "colon": "：",
+    "recent": "最近群发",
+    "loading": "加载中",
+    "loadFailed": "加载失败，请重试",
+    "sendFailed": "没有发出，请重试",
+    "actFailed": "没有成功，请重试",
+    "nobody": "还没有人和机器人聊过天。有人聊过之后，就可以群发给他们。",
+    "noChannels": "机器人还没有在频道里收到过消息。在频道里和它说句话，就会出现在这里。"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

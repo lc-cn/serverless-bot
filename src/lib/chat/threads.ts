@@ -1,10 +1,12 @@
 import { listChatPauses } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
-import type { PeerType } from '@/lib/persistence/chat-store';
+import { BROADCAST_ROLE, type PeerType } from '@/lib/persistence/chat-store';
 import { OWNER_MESSAGE } from './owner-message';
 import { listWaiting, type WaitingReason } from './waiting';
 
 const MAX_THREADS = 200;
+/** 群发一次会给很多会话各加一条，算进来的话，还在等回复的人就被挤下去了 */
+const NOT_BROADCAST = `role <> '${BROADCAST_ROLE}'`;
 /** 刚说的话机器人可能正在回，先不算没人回 */
 const JUST_NOW_MS = 20_000;
 /** 过了这么久还没回的，不再算在等 */
@@ -41,7 +43,7 @@ const around = (text: string, words: string) => {
 async function findSaid(bot: { id: string; platform: string }, words: string): Promise<Map<string, string>> {
   const rows = await db.query<{ peer_type: PeerType; peer_id: string; content: string }>(
     `SELECT peer_type, peer_id, content FROM messages
-     WHERE platform = ? AND bot_id = ? AND LOWER(content) LIKE ? ESCAPE '!' ORDER BY created_at DESC LIMIT 1000`,
+     WHERE platform = ? AND bot_id = ? AND ${NOT_BROADCAST} AND LOWER(content) LIKE ? ESCAPE '!' ORDER BY created_at DESC LIMIT 1000`,
     [bot.platform, bot.id, `%${words.toLowerCase().replaceAll(/[!%_]/g, '!$&')}%`],
   );
   const found = new Map<string, string>();
@@ -61,12 +63,12 @@ export async function listThreads(bot: { id: string; platform: string }, words =
        FROM messages m
        JOIN (
          SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
-         WHERE platform = ? AND bot_id = ? AND peer_id <> ''
+         WHERE platform = ? AND bot_id = ? AND peer_id <> '' AND ${NOT_BROADCAST}
          GROUP BY peer_type, peer_id ORDER BY last_at DESC LIMIT ${MAX_THREADS}
        ) t ON t.peer_type = m.peer_type AND t.peer_id = m.peer_id AND t.last_at = m.created_at
        LEFT JOIN contacts c ON m.peer_type = 'contact' AND c.peer_id = m.peer_id AND c.platform = m.platform AND c.bot_id = m.bot_id
        LEFT JOIN \`groups\` g ON m.peer_type = 'group' AND g.group_id = m.peer_id AND g.platform = m.platform AND g.bot_id = m.bot_id
-       WHERE m.platform = ? AND m.bot_id = ?
+       WHERE m.platform = ? AND m.bot_id = ? AND m.${NOT_BROADCAST}
        ORDER BY m.created_at DESC`,
       [bot.platform, bot.id, bot.platform, bot.id],
     ),
