@@ -159,6 +159,8 @@
       "refused": "平台没有接受这份菜单。{reason}"
     },
     "discordTokenInvalid": "Discord 不认可这个 Bot Token，请到开发者后台的 Bot 页点「Reset Token」重新复制",
+    "discordLiveTwice": "同一个 Discord 机器人已经在另一处打开了，两边都开时每句话会回两遍",
+    "discordLiveUnavailable": "现在运行的方式不能和 Discord 保持连接",
     "discordUnreachable": "现在连不上 Discord，请过一会儿再试",
     "botNotFound": "找不到这个机器人",
     "lineTokenInvalid": "LINE 不认可这个 Channel access token，请到 Messaging API 页重新复制"
@@ -1075,7 +1077,7 @@
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord 命令",
-    "pageDescription": "机器人收得到命令和右键菜单，收不到频道里的普通聊天。下面这些命令，别人在 Discord 里都能用。",
+    "pageDescription": "下面这些命令和右键菜单，别人在 Discord 里都能用。",
     "noBots": "还没有 Discord 机器人。",
     "addBot": "添加机器人",
     "bot": "机器人",
@@ -1651,6 +1653,24 @@
     "inviteTitle": "最后一步：把机器人加进你的服务器",
     "inviteHint": "加进去以后，在频道里输入 /ask 就能提问，也可以右键一条消息，在「APP」里选「让机器人回答」。",
     "invite": "加进服务器"
+  },
+  "DiscordLive": {
+    "title": "听频道里的消息",
+    "hint": "平时要用命令或按钮才能和它说话。打开后，直接私信它或在频道里 @ 它就行，也知道谁进出服务器。",
+    "label": "保持和 Discord 的连接",
+    "about": "它所在频道里的消息都会收到，并记在「会话」里。默认只回 @ 它的，或说到你设置的词的，可以在「群里不插话」里改。我们更新网站时会断开一小会儿，之后尽量补上漏掉的消息。",
+    "busy": "正在处理，几秒钟就好",
+    "state": {
+      "connected": "已连上",
+      "connecting": "正在连接，过一会儿再看",
+      "refused": "Discord 不让连接。请核对 Bot Token；机器人加进了两千多个服务器时，暂时不支持。"
+    },
+    "missing": {
+      "hears": "还看不到没有 @ 它的消息：到 Discord 开发者后台的 Bot 页打开「Message Content Intent」。",
+      "members": "还不知道谁进出服务器：到 Discord 开发者后台的 Bot 页打开「Server Members Intent」。"
+    },
+    "portal": "打开 Discord 开发者后台",
+    "recheck": "再查一次"
   },
   "BotHomeClient": {
     "noMessages": "收不到消息",
@@ -2272,7 +2292,8 @@
       "text": "固定内容",
       "none": "不回复"
     },
-    "discordHint": "别人在 Discord 里用命令提问，比如 /ask，或者右键一条消息选「让机器人回答」。有哪些命令可以在<link>这里</link>查看和添加。",
+    "discordHint": "别人在 Discord 里用命令提问，比如 /ask，或者右键一条消息选「让机器人回答」。有哪些命令可以在<link>这里</link>查看和添加。想让它听到普通消息，到「设置」里打开「听频道里的消息」。",
+    "discordLiveHint": "别人在 Discord 里直接私信它，或在频道里 @ 它就能提问，命令照样能用。有哪些命令可以在<link>这里</link>查看和添加。",
     "saved": "已保存",
     "saveFailed": "没有保存成功，请重试",
     "loadFailed": "加载失败，请刷新重试",
@@ -2652,7 +2673,6 @@
     "moreEvents": "更多（{count} 种）",
     "limited": {
       "wechat_mp": "公众号没有群，也不能主动给人发消息，所以没有进群、定时这几种。",
-      "discord": "Discord 只把命令和按钮发给机器人，所以收不到普通聊天、进出服务器这些事。",
       "web": "网页聊天只有一对一的对话，由访客先开口，所以没有进群、定时这几种。"
     },
     "eventHint": {
@@ -2665,6 +2685,7 @@
       "unfollow": "对方取消关注、删除或停用机器人时开始。这时已经发不了消息给他。"
     },
     "needs": {
+      "discord": "要先到机器人的「设置」里打开「听频道里的消息」，才知道谁进出服务器。",
       "telegram": "先把机器人设成群管理员，并允许它「邀请用户」，否则收不到申请。",
       "qq": "在 QQ 开放平台的「事件订阅」里勾上这类事件，机器人才收得到。",
       "qqRequest": "在 QQ 开放平台的「事件订阅」里勾上进群申请，再把机器人设成群管理员，才收得到。"
@@ -2814,6 +2835,7 @@
     "forwardHint": "对方能看到是谁发的，图片、语音和文件都在。",
     "recallText": "删掉引发这次流程的那条消息",
     "recallHint": "删掉引发这次流程的那条群消息。先把机器人设成群管理员，并允许它删除消息。",
+    "recallHintDiscord": "删掉引发这次流程的那条消息。先在服务器里给机器人「管理消息」的权限；用命令提问的没有消息可删。",
     "recallHintQq": "删掉引发这次流程的那条群消息，只能删两分钟内的。先把机器人设成群管理员。",
     "approveLabel": "怎么处理",
     "approve": {
@@ -2859,6 +2881,7 @@
       "remove": "把这个人移出群"
     },
     "muteHint": "先把机器人设成群管理员。管不了群主和别的管理员。",
+    "moderateHintDiscord": "先在服务器里给机器人「踢出成员」和「超时成员」的权限，并把它的身份组排在前面。管不了服务器的主人。",
     "removeHint": "先把机器人设成群管理员，并允许它移除成员。管不了群主和别的管理员。",
     "dayRange": "{from}到{to}",
     "strangeTags": "{tags} 认不出来，会原样发出去。检查名称写对没有。",

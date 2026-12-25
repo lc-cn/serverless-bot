@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Archive, BellRing, Download, Gauge, Loader2, KeyRound, MessageSquareQuote, UserCheck, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
@@ -114,6 +114,18 @@ export function BotSettingsForm({
     };
     // 在别的标签里加了回复，flows 会跟着页面一起更新
   }, [hasButtons, bot.id, flows]);
+
+  // 打开“听频道里的消息”时，服务器那边同时打开了“群里不插话”
+  const live = Boolean(bot.live);
+  const wasLive = useRef(live);
+  useEffect(() => {
+    if (live && !wasLive.current) {
+      const quiet = (x: typeof form) => x && { ...x, settings: { ...x.settings, groupMentionOnly: true } };
+      setForm(quiet);
+      setSaved(quiet);
+    }
+    wasLive.current = live;
+  }, [live]);
 
   if (error) return <ErrorAlert error={error} />;
   if (!form || !saved) {
@@ -231,7 +243,7 @@ export function BotSettingsForm({
             ) : null}
             {area('failureReply', 500)}
             {/* 其他平台只会推送 @ 机器人的群消息 */}
-            {hearsWholeGroup(bot.platform) ? toggle('groupMentionOnly') : null}
+            {hearsWholeGroup(bot) ? toggle('groupMentionOnly') : null}
           </SettingsGroup>
           <SettingsGroup icon={Gauge} title={t('group.limits')} hint={t('group.limitsHint')}>
             <div className="space-y-2">

@@ -3,6 +3,7 @@ import { apiRequireBotAccess, type BotAccessLevel } from '@/lib/auth/permissions
 import { allowAccount } from '@/adapters/telegram/personal-accounts';
 import { writeAuditLog } from '@/lib/audit';
 import { connectDiscord, discordConnection } from '@/lib/bots/discord-connect';
+import { setLive } from '@/lib/bots/discord-socket';
 import { connectTelegram, telegramConnection } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { allowBotAction } from '@/lib/security/rate-limit';
@@ -48,11 +49,18 @@ export async function POST(_request: NextRequest, route: RouteParams) {
   });
 }
 
-/** 允许或停用某个人的个人账号 */
+/** Telegram：允许或停用某个人的个人账号；Discord：收不收频道里的普通消息 */
 export async function PATCH(request: NextRequest, route: RouteParams) {
   const { error, bot, session } = await gate(route, 'write');
   if (error) return error;
   const body = await request.json().catch(() => null);
+  if (bot.platform === 'discord') {
+    if (typeof body?.live !== 'boolean') return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
+    const result = await setLive(bot, body.live);
+    if ('invalid' in result) return NextResponse.json({ error: await apiMessage(result.invalid) }, { status: 400 });
+    await writeAuditLog({ actorUserId: session.user.id, action: 'bot.update', entityType: 'bot', entityId: bot.id, payload: { source: 'live', live: body.live }, request });
+    return NextResponse.json({ connection: await discordConnection(result.bot) });
+  }
   if (bot.platform !== 'telegram' || typeof body?.account !== 'string' || typeof body.allowed !== 'boolean' || !(await allowAccount(bot.id, body.account, body.allowed))) {
     return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
   }

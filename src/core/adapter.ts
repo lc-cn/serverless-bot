@@ -125,6 +125,10 @@ export abstract class Adapter {
    * 0 表示先响应再运行，不设表示一直等到流程跑完。
    */
   readonly ackWithinMs?: number;
+  /** 不同的推送等的时间不一样时重写 */
+  ackWithin(_rawData: unknown): number | undefined {
+    return this.ackWithinMs;
+  }
 
   /** 一次推送里带着好几个事件的平台，在这里拆开，逐个交给 parseEvent */
   splitWebhook?(rawData: unknown): unknown[];

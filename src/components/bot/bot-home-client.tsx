@@ -25,6 +25,7 @@ import { ChatMenu } from './chat-menu';
 import { ChatPanel } from './chat-panel';
 import { ChatRules } from './chat-rules';
 import { DeleteBot } from './delete-bot';
+import { DiscordLiveSwitch } from './discord-live';
 import { FailureText } from './failure-notice';
 import { ReplyEditor } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
@@ -235,6 +236,7 @@ export function BotHomeClient({
             <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
               {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
+            {bot.platform === 'discord' ? <DiscordLiveSwitch link={link} enabled={bot.enabled} canEdit={canEdit} /> : null}
             {canEdit && state !== 'address' ? (
               // 换了账号要重新读，不能把原来那个账号的菜单发布过去
               <div key={String(bot.config.appId ?? '')} className="grid items-start gap-6 empty:hidden xl:grid-cols-2">

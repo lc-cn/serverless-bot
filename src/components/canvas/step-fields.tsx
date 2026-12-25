@@ -210,6 +210,7 @@ function StartFields({ id, data }: { id: string; data: StartData }) {
         {bot.platform === 'qq' || (bot.platform === 'telegram' && event === 'request') ? (
           <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]">{t(bot.platform === 'telegram' ? 'needs.telegram' : event === 'request' ? 'needs.qqRequest' : 'needs.qq')}</p>
         ) : null}
+        {bot.platform === 'discord' && !bot.live && (event === 'join' || event === 'leave') ? <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]">{t('needs.discord')}</p> : null}
         {['join', 'leave', 'request', 'added'].includes(event) ? people : null}
       </>
     );
@@ -436,7 +437,7 @@ function Fields({ id, data }: { id: string; data: NodeData }) {
         </>
       );
     case 'recall':
-      return <p className="text-sm text-muted-foreground">{t(bot.platform === 'qq' ? 'recallHintQq' : 'recallHint')}</p>;
+      return <p className="text-sm text-muted-foreground">{t(bot.platform === 'qq' ? 'recallHintQq' : bot.platform === 'discord' ? 'recallHintDiscord' : 'recallHint')}</p>;
     case 'moderate':
       return (
         <>
@@ -450,7 +451,7 @@ function Fields({ id, data }: { id: string; data: NodeData }) {
               onChange={(x) => set({ minutes: Number(x) })}
             />
           )}
-          <p className="text-xs text-muted-foreground">{t(data.remove ? 'removeHint' : 'muteHint')}</p>
+          <p className="text-xs text-muted-foreground">{t(bot.platform === 'discord' ? 'moderateHintDiscord' : data.remove ? 'removeHint' : 'muteHint')}</p>
         </>
       );
     case 'approve':

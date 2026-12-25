@@ -20,8 +20,8 @@ export const PRIVATE_OPTION = 'private';
 export const EPHEMERAL = 64;
 const IMAGE = /^image\/(png|jpe?g|webp|gif)/i;
 
-type User = { id: string; username?: string; global_name?: string | null; avatar?: string | null };
-type Attachment = { id: string; url: string; filename?: string; content_type?: string };
+export type User = { id: string; username?: string; global_name?: string | null; avatar?: string | null };
+export type Attachment = { id: string; url: string; filename?: string; content_type?: string };
 type Option = { type?: number; name?: string; value?: unknown; options?: Option[] };
 type Field = { type?: number; custom_id?: string; value?: unknown; values?: string[]; component?: Field; components?: Field[] };
 type DiscordMessage = { id: string; content?: string; attachments?: Attachment[]; flags?: number };
@@ -108,15 +108,16 @@ function formFields(components: Field[] = []): Field[] {
 }
 
 /** 图片和文件；没有写字时用占位的字说明发了什么 */
-function withFiles(text: string, files: Attachment[]): { content: Message; rawContent: string } {
+export function withFiles(text: string, files: Attachment[]): { content: Message; rawContent: string } {
   const images = files.filter((f) => IMAGE.test(f.content_type ?? ''));
+  const kindOf = (f: Attachment) => (/^(audio|video)\//.exec(f.content_type ?? '')?.[1] ?? 'file') as 'audio' | 'video' | 'file';
   const others = files.filter((f) => !images.includes(f));
   const content: Message = [
     ...(text ? [{ type: 'text' as const, data: { text } }] : []),
     ...images.map((f) => ({ type: 'image' as const, data: { url: f.url } })),
-    ...others.map((f) => ({ type: 'file' as const, data: { url: f.url, file_name: f.filename, mime_type: f.content_type } })),
+    ...others.map((f) => ({ type: kindOf(f), data: { url: f.url, file_name: f.filename, mime_type: f.content_type } })),
   ];
-  const placeholders = [...images.map(() => '[图片]'), ...others.map((f) => `[文件:${f.filename || f.id}]`)];
+  const placeholders = [...images.map(() => '[图片]'), ...others.map((f) => ({ audio: '[语音]', video: '[视频]', file: `[文件:${f.filename || f.id}]` })[kindOf(f)])];
   return { content, rawContent: text || placeholders.join('\n') };
 }
 
@@ -165,12 +166,12 @@ function saidIn(it: Interaction): Said | null {
 }
 
 /** 管理员，或能管理服务器的人 */
-function isManager(permissions?: string): boolean {
+export function isManager(permissions?: string): boolean {
   if (!permissions || !/^\d+$/.test(permissions)) return false;
   return (BigInt(permissions) & BigInt((1 << 3) | (1 << 5))) !== BigInt(0);
 }
 
-const senderOf = (user?: User, permissions?: string): MessageEvent['sender'] => ({
+export const senderOf = (user?: User, permissions?: string): MessageEvent['sender'] => ({
   userId: user?.id || '',
   nickname: user?.username || '',
   fullName: user?.global_name || undefined,

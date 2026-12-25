@@ -77,14 +77,14 @@ export function useBotConnection(platform: string, botId: string, active: boolea
   const router = useRouter();
 
   const load = useCallback(
-    async (method: 'GET' | 'POST' | 'PATCH', body?: { account: string; allowed: boolean }) => {
+    async (method: 'GET' | 'POST' | 'PATCH', body?: { account: string; allowed: boolean } | { live: boolean }) => {
       setBusy(true);
       const res = await fetch(`/api/adapters/${platform}/bots/${encodeURIComponent(botId)}/connection`, { method, body: body && JSON.stringify(body) }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (res?.ok) {
         setConnection(data?.connection ?? null);
         // “还差一步”这样的状态也要跟着变
-        if (method === 'POST') router.refresh();
+        if (method === 'POST' || (body && 'live' in body)) router.refresh();
       }
       // 自己打开页面时查不到就算了，点了重新接通要说明原因
       else if (method !== 'GET') toast.error(errorText(data, t('checkFailed')));

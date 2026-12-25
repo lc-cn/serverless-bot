@@ -5,6 +5,8 @@ import '@/adapters';
 export type PublicBot = BotConfig & {
   /** 已保存的凭据字段名；内容不返回给浏览器 */
   configuredSecrets: string[];
+  /** Discord 打开了长连接，收得到频道里的普通消息 */
+  live?: boolean;
 };
 
 function configFields(platform: string) {
@@ -23,7 +25,7 @@ export function toPublicBot(bot: BotConfig): PublicBot {
       configuredSecrets.push(name);
     }
   }
-  return { ...bot, config, configuredSecrets };
+  return { ...bot, config, configuredSecrets, ...(bot.platform === 'discord' ? { live: bot.config.receive === 'socket' } : {}) };
 }
 
 /** 合并表单提交的配置：凭据留空表示不修改，传 null 表示清除 */
@@ -37,6 +39,8 @@ export function mergeBotConfig(
   );
   const out = { ...existing };
   for (const [key, value] of Object.entries(incoming)) {
+    // 怎么接收由我们决定，不从表单里改
+    if (key === 'receive') continue;
     if (value === null) delete out[key];
     else if (value === undefined || (secrets.has(key) && value === '')) continue;
     else out[key] = value;

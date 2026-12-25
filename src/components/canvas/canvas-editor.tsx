@@ -81,7 +81,7 @@ function Editor({
   options,
   usualPrompt,
 }: {
-  bot: { id: string; platform: string; paused: boolean };
+  bot: { id: string; platform: string; live?: boolean; paused: boolean };
   /** 不传时先从能力库挑一个 */
   saved?: SavedCanvas;
   /** 直接打开能力库里的这一个 */

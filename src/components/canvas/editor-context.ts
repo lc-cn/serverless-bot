@@ -6,7 +6,7 @@ import type { CanvasLink, NodeData, Out, ProblemCode, StepKind } from '@/lib/can
 export type CardNodeType = Node<NodeData, 'card'>;
 
 export type EditorState = {
-  bot: { id: string; platform: string };
+  bot: { id: string; platform: string; live?: boolean };
   nodes: CardNodeType[];
   links: CanvasLink[];
   kinds: StepKind[];
