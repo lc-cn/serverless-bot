@@ -2965,7 +2965,12 @@
     "greet": "Greet first-time visitors",
     "asks": "Ask for {items} and save them",
     "asksSends": "Ask for {items}, save them and send them to “{name}”",
-    "forkOn": "check “{question}” and choose a path"
+    "forkOn": "check “{question}” and choose a path",
+    "reorder": "Change order",
+    "orderDone": "Done",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "takenHere": "“{name}” handles every message, so the ones below are rarely reached"
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",

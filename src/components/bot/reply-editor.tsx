@@ -52,6 +52,7 @@ export function ReplyEditor({
   const f = useTranslations('ReplyFields');
   const refresh = useRefresh();
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
+  const [order, setOrder] = useState<string[]>([]);
   const [replies, setReplies] = useState<AutoReply[] | null>(null);
   const [edited, setEdited] = useState<Edited | null>(null);
   /** 和服务器上一致的内容 */
@@ -79,6 +80,7 @@ export function ReplyEditor({
     loaded.current = true;
     setError('');
     setReplies(data.replies);
+    setOrder(data.order);
     return data.replies;
   }, [base, t]);
 
@@ -271,6 +273,7 @@ export function ReplyEditor({
           replies={rules}
           usual={mode === 'ai' ? main : undefined}
           flows={flows}
+          order={order}
           schedules={schedules}
           options={options}
           canEdit={canEdit}

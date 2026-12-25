@@ -1,3 +1,4 @@
+import { isEarly } from '@/lib/bots/reply-order';
 import { z } from 'zod';
 import { TriggerScopeChecker } from '@/core/flow/trigger-scope-checker';
 import type { Bot } from '@/core/bot';
@@ -68,7 +69,7 @@ export type AutoReplyUpdate = z.infer<typeof AutoReplyUpdateSchema>;
 type AiReply = Extract<AutoReplyInput['reply'], { kind: 'ai' }>;
 
 /** 机器人页面上的一条自动回复。结构复杂、不能在那里直接改的只有 advanced */
-export type AutoReply = { id: string; name: string; enabled: boolean } & (
+export type AutoReply = { id: string; name: string; enabled: boolean; /** 没排过先后时，在不挑内容的那些前面 */ early: boolean } & (
   | { kind: 'text'; words: string[]; where: ReplyWhere; texts: string[]; extras: ReplyExtras }
   | {
       kind: 'ai';
@@ -366,7 +367,7 @@ async function loadReplies(bot: BotConfig) {
 export async function listAutoReplies(bot: BotConfig): Promise<AutoReply[]> {
   const { items, agentUses } = await loadReplies(bot);
   return items.map(({ flow, parts, describe }) => {
-    const base = { id: flow.id, name: flow.name, enabled: flow.enabled };
+    const base = { id: flow.id, name: flow.name, enabled: flow.enabled, early: isEarly(flow) };
     if (!parts) return { ...base, kind: 'advanced', ...describe() };
     const { words, where, agent } = parts;
     if (!agent) return { ...base, kind: 'text', words, where, texts: parts.texts, extras: parts.extras };

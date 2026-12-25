@@ -596,3 +596,42 @@ describe('叫我来回', () => {
     await resumeChat('alice-telegram', peer);
   });
 });
+
+describe('先后顺序', () => {
+  it('按主人排的先用哪条，换回复方式后还在原来的位置', async () => {
+    const bot = 'alice-telegram';
+    const replies = await import('@/app/api/bots/[bot_id]/replies/route');
+    const order = async (ids: string[]) => (await (await import('@/app/api/bots/[bot_id]/order/route')).PUT(request({ ids }), on(bot))).status;
+    const rule = async (text: string, replaces?: string) =>
+      (await read(await replies.POST(request({ words: ['排队'], where: 'all', replaces, reply: { kind: 'text', texts: [text] } }), on(bot)))).body.flow.id as string;
+    const flow = (await create({ graph: graph([start({ words: ['排队'] }), reply('流程的')], 'n0 n1') })).body.canvas.id as string;
+    const first = await rule('规则的');
+    expect(await say('要排队吗')).toEqual(['流程的']);
+    expect(await order([first, flow])).toBe(200);
+    expect(await say('要排队吗')).toEqual(['规则的']);
+
+    const second = await rule('新规则的', first);
+    expect((await read(await replies.GET(request({}), on(bot)))).body.order).toEqual([second, flow]);
+    expect(await say('要排队吗')).toEqual(['新规则的']);
+
+    // 前面的测试留下的“平时的回答”先停用
+    for (const f of await data.listFlowsForUser('alice', 'message')) {
+      if (f.id !== second) await data.updateFlow({ ...f, enabled: false });
+    }
+    // 改成平时的回答，就不再占着前面的位置
+    const { PATCH } = await import('@/app/api/bots/[bot_id]/replies/[flow_id]/route');
+    const edit = async (input: object) =>
+      (await PATCH(request(input), { params: Promise.resolve({ bot_id: bot, flow_id: second }) })).status;
+    expect(await edit({ words: [], where: 'all' })).toBe(200);
+    expect(await say('要排队吗')).toEqual(['流程的']);
+    expect(await edit({ words: ['排队'] })).toBe(200);
+    expect(await order([second, flow])).toBe(200);
+
+    // 别人排不了
+    state.user = { ...state.user, id: 'bob' };
+    expect(await order([flow, second])).not.toBe(200);
+    state.user = { ...state.user, id: 'alice' };
+    expect(await say('要排队吗')).toEqual(['新规则的']);
+    await remove(flow);
+  });
+});

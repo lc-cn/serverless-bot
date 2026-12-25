@@ -12,6 +12,7 @@ import {
   tryModel,
   updateAutoReply,
 } from '@/lib/bots/auto-reply';
+import { updateBotSettings } from '@/lib/bots/bot-settings';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { hasPermission, storage } from '@/lib/persistence';
 import { allowAiRequest } from '@/lib/security/rate-limit';
@@ -84,6 +85,8 @@ export async function PATCH(request: NextRequest, route: Route) {
     if (same) return fail(409, 'quickStart.catchAllExists', { name: same.flow.name });
     if (scopeChanged) priority = pickPriority({ words, where }, flows, catchAll, flow.createdAt);
   }
+  /** 变成平时的回答后不在排先后的列表里，原来的位置要让出来 */
+  const leavesOrder = scopeChanged && all && where === 'all';
 
   const undo: (() => Promise<unknown>)[] = [];
   const { agent } = parts;
@@ -108,6 +111,11 @@ export async function PATCH(request: NextRequest, route: Route) {
     return fail(500, 'quickStart.failed');
   }
   await audit();
+  if (leavesOrder) {
+    await updateBotSettings(bot.id, (now) =>
+      now.replyOrder.includes(flow.id) ? { ...now, replyOrder: now.replyOrder.filter((id) => id !== flow.id) } : null,
+    ).catch((e) => console.warn('[auto-reply] place in order not cleared', e));
+  }
   return NextResponse.json({ success: true });
 }
 

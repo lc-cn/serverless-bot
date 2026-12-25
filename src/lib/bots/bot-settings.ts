@@ -33,6 +33,8 @@ export const BotSettingsSchema = z.object({
   personalAccounts: z
     .array(z.object({ id: z.string(), name: z.string(), link: z.string(), canReply: z.boolean(), connected: z.boolean(), allowed: z.boolean() }))
     .default([]),
+  /** 一句话符合好几条回复时先用哪条，按流程的编号排；空表示没排过 */
+  replyOrder: z.array(z.string()).default([]),
   /** 网页聊天窗口的外观和窗口里写的信息 */
   webChat: WebChatSchema.prefault({}),
 });

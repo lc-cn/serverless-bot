@@ -10,7 +10,7 @@ For example, when someone mentions “address” or “where”, send the shop a
 2. Choose where it applies: everywhere, private chats or groups.
 3. Write the reply, or choose “AI answer” and say how to answer in this case.
 
-If several match, the first one in the list is used. If none match, the bot answers as usual. You can turn each one off separately.
+If several match, the first one in the list is used. If none match, the bot answers as usual. You can turn each one off separately. To use a different one first, choose “Change order” and move it up with the arrows.
 
 ## Add pictures and buttons to a reply
 
