@@ -2,6 +2,7 @@ import { Bot } from '@/core/bot';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
+import { entitiesOf, formatText, type TelegramEntity } from './format';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent, MessageEvent } from '@/types';
 import {
@@ -15,20 +16,35 @@ import {
   BotConfig,
 } from '@/types';
 
-type TelegramEntity = { type: string; offset: number; length: number; user?: { id: number } };
 type TelegramRaw = {
   text?: string;
   caption?: string;
   entities?: TelegramEntity[];
   caption_entities?: TelegramEntity[];
-  reply_to_message?: { from?: { id: number } };
-  callback_query?: unknown;
+  message_id?: number;
+  chat?: { type?: string };
+  message_thread_id?: number;
+  is_topic_message?: boolean;
+  reply_to_message?: { from?: { id: number }; forum_topic_created?: unknown };
+  callback_query?: { id?: string | number; message?: TelegramRaw };
 };
+/** 相册一次最多 10 张 */
+const MAX_ALBUM = 10;
+/** “正在输入”只显示 5 秒，要一直续；太久了多半是卡住了 */
+const TYPING_EVERY_MS = 4_500;
+const TYPING_MAX_MS = 2 * 60_000;
 
 const MAX_CAPTION = 1024;
 /** 申请进群、被拉进群、被停用，Telegram 默认不全发，要写明 */
 const ALLOWED_UPDATES = ['message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member'];
 const usernames = new Map<string, string>();
+
+/** 这条消息在哪个话题里。普通的引用也带 message_thread_id，那个不能用来发消息 */
+function threadOf(event: BotEvent): string | undefined {
+  const raw = event.raw as TelegramRaw | undefined;
+  const { is_topic_message, message_thread_id } = raw?.callback_query?.message ?? raw ?? {};
+  return is_topic_message && message_thread_id ? String(message_thread_id) : undefined;
+}
 
 /**
  * Telegram Bot 实现
@@ -36,6 +52,8 @@ const usernames = new Map<string, string>();
 export class TelegramBot extends Bot {
   private accessToken: string;
   private apiBase: string;
+  /** 已经引用过的消息 */
+  private quoted = new WeakSet<BotEvent>();
 
   constructor(config: BotConfig) {
     super(config.id, 'telegram', config.name, config.config, config.ownerId);
@@ -69,6 +87,11 @@ export class TelegramBot extends Bot {
       }
 
       if (!data.ok) {
+        // 普通群升级成超级群后编号会变，用新的编号再发
+        const movedTo = data.parameters?.migrate_to_chat_id;
+        if (movedTo && params?.chat_id && String(params.chat_id) !== String(movedTo)) {
+          return await this.callApi<T>(method, { ...params, chat_id: movedTo });
+        }
         throw new Error(data.description || `Telegram API error (status ${response.status})`);
       }
 
@@ -100,25 +123,25 @@ export class TelegramBot extends Bot {
   /**
    * 将统一消息格式转换为 Telegram 消息
    */
-  private convertMessage(message: Message): { text: string; entities?: unknown[] } {
+  private convertMessage(message: Message, links: boolean): { text: string; entities: TelegramEntity[] } {
     let text = '';
-    const entities: unknown[] = [];
+    const entities: TelegramEntity[] = [];
 
     for (const segment of message) {
       if (segment.type === 'text') {
-        text += segment.data.text;
+        const part = formatText(String(segment.data.text ?? ''), { links });
+        entities.push(...part.entities.map((e) => ({ ...e, offset: e.offset + text.length })));
+        text += part.text;
       } else if (segment.type === 'at') {
+        const id = Number(segment.data.userId);
         const mention = `@${segment.data.name || segment.data.userId}`;
-        entities.push({
-          type: 'mention',
-          offset: text.length,
-          length: mention.length,
-        });
+        // 没有用户名的人只能按编号提到
+        if (id) entities.push({ type: 'text_mention', offset: text.length, length: mention.length, user: { id } });
         text += mention;
       }
     }
 
-    return { text, entities: entities.length > 0 ? entities : undefined };
+    return { text, entities };
   }
 
   /** 点文字按钮会收到一条内容就是这几个字的消息。字少的两个排一行 */
@@ -129,15 +152,21 @@ export class TelegramBot extends Bot {
     return { inline_keyboard: Array.from({ length: Math.ceil(keys.length / perRow) }, (_, i) => keys.slice(i * perRow, (i + 1) * perRow)) };
   }
 
-  /** 若首段为图片，抽出 `file_id` 或 URL 供 sendPhoto，其余段作为 caption */
-  private extractLeadingPhoto(message: Message): { photo: string | null; rest: Message } {
-    if (message.length === 0) return { photo: null, rest: message };
-    const [first, ...rest] = message;
-    if (first.type !== 'image') return { photo: null, rest: message };
-    const d = first.data as { url?: string; file?: string };
-    const photo = (d.file || d.url || '').trim();
-    if (!photo) return { photo: null, rest: message };
-    return { photo, rest };
+  /** 图片以外、要单独发一条的内容；认不出的返回 null */
+  private attachment({ type, data }: Message[number]): { method: string; params: Record<string, unknown> } | null {
+    if (data.quoted) return null;
+    if (type === 'location' && data.latitude != null && data.longitude != null) {
+      const { latitude, longitude, title, address } = data;
+      return title && address ? { method: 'sendVenue', params: { latitude, longitude, title, address } } : { method: 'sendLocation', params: { latitude, longitude } };
+    }
+    if (type === 'custom' && data.kind === 'contact') return { method: 'sendContact', params: { phone_number: data.phone, first_name: data.name || data.phone } };
+    const file = data.file_id || data.file || data.url;
+    if (!file) return null;
+    if (type === 'video') return data.kind === 'video_note' ? { method: 'sendVideoNote', params: { video_note: file } } : { method: 'sendVideo', params: { video: file } };
+    if (type === 'audio') return data.kind === 'voice' ? { method: 'sendVoice', params: { voice: file } } : { method: 'sendAudio', params: { audio: file } };
+    if (type === 'file') return { method: 'sendDocument', params: { document: file } };
+    if (type === 'face') return data.kind === 'animation' ? { method: 'sendAnimation', params: { animation: file } } : { method: 'sendSticker', params: { sticker: file } };
+    return null;
   }
 
   // ==================== 消息发送 ====================
@@ -152,48 +181,72 @@ export class TelegramBot extends Bot {
         return { success: false, error: 'chat_id not resolved' };
       }
 
+      let messageId = '';
+      let replyTo = target.replyTo ?? (message.find((s) => s.type === 'reply')?.data.messageId as string | undefined);
+      const send = async (method: string, params: Record<string, unknown>) => {
+        console.debug('[Telegram] send', { method, targetType: target.type });
+        const result = await this.callApi<{ message_id: number } | { message_id: number }[]>(method, {
+          chat_id: chatId,
+          message_thread_id: target.threadId ? Number(target.threadId) : undefined,
+          // 引用的消息已经删掉时照样发出去；分成几条发时只引用一次
+          reply_parameters: Number(replyTo) ? { message_id: Number(replyTo), allow_sending_without_reply: true } : undefined,
+          ...params,
+        });
+        replyTo = undefined;
+        messageId = String((Array.isArray(result) ? result[0] : result).message_id);
+      };
+
       const keyboard = this.keyboard(extrasOf(message).buttons);
-      const { photo, rest } = this.extractLeadingPhoto(message);
-      const { text, entities } = this.convertMessage(photo ? rest : message);
-      /** 图片下面的说明最多 1024 个字符，放不下时图片和文字分开发 */
-      const separate = text.length > MAX_CAPTION;
-      let unsentPhoto = '';
-      if (photo) {
-        console.debug('[Telegram] sendPhoto', { targetType: target.type, captionLen: text.length });
+      const photos = message
+        .filter((s) => s.type === 'image' && !s.data.quoted)
+        .map((s) => String(s.data.file || s.data.url || '').trim())
+        .filter(Boolean);
+      const { text, entities } = this.convertMessage(message, Boolean(target.answering));
+
+      for (const item of message.map((s) => this.attachment(s))) if (item) await send(item.method, item.params);
+
+      /** 图片下面的说明最多 1024 个字符，放不下时图片和文字分开发；几张图时按钮只能放在文字上，也分开 */
+      const separate = text.length > MAX_CAPTION || photos.length > 1;
+      const unsentPhotos: string[] = [];
+      for (let i = 0; i < photos.length; i += MAX_ALBUM) {
+        const some = photos.slice(i, i + MAX_ALBUM);
         try {
-          const result = await this.callApi<{ message_id: number }>('sendPhoto', {
-            chat_id: chatId,
-            photo,
-            ...(separate ? {} : { caption: text || undefined, caption_entities: entities?.length ? entities : undefined, reply_markup: keyboard }),
+          if (some.length > 1) {
+            await send('sendMediaGroup', { media: some.map((media) => ({ type: 'photo', media })) });
+            continue;
+          }
+          await send('sendPhoto', {
+            photo: some[0],
+            ...(separate ? {} : { caption: text || undefined, caption_entities: entities.length ? entities : undefined, reply_markup: keyboard }),
           });
-          if (!separate) return { success: true, messageId: String(result.message_id) };
+          if (!separate) return { success: true, messageId };
         } catch (error) {
           // 超时的可能已经发出去了，不能再发一遍
-          if (!separate && error instanceof Error && error.name === 'TimeoutError') throw error;
+          if (error instanceof Error && error.name === 'TimeoutError') {
+            if (!separate || !text) throw error;
+            continue;
+          }
           // Telegram 取不到图片时，文字和按钮照样要发到
-          if (/^https?:/.test(photo)) unsentPhoto = photo;
+          const urls = some.filter((photo) => /^https?:/.test(photo));
+          if (urls.length) unsentPhotos.push(...urls);
           else if (!text) throw error;
         }
       }
-      console.debug('[Telegram] sendMessage', { targetType: target.type, textLen: text.length });
 
-      // Telegram 单条消息最多 4096 个字符；@ 的位置按整段文字计算，拆分后只保留在第一段里的
-      let messageId = '';
-      const parts = splitText([text, unsentPhoto].filter(Boolean).join('\n'), 4096);
+      // Telegram 单条消息最多 4096 个字符
+      const whole = [text, ...unsentPhotos].filter(Boolean).join('\n');
+      if (!whole.trim() && messageId) return { success: true, messageId };
+      const parts = splitText(whole, 4096);
+      let from = 0;
       for (const [i, part] of parts.entries()) {
-        const inPart = i === 0
-          ? entities?.filter((e) => {
-              const { offset, length } = e as { offset: number; length: number };
-              return offset + length <= part.length;
-            })
-          : undefined;
-        const result = await this.callApi<{ message_id: number }>('sendMessage', {
-          chat_id: chatId,
+        const start = whole.indexOf(part, from);
+        from = start + part.length;
+        const inPart = entitiesOf(entities, start, part.length);
+        await send('sendMessage', {
           text: part,
-          entities: inPart?.length ? inPart : undefined,
+          entities: inPart.length ? inPart : undefined,
           reply_markup: i === parts.length - 1 ? keyboard : undefined,
         });
-        messageId = String(result.message_id);
       }
 
       return { success: true, messageId };
@@ -206,12 +259,52 @@ export class TelegramBot extends Bot {
     }
   }
 
+  /** 回到对方说话的那个话题；群里第一条引用对方的话，人多时才看得出在回谁 */
+  async reply(event: BotEvent, message: Message): Promise<SendResult> {
+    const raw = event.raw as TelegramRaw | undefined;
+    const threadId = threadOf(event);
+    if (event.type === 'message' && event.subType === 'private') {
+      return this.sendMessage({ type: 'private', userId: event.sender.userId, threadId, answering: true }, message);
+    }
+    if (event.type === 'request') {
+      // 申请进群的人还没和机器人说过话，处理申请之前可以用申请里带的地址找他
+      const { user_chat_id } = (event.raw ?? {}) as { user_chat_id?: number };
+      return this.sendMessage({ type: 'private', userId: String(user_chat_id ?? event.sender.userId), answering: true }, message);
+    }
+    if (!event.groupId) return super.reply(event, message);
+    // 按钮是机器人自己发的，频道里是主人自己发的，都不引用
+    const quotes = event.type === 'message' && raw && !raw.callback_query && raw.chat?.type !== 'channel' && !this.quoted.has(event);
+    if (quotes) this.quoted.add(event);
+    return this.sendMessage({ type: 'group', groupId: event.groupId, threadId, replyTo: quotes ? event.messageId : undefined, answering: true }, message);
+  }
+
+  startTyping(event: BotEvent): () => void {
+    const chatId = event.type === 'message' ? event.groupId || event.sender.userId : undefined;
+    if (!chatId || !this.accessToken) return () => undefined;
+    const threadId = threadOf(event);
+    const show = () =>
+      void platformFetch(
+        `${this.apiBase}/sendChatAction`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, action: 'typing', message_thread_id: threadId ? Number(threadId) : undefined }),
+        },
+        outboundFetch,
+        // 只是个提示，没显示出来不要紧
+      ).then((r) => r.body?.cancel(), () => undefined);
+    show();
+    const started = Date.now();
+    const timer = setInterval(() => (Date.now() - started > TYPING_MAX_MS ? clearInterval(timer) : show()), TYPING_EVERY_MS);
+    return () => clearInterval(timer);
+  }
+
   async isAddressed(event: BotEvent): Promise<boolean> {
     const raw = event.raw as TelegramRaw | undefined;
     if (event.subType !== 'group' || !raw || raw.callback_query) return true;
     // Token 冒号前面就是机器人自己的编号
     const selfId = this.accessToken.split(':')[0];
-    if (String(raw.reply_to_message?.from?.id ?? '') === selfId) return true;
+    if (!raw.reply_to_message?.forum_topic_created && String(raw.reply_to_message?.from?.id ?? '') === selfId) return true;
 
     const text = raw.text ?? raw.caption ?? '';
     for (const e of raw.entities ?? raw.caption_entities ?? []) {
@@ -235,10 +328,9 @@ export class TelegramBot extends Bot {
     return name;
   }
 
-  /** 点过按钮后要应答一次，否则按钮会一直显示加载中 */
-  async finishEvent(event: BotEvent): Promise<void> {
-    const raw = event.raw as { callback_query?: { id?: string | number } } | undefined;
-    const id = raw?.callback_query?.id;
+  /** 点过按钮后要马上应答，否则按钮会一直显示加载中；等 AI 答完再应答就过期了 */
+  async noteIncoming(event: BotEvent): Promise<void> {
+    const id = (event.raw as TelegramRaw | undefined)?.callback_query?.id;
     if (id == null) return;
     await this.callApi('answerCallbackQuery', { callback_query_id: String(id) }).catch(() => {});
   }
@@ -385,13 +477,6 @@ export class TelegramBot extends Bot {
   async handleGroupRequest(flag: string, approve: boolean, _reason?: string): Promise<boolean> {
     const [chat_id, user_id] = flag.split(':');
     return this.succeeds(approve ? 'approveChatJoinRequest' : 'declineChatJoinRequest', { chat_id, user_id: Number(user_id) });
-  }
-
-  /** 申请进群的人还没和机器人说过话，处理申请之前可以用申请里带的地址找他 */
-  async reply(event: BotEvent, message: Message): Promise<SendResult> {
-    if (event.type !== 'request') return super.reply(event, message);
-    const { user_chat_id } = (event.raw ?? {}) as { user_chat_id?: number };
-    return this.sendMessage({ type: 'private', userId: String(user_chat_id ?? event.sender.userId) }, message);
   }
 
   // ==================== 其他操作 ====================
