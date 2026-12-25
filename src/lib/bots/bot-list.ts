@@ -100,7 +100,7 @@ export async function listBotItems(bots: BotConfig[], locale: string): Promise<B
         return { received: sum('received'), replied: sum('replied'), failed: sum('failed') };
       };
       const received = slots.reduce((sum, s) => sum + s.received, 0);
-      const reached = bot.platform === 'telegram' || (await isBotReached(bot.id, received));
+      const reached = ['telegram', 'web'].includes(bot.platform) || (await isBotReached(bot.id, received));
       return {
         id: bot.id,
         platform: bot.platform,

@@ -98,7 +98,8 @@
         "telegram": "Telegram user · {tail}",
         "discord": "Discord user · {tail}",
         "other": "User · {tail}",
-        "line": "LINE user · {tail}"
+        "line": "LINE user · {tail}",
+        "web": "Visitor · {tail}"
       },
       "group": {
         "wechat_mp": "Group · {tail}",
@@ -1622,7 +1623,8 @@
       "reply": "Replies",
       "chat": "Chats",
       "log": "Activity",
-      "settings": "Settings"
+      "settings": "Settings",
+      "window": "Window"
     },
     "failing": "A reply failed",
     "openChat": "Open"
@@ -2020,9 +2022,12 @@
     "after": {
       "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
       "other": "One more step after this: copy an address back to the platform. The next page walks you through it.",
-      "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages."
+      "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages.",
+      "web": "Next you can style the window and get the website code and chat link."
     },
-    "nameFromPlatform": "Leave empty to use its name on {platform}"
+    "nameFromPlatform": "Leave empty to use its name on {platform}",
+    "webTitle": "Put a chat window on your website",
+    "webHow": "No other account or keys needed. No website? You also get a chat link you can send to customers."
   },
   "DeleteBot": {
     "title": "Delete bot",
@@ -2793,7 +2798,8 @@
   },
   "PlatformText": {
     "name": {
-      "wechat_mp": "WeChat Official Account"
+      "wechat_mp": "WeChat Official Account",
+      "web": "Website chat"
     },
     "field": {
       "telegram": {
@@ -2918,6 +2924,147 @@
       "email": "What’s your email?",
       "address": "What’s your address?",
       "birthday": "When is your birthday?"
+    }
+  },
+  "WebChat": {
+    "notFound": "This chat is closed, or the link is wrong.",
+    "about": "About us",
+    "back": "Back to chat",
+    "close": "Close",
+    "log": "Conversation",
+    "hours": "Opening hours",
+    "phone": "Phone",
+    "email": "Email",
+    "address": "Address",
+    "website": "Website",
+    "open": "Open now",
+    "closed": "Closed now",
+    "allDay": "all day",
+    "everyDay": "Every day",
+    "to": " to ",
+    "comma": ", ",
+    "days": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    },
+    "person": "Support agent",
+    "sending": "Sending",
+    "retry": "Not sent. Tap to retry",
+    "typing": "Typing",
+    "image": "Picture",
+    "imageGone": "Picture expired",
+    "addImage": "Send a picture",
+    "placeholder": "Type a message",
+    "send": "Send",
+    "problem": {
+      "busy": "You’re sending too fast. Try again in a moment.",
+      "closed": "This chat is closed.",
+      "failed": "Connection problem. Your message wasn’t sent.",
+      "image": "That picture can’t be sent. Try another one."
+    }
+  },
+  "WebChatTab": {
+    "loading": "Loading window settings",
+    "loadFailed": "Couldn’t load the window settings. Refresh to try again",
+    "saveFailed": "Couldn’t save. Please try again",
+    "saved": "Saved. Visitors see it when they open the page",
+    "needDay": "Pick at least one opening day",
+    "show": "Show",
+    "edit": "Settings",
+    "preview": "Preview",
+    "install": "Add it to your website, or just send the link",
+    "embed": "On your website",
+    "embedHint": "Paste it before '</body>'. The chat button then appears in the corner.",
+    "copyCode": "Copy code",
+    "link": "Chat link",
+    "linkHint": "Send it to customers, put it in a menu or a QR code. On a page that has the code above, it opens the window.",
+    "copyLink": "Copy link",
+    "openLink": "Open it",
+    "addPicture": "Upload",
+    "changePicture": "Replace",
+    "removePicture": "Remove {what}",
+    "group": {
+      "shop": "Business details",
+      "shopHint": "Visitors can open these in the window. Empty ones are hidden.",
+      "bot": "Bot",
+      "look": "Look"
+    },
+    "field": {
+      "logo": "Logo",
+      "title": "Business name",
+      "subtitle": "Tagline",
+      "about": "About",
+      "hours": "Opening hours",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "website": "Website",
+      "avatar": "Bot picture",
+      "botName": "Bot name",
+      "welcome": "Welcome message",
+      "questions": "Common questions",
+      "placeholder": "Hint in the message box",
+      "allowImages": "Visitors can send pictures",
+      "color": "Main colour",
+      "theme": "Light or dark",
+      "corners": "Corners",
+      "size": "Window size",
+      "position": "Button position",
+      "icon": "Button icon",
+      "launcherText": "Text on the button",
+      "teaser": "Greeting next to the button",
+      "offsetX": "From the side (px)",
+      "offsetY": "From the bottom (px)"
+    },
+    "example": {
+      "subtitle": "E.g. We usually reply in minutes",
+      "about": "E.g. A bakery with fresh bread every morning.",
+      "botName": "E.g. Wheat",
+      "welcome": "E.g. Hi! What would you like to know?",
+      "question": "E.g. When do you close?",
+      "launcherText": "Optional, e.g. Ask us",
+      "teaser": "Optional, e.g. Any questions?"
+    },
+    "from": "Opens at",
+    "until": "Closes at",
+    "questionN": "Common question {n}",
+    "removeQuestion": "Remove question {n}",
+    "addQuestion": "Add a question",
+    "questionsHint": "One tap asks the question.",
+    "teaserHint": "Shown on a first visit. Once closed, it stays away.",
+    "otherColor": "Other colour",
+    "theme": {
+      "light": "Light",
+      "dark": "Dark",
+      "auto": "Follow the visitor’s device"
+    },
+    "corners": {
+      "soft": "Soft",
+      "round": "Round",
+      "square": "Square"
+    },
+    "size": {
+      "small": "S",
+      "medium": "M",
+      "large": "L"
+    },
+    "position": {
+      "left": "Bottom left",
+      "right": "Bottom right"
+    },
+    "icon": {
+      "chat": "Chat bubble",
+      "headset": "Headset",
+      "question": "Question mark"
+    },
+    "sample": {
+      "ask": "When do you close?",
+      "answer": "We close at 6 pm today. Feel free to call before you come."
     }
   }
 }

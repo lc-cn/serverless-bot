@@ -1,6 +1,7 @@
 import type { Bot } from '@/core/bot';
 import { getChatStore } from '@/lib/persistence';
-import type { PeerType } from '@/lib/persistence/chat-store';
+import { saveMessage, type PeerType } from '@/lib/persistence/chat-store';
+import { stopTyping } from '@/lib/webchat/typing';
 import type { BotEvent, Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { OWNER_MESSAGE } from './owner-message';
@@ -22,7 +23,7 @@ function messageText(message: Message): string {
     .trim();
 }
 
-/** 把机器人发出的消息写进聊天记录，失败只记日志，不影响发送结果 */
+/** 把机器人发出的消息写进聊天记录，失败只记日志，不影响发送结果。网页聊天例外：写进去才算发出，没写进去就报错 */
 export async function recordBotMessage(
   bot: Pick<Bot, 'id' | 'platform'>,
   peer: { peerType: PeerType; peerId: string },
@@ -32,15 +33,20 @@ export async function recordBotMessage(
 ): Promise<void> {
   const text = messageText(message);
   if (!text) return;
+  const onWeb = bot.platform === 'web';
+  const save: typeof saveMessage = onWeb ? saveMessage : (params) => getChatStore().appendMessage(params);
+  const plain = message.every((seg) => seg.type === 'text');
   try {
-    await getChatStore().appendMessage({
+    await save({
       platform: bot.platform,
       botId: bot.id,
       ...peer,
-      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, broadcast: by === 'broadcast' || undefined },
+      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, broadcast: by === 'broadcast' || undefined, content: onWeb && !plain ? message : undefined },
       cap: CAP[peer.peerType],
     });
+    if (onWeb) stopTyping(bot.id, peer.peerId);
   } catch (e) {
+    if (onWeb) throw e;
     console.warn('[Chat] record bot message failed', e);
   }
 }

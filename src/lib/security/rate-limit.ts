@@ -72,6 +72,26 @@ export async function allowImageUpload(userId: string): Promise<boolean> {
   return hit([{ name: 'image-upload', subject: userId, limit: 20, windowSec: 60 }]);
 }
 
+/** 网页聊天谁都能打开，按网络地址和机器人限制 */
+export const allowWebVisitor = (headers: Headers, botId: string): Promise<boolean> =>
+  hit([
+    { name: 'web-visitor-ip', subject: trustedClientIp(headers), limit: 60, windowSec: 3600 },
+    { name: 'web-visitor', subject: botId, limit: 2000, windowSec: 3600 },
+  ]);
+
+export const allowWebMessage = (headers: Headers, botId: string, visitorId: string): Promise<boolean> =>
+  hit([
+    { name: 'web-message', subject: `${botId}\n${visitorId}`, limit: 20, windowSec: 60 },
+    { name: 'web-message-ip', subject: trustedClientIp(headers), limit: 60, windowSec: 60 },
+    { name: 'web-message-bot', subject: botId, limit: 300, windowSec: 60 },
+  ]);
+
+export const allowWebImage = (headers: Headers, botId: string, visitorId: string): Promise<boolean> =>
+  hit([
+    { name: 'web-image', subject: `${botId}\n${visitorId}`, limit: 10, windowSec: 600 },
+    { name: 'web-image-ip', subject: trustedClientIp(headers), limit: 30, windowSec: 600 },
+  ]);
+
 export type FlowRequestKind = 'api' | 'ai' | 'bot';
 
 /** 流程向外发的请求，按机器人归属的用户计数 */

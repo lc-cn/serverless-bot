@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { ExternalLink, History, MessagesSquare, Reply, Settings2, TriangleAlert } from 'lucide-react';
+import { ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert } from 'lucide-react';
 import { PageCrumb } from '@/components/layout/page-crumb';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -32,10 +32,13 @@ import type { BotFlow } from './special-cases';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
 import { usePoll } from './use-poll';
+import { WebChatTab } from './web-chat-tab';
 
 const TABS = [
   { key: 'reply', icon: Reply },
   { key: 'chat', icon: MessagesSquare },
+  /** 只有网页聊天有 */
+  { key: 'window', icon: PanelsTopLeft },
   { key: 'log', icon: History },
   { key: 'settings', icon: Settings2 },
 ] as const;
@@ -77,7 +80,8 @@ export function BotHomeClient({
   const c = useTranslations('BotCard');
   const platformName = usePlatformText().name(bot.platform, ownName);
   const search = useSearchParams();
-  const tab: BotTab = TABS.find((x) => x.key === search.get('tab'))?.key ?? 'reply';
+  const tabs = TABS.filter((x) => x.key !== 'window' || bot.platform === 'web');
+  const tab: BotTab = tabs.find((x) => x.key === search.get('tab'))?.key ?? 'reply';
   /** 打开过的标签留在页面上，切走再回来，没保存的内容还在 */
   const [opened, setOpened] = useState<BotTab[]>([tab]);
   if (!opened.includes(tab)) setOpened([...opened, tab]);
@@ -173,7 +177,7 @@ export function BotHomeClient({
 
       <Tabs value={tab} onValueChange={(next) => go(next as BotTab)}>
         <TabsList className={cn('max-w-full overflow-x-auto', aside)}>
-          {TABS.map(({ key, icon: Icon }) => (
+          {tabs.map(({ key, icon: Icon }) => (
             <TabsTrigger key={key} value={key} className="gap-1.5 max-[359px]:px-2">
               <Icon className="size-4 max-sm:hidden" aria-hidden />
               {t(`tab.${key}`)}
@@ -203,6 +207,9 @@ export function BotHomeClient({
             />
           ) : null}
         </TabsContent>
+        <TabsContent value="window" {...keep('window')}>
+          {opened.includes('window') ? <WebChatTab bot={bot} canEdit={canEdit} canUseImages={replyOptions.canUseImages} /> : null}
+        </TabsContent>
         <TabsContent value="log" className="mt-4 grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_30rem] 3xl:grid-cols-[minmax(0,1fr)_38rem]">
           <div className="min-w-0 2xl:order-last 2xl:sticky 2xl:top-4">
             <BotStats botId={bot.id} waiting={waiting.length} />
@@ -217,7 +224,7 @@ export function BotHomeClient({
         <TabsContent value="settings" {...keep('settings')}>
           <div className="max-w-3xl space-y-6 xl:max-w-none">
             <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows}>
-              {isTelegram || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
+              {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
             {canDelete ? <DeleteBot bot={bot} /> : null}
           </div>

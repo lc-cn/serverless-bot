@@ -109,7 +109,7 @@ export function AddBot({
         return;
       }
       await complete().catch(() => undefined);
-      router.push(`/adapter/${platformId}/${data.bot.id}`);
+      router.push(`/adapter/${platformId}/${data.bot.id}${platformId === 'web' ? '?tab=window' : ''}`);
     } catch {
       setError(t('failed'));
       setBusy(null);
@@ -133,6 +133,8 @@ export function AddBot({
     <ConfigField platform={platform.platform} key={`${platformId}-${f.name}`} field={f} value={config[f.name] ?? ''} onChange={setField(f.name)} />
   );
 
+  /** 网页聊天是我们自己的，没有要去拿的凭据 */
+  const isWeb = platformId === 'web';
   const portal = isPortal(platformId) ? platformId : null;
   const extra = platform.fields.filter((f) => !f.required);
 
@@ -187,8 +189,8 @@ export function AddBot({
                 </div>
               </Step>
             ) : null}
-            <Step n={portal ? 2 : 1} title={t(portal === 'telegram' ? 'pasteToken' : 'paste')}>
-              {portal ? null : (
+            <Step n={portal ? 2 : 1} title={t(isWeb ? 'webTitle' : portal === 'telegram' ? 'pasteToken' : 'paste')}>
+              {isWeb ? <p className="text-sm text-muted-foreground">{t('webHow')}</p> : portal ? null : (
                 <p className="text-sm text-muted-foreground">
                   {t('how.other')}{' '}
                   {platform.guide ? (
@@ -224,7 +226,7 @@ export function AddBot({
                   </Button>
                 ) : null}
               </div>
-              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' || platformId === 'line' ? `after.${platformId}` : 'after.other')}</p>
+              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' || platformId === 'line' || platformId === 'web' ? `after.${platformId}` : 'after.other')}</p>
             </Step>
           </ol>
         </form>
