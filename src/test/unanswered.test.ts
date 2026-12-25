@@ -95,8 +95,11 @@ it('去掉各种写法的标记，没有标记时不改回答', () => {
   // 标记前后的正文都留下
   expect(take('A [[NO_ANSWER: 问题[x]能吗]] B')).toEqual({ content: 'A B', question: '问题[x]能吗' });
   expect(take('X\n[[NO_ANSWER: 没写完\n\n联系 [官网](http://a)。').content).toBe('X\n\n\n联系 [官网](http://a)。');
+  expect(take('不确定。\n[[NO_ANSWER: 我想问\n能寄到海外吗？]]\n再见')).toEqual({ content: '不确定。\n\n再见', question: '我想问 能寄到海外吗？' });
+  expect(take('> [[NO_ANSWER: 能用[x]]]')).toEqual({ content: '', question: '能用[x]' });
+  expect(take('好 【【**NO_ANSWER**：q】】')).toEqual({ content: '好', question: 'q' });
   const started = performance.now();
-  for (const c of [' ', '*', '`', '\\', '[', '[[NO_ANSWER']) take(`${c.repeat(100_000 / c.length)}x [[NO_ANSWER`);
+  for (const c of [' ', '*', '`', '\\', '[', '[[NO_ANSWER', '[[NO_ANSWER\n', ']']) take(`${c.repeat(100_000 / c.length)}x [[NO_ANSWER`);
   expect(performance.now() - started).toBeLessThan(1_000);
   expect(take('  见 [[附录]] [1] \n')).toEqual({ content: '  见 [[附录]] [1] \n', question: null });
 });

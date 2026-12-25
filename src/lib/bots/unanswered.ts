@@ -19,8 +19,10 @@ export const AnswerSchema = z.object({
 export const UNANSWERED_PROMPT =
   '如果对方在问和你的职责有关的事，而资料和工具里都没有答案，就在回答的最后另起一行写 [[NO_ANSWER: 对方的问题]]。问题要写完整，单独看也能懂，不要写姓名、电话等个人信息。这一行只给机器人主人看。打招呼、闲聊和资料里有答案时不要写。';
 
-const MARK = /\[\\?\[\s{0,3}NO\\?[_ ]ANSWER/i;
-const MARK_END = /\\?\]\\?\]/;
+const MARK = /[[【]\\?[[【]\s{0,3}[*`]{0,2}NO\\?[_ ]ANSWER[*`]{0,2}/i;
+const MARK_END = /\\?[\]】]\\?[\]】](?![\]】])/;
+/** 问题写成了几行 */
+const MULTILINE_MARK = /[[【]\\?[[【]\s{0,3}[*`]{0,2}NO\\?[_ ]ANSWER[^\n\]】]{0,500}(?:\n[^\n\]】]{0,300}){1,4}[\]】]\\?[\]】]/gi;
 /** 一行里最多处理这么多个标记，后面的整段去掉 */
 const MARKS_PER_LINE = 10;
 
@@ -35,7 +37,8 @@ function trimDecoration(text: string): string {
 export function takeUnansweredMark(content: string): { content: string; question: string | null } {
   if (!MARK.test(content)) return { content, question: null };
   let question = '';
-  const lines = content.split('\n').map((line) => {
+  const joined = content.replace(MULTILINE_MARK, (mark) => mark.replace(/\n/g, ' '));
+  const lines = joined.split('\n').map((line) => {
     let kept = '';
     let rest = line;
     for (let i = 0; ; i++) {
@@ -50,7 +53,9 @@ export function takeUnansweredMark(content: string): { content: string; question
       rest = rest.slice(end.index + end[0].length).replace(/^[`*]{1,3}/, '');
     }
   });
-  return { content: lines.join('\n').trim(), question };
+  const text = lines.join('\n').trim();
+  // 只剩引用、列表或代码块的符号时等于没有回答
+  return { content: /[\p{L}\p{N}]/u.test(text) ? text : '', question };
 }
 
 /** 模型只写了标记时发给对方的话 */
