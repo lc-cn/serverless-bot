@@ -27,6 +27,7 @@ AI answers use your own model API key, and the provider bills you directly. If t
 - Bot tokens and model keys are stored encrypted. The full value isn’t shown again after you save it.
 - In the console, only you can see your chats, documents and settings. The operator can reach the database when maintaining the server.
 - When the AI answers, the person’s message, recent chat history (if memory is on) and related passages are sent to the model provider you chose.
+- Questions the AI couldn’t answer are saved for you to see: the latest 100 per bot, without who asked.
 - Deleting a bot also deletes its chats, documents and stats.
 
 ## Delete your account

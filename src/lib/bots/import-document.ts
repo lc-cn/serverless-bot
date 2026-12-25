@@ -1,5 +1,6 @@
 /** 在浏览器里把文件和网页变成资料文字，不占用服务器内存 */
 
+/** 本模块不在顶层引入 pdfjs 和 mammoth，用到时才下载 */
 export type ImportError = 'tooLarge' | 'unsupported' | 'unreadable' | 'empty';
 
 export class DocumentImportError extends Error {

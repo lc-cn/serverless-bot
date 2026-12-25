@@ -1606,9 +1606,6 @@
     "content": "Content",
     "contentPlaceholder": "Q: When do you ship?\nA: Within 24 hours of payment.",
     "contentHint": "Leave an empty line between questions or topics so the right one is easier to find.",
-    "import": "Import from file",
-    "fileTooLong": "The file is too long. One document can hold up to {max} characters.",
-    "fileNotText": "Only plain text files can be imported: txt, md, csv",
     "meta": "{chars} characters, updated <time></time>",
     "usage": "{used} / {max} characters used",
     "edit": "Edit",
@@ -1618,10 +1615,28 @@
     "title": {
       "add": "Add document",
       "edit": "Edit document",
-      "delete": "Delete document"
+      "delete": "Delete document",
+      "answer": "Add answer"
     },
     "deleteConfirm": "The AI will stop using “{name}”. Delete it?",
-    "heading": "What the AI refers to"
+    "heading": "What the AI refers to",
+    "importFile": "Import file",
+    "pageUrl": "Or paste a web address",
+    "readPage": "Read",
+    "importError": {
+      "tooLarge": "Too long. One document can hold up to {max} characters, so split it up.",
+      "unsupported": "This file type can’t be read. Use PDF, Word (docx), txt, md or csv.",
+      "unreadable": "Couldn’t read it. You can paste the text below instead.",
+      "empty": "No readable text found. Scans and images can’t be read."
+    },
+    "unanswered": "{count, plural, one {# question} other {# questions}} left unanswered",
+    "times": "Asked {count} times",
+    "answer": "Add answer",
+    "ignore": "Ignore",
+    "showAll": "Show all",
+    "question": "Question",
+    "answerLabel": "Answer",
+    "answered": "Added. The AI will use it next time."
   },
   "BotStats": {
     "hint": "Messages from “Try it” aren’t counted.",
