@@ -6,13 +6,15 @@ import { Loader2, X } from 'lucide-react';
 import { FailureText } from '@/components/bot/failure-notice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SentExtras } from '@/components/bot/reply-extras-fields';
+import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { startOf, type Graph } from '@/lib/canvas/graph';
 import type { TryResult } from '@/lib/canvas/run';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
 
-type Line = { from: 'me' | 'bot' | 'note' | 'error'; text: string };
+type Line = { from: 'me' | 'bot' | 'note' | 'error'; text: string; image?: string; buttons?: ReplyButton[] };
 const LINE_CLASS: Record<Line['from'], string> = {
   me: 'mr-auto border border-border bg-card',
   bot: 'ml-auto border border-primary-line bg-primary-soft',
@@ -36,9 +38,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [lines.length, busy]);
 
-  const go = async (e: FormEvent) => {
-    e.preventDefault();
-    const said = text.trim();
+  const go = async (said: string) => {
     const first: Line =
       event === 'message' ? { from: 'me', text: said } : { from: 'note', text: event === 'join' ? t('joined', { name }) : t('timeCame', { time: at.time }) };
     setLines((l) => [...l, first]);
@@ -63,7 +63,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       return data?.kind === 'notify' || (data?.kind === 'human' && data.to.id) ? [data.to.name || data.to.id] : [];
     });
     const asked = result.path.some((id) => graph.nodes.find((n) => n.id === id)?.data.kind === 'human');
-    const added = result.sent.map(({ text, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text }));
+    const added = result.sent.map(({ text, image, buttons, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text, image, buttons }));
     if (asked) added.push({ from: 'note', text: t('asked') });
     if (result.error) added.push({ from: 'error', text: result.error });
     else if (result.passed) added.push({ from: 'note', text: t('passed') });
@@ -88,13 +88,20 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
           <p className="m-auto text-center text-xs text-muted-foreground">{t(unfinished ? 'finishFirst' : event === 'message' ? 'tryHint' : 'tryStartHint')}</p>
         ) : null}
         {lines.map((line, i) => (
-          <div key={i} className={cn('max-w-[88%] rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', LINE_CLASS[line.from])}>
-            {line.from === 'error' ? <FailureText error={line.text} /> : line.text}
-          </div>
+          <SentExtras key={i} image={line.image} buttons={line.buttons} disabled={busy || unfinished || event !== 'message'} onSay={(said) => void go(said)}>
+            {line.text || !line.image ? (
+              <div className={cn('rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', line.image || line.buttons ? 'max-w-full' : 'max-w-[88%]', LINE_CLASS[line.from])}>
+                {line.from === 'error' ? <FailureText error={line.text} /> : line.text}
+              </div>
+            ) : null}
+          </SentExtras>
         ))}
         {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('running')} /> : null}
       </div>
-      <form onSubmit={go} className="flex gap-2">
+      <form onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        void go(text.trim());
+      }} className="flex gap-2">
         {event === 'message' ? (
           <Input className="min-w-0 flex-1" aria-label={t('tryText')} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         ) : null}

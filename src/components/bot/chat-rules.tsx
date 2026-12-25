@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import type { AutoReply } from '@/lib/bots/auto-reply';
 import { asHumanRule, takesAll } from '@/lib/canvas/graph';
 import { getJson } from '@/lib/http/get-json';
+import { useExtrasText } from './reply-extras-fields';
 import { useWordList } from './rule-form';
 import type { BotFlow } from './special-cases';
 
@@ -13,6 +14,7 @@ import type { BotFlow } from './special-cases';
 export function ChatRules({ bot, flows, active, onEdit }: { bot: { id: string }; flows: BotFlow[]; /** 正在看会话 */ active: boolean; onEdit?: () => void }) {
   const t = useTranslations('ChatRules');
   const r = useTranslations('ReplyRules');
+  const extrasText = useExtrasText();
   const list = useWordList();
   const [replies, setReplies] = useState<AutoReply[] | null>(null);
   // 改完回到会话时要是新的
@@ -28,7 +30,7 @@ export function ChatRules({ bot, flows, active, onEdit }: { bot: { id: string };
   }, [active, bot.id]);
   if (!replies) return null;
 
-  const say = (reply: AutoReply) => (reply.kind === 'text' ? reply.texts[0] : reply.kind === 'ai' ? r('replyAi', { prompt: reply.prompt || r('noPrompt') }) : reply.name);
+  const say = (reply: AutoReply) => (reply.kind === 'text' ? reply.texts[0] || extrasText(reply.extras) : reply.kind === 'ai' ? r('replyAi', { prompt: reply.prompt || r('noPrompt') }) : reply.name);
   const on = replies.filter((x) => x.enabled);
   // 不挑内容的流程会先处理所有消息，平时的回答轮不到
   const taking = flows.find((x) => x.enabled && takesAll(x.graph));

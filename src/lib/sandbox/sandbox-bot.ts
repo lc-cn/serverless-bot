@@ -1,4 +1,5 @@
 import { Bot } from '@/core/bot';
+import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import {
   BotConfig,
   BotEvent,
@@ -17,6 +18,8 @@ export interface SandboxOutboundCapture {
   at: number;
   target: SendTarget;
   text: string;
+  image?: string;
+  buttons?: ReplyButton[];
   success: boolean;
   messageId?: string;
   error?: string;
@@ -47,6 +50,7 @@ export class SandboxBot extends Bot {
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     const text = this.messageToPlainText(message);
+    const { image, buttons } = extrasOf(message);
     const result: SendResult = {
       success: true,
       messageId: `sandbox_msg_${Date.now()}`,
@@ -56,6 +60,8 @@ export class SandboxBot extends Bot {
         at: Date.now(),
         target: { ...target },
         text,
+        image,
+        buttons: buttons.length ? buttons : undefined,
         success: result.success,
         messageId: result.messageId,
       });

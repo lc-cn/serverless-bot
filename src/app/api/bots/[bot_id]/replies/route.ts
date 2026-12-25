@@ -98,6 +98,7 @@ export async function POST(request: NextRequest, { params }: Route) {
       words,
       where,
       texts: reply.kind === 'text' ? reply.texts : null,
+      extras: reply.kind === 'text' ? reply.extras : undefined,
       agentId,
       priority: pickPriority({ words, where }, flows, catchAll),
       enabled,

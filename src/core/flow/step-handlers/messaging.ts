@@ -4,6 +4,11 @@ import type { FlowAction, MessageEvent } from '@/types';
 import type { JobContext } from '../types';
 import { buildMessage } from '../step-message-build';
 import { interpolate } from '../step-template';
+import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
+import { addExtras } from '@/lib/bots/reply-images';
+
+/** 步骤里另外填的图片和按钮 */
+const extrasIn = (config: ReplyExtras): ReplyExtras => cleanExtras({ image: config.image, buttons: config.buttons }) ?? {};
 
 export async function executeSendMessage(
   action: FlowAction,
@@ -25,9 +30,9 @@ export async function executeSendMessage(
     replyToEvent?: boolean;
     /** 发给主人的提醒，说的是这条消息的发送人 */
     aboutSender?: boolean;
-  };
+  } & ReplyExtras;
 
-  const message = buildMessage(config, context);
+  const message = addExtras(buildMessage(config, context), extrasIn(config));
   const peer = config.aboutSender && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
   if (peer && config.target) {
     const said = messageTextFromMessageEvent(context.event as MessageEvent);
@@ -96,7 +101,7 @@ export async function executeRandomReply(
     } | string>;
     messageType?: 'text' | 'template';
     saveAs?: string;
-  };
+  } & ReplyExtras;
 
   if (!config.replies || config.replies.length === 0) {
     throw new Error('No replies configured');
@@ -118,7 +123,7 @@ export async function executeRandomReply(
     return { type: 'random_reply_save', saved: config.saveAs };
   }
 
-  const message = buildMessage(replyConfig, context);
+  const message = addExtras(buildMessage(replyConfig, context), extrasIn(config));
   const sendResult = await context.bot.reply(context.event, message);
   if (!sendResult.success) {
     throw new Error(sendResult.error || 'random_reply send failed');

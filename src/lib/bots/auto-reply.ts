@@ -4,6 +4,7 @@ import type { Bot } from '@/core/bot';
 import { getLlmAdapter } from '@/llm/registry';
 import { storage } from '@/lib/persistence';
 import { generateId } from '@/lib/shared/utils';
+import { cleanExtras, ReplyExtrasSchema, type ReplyExtras } from './reply-extras';
 import { environments, toMatch, toWords } from './match-words';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { BotConfig, BotEvent, Flow, FlowEventType, Job, LlmAgent, MatchRule, MessageEvent, Step, StepType, Trigger } from '@/types';
@@ -26,7 +27,9 @@ const WordsSchema = z
   .transform((words) => [...new Set(words)])
   .refine((words) => toMatch(words).pattern.length <= 1000);
 /** 多于一句时每次随机发一句 */
-const TextsSchema = z.array(required(4000)).min(1).max(10);
+const TextsSchema = z.array(z.string().trim().max(4000)).min(1).max(10);
+/** 带图片时可以不写字 */
+const isFilled = ({ texts, extras }: { texts: string[]; extras?: ReplyExtras }) => texts.every(Boolean) || (texts.length === 1 && Boolean(extras?.image));
 const WhereSchema = z.enum(['all', 'private', 'group']);
 export type ReplyWhere = z.infer<typeof WhereSchema>;
 
@@ -36,7 +39,7 @@ export const AutoReplySchema = z.object({
   /** 换回复方式时填原来那条的 id：新的建好后删掉它，并沿用它的开关 */
   replaces: required(200).optional(),
   reply: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('text'), texts: TextsSchema }),
+    z.object({ kind: z.literal('text'), texts: TextsSchema, extras: ReplyExtrasSchema.optional() }).refine(isFilled),
     z.object({
       kind: z.literal('ai'),
       prompt: z.string().trim().max(8000).default(''),
@@ -52,11 +55,13 @@ export const AutoReplyUpdateSchema = z.object({
   words: WordsSchema.optional(),
   where: WhereSchema.optional(),
   texts: TextsSchema.optional(),
+  /** 和 texts 一起改；不填就是都不带 */
+  extras: ReplyExtrasSchema.optional(),
   prompt: z.string().trim().max(8000).optional(),
   modelId: required(200).optional(),
   /** 换成新添加的模型 */
   connection: ModelConnectionSchema.optional(),
-});
+}).refine(({ texts, extras }) => (texts ? isFilled({ texts, extras }) : !extras));
 
 export type AutoReplyInput = z.infer<typeof AutoReplySchema>;
 export type AutoReplyUpdate = z.infer<typeof AutoReplyUpdateSchema>;
@@ -64,7 +69,7 @@ type AiReply = Extract<AutoReplyInput['reply'], { kind: 'ai' }>;
 
 /** 机器人页面上的一条自动回复。结构复杂、不能在那里直接改的只有 advanced */
 export type AutoReply = { id: string; name: string; enabled: boolean } & (
-  | { kind: 'text'; words: string[]; where: ReplyWhere; texts: string[] }
+  | { kind: 'text'; words: string[]; where: ReplyWhere; texts: string[]; extras: ReplyExtras }
   | {
       kind: 'ai';
       words: string[];
@@ -94,17 +99,17 @@ const PRIORITY = { keyword: 50, some: 900, all: 1000 };
 const toWhere = (list: ('private' | 'group')[]): ReplyWhere => (list.length > 1 ? 'all' : list[0]);
 
 /** 发送固定内容的步骤 */
-function toStep(name: string, texts: string[]): Step {
+function toStep(name: string, texts: string[], extras: ReplyExtras = {}): Step {
   const base = { id: `step_${generateId()}`, name, order: 0 };
   return texts.length === 1
-    ? { ...base, type: 'send_message', config: { messageType: 'text', content: texts[0] } }
-    : { ...base, type: 'random_reply', config: { messageType: 'text', replies: texts } };
+    ? { ...base, type: 'send_message', config: { messageType: 'text', content: texts[0], ...extras } }
+    : { ...base, type: 'random_reply', config: { messageType: 'text', replies: texts, ...extras } };
 }
 
 /** toStep 的反向；带有其他设置的步骤返回 null */
 export function toTexts({ type, config }: Step): string[] | null {
   const only = (key: string) =>
-    Object.keys(config).every((k) => k === key || (k === 'messageType' && config.messageType === 'text'));
+    Object.keys(config).every((k) => k === key || k === 'image' || k === 'buttons' || (k === 'messageType' && config.messageType === 'text'));
   if (type === 'send_message' && typeof config.content === 'string' && only('content')) return [config.content];
   const { replies } = config;
   if (type === 'random_reply' && Array.isArray(replies) && replies.length > 0 && only('replies')) {
@@ -112,6 +117,9 @@ export function toTexts({ type, config }: Step): string[] | null {
   }
   return null;
 }
+
+/** 步骤里带的图片和按钮；不是在机器人页面填的返回 null */
+const toExtras = ({ config }: Step) => cleanExtras(config as ReplyExtras);
 
 /** 回复所有消息的流程，以及它管私聊、群还是都管 */
 type CatchAll = { flow: Flow; where: ReplyWhere };
@@ -217,6 +225,7 @@ export function buildRecords(input: {
   words: string[];
   where?: ReplyWhere;
   texts: string[] | null;
+  extras?: ReplyExtras;
   agentId: string | null;
   priority: number;
   enabled?: boolean;
@@ -231,7 +240,7 @@ export function buildRecords(input: {
     permission: { allowRoles: ['normal', 'admin', 'owner'], allowEnvironments: environments(input.where ?? 'all') },
     scope: { adapter: { allowBotIds: [input.bot.id] } },
   };
-  const job: Job | null = input.texts && { ...base, id: `job_${generateId()}`, steps: [toStep(input.name, input.texts)] };
+  const job: Job | null = input.texts && { ...base, id: `job_${generateId()}`, steps: [toStep(input.name, input.texts, input.extras)] };
   const flow: Flow = {
     ...base,
     enabled: input.enabled ?? true,
@@ -259,7 +268,7 @@ type Parts = {
   trigger: Trigger;
   words: string[];
   where: ReplyWhere;
-} & ({ job: Job; texts: string[]; agent: null } | { job: null; texts: null; agent: LlmAgent });
+} & ({ job: Job; texts: string[]; extras: ReplyExtras; agent: null } | { job: null; texts: null; extras: null; agent: LlmAgent });
 
 /** 机器人页面能原样存回去：太多、太长或首尾有空格的不行 */
 const fits = (schema: z.ZodType<string[]>, list: string[]) =>
@@ -295,14 +304,15 @@ function simpleParts(
 
   if (flow.targetKind === 'agent') {
     const agent = all.agents.find((a) => a.id === flow.llmAgentId);
-    return agent ? { ...base, job: null, texts: null, agent } : null;
+    return agent ? { ...base, job: null, texts: null, extras: null, agent } : null;
   }
   if (flow.jobIds.length !== 1) return null;
   const job = all.jobs.find((j) => j.id === flow.jobIds[0]);
   if (!job || !job.enabled || job.ownerId !== bot.ownerId || job.steps.length !== 1) return null;
   if (others.some((f) => f.jobIds.includes(job.id)) || all.scheduledJobIds.has(job.id)) return null;
   const texts = toTexts(job.steps[0]);
-  return texts && fits(TextsSchema, texts) ? { ...base, job, texts, agent: null } : null;
+  const extras = toExtras(job.steps[0]);
+  return texts && extras && fits(TextsSchema, texts) && isFilled({ texts, extras }) ? { ...base, job, texts, extras, agent: null } : null;
 }
 
 const EVENT_TYPES: FlowEventType[] = ['message', 'request', 'notice'];
@@ -359,7 +369,7 @@ export async function listAutoReplies(bot: BotConfig): Promise<AutoReply[]> {
     const base = { id: flow.id, name: flow.name, enabled: flow.enabled };
     if (!parts) return { ...base, kind: 'advanced', ...describe() };
     const { words, where, agent } = parts;
-    if (!agent) return { ...base, kind: 'text', words, where, texts: parts.texts };
+    if (!agent) return { ...base, kind: 'text', words, where, texts: parts.texts, extras: parts.extras };
     return {
       ...base,
       kind: 'ai',
@@ -399,7 +409,7 @@ export async function updateAutoReply(
   const autoNamed = flow.name === (await autoReplyName(bot, oldWords));
   const name = autoNamed ? await autoReplyName(bot, words) : flow.name;
 
-  if (job && change.texts) await storage.updateJob({ ...job, name, steps: [toStep(name, change.texts)] });
+  if (job && change.texts) await storage.updateJob({ ...job, name, steps: [toStep(name, change.texts, change.extras)] });
   // Agent 的名称和流程一致，说明是一起建的，继续保持一致
   const agentName = agent?.name === flow.name ? name : agent?.name;
   if (agent && (change.prompt !== undefined || change.modelId !== undefined || agentName !== agent.name)) {

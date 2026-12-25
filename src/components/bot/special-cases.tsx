@@ -13,8 +13,10 @@ import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
+import type { ReplyExtras } from '@/lib/bots/reply-extras';
 import { asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
+import { useExtrasText } from './reply-extras-fields';
 import type { ReplyOptions, SimpleReply } from './reply-fields';
 import { AdvancedText, RuleForm, useWordList } from './rule-form';
 
@@ -81,6 +83,13 @@ export function SpecialCases({
   const router = useRouter();
   const list = useWordList();
   const describe = useDescribe();
+  const extrasText = useExtrasText();
+  const c = useTranslations('Canvas');
+  /** 写了什么，带没带图片和按钮 */
+  const said = (text: string, extras: ReplyExtras | undefined) => {
+    const more = extrasText(extras);
+    return text && more ? c('withExtras', { text, extras: more }) : text || more;
+  };
   const { templates } = useTemplates(bot.platform, { modelId: '', canUseAi: options.canUseAi });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
@@ -179,7 +188,7 @@ export function SpecialCases({
         ) : (
           <p className="line-clamp-2 break-words text-muted-foreground">
             {human
-              ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
+              ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: said(human.texts[0], human.extras), name: human.to.name || human.to.id })
               : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
           </p>
         )}
@@ -262,8 +271,8 @@ export function SpecialCases({
                       {reply.kind === 'ai'
                         ? r('replyAi', { prompt: reply.prompt || r('noPrompt') })
                         : reply.texts.length > 1
-                          ? r('replyRandom', { count: reply.texts.length, text: reply.texts[0] })
-                          : r('replyText', { text: reply.texts[0] })}
+                          ? r('replyRandom', { count: reply.texts.length, text: said(reply.texts[0], reply.extras) })
+                          : r('replyText', { text: said(reply.texts[0], reply.extras) })}
                     </p>
                   </>
                 )}

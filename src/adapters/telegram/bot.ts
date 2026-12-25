@@ -1,6 +1,7 @@
 import { Bot } from '@/core/bot';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { platformFetch } from '@/lib/http/platform-fetch';
+import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
 import {
@@ -24,6 +25,7 @@ type TelegramRaw = {
   callback_query?: unknown;
 };
 
+const MAX_CAPTION = 1024;
 const usernames = new Map<string, string>();
 
 /**
@@ -117,6 +119,14 @@ export class TelegramBot extends Bot {
     return { text, entities: entities.length > 0 ? entities : undefined };
   }
 
+  /** 点文字按钮会收到一条内容就是这几个字的消息。字少的两个排一行 */
+  private keyboard(buttons: ReplyButton[]) {
+    if (!buttons.length) return undefined;
+    const perRow = buttons.every((b) => b.text.length <= 10) ? 2 : 1;
+    const keys = buttons.map(({ text, url }) => (url ? { text, url } : { text, callback_data: text }));
+    return { inline_keyboard: Array.from({ length: Math.ceil(keys.length / perRow) }, (_, i) => keys.slice(i * perRow, (i + 1) * perRow)) };
+  }
+
   /** 若首段为图片，抽出 `file_id` 或 URL 供 sendPhoto，其余段作为 caption */
   private extractLeadingPhoto(message: Message): { photo: string | null; rest: Message } {
     if (message.length === 0) return { photo: null, rest: message };
@@ -140,28 +150,35 @@ export class TelegramBot extends Bot {
         return { success: false, error: 'chat_id not resolved' };
       }
 
+      const keyboard = this.keyboard(extrasOf(message).buttons);
       const { photo, rest } = this.extractLeadingPhoto(message);
+      const { text, entities } = this.convertMessage(photo ? rest : message);
+      /** 图片下面的说明最多 1024 个字符，放不下时图片和文字分开发 */
+      const separate = text.length > MAX_CAPTION;
+      let unsentPhoto = '';
       if (photo) {
-        const { text, entities } = this.convertMessage(rest);
         console.debug('[Telegram] sendPhoto', { targetType: target.type, chatId, captionLen: text.length });
-        const result = await this.callApi<{ message_id: number }>('sendPhoto', {
-          chat_id: chatId,
-          photo,
-          caption: text || undefined,
-          caption_entities: entities && entities.length > 0 ? entities : undefined,
-        });
-        return {
-          success: true,
-          messageId: String(result.message_id),
-        };
+        try {
+          const result = await this.callApi<{ message_id: number }>('sendPhoto', {
+            chat_id: chatId,
+            photo,
+            ...(separate ? {} : { caption: text || undefined, caption_entities: entities?.length ? entities : undefined, reply_markup: keyboard }),
+          });
+          if (!separate) return { success: true, messageId: String(result.message_id) };
+        } catch (error) {
+          // 超时的可能已经发出去了，不能再发一遍
+          if (error instanceof Error && error.name === 'TimeoutError') throw error;
+          // Telegram 取不到图片时，文字和按钮照样要发到
+          if (/^https?:/.test(photo)) unsentPhoto = photo;
+          else if (!text) throw error;
+        }
       }
-
-      const { text, entities } = this.convertMessage(message);
       console.debug('[Telegram] sendMessage', { targetType: target.type, chatId, textLen: text.length });
 
       // Telegram 单条消息最多 4096 个字符；@ 的位置按整段文字计算，拆分后只保留在第一段里的
       let messageId = '';
-      for (const [i, part] of splitText(text, 4096).entries()) {
+      const parts = splitText([text, unsentPhoto].filter(Boolean).join('\n'), 4096);
+      for (const [i, part] of parts.entries()) {
         const inPart = i === 0
           ? entities?.filter((e) => {
               const { offset, length } = e as { offset: number; length: number };
@@ -172,6 +189,7 @@ export class TelegramBot extends Bot {
           chat_id: chatId,
           text: part,
           entities: inPart?.length ? inPart : undefined,
+          reply_markup: i === parts.length - 1 ? keyboard : undefined,
         });
         messageId = String(result.message_id);
       }

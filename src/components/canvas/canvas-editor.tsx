@@ -530,7 +530,7 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const context: EditorState = {
-    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, over, selected, menu, setMenu, phone, asList: view === 'list', locked,
+    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, canUseImages: options.canUseImages, run, over, selected, menu, setMenu, phone, asList: view === 'list', locked,
     addModel: (model) => setModels((list) => [...list, model]),
     select, insert, remove, pickLink, swap, neighbor, move, unlink, convert, edit,
   };

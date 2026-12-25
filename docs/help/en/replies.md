@@ -12,6 +12,25 @@ For example, when someone mentions “address” or “where”, send the shop a
 
 If several match, the first one in the list is used. If none match, the bot answers as usual. You can turn each one off separately.
 
+## Add pictures and buttons to a reply
+
+For fixed replies, choose “Add picture” to include one picture, such as a menu or price list, and “Add button” for up to 6 buttons below the message. The welcome message and the “Reply” step on the canvas can have them too.
+
+For each button, choose what a click does:
+
+- **Same as saying this**: the bot answers as if the person had said the words on the button. A button that says “Opening hours” uses your reply for “opening hours”, or the usual answer if there is none.
+- **Open a web page**: opens the address you enter.
+
+Platforms show them differently:
+
+| | Picture | Buttons |
+| --- | --- | --- |
+| Telegram, Discord | Shown directly | Real buttons |
+| WeChat | Shown directly with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap |
+| QQ | Shown directly | Written as “可以回复：「…」” (“You can reply: …”). Web pages can’t be opened |
+
+Pictures are made smaller automatically, so photos from a phone are fine. Chat platforms have to fetch the picture, so anyone with its address can open it. Don’t use private pictures. Each bot holds up to 30, and unused ones are cleared first when it is full.
+
 ## Hand over to you when someone wants a person
 
 When someone says “person” or “refund”, the bot can send one reply, then call you in.
@@ -53,7 +72,7 @@ You can describe its role, its tone and what it must not answer. For example:
 
 In “Settings”:
 
-- **Welcome message**: sent when someone first opens the Telegram chat or follows the WeChat account.
+- **Welcome message**: sent when someone first opens the Telegram chat or follows the WeChat account. A few buttons show people what they can ask.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.

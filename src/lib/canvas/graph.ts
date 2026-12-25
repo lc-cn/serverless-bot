@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { toMatch } from '@/lib/bots/match-words';
+import { cleanExtras, DraftExtrasSchema, isWebUrl, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { canPush, canWelcomeMembers, hasGroups } from '@/lib/bots/platform-abilities';
 import { REPEATS } from '@/lib/shared/schedule-time';
 
@@ -28,7 +29,7 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
     timezone: text(100),
     to: RecipientSchema,
   }),
-  z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10) }),
+  z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10), extras: DraftExtrasSchema.optional() }),
   z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200) }),
   z.object({ kind: z.literal('check'), words: WordsSchema }),
   z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000) }),
@@ -125,13 +126,13 @@ const isPlainNote = (note: string) => /^\{[^{}]+\}[：:] ?\{[^{}]+\}$/.test(note
  * “说到这些词就叫我”：开头 → 先回一句 → 叫主人来，可以用简单的表单改。
  * stops：叫了主人以后机器人先停下；不停的那种只是把原话转给主人
  */
-export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts: string[]; to: Recipient; stops: boolean } | null {
+export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts: string[]; extras?: ReplyExtras; to: Recipient; stops: boolean } | null {
   const start = startOf({ nodes });
   if (nodes.length !== 3 || links.length !== 2 || start.data.event !== 'message') return null;
   const reply = nodes.find((n) => n.id === nextOf(links, start.id, 'out'))?.data;
   const call = nodes.find((n) => n.data.kind === 'human' || (n.data.kind === 'notify' && isPlainNote(n.data.text)))?.data;
   if (reply?.kind !== 'reply' || (call?.kind !== 'human' && call?.kind !== 'notify')) return null;
-  return { start: start.data, texts: reply.texts, to: call.to, stops: call.kind === 'human' };
+  return { start: start.data, texts: reply.texts, extras: reply.extras, to: call.to, stops: call.kind === 'human' };
 }
 
 /** 从开头往后依次执行的步骤，分支走“说到了”那边 */
@@ -164,10 +165,8 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
   ];
 }
 
-export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'step' | 'unsupported';
+export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'step' | 'unsupported';
 export type Problem = { id: string; code: ProblemCode };
-
-export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
 
 function problemOf(node: CanvasNode, graph: Graph, platform: string, event: CanvasEvent): ProblemCode | null {
   const d = node.data;
@@ -179,7 +178,8 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
   if (!kindsFor(platform, event).includes(d.kind)) return 'unsupported';
   switch (d.kind) {
     case 'reply':
-      return d.texts.some((x) => x.trim()) ? null : 'text';
+      if (!d.texts.some((x) => x.trim()) && !d.extras?.image) return 'text';
+      return cleanExtras(d.extras) ? null : 'button';
     case 'ai':
       return d.modelId ? null : 'model';
     case 'check':

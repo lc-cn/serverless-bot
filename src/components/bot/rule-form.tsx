@@ -14,16 +14,17 @@ import { carryDraft } from '@/components/canvas/carried-draft';
 import { useRouter } from '@/i18n/navigation';
 import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
+import { cleanExtras, hasExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 
 /** 叫我来回：存成画布里的三步，以后想加步骤可以在画布里打开 */
 export type HumanRule = { id: string; name: string; enabled: boolean; graph: Graph };
-const humanGraph = (words: string[], where: ReplyWhere, texts: string[], call: Extract<NodeData, { kind: 'human' | 'notify' }>): Graph => ({
+const humanGraph = (words: string[], where: ReplyWhere, texts: string[], extras: ReplyExtras | undefined, call: Extract<NodeData, { kind: 'human' | 'notify' }>): Graph => ({
   nodes: [
     { id: 'n1', x: 0, y: 0, data: { ...newStart('message', words), where } },
-    { id: 'n2', x: 360, y: 0, data: { kind: 'reply', texts } },
+    { id: 'n2', x: 360, y: 0, data: { kind: 'reply', texts, ...(hasExtras(extras) ? { extras } : {}) } },
     { id: 'n3', x: 720, y: 0, data: call },
   ],
   links: [
@@ -73,7 +74,7 @@ export function RuleForm({
   const [kind, setKind] = useState<ReplyKind | 'human'>(old || initial?.human ? 'human' : (reply?.kind ?? 'text'));
   const [draft, setDraft] = useState(() => {
     const empty = toDraft([reply], options, f('defaultPrompt'));
-    return old ? { ...empty, texts: old.texts } : initial ? { ...empty, texts: [initial.text] } : empty;
+    return old ? { ...empty, texts: old.texts, extras: old.extras ?? {} } : initial ? { ...empty, texts: [initial.text] } : empty;
   });
   /** 叫了我以后，机器人在这个会话里先停下 */
   const [stops, setStops] = useState(old?.stops ?? initial?.human !== 'stay');
@@ -86,8 +87,8 @@ export function RuleForm({
   const toGraph = (): Graph => {
     const list = old && words === oldWords ? old.start.words : splitWords(words);
     const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
-    const call: Parameters<typeof humanGraph>[3] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
-    const graph = humanGraph(list, where, texts.length ? texts : [''], call);
+    const call: Parameters<typeof humanGraph>[4] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
+    const graph = humanGraph(list, where, texts.length ? texts : [''], cleanExtras(draft.extras) ?? draft.extras, call);
     return kind === 'human' ? graph : { nodes: graph.nodes.slice(0, 2), links: graph.links.slice(0, 1) };
   };
   const openCanvas = () => {
@@ -199,6 +200,7 @@ export function RuleForm({
         )}
         <ReplyFields
           id="rule"
+          bot={bot}
           kind={kind === 'human' ? 'text' : kind}
           draft={draft}
           onChange={setDraft}

@@ -10,7 +10,7 @@ import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { SaveBar } from '@/components/ui/save-bar';
 import { Link } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { takesAll } from '@/lib/canvas/graph';
+import { startOf, takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
@@ -106,7 +106,7 @@ export function ReplyEditor({
       edited &&
       saved &&
       ((edited.mode ?? 'none') !== (saved.mode ?? 'none') ||
-        (mode === 'text' && JSON.stringify(edited.draft.texts) !== JSON.stringify(saved.draft.texts)) ||
+        (mode === 'text' && JSON.stringify([edited.draft.texts, edited.draft.extras]) !== JSON.stringify([saved.draft.texts, saved.draft.extras])) ||
         (mode === 'ai' &&
           !locked &&
           (edited.draft.prompt !== saved.draft.prompt || JSON.stringify(edited.draft.model) !== JSON.stringify(saved.draft.model)))),
@@ -159,10 +159,15 @@ export function ReplyEditor({
   }
 
   // 停用的“回复所有消息”是切换方式时留下的，不当成规则列出来
-  const rules = replies.filter((r) => !isMain(r));
+  const rules: AutoReply[] = replies.filter((r) => !isMain(r));
   // 不挑内容的流程会先处理所有消息，平时的回答就轮不到了
   const taking = flows.find((flow) => flow.enabled && takesAll(flow.graph));
   const nothing = !rules.some((r) => r.enabled) && !flows.some((flow) => flow.enabled);
+  /** 没有哪条专门回答这句话，点了按钮又会收到平时那句 */
+  const unanswered = (text: string) => {
+    const said = (words: string[]) => words.some((w) => text.toLowerCase().includes(w.toLowerCase()));
+    return !rules.some((r: AutoReply) => r.enabled && (r.kind === 'advanced' || said(r.words))) && !flows.some((flow) => flow.enabled && said(startOf(flow.graph).data.words));
+  };
   /** 试一试里说明是哪一条在回答 */
   const nameOf = (id: string) =>
     flows.find((f) => f.id === id)?.name ??
@@ -202,11 +207,13 @@ export function ReplyEditor({
       {mode === null || mode === 'none' ? null : (
         <ReplyFields
           id="main"
+          bot={bot}
           kind={mode}
           draft={edited.draft}
           onChange={(draft) => setEdited({ ...edited, draft })}
           options={options}
           reply={main}
+          unanswered={unanswered}
           disabled={!canEdit}
         />
       )}

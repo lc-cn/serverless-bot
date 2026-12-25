@@ -2,6 +2,7 @@ import type { Bot } from '@/core/bot';
 import { getChatStore } from '@/lib/persistence';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import type { BotEvent, Message, SendResult, SendTarget } from '@/types';
+import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { OWNER_MESSAGE } from './owner-message';
 import { resolveChatMemoryPeer } from './chat-memory-peer';
 
@@ -13,6 +14,8 @@ function messageText(message: Message): string {
       const data = seg.data as { text?: string; userId?: string; name?: string };
       if (seg.type === 'text') return data.text ?? '';
       if (seg.type === 'at') return `@${data.name || data.userId || ''}`;
+      if (seg.type === 'image') return '[图片]\n';
+      if (seg.type === 'buttons') return `\n[按钮] ${(seg.data as { buttons: ReplyButton[] }).buttons.map((b) => b.text).join(' / ')}`;
       return `[${seg.type}]`;
     })
     .join('')
