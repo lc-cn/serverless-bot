@@ -369,7 +369,7 @@
     "received": "收到消息",
     "share": "占收到的 {value}",
     "waiting": "等你回复",
-    "waitingHint": "要找你，或者还没人回",
+    "waitingHint": "要找你或没人回",
     "failed": "回复出错",
     "waitingTitle": "等你回复",
     "waitingMore": "还有 {count} 个，在各个机器人的会话里",

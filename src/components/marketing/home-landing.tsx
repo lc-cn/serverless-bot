@@ -46,9 +46,11 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
         <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-2 px-4">
           <span className="flex min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold sm:text-base">
             <BrandMark />
-            <span className="truncate">{t('title')}</span>
+            <span className="leading-tight">{t('title')}</span>
           </span>
-          <ThemeSwitcher />
+          <span className="max-sm:hidden">
+            <ThemeSwitcher />
+          </span>
           <LanguageSwitcher />
           {registrationEnabled ? (
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

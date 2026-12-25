@@ -81,8 +81,9 @@ export function BotHomeClient({
   };
   const openChat = (key: string | null) => go('chat', key ? { with: key } : {});
 
+  const gap = search.get('with') && tab === 'chat' ? 'mt-4 max-lg:mt-0' : 'mt-4';
   const keep = (key: BotTab) =>
-    opened.includes(key) ? { forceMount: true as const, className: 'mt-4 data-[state=inactive]:hidden' } : { className: 'mt-4' };
+    opened.includes(key) ? { forceMount: true as const, className: cn('data-[state=inactive]:hidden', gap) } : { className: gap };
   const { state, failure } = item;
   const chatWith = tab === 'chat' ? search.get('with') : null;
   /** 手机上打开一个会话时，上面的内容先收起来 */
@@ -90,7 +91,7 @@ export function BotHomeClient({
   const username = telegram.connection?.username;
 
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', chatWith && 'max-lg:space-y-0')}>
       <PageCrumb label={bot.name} />
       <header className={cn('flex items-center gap-x-3 sm:gap-x-4', aside)}>
         <BotAvatar name={bot.name} platform={bot.platform} className="!size-12 [--badge:1.125rem]" />

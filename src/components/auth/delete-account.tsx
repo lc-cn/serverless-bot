@@ -34,7 +34,7 @@ export function DeleteAccount({ name, hasPassword }: { name: string; hasPassword
   };
 
   return (
-    <Card className="flex flex-row flex-wrap items-center justify-between gap-3 p-5">
+    <Card className="flex flex-row items-center justify-between gap-3 p-5">
       <div className="min-w-0">
         <h2 className="text-base font-semibold">{t('title')}</h2>
         <p className="text-sm text-muted-foreground">{t('description')}</p>

@@ -124,15 +124,15 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
   const row = 'flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0';
   return (
     <>
-      <Card className="flex flex-row flex-wrap items-center gap-4 p-5">
+      <Card className="flex flex-row items-center gap-4 p-5">
         {user.image ? (
-          <img src={user.image} alt="" className="size-14 rounded-full" />
+          <img src={user.image} alt="" className="size-14 rounded-full max-sm:size-11" />
         ) : (
-          <span className="flex size-14 items-center justify-center rounded-full bg-primary-soft text-xl font-semibold text-brand" aria-hidden>
+          <span className="flex size-14 shrink-0 items-center max-sm:size-11 justify-center rounded-full bg-primary-soft text-xl font-semibold text-brand" aria-hidden>
             {Array.from(user.name)[0]?.toUpperCase()}
           </span>
         )}
-        <div className="min-w-0 flex-1 basis-40">
+        <div className="min-w-0 flex-1">
           <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
             <span className="min-w-0 truncate">{user.name}</span>
             {user.roles.map((role) => (
