@@ -213,7 +213,7 @@ function MenuCard({ bot, rules }: { bot: { id: string; platform: string }; rules
     if (saved) {
       setMenu({ ...menu!, items: saved.items });
       setItems(saved.items);
-      toast.success(t(saved.items.length ? 'published' : 'removed'));
+      toast.success(t(!saved.items.length ? 'removed' : bot.platform === 'wechat_mp' ? 'published' : 'publishedNow'));
     }
     setBusy(false);
   };
@@ -245,6 +245,7 @@ function MenuCard({ bot, rules }: { bot: { id: string; platform: string }; rules
       ) : (
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           <MenuEditor items={items} rules={rules} onChange={setItems} />
+          {t.has(`note.${bot.platform}`) ? <p className="text-xs text-muted-foreground">{t(`note.${bot.platform}`)}</p> : null}
           {dirty ? (
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setItems(menu.items)}>
