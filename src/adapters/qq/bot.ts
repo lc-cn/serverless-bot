@@ -104,8 +104,10 @@ function splitContent(content: string): string[] {
 
 /** 原消息已经过期，或回复它的次数用完了 */
 const REPLY_USED_UP = /QQ API error: 4\d\d [^]*\b(?:304103|40034005|40034024|40034025|40034026|40034128)\b/;
-/** QQ 明确拒绝，没有发出去；超时的可能已经发出去了，不能再发 */
-const refused = (error: unknown) => /QQ API error: 4/.test(String(error));
+/** 发得太快、对方不收或不是好友，换一种写法也发不出去 */
+const HOPELESS = /QQ API error: 429|\b(?:40034100|40054004|40054013)\b/;
+/** QQ 不收这种写法，没有发出去；超时的可能已经发出去了，不能再发 */
+const refused = (error: unknown) => /QQ API error: 4/.test(String(error)) && !HOPELESS.test(String(error));
 
 /** 上传文件时的类型编号 */
 const FILE_TYPES: Partial<Record<MessageSegment['type'], number>> = { image: 1, video: 2, audio: 3, file: 4 };
