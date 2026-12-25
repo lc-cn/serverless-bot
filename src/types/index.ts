@@ -105,6 +105,13 @@ export type NoticeEventSubType =
   | 'poke'
   | 'custom';
 
+/**
+ * 各平台叫法不同的同一件事，由适配器填上，流程按它判断：
+ * follow 关注、加好友、第一次打开；unfollow 取消关注、删好友、停用；join、leave 别人进群、退群；
+ * added 机器人被拉进群；menu 点了菜单（extra.event_key 是哪一个）。申请进群用 request 事件
+ */
+export type Happening = 'follow' | 'unfollow' | 'join' | 'leave' | 'added' | 'menu';
+
 export interface BaseEvent {
   id: string;
   type: EventType;
@@ -112,6 +119,7 @@ export interface BaseEvent {
   platform: string;
   botId: string;
   timestamp: number;
+  happening?: Happening;
   sender: {
     userId: string;
     nickname?: string;
@@ -142,6 +150,7 @@ export interface RequestEvent extends BaseEvent {
   comment?: string;
   flag: string;
   groupId?: string;
+  groupName?: string;
 }
 
 export interface NoticeEvent extends BaseEvent {
@@ -207,6 +216,10 @@ export interface TriggerAdapterScope {
 export interface TriggerEventScope {
   allowSubTypes?: string[];
   denySubTypes?: string[];
+  /** 只要这几件事，不分平台 */
+  allowHappenings?: Happening[];
+  /** 点的是哪一个菜单（公众号的 EventKey） */
+  allowKeys?: string[];
 }
 
 /**
@@ -241,6 +254,7 @@ export type StepType =
   | 'call_bot'         // 调用 Bot 方法
   | 'send_message'     // 发送消息
   | 'ask_human'        // 叫主人来回，机器人在这个会话里先停下
+  | 'customer_tag'     // 给客人加、去掉标签，或看有没有，只在画布里用
   | 'ask_customer'     // 依次问几项资料，等对方回答，只在画布里用
   | 'hardcode'         // 硬编码内容
   | 'log'              // 记录日志

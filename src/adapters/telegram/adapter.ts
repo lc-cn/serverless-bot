@@ -7,6 +7,7 @@ import {
   BotEvent,
   MessageEvent,
   NoticeEvent,
+  RequestEvent,
   Message,
   UserRole,
 } from '@/types';
@@ -111,8 +112,52 @@ export class TelegramAdapter extends Adapter {
       return this.parseCallbackQueryAsMessage(botId, eventId, update.callback_query);
     }
 
-    // inline_query、chat_join_request 等暂不映射为 BotEvent；需要时可扩展为 notice/request
+    if (update.chat_join_request) return this.parseJoinRequest(botId, eventId, update.chat_join_request);
+    if (update.my_chat_member) return this.parseOwnStatus(botId, eventId, update.my_chat_member);
+
+    // inline_query 等暂不映射为 BotEvent
     return null;
+  }
+
+  private parseJoinRequest(botId: string, eventId: string, request: TelegramJoinRequest): RequestEvent {
+    const { chat, from, bio, date } = request;
+    return {
+      id: eventId,
+      type: 'request',
+      subType: 'group_join',
+      platform: 'telegram',
+      botId,
+      timestamp: date * 1000,
+      sender: { userId: String(from.id), nickname: from.first_name, role: 'normal' },
+      groupId: String(chat.id),
+      groupName: chat.title,
+      comment: bio,
+      flag: `${chat.id}:${from.id}`,
+      raw: request,
+    };
+  }
+
+  /** 机器人自己被拉进群，或者被对方停用；其他变化不管 */
+  private parseOwnStatus(botId: string, eventId: string, update: TelegramOwnStatus): NoticeEvent | null {
+    const { chat, from, date } = update;
+    const out = (status: string) => status === 'left' || status === 'kicked';
+    const [before, now] = [out(update.old_chat_member.status), out(update.new_chat_member.status)];
+    const inPrivate = chat.type === 'private';
+    if (before === now || inPrivate !== now) return null;
+    return {
+      id: eventId,
+      type: 'notice',
+      subType: 'custom',
+      platform: 'telegram',
+      botId,
+      timestamp: date * 1000,
+      sender: { userId: String(from.id), nickname: from.first_name, role: 'normal' },
+      ...(inPrivate ? {} : { groupId: String(chat.id), groupName: chat.title }),
+      operatorId: String(from.id),
+      happening: inPrivate ? 'unfollow' : 'added',
+      extra: { event_type: inPrivate ? 'bot_blocked' : 'bot_added' },
+      raw: update,
+    };
   }
 
   /**
@@ -166,6 +211,7 @@ export class TelegramAdapter extends Adapter {
       id: eventId,
       type: 'notice',
       subType: joined ? 'group_member_increase' : 'group_member_decrease',
+      happening: joined ? 'join' : 'leave',
       platform: 'telegram',
       botId,
       timestamp: message.date * 1000,
@@ -282,7 +328,8 @@ export class TelegramAdapter extends Adapter {
       }
     }
 
-    const role: UserRole = 'normal';
+    // 匿名管理员以群的名义发言
+    const role: UserRole = isGroup && message.sender_chat?.id === message.chat.id ? 'admin' : 'normal';
     const from = message.from ?? message.sender_chat;
     let displayName = 'Unknown';
     const fullName = from ? [from.first_name, from.last_name].filter(Boolean).join(' ') : '';
@@ -312,6 +359,7 @@ export class TelegramAdapter extends Adapter {
       groupId: isGroup ? String(message.chat.id) : undefined,
       groupName: isGroup ? message.chat.title : undefined,
       messageId: String(message.message_id),
+      ...(!isGroup && /^\/start(\s|$)/.test(message.text ?? '') ? { happening: 'follow' as const } : {}),
       raw: message,
     };
   }
@@ -340,6 +388,26 @@ interface TelegramUpdate {
   channel_post?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
   inline_query?: unknown;
+  chat_join_request?: TelegramJoinRequest;
+  my_chat_member?: TelegramOwnStatus;
+}
+
+/** 有人申请进群；user_chat_id 是申请人和机器人的私聊，处理之前能发消息 */
+interface TelegramJoinRequest {
+  chat: TelegramChat;
+  from: TelegramUser;
+  user_chat_id: number;
+  date: number;
+  bio?: string;
+}
+
+/** 机器人自己在一个会话里的身份变了 */
+interface TelegramOwnStatus {
+  chat: TelegramChat;
+  from: TelegramUser;
+  date: number;
+  old_chat_member: { status: string };
+  new_chat_member: { status: string };
 }
 
 interface TelegramCallbackQuery {

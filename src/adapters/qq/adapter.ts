@@ -8,6 +8,7 @@ import {
   Message,
   MessageEvent,
   NoticeEvent,
+  RequestEvent,
   NoticeEventSubType,
   UserRole,
 } from '@/types';
@@ -140,6 +141,7 @@ export class QQAdapter extends Adapter {
     const messageEvents = [
       'C2C_MESSAGE_CREATE',
       'GROUP_AT_MESSAGE_CREATE',
+      'GROUP_MESSAGE_CREATE',
       'AT_MESSAGE_CREATE',
       'MESSAGE_CREATE',
       'DIRECT_MESSAGE_CREATE',
@@ -148,6 +150,11 @@ export class QQAdapter extends Adapter {
     if (messageEvents.includes(eventType)) {
       return this.parseMessageEvent(botId, eventType, data, payload);
     }
+
+    if (['FRIEND_ADD', 'FRIEND_DEL', 'GROUP_MEMBER_ADD', 'GROUP_MEMBER_REMOVE'].includes(eventType)) {
+      return this.parsePersonNotice(botId, eventType, data, payload);
+    }
+    if (eventType === 'GROUP_JOIN_REQUEST') return this.parseJoinRequest(botId, data, payload);
 
     const groupRobotEvents = [
       'GROUP_ADD_ROBOT',
@@ -239,6 +246,50 @@ export class QQAdapter extends Adapter {
     return { segments, hints };
   }
 
+  /** 加好友、删好友、进群、退群。QQ 只给编号，不给名字 */
+  private parsePersonNotice(botId: string, eventType: string, data: any, payload: any): NoticeEvent {
+    const kinds: Record<string, Pick<NoticeEvent, 'subType' | 'happening'>> = {
+      FRIEND_ADD: { subType: 'friend_add', happening: 'follow' },
+      FRIEND_DEL: { subType: 'custom', happening: 'unfollow' },
+      GROUP_MEMBER_ADD: { subType: 'group_member_increase', happening: 'join' },
+      GROUP_MEMBER_REMOVE: { subType: 'group_member_decrease', happening: 'leave' },
+    };
+    const userId = String(data.member_openid ?? data.openid ?? '');
+    return {
+      id: qqEventId(payload),
+      type: 'notice',
+      ...kinds[eventType],
+      platform: 'qq',
+      botId,
+      timestamp: this.qqTimestampMs(data),
+      sender: { userId, role: 'normal' },
+      groupId: data.group_openid,
+      targetId: userId,
+      extra: { event_type: eventType, matchContent: eventType },
+      raw: payload,
+    };
+  }
+
+  /** 申请进群；QQ 按自动审批规则处理过的不用再管 */
+  private parseJoinRequest(botId: string, data: any, payload: any): RequestEvent | null {
+    if (data.auto_approved) return null;
+    const { verify_message, review_qa_list } = data.verify_info ?? {};
+    const answers = Array.isArray(review_qa_list) ? review_qa_list.map((x: { question?: string; answer?: string }) => `${x.question ?? ''} ${x.answer ?? ''}`.trim()) : [];
+    return {
+      id: qqEventId(payload),
+      type: 'request',
+      subType: 'group_join',
+      platform: 'qq',
+      botId,
+      timestamp: this.qqTimestampMs({ timestamp: data.apply_at }),
+      sender: { userId: String(data.member_openid ?? ''), nickname: data.username, role: 'normal' },
+      groupId: data.group_openid,
+      comment: [verify_message, ...answers].filter(Boolean).join('\n'),
+      flag: `${data.group_openid}:${data.member_openid}:${data.join_request_id ?? ''}`,
+      raw: payload,
+    };
+  }
+
   private parseGroupRobotNotice(
     botId: string,
     eventType: string,
@@ -275,6 +326,7 @@ export class QQAdapter extends Adapter {
         nickname: undefined,
         role: 'normal',
       },
+      ...(eventType === 'GROUP_ADD_ROBOT' ? { happening: 'added' as const } : {}),
       groupId: data.group_openid,
       operatorId: data.op_member_openid,
       extra: {
@@ -478,7 +530,7 @@ export class QQAdapter extends Adapter {
 
     if (eventType === 'C2C_MESSAGE_CREATE') {
       subType = 'private';
-    } else if (eventType === 'GROUP_AT_MESSAGE_CREATE') {
+    } else if (eventType === 'GROUP_AT_MESSAGE_CREATE' || eventType === 'GROUP_MESSAGE_CREATE') {
       subType = 'group';
       groupId = data.group_openid;
     } else if (eventType === 'AT_MESSAGE_CREATE' || eventType === 'MESSAGE_CREATE') {
@@ -488,7 +540,10 @@ export class QQAdapter extends Adapter {
       subType = 'private';
     }
 
-    const text = typeof data.content === 'string' ? data.content : '';
+    // 收群里全部消息时，@ 机器人的写在内容里；去掉以后才能按说的话判断
+    const me = data.mentions?.find((m: { is_you?: boolean }) => m.is_you)?.member_openid;
+    const said = typeof data.content === 'string' ? data.content : '';
+    const text = me ? said.replaceAll(`<@${me}>`, '').trim() : said;
     const { segments, hints } = this.attachmentsToSegments(data.attachments);
     const parts: Message = [];
     if (text.trim()) parts.push({ type: 'text', data: { text } });
@@ -505,7 +560,8 @@ export class QQAdapter extends Adapter {
     const member = data.member || {};
 
     return {
-      id: messageId ? `${eventType}:${messageId}` : qqEventId(payload),
+      // 同一条消息可能按两种事件各发一次
+      id: messageId ? `${eventType === 'GROUP_MESSAGE_CREATE' ? 'GROUP_AT_MESSAGE_CREATE' : eventType}:${messageId}` : qqEventId(payload),
       type: 'message',
       subType,
       platform: 'qq',
@@ -515,7 +571,7 @@ export class QQAdapter extends Adapter {
         userId: author.id || author.user_openid || author.member_openid || '',
         nickname: member.nick || author.username || '',
         avatar: author.avatar || undefined,
-        role: 'normal' as UserRole,
+        role: (author.member_role === 'owner' || author.member_role === 'admin' ? author.member_role : 'normal') as UserRole,
       },
       content: parts.length ? parts : text ? [{ type: 'text', data: { text } }] : [],
       rawContent: rawContent || text,
