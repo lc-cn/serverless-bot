@@ -177,6 +177,56 @@ describe('发出的消息', () => {
   });
 });
 
+describe('聊天菜单', () => {
+  const say = (name: string) => ({ name, do: 'say' as const, text: '' });
+  const live = (commands: object[]) => (respond = (c) => ({ ok: true, result: c.method === 'getMyCommands' ? commands : c.method === 'getMe' ? { first_name: 'x', username: 'My_Bot' } : true }));
+
+  it('别处加的命令不列出来，也不会弄丢；名字没变的编号不变，新加的用空着的编号', async () => {
+    const other = { command: 'help', description: '帮助', is_ephemeral: true };
+    live([other, { command: 'menu1', description: '价格' }, { command: 'menu3', description: '地址' }]);
+    expect(await bot().readMenu!()).toEqual({ canEdit: true, items: [say('价格'), say('地址')] });
+    await bot().saveMenu!([say('营业时间'), say('地址')]);
+    expect(calls.at(-1)).toEqual({
+      method: 'setMyCommands',
+      body: { commands: [{ command: 'menu2', description: '营业时间' }, { command: 'menu3', description: '地址' }, other] },
+    });
+  });
+
+  it('点了菜单，换成那一项的名字；别的命令不动', async () => {
+    live([{ command: 'menu1', description: '价格' }]);
+    const done = async (t: string) => {
+      const event = await parse({ text: t });
+      await bot().completeEvent(event);
+      return [event.rawContent, event.content];
+    };
+    expect(await done('/menu1')).toEqual(['价格', text('价格')]);
+    expect(await done('/menu1@my_bot')).toEqual(['价格', text('价格')]);
+    expect(await done('/menu1@other_bot')).toEqual(['/menu1@other_bot', text('/menu1@other_bot')]);
+    expect(await done('/menu9')).toEqual(['/menu9', text('/menu9')]);
+    calls = [];
+    expect(await done('/start')).toEqual(['/start', text('/start')]);
+    expect(calls).toEqual([]);
+  });
+});
+
+it('禁言、解除和移出；时间太短时按一分钟，免得变成永久', async () => {
+  respond = () => ({ ok: true, result: true });
+  const now = Math.floor(Date.now() / 1000);
+  expect(await bot().muteMember('-100', '5', 10)).toBe(true);
+  expect(calls[0]).toMatchObject({ method: 'restrictChatMember', body: { chat_id: '-100', user_id: 5, permissions: { can_send_messages: false } } });
+  expect(calls[0].body.until_date - now).toBeGreaterThanOrEqual(60);
+  await bot().muteMember('-100', '5', 0);
+  expect(calls[1].body.permissions.can_send_messages).toBe(true);
+  expect(calls[1].body.until_date).toBeUndefined();
+  expect(await bot().muteMember('-100', '5', Number.NaN)).toBe(false);
+  expect(await bot().muteMember('-100', '5', '' as never)).toBe(false);
+  await bot().removeMember('-100', '5');
+  expect(calls[2]).toMatchObject({ method: 'banChatMember', body: { chat_id: '-100', user_id: 5 } });
+  expect(calls[2].body.until_date - now).toBeGreaterThanOrEqual(60);
+  respond = () => ({ ok: false, description: 'not enough rights' });
+  expect(await bot().removeMember('-100', '5')).toBe(false);
+});
+
 it('问电话、名字时发来位置或投票，不当成回答；自己的名片是电话', async () => {
   const { takeAnswer } = await import('@/lib/customers/ask');
   const ask = (key: 'phone' | 'callName', said: string) => takeAnswer({ left: [{ key, label: 'x', question: '请问？' }], got: [], said: '', misses: 0 }, said);

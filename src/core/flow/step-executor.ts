@@ -4,7 +4,7 @@ import { executeAskHuman } from './step-handlers/ask-human';
 import type { FlowAction, Step } from '@/types';
 import type { JobContext, StepResult } from './types';
 import { runToolImplementationSteps as runToolStepsImpl } from './step-tool-implementation';
-import { executeCallApi, executeCallBot } from './step-handlers/network';
+import { executeCallApi, executeCallBot, MaybeSentError } from './step-handlers/network';
 import {
   executeSendMessage,
   executeHardcode,
@@ -149,6 +149,7 @@ export class StepExecutor {
         stepId: step.id,
         success: false,
         error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof MaybeSentError ? { data: { type: 'call_api', maybeSent: true } } : {}),
         ...(error instanceof FlowRateError ? { rateLimited: error.scope } : {}),
         duration: Date.now() - startTime,
       };

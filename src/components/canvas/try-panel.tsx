@@ -45,7 +45,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   const describe = useDescribe();
   const asks = graph.nodes.flatMap(({ id, data: d }) => {
     const by = d.kind === 'check' ? (d.by ?? 'words') : 'words';
-    return connected.has(id) && PRETEND.includes(by) ? [{ id, text: describe(d).text, real: by === 'hours' }] : [];
+    return connected.has(id) && PRETEND.includes(by) ? [{ id, text: describe(d).text, real: by === 'hours', usual: by === 'place' && start.data.where === 'group' }] : [];
   });
   const list = useRef<HTMLDivElement>(null);
   const name = t('sampleName');
@@ -140,13 +140,13 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       {asks.length ? (
         <fieldset className="max-h-32 shrink-0 space-y-1.5 overflow-y-auto">
           <legend className="mb-1 text-xs text-muted-foreground">{t('pretend')}</legend>
-          {asks.map(({ id, text, real }) => (
+          {asks.map(({ id, text, real, usual }) => (
             <div key={id} className="flex items-center justify-between gap-2 text-[13px]">
               <span className="min-w-0 break-words">{text}</span>
               <span className="shrink-0">
               <Segmented
                 label={text}
-                value={pretend[id] === undefined ? (real ? 'real' : 'no') : pretend[id] ? 'yes' : 'no'}
+                value={pretend[id] === undefined ? (real ? 'real' : usual ? 'yes' : 'no') : pretend[id] ? 'yes' : 'no'}
                 onChange={(x) => setPretend((now) => ({ ...now, [id]: x === 'real' ? undefined : x === 'yes' }))}
                 options={(['real', 'yes', 'no'] as const).filter((x) => real || x !== 'real').map((x) => ({ value: x, label: x === 'real' ? t('now') : t(`outPlain.${x}`) }))}
               />

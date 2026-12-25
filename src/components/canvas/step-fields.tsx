@@ -132,10 +132,11 @@ function CheckFields({ id, data }: { id: string; data: CheckData }) {
   return (
     <>
       <Choice id="step-by" label={t('byLabel')} value={by} options={checksFor(bot.platform, start.event).map((x) => ({ value: x, label: t(`by.${x}`) }))} onChange={(next) => {
-        set({ ...newCheck(next), ...(next === 'value' ? { value: { name: names[0] ?? '', op: 'filled', to: '' } } : {}) });
+        const patch = { ...newCheck(next), ...(next === 'value' ? { value: { name: names[0] ?? '', op: 'filled' as const, to: '' } } : {}) };
         // 看是不是管理员，多半是为了不删管理员的话、不禁言管理员
         const yes = nodes.find((n) => n.id === nextOf(links, id, 'yes'))?.data.kind;
-        if (next === 'role' && (yes === 'recall' || yes === 'moderate') && !nextOf(links, id, 'no')) swap(id);
+        if (next === 'role' && (yes === 'recall' || yes === 'moderate') && !nextOf(links, id, 'no')) swap(id, patch);
+        else set(patch);
       }} />
       <Fragment key={by}>{fields()}</Fragment>
       <Button type="button" variant="outline" size="sm" onClick={() => swap(id)}>

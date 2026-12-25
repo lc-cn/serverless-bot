@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { TelegramBot } from '@/adapters/telegram/bot';
+import { noteConnections, personalAccounts, type PersonalAccount } from '@/adapters/telegram/personal-accounts';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { BotConfig } from '@/types';
 
@@ -11,6 +12,8 @@ export type BotConnection = {
   /** 平台上还没投递的消息数 */
   pending?: number;
   username?: string;
+  /** 接到个人账号：canConnect 在 BotFather 里打开了没有，accounts 已经接到谁的账号 */
+  business?: { canConnect: boolean; accounts: PersonalAccount[] };
   /** 把机器人加进服务器的网址，和已经加进了几个（Discord） */
   invite?: string;
   servers?: number;
@@ -78,18 +81,30 @@ export async function disconnectTelegram(bot: BotConfig): Promise<void> {
   }
 }
 
+/** 停用期间断开、改权限的通知收不到，打开页面时对一遍 */
+async function accountsOf(botId: string, client: TelegramBot): Promise<PersonalAccount[]> {
+  const known = (await personalAccounts(botId)).filter((a) => a.connected);
+  const now = await Promise.all(known.map((a) => client.getConnection(a.link).catch(() => null)));
+  await noteConnections(botId, now.filter((x) => x !== null)).catch((e) => console.warn('[Telegram] note connections failed', errorMessage(e)));
+  return personalAccounts(botId);
+}
+
 export async function telegramConnection(bot: BotConfig): Promise<BotConnection> {
   try {
     const client = new TelegramBot(bot);
-    const [me, hook] = await Promise.all([client.getMe(), client.getWebhook()]);
-    const base = { username: me.username, pending: hook.pending };
+    const [me, hook, accounts] = await Promise.all([client.getMe(), client.getWebhook(), accountsOf(bot.id, client)]);
+    const base = { username: me.username, pending: hook.pending, business: { canConnect: me.canConnect, accounts: accounts } };
     if (!hook.url) return { ...base, state: 'not_connected' };
     if (hook.url !== webhookUrl(bot.id)) return { ...base, state: 'elsewhere' };
+    // 以前接入的，补上后来才支持的事件
+    if (!hook.complete) await client.setWebhook(hook.url, String(bot.config.secret ?? '')).catch(() => undefined);
     if (hook.lastError && Date.now() - (hook.lastErrorAt ?? 0) < FAILING_WINDOW_MS) {
       return { ...base, state: 'failing', detail: hook.lastError };
     }
     return { ...base, state: 'connected' };
   } catch (e) {
-    return { state: 'unknown', detail: errorMessage(e) };
+    // 连不上 Telegram 时也要能停用已经接上的账号
+    const accounts = await personalAccounts(bot.id).catch(() => []);
+    return { state: 'unknown', detail: errorMessage(e), ...(accounts.length ? { business: { canConnect: true, accounts } } : {}) };
   }
 }

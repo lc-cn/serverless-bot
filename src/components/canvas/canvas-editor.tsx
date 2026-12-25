@@ -427,9 +427,9 @@ function Editor({
     setPicture(arrange({ nodes, links: [...rest, { ...hit, to: id }, { from: id, out: 'out', to: hit.to }] }));
     settle();
   };
-  const swap = (id: string) => {
+  const swap = (id: string, patch?: Partial<NodeData>) => {
     const { nodes, links } = latest.current;
-    change({ nodes, links: links.map((l) => (l.from === id ? { ...l, out: l.out === 'yes' ? 'no' : 'yes' } : l)) });
+    change({ nodes: patch ? nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } as NodeData } : n)) : nodes, links: links.map((l) => (l.from === id ? { ...l, out: l.out === 'yes' ? 'no' : 'yes' } : l)) });
   };
   /** 换成别的做法，位置和前后的连线不变 */
   const convert = (id: string, kind: StepKind) => {

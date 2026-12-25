@@ -61,20 +61,28 @@ function resolveCallApiTimeoutMs(context: JobContext, configMs?: number): number
 
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
-async function readBodyText(response: Response): Promise<string> {
+/** 请求可能已经被对方收下了，重试会再做一遍 */
+export class MaybeSentError extends Error {}
+
+async function readBodyText(response: Response, maxBytes = MAX_RESPONSE_BYTES): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
-    if (size > MAX_RESPONSE_BYTES) throw new Error('call_api: 响应超过 10 MB');
+    if (size > maxBytes) throw new Error(`call_api: 响应超过 ${maxBytes >= 1024 * 1024 ? `${maxBytes / 1024 / 1024} MB` : `${maxBytes / 1024} KB`}`);
     chunks.push(chunk);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 export async function executeCallApi(action: FlowAction, context: JobContext): Promise<unknown> {
-  const { optional, saveAs } = action.config as { optional?: boolean; saveAs?: string };
-  if (!optional) return callApi(action, context);
+  const { optional, saveAs, once } = action.config as { optional?: boolean; saveAs?: string; /** 出错了也不重发 */ once?: boolean };
+  if (!optional) {
+    if (!once) return callApi(action, context);
+    return callApi(action, context).catch((e: unknown) => {
+      throw new MaybeSentError(e instanceof Error ? e.message : String(e));
+    });
+  }
   try {
     return await callApi(action, context);
   } catch (e) {
@@ -94,13 +102,16 @@ async function callApi(action: FlowAction, context: JobContext): Promise<unknown
     responseKind?: 'json' | 'text' | 'auto';
     /** 单请求超时（毫秒），默认 CALL_API_DEFAULT_TIMEOUT_MS，且不超过流程预算与 CALL_API_MAX_TIMEOUT_MS */
     timeoutMs?: number;
+    maxBytes?: number;
   };
 
   const url = interpolate(config.url, context);
   const method = (config.method || 'GET').toUpperCase();
   const headerRecord: Record<string, string> = {};
   for (const [k, v] of Object.entries(config.headers || {})) {
-    headerRecord[k] = interpolate(v, context);
+    // 请求头里不能有换行，中文这些要转义
+    const value = interpolate(v, context).replace(/[\r\n]+/g, ' ');
+    headerRecord[k] = /[^\t\x20-\x7e\x80-\xff]/.test(value) ? encodeURI(value) : value;
   }
 
   let body: string | undefined;
@@ -136,7 +147,7 @@ async function callApi(action: FlowAction, context: JobContext): Promise<unknown
       body,
       signal: abort.signal,
     });
-    text = await readBodyText(response);
+    text = await readBodyText(response, config.maxBytes);
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') {
       throw new Error(`call_api: timeout after ${timeoutMs}ms`);
@@ -167,7 +178,7 @@ async function callApi(action: FlowAction, context: JobContext): Promise<unknown
     context.variables[config.saveAs] = data;
   }
 
-  return { ok: response.ok, status: response.status, data };
+  return { type: 'call_api', ok: response.ok, status: response.status, data };
 }
 
 export async function executeCallBot(

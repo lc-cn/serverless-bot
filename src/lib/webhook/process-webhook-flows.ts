@@ -2,9 +2,9 @@ import { flowProcessor } from '@/core';
 import { Matcher } from '@/core/flow/matcher';
 import { isWhole, toWords } from '@/lib/bots/match-words';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
-import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
+import { noteOwnerSaid, passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
-import { allowBotAction } from '@/lib/security/rate-limit';
+import { allowBotAction, allowPersonalReply } from '@/lib/security/rate-limit';
 import { hasActed, isFailedFlowResult, isMerged, isPassed } from '@/core/flow/flow-run-policy';
 import { appendEventLog } from '@/lib/kv/kv-logs';
 import { getKvRedis } from '@/lib/data-layer';
@@ -150,11 +150,16 @@ function watchReplies(bot: Bot, event: BotEvent, onReplied: () => void): Bot {
   });
 }
 
-async function isPaused(event: BotEvent): Promise<boolean> {
+/** first：每条消息只在开始时算一次次数 */
+async function isPaused(event: BotEvent, first = false): Promise<boolean> {
   const peer = resolveChatMemoryPeer(event);
   if (!peer || peer.platform === 'sandbox') return false;
   try {
-    return (await getChatPausedUntil(peer.botId, peer)) !== null;
+    if ((await getChatPausedUntil(peer.botId, peer)) !== null) return true;
+    const personal = event.type === 'message' ? event.inPersonalAccount : undefined;
+    if (!personal || !first) return false;
+    // 对方也可能是别家的自动回复，太密就停下来等主人看
+    return !personal.canReply || !(await allowPersonalReply(`${peer.botId}:${peer.peerId}`));
   } catch (e) {
     console.warn('[Webhook] read paused chat failed', e);
     return false;
@@ -242,6 +247,10 @@ export async function runWebhookFlowPipeline(params: {
   onReplied?: () => void;
 }): Promise<Awaited<ReturnType<typeof flowProcessor.process>>> {
   const { platform, botId, event, traceId, onlyFlowIds } = params;
+  if (event.type === 'notice' && event.ownerSaid) {
+    await noteOwnerSaid(params.bot, event.ownerSaid);
+    return [];
+  }
   let replied = params.replied ?? false;
   const bot = watchReplies(params.bot, event, () => {
     replied = true;
@@ -293,7 +302,7 @@ export async function runWebhookFlowPipeline(params: {
     } else if (settings.paused && platform !== 'sandbox') {
       // “试一试”不受暂停影响
       handledBy = 'off';
-    } else if (await isPaused(event)) {
+    } else if (await isPaused(event, true)) {
       handledBy = 'paused';
     } else if ((settings.welcome || settings.welcomeExtras.image) && bot.isGreeting(event) && !(await hasOwnGreeting())) {
       const started = Date.now();

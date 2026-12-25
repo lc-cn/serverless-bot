@@ -77,9 +77,9 @@ export function useBotConnection(platform: string, botId: string, active: boolea
   const router = useRouter();
 
   const load = useCallback(
-    async (method: 'GET' | 'POST') => {
+    async (method: 'GET' | 'POST' | 'PATCH', body?: { account: string; allowed: boolean }) => {
       setBusy(true);
-      const res = await fetch(`/api/adapters/${platform}/bots/${encodeURIComponent(botId)}/connection`, { method }).catch(() => null);
+      const res = await fetch(`/api/adapters/${platform}/bots/${encodeURIComponent(botId)}/connection`, { method, body: body && JSON.stringify(body) }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (res?.ok) {
         setConnection(data?.connection ?? null);
@@ -87,7 +87,7 @@ export function useBotConnection(platform: string, botId: string, active: boolea
         if (method === 'POST') router.refresh();
       }
       // 自己打开页面时查不到就算了，点了重新接通要说明原因
-      else if (method === 'POST') toast.error(errorText(data, t('checkFailed')));
+      else if (method !== 'GET') toast.error(errorText(data, t('checkFailed')));
       setBusy(false);
     },
     [platform, botId, router, t],

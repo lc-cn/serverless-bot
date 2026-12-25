@@ -308,7 +308,7 @@ const isBody = (body: string, names: string[]) => {
 
 export type ProblemCode =
   | 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'ask' | 'private' | 'step' | 'unsupported'
-  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body' | 'json';
+  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body' | 'json' | 'number';
 export type Problem = { id: string; code: ProblemCode };
 
 export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
@@ -323,6 +323,12 @@ const isPattern = (pattern: string) => {
   }
 };
 const needsPattern = ({ match, words }: { match?: string; words: string[] }) => match === 'regex' && words.length > 0 && !isPattern(words[0]);
+
+/** “1,024”“99 元”都算数字 */
+export const numberOf = (text: string): number | null => {
+  const n = Number.parseFloat(text.trim().replaceAll(/[,，]/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
 
 function checkProblem(d: CheckData, graph: Graph, platform: string, event: CanvasEvent): ProblemCode | null {
   const by = d.by ?? 'words';
@@ -340,6 +346,7 @@ function checkProblem(d: CheckData, graph: Graph, platform: string, event: Canva
       return d.tag?.trim() ? null : 'tag';
     case 'value':
       if (!d.value || !namesOf(graph.nodes).includes(d.value.name)) return 'value';
+      if (d.value.op === 'more' || d.value.op === 'less') return numberOf(d.value.to) === null ? 'number' : null;
       return d.value.op === 'filled' || d.value.to.trim() ? null : 'value';
     default:
       return null;
@@ -374,7 +381,7 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
       if (d.custom?.headers.some((h) => !/^[\w!#$%&'*+.^`|~-]+$/.test(h.name.trim()))) return 'body';
       if (d.custom && d.custom.method !== 'GET' && !isBody(d.custom.body, namesOf(graph.nodes))) return 'json';
       if (d.custom?.more?.some((x) => !x.name.trim() || !x.path.trim())) return 'name';
-      return repliesTo(platform, event) || d.save?.trim() || d.custom ? null : 'name';
+      return repliesTo(platform, event) || d.save?.trim() ? null : 'name';
     case 'pick':
       if (d.what === 'after' && !d.pattern.trim()) return 'words';
       if (d.what === 'regex' && !(d.pattern.trim() && isPattern(d.pattern))) return 'pattern';

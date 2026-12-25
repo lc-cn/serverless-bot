@@ -29,13 +29,14 @@ export type Target = { type: PeerType; name: string; state: TargetState; error: 
 /** 名单一次最多列出这么多 */
 export const MAX_LISTED = 300;
 
-/** 能群发给谁：私聊过机器人的人（不含退订的）和机器人所在的群 */
+/** 能群发给谁：私聊过机器人的人（不含退订的）和机器人所在的群。找的是主人个人账号的不算：会以他个人的名义发，像骚扰 */
 export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Promise<{ peers: Peer[]; optedOut: number }> {
   const [people, groups, out, tagged] = await Promise.all([
     canBroadcastToPeople(bot.platform)
       ? db.query<{ id: string }>(
           `SELECT m.peer_id AS id FROM messages m
            WHERE m.bot_id = ? AND m.platform = ? AND m.peer_type = 'contact' AND m.role = 'user' AND m.peer_id <> ''
+             ${bot.platform === 'telegram' ? "AND m.peer_id NOT LIKE '%@%'" : ''}
              AND NOT EXISTS (SELECT 1 FROM broadcast_optouts o WHERE o.bot_id = m.bot_id AND o.peer_id = m.peer_id)
            GROUP BY m.peer_id ORDER BY MAX(m.created_at) DESC LIMIT ${MAX_AUDIENCE}`,
           [bot.id, bot.platform],

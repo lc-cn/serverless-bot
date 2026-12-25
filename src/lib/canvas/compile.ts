@@ -3,7 +3,7 @@ import { environments, escapeRegex, toMatch } from '@/lib/bots/match-words';
 import { followsByMessage } from '@/lib/bots/platform-abilities';
 import type { Flow, Job, Step, Trigger } from '@/types';
 import { PASS } from '@/core/flow/flow-run-policy';
-import { namesOf, nextOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
+import { namesOf, nextOf, numberOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
 
 /** 把画布变成引擎能运行的触发器、步骤和流程。只在运行时生成，不存进数据库 */
 
@@ -48,8 +48,9 @@ const TAG = /\{([^{}$]{1,40})\}/g;
 /** 页面上写的 {名字}、{原话} 和前面记下的 {名称}，换成表达式；认不出来的照原样留着 */
 function exprOf(tag: string, names: string[]): string | null {
   const name = tag.trim();
+  // 问的资料也可能叫“名字”，还没答时用平台上的名字
+  if (name === '名字' || name === 'name') return `(${names.includes(name) ? `${valueOf(names, name)} || ` : ''}event.sender.nickname || "")`;
   if (names.includes(name)) return valueOf(names, name);
-  if (name === '名字' || name === 'name') return '(event.sender.nickname || "")';
   if (name === '原话' || name === 'message') return TEXT;
   if (name === '群名' || name === 'group') return '(event.groupName || "")';
   return CLOCK.find((x) => x.tag === name)?.to ?? null;
@@ -60,7 +61,8 @@ const fillWith = (text: string, names: string[], wrap: (expr: string) => string 
     const expr = exprOf(tag, names);
     return expr ? `\${${wrap(expr)}}` : whole;
   });
-const inUrl = (expr: string) => `encodeURIComponent(${expr})`;
+/** 单独的 . 和 .. 在网址里是换目录，不能照写 */
+const inUrl = (expr: string) => `[".", ".."].includes(String(${expr})) ? "" : encodeURIComponent(${expr})`;
 const inJson = (expr: string) => `JSON.stringify(String(${expr})).slice(1, -1)`;
 
 /** 发给别人看时写上是哪个群说的 */
@@ -112,7 +114,7 @@ const keepOrSend = (from: string, save: string | undefined, names: string[]): Dr
   save?.trim() ? [{ type: 'set_variable', config: { name: varOf(names, save), expression: `String(${from} ?? "")` } }] : sendVariable(from);
 
 const PATTERNS = {
-  number: String.raw`\d+(?:\.\d+)?`,
+  number: String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`,
   phone: String.raw`(?:\+?\d{1,3}[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}|\+?\d[\d\s-]{6,16}\d`,
   email: String.raw`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`,
   link: String.raw`https?://[^\s，。）)]+`,
@@ -130,7 +132,7 @@ function pickFrom({ what, pattern }: Extract<NodeData, { kind: 'pick' }>): strin
 
 function fetchStep(d: Extract<NodeData, { kind: 'fetch' }>, saved: string, names: string[]): Draft[] {
   const url = fillWith(d.url.trim(), names, inUrl);
-  const base = { url, saveAs: saved, timeoutMs: 15_000, ...(d.goesOn ? { optional: true } : {}) };
+  const base = { url, saveAs: saved, timeoutMs: 15_000, maxBytes: 256 * 1024, ...(d.custom && d.custom.method !== 'GET' ? { once: true } : {}), ...(d.goesOn ? { optional: true } : {}) };
   if (!d.custom) {
     const value = (expr: string) => `\${JSON.stringify(${expr} || "")}`;
     const body = `{"text":${value(TEXT)},"name":${value('event.sender.nickname')},"userId":${value('event.sender.userId')},"groupId":${value('event.groupId')}}`;
@@ -266,8 +268,10 @@ function conditionOf(d: CheckData, index: number, { start, names }: Context, pla
       const now = `new Date().toLocaleTimeString("en-GB", { ${zone}, hour: "2-digit", minute: "2-digit" })`;
       const day = `["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(new Date().toLocaleDateString("en-US", { ${zone}, weekday: "short" }))`;
       // 跨过半夜的时段分成两截
-      const inside = from < to ? `${now} >= "${from}" && ${now} < "${to}"` : `(${now} >= "${from}" || ${now} < "${to}")`;
-      return only(`${literal(days)}.includes(${day}) && ${inside}`);
+      if (from < to) return only(`${literal(days)}.includes(${day}) && ${now} >= "${from}" && ${now} < "${to}"`);
+      // 半夜以后算前一天的
+      const after = days.map((x) => (x + 1) % 7);
+      return only(`(${literal(days)}.includes(${day}) && ${now} >= "${from}") || (${literal(after)}.includes(${day}) && ${now} < "${to}")`);
     }
     case 'tag':
       return { before: [{ type: 'customer_tag', config: { op: 'has', tag: d.tag?.trim() ?? '', saveAs: saved } }], condition: `${saved} === true` };
@@ -277,12 +281,13 @@ function conditionOf(d: CheckData, index: number, { start, names }: Context, pla
       const want = literal(to.trim().toLowerCase());
       // “99 元”“1,024”也能比大小
       const number = `parseFloat(${value}.replaceAll(",", ""))`;
+      const limit = String(numberOf(to) ?? 0);
       const conditions = {
         filled: `${value} !== ""`,
         has: `${value}.toLowerCase().includes(${want})`,
         is: `${value}.toLowerCase() === ${want}`,
-        more: `${number} > parseFloat(${want})`,
-        less: `${number} < parseFloat(${want})`,
+        more: `${number} > ${limit}`,
+        less: `${number} < ${limit}`,
       };
       return only(conditions[op]);
     }
@@ -320,7 +325,7 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
   const items: Item[] = [];
   const written = JSON.stringify(graph.nodes);
   for (const { tag, to, call, options } of CLOCK) {
-    if (!written.includes(`{${tag}}`)) continue;
+    if (!new RegExp(`\\{\\s*${tag}\\s*\\}`).test(written)) continue;
     items.push({ node: '', type: 'set_variable', config: { name: to, expression: `new Date().${call}, { timeZone: ${literal(start.data.timezone)}${options} })` } });
   }
   const begins = new Map<string, number>();

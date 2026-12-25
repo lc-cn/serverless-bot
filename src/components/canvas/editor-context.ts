@@ -35,7 +35,7 @@ export type EditorState = {
   /** 选中一条线，可以断开它 */
   pickLink: (from: string, out: Out) => void;
   /** 对调“说到了”和“没说到”两边 */
-  swap: (id: string) => void;
+  swap: (id: string, patch?: Partial<NodeData>) => void;
   /** 能和它换位置的前一步（-1）或后一步（1） */
   neighbor: (id: string, by: -1 | 1) => string | undefined;
   move: (id: string, by: -1 | 1) => void;

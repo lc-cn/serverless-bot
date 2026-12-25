@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileSteps } from '@/lib/canvas/compile';
 import { checksFor, eventsFor, findProblems, kindsFor, strangeTags, type CanvasLink, type CheckData, type Graph, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { SYSTEM_ROLES } from '@/types/auth';
 
@@ -171,8 +172,10 @@ describe('判断', () => {
       expect(await texts(hours('09:00', '18:00', [5], 'Asia/Shanghai'))).toEqual(['是']);
       expect(await texts(hours('09:00', '18:00', [5], 'UTC'))).toEqual(['否']);
       expect(await texts(hours('09:00', '18:00', [1, 2], 'Asia/Shanghai'))).toEqual(['否']);
-      expect(await texts(hours('22:00', '06:00', [5], 'UTC'))).toEqual(['是']);
+      expect(await texts(hours('22:00', '06:00', [5], 'UTC'))).toEqual(['否']);
+      expect(await texts(hours('22:00', '06:00', [4], 'UTC'))).toEqual(['是']);
       expect(await texts(hours('22:00', '06:00', [4], 'America/New_York'))).toEqual(['否']);
+      // 现在是 UTC 周五 02:30，算周四夜里的
       expect(await texts(graph([start({ timezone: 'Asia/Shanghai' }), reply('{日期} {时间} {群名}')], 'n0 n1'))).toEqual(['2026/12/25 10:30 ']);
     } finally {
       vi.useRealTimers();
@@ -218,6 +221,9 @@ describe('步骤', () => {
       graph([start(), { kind: 'pick', what: 'number', pattern: '', name: '数量' }, check('value', { value: { name: '数量', op, to: value } }), reply('是'), reply('否')], 'n0 n1', 'n1 n2', 'n2 yes n3', 'n2 no n4');
     expect(await texts(compare('more', '100'), '要 120 个')).toEqual(['是']);
     expect(await texts(compare('more', '100'), '要 99 个')).toEqual(['否']);
+    expect(await texts(compare('more', '1,000'), '要 50 个')).toEqual(['否']);
+    expect(await texts(compare('more', '100'), '要 1,024 个')).toEqual(['是']);
+    expect(findProblems(compare('more', '很多'), 'telegram').map((p) => p.code)).toEqual(['number']);
     expect(await texts(compare('less', '100'), '不要')).toEqual(['否']);
     expect(await texts(compare('is', '5'), '5')).toEqual(['是']);
     expect(await texts(compare('filled'), '随便')).toEqual(['否']);
@@ -257,6 +263,25 @@ describe('步骤', () => {
     expect(code({ more: [{ path: 'a', name: '' }] })).toEqual(['name']);
     expect(findProblems(graph([start({ words: ['a(?!b)'], match: 'regex' }), reply('a')], 'n0 n1'), 'telegram')).toEqual([{ id: 'n0', code: 'pattern' }]);
     expect(strangeTags(reply('{名字} {状态} {写错了}'), ['状态'])).toEqual(['写错了']);
+  });
+
+  it('网址不能被 .. 改掉目录；请求头能写中文；发过的请求不重发；{ 日期 } 带空格也认', async () => {
+    const g = graph([start(), { kind: 'fetch', url: 'https://shop.test/u/{原话}/tag', custom: { method: 'DELETE', headers: [{ name: 'X-Name', value: '{名字}' }], body: '', path: 'data.status' } }, reply('{ 日期 }')], 'n0 n1', 'n1 n2');
+    const sent = await texts(g, '..');
+    expect(sent[1]).toMatch(/^\d{4}\//);
+    expect(state.calls[0]).toMatchObject({ url: 'https://shop.test/u//tag', headers: { 'X-Name': encodeURI('小李') } });
+    const { hasActed } = await import('@/core/flow/flow-run-policy');
+    const { StepExecutor } = await import('@/core/flow/step-executor');
+    const post = async (method: string) => {
+      const [step] = compileSteps(graph([start(), { kind: 'fetch', url: 'https://shop.test/a', save: 'x', custom: { method: method as 'GET', headers: [], body: '', path: '' } }], 'n0 n1'), 'telegram');
+      const result = await StepExecutor.execute(step, { event: {}, variables: {}, bot: {}, job: { id: 'j', name: 'j' }, stepResults: [] } as never);
+      return hasActed({ jobs: [{ steps: [result] }] } as never);
+    };
+    state.down = true;
+    expect(await post('POST')).toBe(true);
+    expect(await post('GET')).toBe(false);
+    state.down = false;
+    expect(await post('GET')).toBe(true);
   });
 
   it('AI 写的先记下来，不直接发出去', async () => {
