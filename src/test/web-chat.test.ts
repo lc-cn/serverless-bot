@@ -10,6 +10,11 @@ import { SYSTEM_ROLES } from '@/types/auth';
 /** 网页聊天：接入、访客收发消息、主人回复和改外观都走真实接口 */
 
 const background = vi.hoisted(() => [] as Promise<unknown>[]);
+const dnsAnswer = vi.hoisted(() => ({ value: [] as string[], error: '' }));
+vi.mock('node:dns/promises', async (original) => ({ ...(await original<typeof import('node:dns/promises')>()), resolveCname: async () => {
+    if (dnsAnswer.error) throw Object.assign(new Error('dns'), { code: dnsAnswer.error });
+    return dnsAnswer.value;
+  } }));
 const who = vi.hoisted(() => ({ id: 'alice' }));
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
@@ -227,4 +232,52 @@ it('营业时间按商家的时区算，能开到第二天；颜色太浅时用�
   expect(isOpenNow(undefined)).toBeNull();
   expect(inkOn('#0b7c8e')).toBe('#ffffff');
   expect(inkOn('#ffd400')).toBe('#111827');
+});
+
+it('自己的域名：解析指到这个机器人才算数，谁先填都抢不走', async () => {
+  const route = await import('@/app/api/bots/[bot_id]/web-chat/domain/route');
+  const list = await import('@/app/api/internal/web-chat-domains/route');
+  const { botOfDomain, cleanDomain } = await import('@/lib/webchat/domain');
+  const call = async (method: 'GET' | 'PUT' | 'POST', id = botId, domain = '') => {
+    const res = await route[method](method === 'GET' ? new NextRequest('http://bot.test/x') : json({ domain }, undefined, method), at(id));
+    return { status: res.status, ...(await res.json()) };
+  };
+  const domains = async (secret = 'tick') => (await list.GET(new Request('http://bot.test/x', { headers: { 'x-cron-tick-secret': secret } }))).text();
+
+  expect(await call('GET')).toMatchObject({ target: null });
+  expect((await call('PUT', botId, 'chat.shop.com')).status).toBe(404);
+
+  vi.stubEnv('CRON_TICK_SECRET', 'tick');
+  vi.stubEnv('WEB_CHAT_CNAME_BASE', 'c.bot.test');
+  expect(cleanDomain(' HTTPS://Chat.Shop.com/a?b ')).toBe('chat.shop.com');
+  expect(cleanDomain('客服.商店.com')).toBe('xn--ubtq9x.xn--czrs0t.com');
+  for (const bad of ['shop.com', '10.0.0.1', '[::1]', 'a.bot.test', 'x.c.bot.test', 'a_b.shop.com', 'chat.shop.com;x', `${'a'.repeat(38)}.shop.com`, '']) expect(cleanDomain(bad), bad).toBeNull();
+
+  dnsAnswer.value = [];
+  const mine = await call('PUT', botId, 'chat.shop.com');
+  const theirs = await call('PUT', otherBot, 'chat.shop.com');
+  expect(mine).toMatchObject({ status: 200, saved: { domain: 'chat.shop.com', verified: false } });
+  expect(mine.target).toMatch(/^[0-9a-f]{20}\.c\.bot\.test$/);
+  expect(mine.target).not.toBe(theirs.target);
+  expect([await botOfDomain('chat.shop.com'), await domains()]).toEqual([null, 'end\n']);
+
+  dnsAnswer.value = [theirs.target.toUpperCase()];
+  expect((await call('POST')).saved.verified).toBe(false);
+  expect((await call('POST', otherBot)).saved.verified).toBe(true);
+  expect(await botOfDomain('chat.shop.com')).toBe(otherBot);
+  dnsAnswer.value = [mine.target];
+  expect((await call('POST')).saved.verified).toBe(true);
+  expect([await botOfDomain('CHAT.shop.com'), await domains(), await domains('no')]).toEqual([botId, 'chat.shop.com\nend\n', 'Unauthorized\n']);
+  expect((await call('GET', otherBot)).saved.verified).toBe(false);
+  expect(await (await api.config.GET(new Request('http://bot.test/x'), at())).json()).toMatchObject({ domain: 'chat.shop.com' });
+
+  // 一时查不到不算改走；确实没有这条记录了才停用
+  dnsAnswer.error = 'ETIMEOUT';
+  expect((await call('POST')).saved.verified).toBe(true);
+  dnsAnswer.error = 'ENODATA';
+  expect((await call('POST')).saved.verified).toBe(false);
+  dnsAnswer.error = '';
+
+  expect((await call('PUT')).saved).toBeNull();
+  expect([await botOfDomain('chat.shop.com'), await domains()]).toEqual([null, 'end\n']);
 });
