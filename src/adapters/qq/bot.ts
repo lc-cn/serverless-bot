@@ -1,3 +1,5 @@
+import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
+import { menuFromQQ, menuToQQ, PANEL_REMARK, panelOf, type QQMenuItem } from './menu';
 import { pathForLog } from '@/lib/shared/log-privacy';
 import { Bot } from '@/core/bot';
 import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -108,6 +110,20 @@ const REPLY_USED_UP = /QQ API error: 4\d\d [^]*\b(?:304103|40034005|40034024|400
 const HOPELESS = /QQ API error: 429|\b(?:40034100|40054004|40054013)\b/;
 /** QQ 不收这种写法，没有发出去；超时的可能已经发出去了，不能再发 */
 const refused = (error: unknown) => /QQ API error: 4/.test(String(error)) && !HOPELESS.test(String(error));
+
+/** 发布菜单时常见的拒绝原因 */
+const MENU_REFUSED: Record<string, string> = {
+  40030008: 'QQ 不接受其中的网址',
+  40030009: 'QQ 还在处理上一次的修改，请过一会儿再试',
+  40030013: '项数或字数超过了 QQ 的上限',
+  40030020: 'QQ 认为其中有不合适的内容，请换个说法',
+  11253: 'QQ 还没有给这个机器人开放这项功能',
+};
+function menuError(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const code = Object.keys(MENU_REFUSED).find((x) => new RegExp(`\\b${x}\\b`).test(text));
+  return code ? `${MENU_REFUSED[code]}（${code}）` : text;
+}
 
 /** 上传文件时的类型编号 */
 const FILE_TYPES: Partial<Record<MessageSegment['type'], number>> = { image: 1, video: 2, audio: 3, file: 4 };
@@ -355,6 +371,36 @@ export class QQBot extends Bot {
       void this.callApi('POST', to.path, { msg_type: 6, input_notify: { input_type: 1, input_second: 60 }, msg_id: to.id, msg_seq: nextMsgSeq() }).catch(() => {});
     }
     return () => {};
+  }
+
+  /** 单聊底部的菜单 */
+  async readMenu(): Promise<ChatMenu> {
+    try {
+      const { menu } = await this.callApi<{ menu?: { items?: QQMenuItem[] } }>('GET', '/v2/menu');
+      return { items: menuFromQQ(menu?.items ?? []), canEdit: true };
+    } catch (e) {
+      return { items: [], canEdit: false, error: menuError(e) };
+    }
+  }
+
+  /** 发布单聊的菜单，再把同样的内容放进群里的指令面板 */
+  async saveMenu(items: MenuItem[]): Promise<void> {
+    try {
+      await this.callApi('PUT', '/v2/menu', { menu: { items: menuToQQ(items) } });
+    } catch (e) {
+      throw new Error(menuError(e));
+    }
+    try {
+      const panel = panelOf(items);
+      const { records } = await this.callApi<{ records?: { panel_id: string; panel?: { remark?: string } }[] | null }>('GET', '/v2/panels?scope=group&limit=50');
+      const ours = records?.find((x) => x.panel?.remark === PANEL_REMARK);
+      if (!panel.items.length) {
+        if (ours) await this.callApi('DELETE', `/v2/panels/${ours.panel_id}`);
+      } else if (ours) await this.callApi('PUT', `/v2/panels/${ours.panel_id}`, { panel });
+      else await this.callApi('POST', '/v2/panels', { scope: 'group', target_type: 'all', panel });
+    } catch (e) {
+      throw new Error(`单聊的菜单已经发布，群里的指令没有更新：${menuError(e)}`);
+    }
   }
 
   /**

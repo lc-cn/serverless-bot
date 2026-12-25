@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiRequireWrite } from '@/lib/auth/permissions';
 import { createBot } from '@/lib/bots/create-bot';
-import { canScanQQ, checkQQScan, startQQScan } from '@/lib/bots/qq-scan';
+import { canScanQQ, checkQQScan, finishQQScan, startQQScan } from '@/lib/bots/qq-scan';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { allowBotAction } from '@/lib/security/rate-limit';
 
@@ -23,10 +23,19 @@ export async function PUT(request: NextRequest) {
   const { error, session } = await apiRequireWrite('bots', 'create');
   if (error) return error;
   const user = session!.user;
-  const result = checkQQScan(request.nextUrl.searchParams.get('id') ?? '', user.id);
+  const id = request.nextUrl.searchParams.get('id') ?? '';
+  const result = checkQQScan(id, user.id);
   if (result.state !== 'scanned') return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
 
   const { appId, appSecret } = result.credentials;
-  const created = await createBot(user, { platform: 'qq', config: { appId, appSecret } });
-  return created instanceof NextResponse ? created : NextResponse.json({ state: 'done', botId: created.bot.id });
+  const created = await createBot(user, { platform: 'qq', config: { appId, appSecret } }).catch((e) => {
+    finishQQScan(id, null);
+    throw e;
+  });
+  if (created instanceof NextResponse) {
+    finishQQScan(id, null);
+    return created;
+  }
+  finishQQScan(id, created.bot.id);
+  return NextResponse.json({ state: 'done', botId: created.bot.id });
 }
