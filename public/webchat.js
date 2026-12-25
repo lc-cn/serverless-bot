@@ -144,11 +144,14 @@
       ui.badge.textContent = count > 99 ? '99+' : String(count);
     }
   });
+  function isOurs(link) {
+    return (link.origin === site && link.pathname === base) || (link.hostname === ui.look.domain && link.pathname === '/');
+  }
   // 网页上指向客服页的链接，点了就在这个页面里打开窗口
   document.addEventListener('click', function (e) {
     if (!ui || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var link = e.target.closest && e.target.closest('a[href]');
-    if (!link || link.origin !== site || link.pathname !== base) return;
+    if (!link || !isOurs(link)) return;
     e.preventDefault();
     open();
   });

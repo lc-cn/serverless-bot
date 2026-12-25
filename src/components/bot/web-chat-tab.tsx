@@ -16,6 +16,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ChatWindow, lookStyle, type WebChatTexts } from '@/components/webchat/chat-window';
+import { useWebChatDomain, WebChatDomain } from './web-chat-domain';
 import { LauncherIcon } from '@/components/webchat/icons';
 import { imagePath } from '@/lib/bots/reply-extras';
 import { getJson, reason } from '@/lib/http/get-json';
@@ -57,17 +58,18 @@ function CopyRow({ label, value, children }: { label: string; value: string; chi
 }
 
 /** 放到网站上的代码和能直接发给客人的链接 */
-function Install({ botId }: { botId: string }) {
+function Install({ botId, canEdit }: { botId: string; canEdit: boolean }) {
   const t = useTranslations('WebChatTab');
   const origin = useSyncExternalStore(noChange, () => window.location.origin, () => '');
-  const link = `${origin}${chatPath(botId)}`;
+  const domain = useWebChatDomain(botId);
+  const link = domain.ready ? `https://${domain.state!.saved!.domain}/` : `${origin}${chatPath(botId)}`;
   return (
     <Group icon={Code} title={t('install')}>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t('embed')}</h3>
           <CopyRow label={t('copyCode')} value={`<script src="${origin}/webchat.js" data-bot="${botId}" async></script>`} />
-          <p className="text-xs text-muted-foreground">{t('embedHint')}</p>
+          <p className="text-xs text-muted-foreground">{t('embedHint', { tag: '</body>' })}</p>
         </div>
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t('link')}</h3>
@@ -81,6 +83,7 @@ function Install({ botId }: { botId: string }) {
           <p className="text-xs text-muted-foreground">{t('linkHint')}</p>
         </div>
       </div>
+      <WebChatDomain canEdit={canEdit} {...domain} />
     </Group>
   );
 }
@@ -225,7 +228,7 @@ export function WebChatTab({ bot, canEdit, canUseImages }: { bot: { id: string; 
 
   return (
     <div className="space-y-6">
-      <Install botId={bot.id} />
+      <Install botId={bot.id} canEdit={canEdit} />
       <div className="xl:hidden">
         <Segmented label={t('show')} options={[{ value: 'edit', label: t('edit') }, { value: 'preview', label: t('preview') }]} value={show} onChange={setShow} />
       </div>
