@@ -86,6 +86,7 @@ beforeAll(async () => {
       while (background.length) await Promise.all(background.splice(0));
       return res;
     }
+    if (pathname.endsWith('/getAppAccessToken') && String(init.body).includes('wrong')) return Response.json({ code: 100016, message: 'invalid appid or secret' });
     if (pathname.endsWith('/getAppAccessToken')) return Response.json({ access_token: 'T', expires_in: '7200' });
     if (pathname === '/gateway') return Response.json({ url: 'wss://qq.test/ws' });
     if (pathname === '/users/@me') return Response.json({ id: 'B', username: '小店客服' });
@@ -157,6 +158,31 @@ it('同一个机器人再扫一次是换密钥，长连接用新的重连', asyn
   await vi.waitFor(() => expect(FakeSocket.all.length).toBe(before + 1));
 });
 
+it('手动填写时核对密钥；填已经接好的机器人不会多出一个', async () => {
+  const { POST } = await import('@/app/api/adapters/[platform]/bots/route');
+  const add = (appSecret: string) =>
+    POST(new NextRequest('http://x', { method: 'POST', body: JSON.stringify({ name: '', config: { appId: ' 1001 ', appSecret } }) }), { params: Promise.resolve({ platform: 'qq' }) });
+  const wrong = await add('wrong');
+  expect([wrong.status, (await wrong.json()).error]).toEqual([400, expect.stringContaining('AppSecret')]);
+  expect((await add('third-secret')).status).toBe(200);
+  expect((await bots('qq', 'alice')).map((b) => b.config.appSecret)).toEqual(['third-secret']);
+});
+
+it('对方没有回应、也不通知断开时，自己重新连', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout'] });
+  try {
+    last().drop(4000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const dead = last();
+    dead.close = () => {};
+    const before = FakeSocket.all.length;
+    await vi.advanceTimersByTimeAsync(150_000);
+    expect(FakeSocket.all.length).toBeGreaterThan(before);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('停用或删除后断开连接', async () => {
   const [bot] = await bots('qq', 'alice');
   const socket = last();
@@ -168,7 +194,7 @@ it('停用或删除后断开连接', async () => {
 it('没扫成时可以重新开始；不是一直运行的服务器上没有扫码', async () => {
   const id = await begin();
   scan.callbacks.onFailure(new Error('x'));
-  expect(await ask(id)).toEqual({ state: 'over' });
+  expect(await ask(id)).toEqual({ state: 'failed' });
   vi.stubEnv('LONG_RUNNING', '');
   expect((await route.POST()).status).toBe(404);
   const { listAddBotPlatforms } = await import('@/lib/bots/add-bot-platforms');

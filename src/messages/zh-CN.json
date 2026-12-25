@@ -146,6 +146,7 @@
       "invalid": "图片太大或格式不对，请换一张",
       "full": "这个机器人的图片已经有 30 张，请先去掉不用的"
     },
+    "qqSecretInvalid": "QQ 不认可这组 AppID 和 AppSecret，请核对后重新复制",
     "lineTokenInvalid": "LINE 不认可这个 Channel access token，请到 Messaging API 页重新复制"
   },
   "Common": {
@@ -2035,7 +2036,7 @@
       "loading": "正在取二维码",
       "again": "换一个二维码",
       "over": "二维码过期了，换一个再扫。",
-      "failed": "没有接入成功，请换一个二维码再试",
+      "failed": "没有连上 QQ，请换一个二维码再试",
       "manual": "手动填 AppID",
       "back": "改用扫码"
     }

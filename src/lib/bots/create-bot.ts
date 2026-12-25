@@ -1,19 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { QQBot } from '@/adapters/qq/bot';
 import { adapterRegistry } from '@/core';
 import { apiMessage } from '@/lib/i18n/api-message';
-import { deleteBot, saveBot } from '@/lib/persistence';
-import { allowBotAction } from '@/lib/security/rate-limit';
+import { deleteBot, getBotsByPlatform, saveBot, storage } from '@/lib/persistence';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 import { generateId } from '@/lib/shared/utils';
 import type { BotConfig } from '@/types';
 import { DEFAULT_BOT_SETTINGS, saveBotSettings } from './bot-settings';
 import { missingBotFields } from './bot-secrets';
 import { connectLine, prepareLine } from './line-connect';
+import { prepareQQ } from './prepare-qq';
 import { prepareTelegram } from './prepare-telegram';
 import { canHoldSockets, syncQQSockets, waitForSocket } from './qq-socket';
 import { connectTelegram } from './telegram-connect';
+import { isWebhookSeen } from './webhook-seen';
 import '@/adapters';
 
 type Created = { bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram>> | null };
@@ -47,14 +47,22 @@ export async function createBot(
     const invalid = await prepareLine(bot);
     if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
   }
+  if (platform === 'qq') {
+    const invalid = await prepareQQ(bot);
+    if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+  }
   // 公众平台要求两边填同一个 Token，没填就生成一个，在机器人页面给主人复制过去
   if (platform === 'wechat_mp' && !String(bot.config.token ?? '').trim()) {
     bot.config.token = randomBytes(16).toString('hex');
   }
   // 由我们去连 QQ，不用主人填地址
   const byQQSocket = platform === 'qq' && canHoldSockets();
-  if (byQQSocket) bot.config.receive = 'socket';
-  if (byQQSocket && !bot.name && (await allowBotAction(user.id))) bot.name = await new QQBot(bot).getName();
+  if (byQQSocket) {
+    // 同一个 QQ 机器人连两次会回两遍，所以再添加一次只是换密钥
+    const existing = (await getBotsByPlatform('qq', user.id)).find((b) => b.config.appId && b.config.appId === bot.config.appId);
+    if (existing) return { bot: await renewQQ(existing, bot.config.appSecret), connection: null };
+    bot.config.receive = 'socket';
+  }
   bot.name ||= adapter.getInfo().name;
   const missing = missingBotFields(bot);
   if (missing.length > 0) {
@@ -83,4 +91,15 @@ export async function createBot(
     await waitForSocket(bot.id);
   }
   return { bot, connection: platform === 'telegram' && bot.enabled ? await connectTelegram(bot) : null };
+}
+
+async function renewQQ(existing: BotConfig, appSecret: unknown): Promise<BotConfig> {
+  const config: BotConfig['config'] = { ...existing.config, appSecret };
+  // 以前填好地址的照旧
+  if (!config.receive && !(await isWebhookSeen(existing.id))) config.receive = 'socket';
+  const bot = { ...existing, configUnreadable: undefined, config, updatedAt: Date.now() };
+  await storage.updateBot(bot);
+  await syncQQSockets();
+  if (bot.enabled && config.receive) await waitForSocket(bot.id);
+  return bot;
 }

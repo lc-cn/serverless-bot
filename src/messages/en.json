@@ -146,6 +146,7 @@
       "invalid": "The picture is too large or not supported",
       "full": "This bot already has 30 pictures. Remove the ones you no longer use first"
     },
+    "qqSecretInvalid": "QQ rejected this AppID and AppSecret. Check them and copy them again.",
     "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab."
   },
   "Common": {
@@ -2035,7 +2036,7 @@
       "loading": "Getting a QR code",
       "again": "New QR code",
       "over": "This code has expired. Get a new one and scan again.",
-      "failed": "Couldn’t connect. Get a new code and try again.",
+      "failed": "Couldn’t reach QQ. Get a new code and try again.",
       "manual": "Enter the AppID instead",
       "back": "Scan instead"
     }

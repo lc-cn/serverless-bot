@@ -26,7 +26,7 @@ Choose QQ to see a QR code. Scan it with QQ on your phone, choose a bot or creat
 
 If you can’t scan, choose “Enter the AppID instead” and paste the AppID and AppSecret from Development settings on the QQ Open Platform. If the bot already has a callback address for another service there, remove it first, or messages may keep going to that service.
 
-If there is no QR code, or the bot page says nothing has arrived from the platform yet, connect it like this:
+If there is no QR code, follow these steps. If the bot is already added but its page says nothing has arrived from the platform yet, start at step 2:
 
 1. Create a bot on the QQ Open Platform. Paste its AppID and AppSecret here and choose “Connect”.
 2. Copy the address on the bot page into the callback address in the platform’s development settings.

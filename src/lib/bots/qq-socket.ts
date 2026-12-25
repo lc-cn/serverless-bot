@@ -21,6 +21,12 @@ const API = 'https://api.bot.qq.com';
 const CHECK_MS = 60_000;
 const MAX_WAIT_MS = 5 * 60_000;
 const SESSION_SEC = 60 * 60;
+/** 连上后这么久没有登录成功，就重新连 */
+const LOGIN_MS = 30_000;
+/** 稳定这么久才算接好，免得刚连上就断的反复重连 */
+const STEADY_MS = 60_000;
+/** 会话没变化时隔多久续一次有效期 */
+const RENEW_MS = 10 * 60_000;
 
 const GROUP_AND_C2C = 1 << 25;
 const INTERACTION = 1 << 26;
@@ -50,11 +56,14 @@ class QQSocket {
   private ws: WebSocket | null = null;
   private stopped = false;
   private session: Session | null = null;
-  private savedSeq = -1;
+  private saved = '';
+  private savedAt = 0;
   private level = 0;
   private failures = 0;
   private beat: ReturnType<typeof setInterval> | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
+  /** 登录前是登录期限，登录后用来确认稳定 */
+  private watch: ReturnType<typeof setTimeout> | undefined;
   connected = false;
 
   constructor(
@@ -72,6 +81,7 @@ class QQSocket {
     this.stopped = true;
     this.connected = false;
     clearInterval(this.beat);
+    clearTimeout(this.watch);
     clearTimeout(this.retry);
     void this.saveSession();
     this.ws?.close(1000);
@@ -102,9 +112,19 @@ class QQSocket {
     this.ws = ws;
     /** 发出心跳后还没等到回应 */
     let silent = false;
+    /** 对方没有回应时等不到 close 事件，所以不等它，直接当作断开 */
+    const lost = () => {
+      if (this.ws !== ws) return;
+      this.drop();
+      ws.close(4000);
+      this.failed();
+    };
+    clearTimeout(this.watch);
+    this.watch = setTimeout(lost, LOGIN_MS);
     const send = (op: number, d: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ op, d }));
 
     ws.onmessage = ({ data }) => {
+      if (this.ws !== ws) return;
       let payload: Payload;
       try {
         payload = JSON.parse(String(data));
@@ -117,17 +137,16 @@ class QQSocket {
         else send(2, { token, intents: INTENTS[this.level], shard: [0, 1], properties: {} });
         clearInterval(this.beat);
         this.beat = setInterval(() => {
-          // 对方没有回应，连接已经断了却没有通知
-          if (silent) return ws.close(4000);
+          if (silent) return lost();
           silent = true;
           send(1, this.session?.seq ?? null);
           void this.saveSession();
         }, payload.d?.heartbeat_interval ?? 41_250);
       } else if (payload.op === 7) {
-        ws.close(4000);
+        lost();
       } else if (payload.op === 9) {
         this.session = null;
-        ws.close(4000);
+        lost();
       } else if (payload.op === 0) {
         this.dispatch(payload);
       }
@@ -135,9 +154,7 @@ class QQSocket {
     ws.onerror = () => {};
     ws.onclose = ({ code }) => {
       if (this.ws !== ws) return;
-      this.ws = null;
-      this.connected = false;
-      clearInterval(this.beat);
+      this.drop();
       if (this.stopped) return;
       if (code === NOT_ALLOWED && this.level < INTENTS.length - 1) {
         this.level += 1;
@@ -154,6 +171,13 @@ class QQSocket {
     };
   }
 
+  private drop(): void {
+    this.ws = null;
+    this.connected = false;
+    clearInterval(this.beat);
+    clearTimeout(this.watch);
+  }
+
   private failed(): void {
     if (this.stopped) return;
     this.failures += 1;
@@ -167,8 +191,9 @@ class QQSocket {
   private dispatch(payload: Payload): void {
     if (payload.t === 'READY' || payload.t === 'RESUMED') {
       if (payload.t === 'READY') this.session = { id: String(payload.d?.session_id ?? ''), seq: payload.s ?? 0 };
-      this.failures = 0;
       this.connected = true;
+      clearTimeout(this.watch);
+      this.watch = setTimeout(() => (this.failures = 0), STEADY_MS);
       void markWebhookSeen(this.botId);
       void this.saveSession();
       return;
@@ -180,8 +205,9 @@ class QQSocket {
   /** 和 QQ 推送过来的请求一样签名，交给本机的接收地址 */
   private async deliver(payload: Payload): Promise<void> {
     const body = JSON.stringify(payload);
-    for (let tries = 0; tries < 4; tries++) {
-      if (tries) await wait(5_000 * tries);
+    // 数据库短时间不可用时多等一会儿，前后约五分钟
+    for (let tries = 0; tries < 8; tries++) {
+      if (tries) await wait(10_000 * tries);
       try {
         const timestamp = String(Math.floor(Date.now() / 1000));
         const res = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/webhook/qq/${encodeURIComponent(this.botId)}`, {
@@ -196,6 +222,8 @@ class QQSocket {
           signal: AbortSignal.timeout(20_000),
         });
         await res.arrayBuffer();
+        if (res.ok) return;
+        console.warn('[QQ] deliver refused', { botId: this.botId, status: res.status });
         if (res.status < 500) return;
       } catch (error) {
         console.warn('[QQ] deliver failed', { botId: this.botId, error: errorForLog(error) });
@@ -205,10 +233,13 @@ class QQSocket {
 
   private async saveSession(): Promise<void> {
     const { session } = this;
-    if (session?.seq === this.savedSeq) return;
-    this.savedSeq = session?.seq ?? -1;
+    if (!session) return;
+    const now = `${session.id}:${session.seq}`;
+    if (now === this.saved && Date.now() - this.savedAt < RENEW_MS) return;
+    this.saved = now;
+    this.savedAt = Date.now();
     // 重启后接着收断开期间的消息
-    if (session) await getKvRedis().set(qqSessionKey(this.botId), session, { ex: SESSION_SEC }).catch(() => {});
+    await getKvRedis().set(qqSessionKey(this.botId), session, { ex: SESSION_SEC }).catch(() => {});
   }
 }
 
