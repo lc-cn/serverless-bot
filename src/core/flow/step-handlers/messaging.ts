@@ -31,7 +31,7 @@ export async function executeSendMessage(
   const peer = config.aboutSender && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
   if (peer && config.target) {
     const said = messageTextFromMessageEvent(context.event as MessageEvent);
-    message.push({ type: 'text', data: { text: await howToAnswer(context.bot, peer, said) } });
+    message.push({ type: 'text', data: { text: await howToAnswer(context.bot, config.target.type, peer, said) } });
   }
 
   let sendResult;

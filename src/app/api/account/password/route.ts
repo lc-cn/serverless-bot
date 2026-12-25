@@ -26,9 +26,9 @@ export async function PUT(request: NextRequest) {
   if (!(await allowPasswordLogin(request.headers, user.id))) return fail(429, 'tooManyRequests');
   if (!(await verifyPassword(parsed.data.current, hash))) return fail(400, 'account.wrongPassword');
 
-  await storage.updateUser(user.id, { passwordHash: await hashPassword(parsed.data.next) });
-  // 密码可能已经被别人知道，其他地方的登录一起退出
+  // 密码可能已经被别人知道，其他地方的登录一起退出；先退出再改，中途出错时可以重来
   await storage.revokeSessions(user.id);
+  await storage.updateUser(user.id, { passwordHash: await hashPassword(parsed.data.next) });
   await writeAuditLog({
     actorUserId: user.id,
     action: 'user.password',

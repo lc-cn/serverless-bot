@@ -1,6 +1,7 @@
 import type { Bot } from '@/core/bot';
 import { getBotSettings, getChatPausedUntil, PAUSE_AFTER_MANUAL_REPLY_MS, pauseChat, type ChatPeer } from '@/lib/bots/bot-settings';
 import { getKvRedis } from '@/lib/data-layer';
+import { allowBotAction } from '@/lib/security/rate-limit';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
@@ -21,25 +22,27 @@ const canQuote = (platform: string) => platform === 'telegram';
 /** 提醒发出以后，记住说的是谁 */
 export async function rememberNotice(bot: Bot, to: SendTarget, sent: SendResult, about: About): Promise<void> {
   const chat = peerOfTarget(to);
-  if (!canQuote(bot.platform) || !chat || !sent.success || !sent.messageId) return;
+  // 群里谁都能引用，议论的话不能发给对方，所以只认私聊里的提醒
+  if (!canQuote(bot.platform) || chat?.peerType !== 'contact' || !sent.success || !sent.messageId) return;
   // 自己试的时候，通知的人和说话的人是同一个
   if (chat.peerType === about.peerType && chat.peerId === about.peerId) return;
   try {
     await getKvRedis().set(keyOf(bot.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC });
-    if (chat.peerType === 'contact') await getKvRedis().set(nudgeKey(bot.id, chat), about.name, { ex: NUDGE_SEC });
+    await getKvRedis().set(nudgeKey(bot.id, chat), about.name, { ex: NUDGE_SEC });
   } catch (e) {
     console.warn('[Chat] remember notice failed', e);
   }
 }
 
 /** 提醒末尾说明在哪里回：直接在这个聊天里说话，对方是看不到的 */
-export async function howToAnswer(bot: Bot, peer: ChatPeer, said: string): Promise<string> {
+export async function howToAnswer(bot: Bot, to: SendTarget['type'], peer: ChatPeer, said: string): Promise<string> {
   const settings = await getBotSettings(bot.id).catch(() => null);
   const zh = /\p{Script=Han}/u.test(settings?.failureReply || said);
   const base = getPublicAppUrl();
   const url = base && `${base}/${zh ? 'zh-CN' : 'en'}/adapter/${bot.platform}/${bot.id}?tab=chat&with=${encodeURIComponent(`${peer.peerType}:${peer.peerId}`)}`;
-  if (canQuote(bot.platform)) {
-    return zh ? `\n\n引用这条消息回复，就会发给对方。${url ? `也可以打开：${url}` : ''}` : `\n\nReply to this message and it goes to them.${url ? ` Or open: ${url}` : ''}`;
+  if (canQuote(bot.platform) && to === 'private') {
+    const group = peer.peerType === 'group';
+    return zh ? `\n\n引用这条消息回复，就会发${group ? '到那个群里' : '给对方'}。${url ? `也可以打开：${url}` : ''}` : `\n\nReply to this message and it goes to ${group ? 'that group' : 'them'}.${url ? ` Or open: ${url}` : ''}`;
   }
   return url ? `\n\n${zh ? '在这里回复' : 'Answer here'}：${url}` : '';
 }
@@ -74,7 +77,7 @@ async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer): Promise<boo
   if (chat.peerType !== 'contact') return false;
   const name = await getKvRedis().get<string>(nudgeKey(bot.id, chat)).catch(() => null);
   if (!name) return false;
-  await getKvRedis().del(nudgeKey(bot.id, chat));
+  await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
   const zh = /\p{Script=Han}/u.test(`${messageTextFromMessageEvent(event)}${name}`);
   const say = zh
     ? '这句话没有发给任何人。要回客人，请引用那条提醒再说一次。想试试机器人，就再发一遍。'
@@ -95,13 +98,17 @@ export async function passAnswer(bot: Bot, event: MessageEvent): Promise<boolean
   if (!saved) return false;
   if (chat.peerType === 'contact') await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
   const about: About = typeof saved === 'string' ? JSON.parse(saved) : saved;
-  const text = messageTextFromMessageEvent(event).trim();
+  // 图片、语音转不过去；只发其中的文字会让人以为都发到了
+  const text = event.content.every((seg) => ['reply', 'text', 'at'].includes(seg.type)) ? messageTextFromMessageEvent(event).trim() : '';
   const zh = /\p{Script=Han}/u.test(text + about.name);
-  const sent = text ? await sendAsOwner(bot, about, text) : null;
+  const allowed = await allowBotAction(bot.ownerId || 'global');
+  const sent = !text ? null : allowed ? await sendAsOwner(bot, about, text) : { success: false, error: zh ? '发得太快了，过一分钟再试' : 'too many messages, try again in a minute' };
   const say = !sent
     ? zh ? '只能转发文字，请到网页回复。' : 'Only text can be passed on. Please answer on the website.'
     : sent.success
-      ? zh ? `已发给${about.name}` : `Sent to ${about.name}`
+      ? about.peerType === 'group'
+        ? zh ? '已发到那个群里，群里的人都看得到' : 'Sent to that group. Everyone there can see it'
+        : zh ? `已发给${about.name}` : `Sent to ${about.name}`
       : zh ? `没有发出去：${sent.error ?? ''}` : `Not sent: ${sent.error ?? ''}`;
   await withHistory(bot).reply(event, [{ type: 'text', data: { text: say } }]);
   return true;

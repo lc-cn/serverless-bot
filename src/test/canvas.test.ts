@@ -420,6 +420,10 @@ describe('叫我来回', () => {
       expect.objectContaining({ text: '已发给小明' }),
     ]);
     expect((await marks())['contact:81']).toBeUndefined();
+    // 图片转不过去，要告诉店主，不发半截
+    state.sent.length = 0;
+    await receive('', '500', undefined, { ...quote('3'), text: undefined, caption: '看这个', photo: [{ file_id: 'x', file_unique_id: 'x', width: 1, height: 1 }] });
+    expect(texts()).toEqual([expect.stringContaining('只能转发文字')]);
     const { getChatStore } = await import('@/lib/persistence');
     const saved = await getChatStore().listMessages({ platform: 'telegram', botId: 'alice-telegram', peerId: '81', peerType: 'contact' });
     expect(saved).toContainEqual(expect.objectContaining({ role: 'bot', text: '马上处理' }));
