@@ -5,6 +5,7 @@ import { db } from '@/lib/data-layer';
 import { getChatStore } from '@/lib/persistence';
 import { deliveryData, KEEP_REPLY_MS, messageRowId } from '@/lib/persistence/chat-store';
 import { isWebhookFlowAsync } from '@/lib/webhook/webhook-env';
+import { canSendLater } from '@/lib/runtime/wechat-mp-late';
 import { MAX_PASSIVE_BYTES } from '@/lib/runtime/wechat-mp-passive-context';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
 import { OWNER_MESSAGE } from './owner-message';
@@ -16,6 +17,20 @@ import { OWNER_MESSAGE } from './owner-message';
 
 const WAITING = deliveryData('waiting');
 const SENT = deliveryData('sent');
+
+/** unknown：公众号还没试过，发之前说不准 */
+export type CanPush = 'yes' | 'no' | 'unknown';
+
+/** 能不能主动发消息。公众号要看试过的结果，或有没有存过回复 */
+export async function canPush(bot: { id: string; platform: string }): Promise<CanPush> {
+  if (bot.platform !== 'wechat_mp') return 'yes';
+  const can = await canSendLater(bot.id);
+  if (can) return can;
+  const row = await db
+    .queryOne("SELECT id FROM messages WHERE bot_id = ? AND platform = 'wechat_mp' AND raw_data IN (?, ?) LIMIT 1", [bot.id, WAITING, SENT])
+    .catch(() => null);
+  return row ? 'no' : 'unknown';
+}
 
 export type KeptReply = { rowId: string; text: string };
 

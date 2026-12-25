@@ -28,8 +28,13 @@
   }
 }
 
+/* 会话列表、对话和客户资料能并排三列 */
+@custom-variant wide (@media (width >= 85rem) and (height >= 31.25rem));
+
 /* 手机横过来，高度很少 */
 @custom-variant short (@media (height < 31.25rem));
+/* 又矮又宽，才把上下两行并成一行；竖着的手机弹出键盘时也很矮，但放不下 */
+@custom-variant flat (@media (width >= 40rem) and (height < 31.25rem));
 
 /* 颜色和字号都取自 zhin console 的变量，深浅色由 .dark 切换 */
 @theme {
@@ -73,6 +78,7 @@
   --color-accent-foreground: hsl(var(--foreground));
   --color-destructive: hsl(var(--console-danger));
   --color-destructive-foreground: hsl(var(--console-on-danger-solid));
+  --color-danger-soft: hsl(var(--console-danger-bg));
   --color-success: hsl(var(--console-ok));
   --color-success-soft: hsl(var(--console-ok-bg));
   --color-warning: hsl(var(--console-warn));
@@ -158,4 +164,9 @@ body {
     inset: -12px -4px -12px -12px;
     content: "";
   }
+}
+
+/* 打开面板时别处都不能点，提示里的“撤销”要能点 */
+[data-sonner-toast] {
+  pointer-events: auto;
 }

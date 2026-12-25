@@ -2,36 +2,46 @@ import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
-/** human 要找真人；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回 */
-const REASONS = ['human', 'unsure', 'failed', 'missed'] as const;
+/** upset 着急或不满；human 要找真人；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回 */
+export const REASONS = ['upset', 'human', 'unsure', 'failed', 'missed'] as const;
 export type WaitingReason = (typeof REASONS)[number];
 /** done：主人看过，不用回了 */
 type Mark = { reason: WaitingReason | 'done'; at: number };
 
 const keyOf = (peer: ChatPeer) => `${peer.peerType}:${peer.peerId}`;
 
-const save = (botId: string, peer: ChatPeer, reason: Mark['reason']) =>
+const save = (botId: string, peer: ChatPeer, reason: Mark['reason'], at = Date.now()) =>
   db.execute('REPLACE INTO waiting_chats (bot_id, peer_type, peer_id, reason, marked_at) VALUES (?, ?, ?, ?, ?)', [
     botId,
     peer.peerType,
     peer.peerId,
     reason,
-    Date.now(),
+    at,
   ]);
 
-/** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复 */
-export async function markWaiting(botId: string, peer: ChatPeer, reason: WaitingReason): Promise<void> {
+/** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复。返回有没有换成这个原因 */
+export async function markWaiting(botId: string, peer: ChatPeer, reason: WaitingReason): Promise<boolean> {
   try {
     const row = await db.queryOne<{ reason: string }>(
       'SELECT reason FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?',
       [botId, peer.peerType, peer.peerId],
     );
     const old = REASONS.indexOf(row?.reason as WaitingReason);
-    if (old >= 0 && old <= REASONS.indexOf(reason)) return;
+    if (old >= 0 && old <= REASONS.indexOf(reason)) return false;
     await save(botId, peer, reason);
+    return true;
   } catch (e) {
     console.warn('[Chat] mark waiting failed', e);
+    return false;
   }
+}
+
+/** 点错了“不用回了”，放回去，从原来的时间接着等。reason 为 null 时原来没有标过，只是没人回。这会儿又有了新的原因就不动 */
+export async function restoreWaiting(botId: string, peer: ChatPeer, reason: WaitingReason | null, since = Date.now()): Promise<void> {
+  const now = await listWaiting(botId).catch(() => null);
+  if (now?.get(keyOf(peer))?.reason !== 'done') return;
+  if (!reason) return clearWaiting(botId, peer);
+  await save(botId, peer, reason, Math.min(since, Date.now())).catch((e) => console.warn('[Chat] restore waiting failed', e));
 }
 
 /** 主人说不用回了 */

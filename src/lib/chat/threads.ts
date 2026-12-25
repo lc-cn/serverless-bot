@@ -1,4 +1,5 @@
 import { listChatPauses } from '@/lib/bots/bot-settings';
+import { listMoods, peersByTagText } from '@/lib/customers/profile';
 import { db } from '@/lib/data-layer';
 import { BROADCAST_ROLE, type PeerType } from '@/lib/persistence/chat-store';
 import { OWNER_MESSAGE } from './owner-message';
@@ -20,14 +21,22 @@ export type ChatThread = {
   name: string;
   /** 平台没给名字，name 是代称 */
   unnamed: boolean;
+  /** 平台给的名字，没有时为空。name 可能是主人起的备注名，不能发给对方 */
+  nick: string;
   avatar: string | null;
   last: { text: string; at: number; from: 'them' | 'bot' | 'owner' };
   /** 正在由主人接手，到这个时间为止 */
   pausedUntil: number | null;
   /** 要主人来回的原因；new：私聊里最后一句是对方说的，还没有人回 */
   waiting: WaitingReason | 'new' | null;
+  /** 从什么时候开始等的 */
+  waitingSince: number | null;
+  /** 着急的原因，和引起它的那句话的时间 */
+  mood?: { why: string; at: number };
   /** 对方最后说的那句 */
   asked?: string;
+  /** 按标签查到时，是哪个标签 */
+  tag?: string;
   /** 按内容查到的那句 */
   found?: string;
 };
@@ -62,7 +71,7 @@ async function findSaid(bot: { id: string; platform: string }, words: string): P
 /** 聊过的会话，最近的在前；words：只要名字里有、说过这些字的，或编号就是它的 */
 export async function listThreads(bot: { id: string; platform: string }, words = '', locale?: string): Promise<ChatThread[]> {
   const said = words ? await findSaid(bot, words) : null;
-  const [rows, asks, pauses, marks] = await Promise.all([
+  const [rows, asks, pauses, marks, moods, tagged] = await Promise.all([
     db.query<Row>(
       `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at
        FROM messages m
@@ -87,6 +96,8 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     ),
     listChatPauses(bot.id).catch(() => []),
     listWaiting(bot.id).catch(() => null),
+    listMoods(bot.id).catch(() => null),
+    words ? peersByTagText(bot.id, words).catch(() => null) : null,
   ]);
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
@@ -102,21 +113,26 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     const unseen = mark?.reason !== 'done' || at > mark.at;
     const isNew = row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
     const peer = { type: row.peer_type, id: row.peer_id };
-    const { name, unnamed, avatar } = looks.get(keyOfPeer(peer))!;
+    const { name, unnamed, nick, avatar } = looks.get(keyOfPeer(peer))!;
+    const waiting = at < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null;
     threads.set(key, {
       ...peer,
       name,
       unnamed,
+      nick,
       avatar: avatarUrl(bot, peer, avatar),
       last: { text: row.content.slice(0, 200), at, from },
       pausedUntil: paused.get(key) ?? null,
       asked: asked.get(key),
-      waiting: at < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null,
+      waiting,
+      waitingSince: waiting === 'new' ? at : waiting ? mark!.at : null,
+      mood: waiting === 'upset' ? moods?.get(row.peer_id) : undefined,
     });
   }
   if (!said) return [...threads.values()];
   return [...threads.entries()].flatMap(([key, thread]) => {
     const found = said.get(key);
-    return found || thread.name.toLowerCase().includes(words.toLowerCase()) || thread.id.toLowerCase() === words.toLowerCase() ? [{ ...thread, found }] : [];
+    const tag = thread.type === 'contact' ? tagged?.get(thread.id) : undefined;
+    return found || tag || [thread.name, thread.nick].some((x) => x.toLowerCase().includes(words.toLowerCase())) || thread.id.toLowerCase() === words.toLowerCase() ? [{ ...thread, found, tag }] : [];
   });
 }

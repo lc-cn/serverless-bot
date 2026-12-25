@@ -1,4 +1,5 @@
 import { db } from '@/lib/data-layer';
+import { listRemarks } from '@/lib/customers/profile';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
@@ -13,6 +14,8 @@ export type PeerLook = {
   name: string;
   /** 平台没给名字，name 是“微信用户 · 末四位”这样的 */
   unnamed: boolean;
+  /** 平台给的名字，没有时为空。可以放进发给对方的话里 */
+  nick: string;
   /** 平台给的头像地址；页面不直接用，经 /api/chat/avatar 取 */
   avatar: string | null;
 };
@@ -23,7 +26,7 @@ export const keyOfPeer = (peer: Peer) => `${peer.type}:${peer.id}`;
 
 type Row = { id: string; name: string | null; avatar: string | null };
 
-/** 取会话里的人和群怎么显示：平台给的名字，没有时用“微信用户 · 末四位” */
+/** 取会话里的人和群怎么显示：主人起的备注名，其次平台给的名字，没有时用“微信用户 · 末四位” */
 export async function lookOfPeers(bot: { id: string; platform: string }, peers: Peer[], locale?: string): Promise<Map<string, PeerLook>> {
   const saved = new Map<string, Row>();
   const load = async (type: PeerType, table: string, column: string) => {
@@ -37,17 +40,18 @@ export async function lookOfPeers(bot: { id: string; platform: string }, peers: 
       for (const row of rows) saved.set(keyOfPeer({ type, id: row.id }), row);
     }
   };
-  await Promise.all([load('contact', 'contacts', 'peer_id'), load('group', '`groups`', 'group_id')]).catch((e) =>
-    console.warn('[Chat] load names failed', e),
-  );
+  const [remarks] = await Promise.all([listRemarks(bot.id), Promise.all([load('contact', 'contacts', 'peer_id'), load('group', '`groups`', 'group_id')]).catch((e) => console.warn('[Chat] load names failed', e))]);
   const platform = NAMED.includes(bot.platform) ? bot.platform : 'other';
   const looks = new Map<string, PeerLook>();
   for (const peer of peers) {
     const row = saved.get(keyOfPeer(peer));
-    const name = [row?.name, peer.name].find((x) => x && x !== peer.id);
+    const remark = peer.type === 'contact' ? remarks.get(peer.id) : undefined;
+    const nick = [row?.name, peer.name].find((x) => x && x !== peer.id);
+    const name = remark || nick;
     looks.set(keyOfPeer(peer), {
       name: name ?? (await apiMessage(`unnamed.${peer.type}.${platform}`, { tail: peer.id.slice(-4) }, locale)),
       unnamed: !name,
+      nick: nick ?? '',
       avatar: row?.avatar || null,
     });
   }

@@ -24,6 +24,8 @@ import { recordBotStats } from '@/lib/bots/bot-stats';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
 import { clearWaiting, markWaiting } from '@/lib/chat/waiting';
+import { angryWord } from '@/lib/bots/reply-marks';
+import { saveMood } from '@/lib/customers/profile';
 import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 
@@ -302,7 +304,10 @@ export async function runWebhookFlowPipeline(params: {
   const peer = event.type === 'message' && platform !== 'sandbox' ? resolveChatMemoryPeer(event) : null;
   if (peer?.peerType === 'contact') {
     if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
-      await markWaiting(botId, peer, 'missed');
+      const angry = angryWord(messageTextFromMessageEvent(event as MessageEvent));
+      const marked = await markWaiting(botId, peer, angry ? 'upset' : 'missed');
+      // 已经标着急时，AI 写的原因更清楚，不换
+      if (angry && marked) await saveMood(botId, peer.peerId, `“${angry}”`, Date.now()).catch((e) => console.warn('[Webhook] save mood failed', e));
       const owner = handledBy === 'paused' ? await calledFor(botId, peer) : null;
       if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
         const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;

@@ -6,6 +6,8 @@ import { knowledgePrompt } from '@/lib/bots/knowledge';
 import { loadImages, rememberImages } from '@/lib/chat/images';
 import { isAnsweredWithLater } from '@/lib/chat/quick-messages';
 import { markWaiting } from '@/lib/chat/waiting';
+import { takeMark, UPSET_PROMPT } from '@/lib/bots/reply-marks';
+import { saveMood } from '@/lib/customers/profile';
 import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -397,6 +399,8 @@ async function runLlmAgent(
   let askedText = '';
   /** 要求模型在答不上来时写标记；输出 JSON 时不要求 */
   let marked = false;
+  /** 私聊里还要求看出对方是不是着急了 */
+  let watchesMood = false;
   if (context.event.type === 'message') {
     askedText = messageTextFromMessageEvent(context.event as MessageEvent);
     // “那多少钱？”这样的追问要带上前一句才找得到资料
@@ -436,6 +440,7 @@ async function runLlmAgent(
     });
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
     const event = context.event as MessageEvent;
+    watchesMood = marked && Boolean(config.askOwner) && event.subType === 'private';
     const { images, earlier, missed, release } = await loadImages(context.bot, event);
     onFinish(release);
     if (images.length > 0) question.images = images;
@@ -445,7 +450,7 @@ async function runLlmAgent(
     else if (earlier === images.length) imageNotes.seen = EARLIER_IMAGES_PROMPT;
     else if (earlier > 0) imageNotes.seen = `前 ${earlier} 张图片是对方刚才发来的，后面的才是这次发来的。`;
     if (knowledge || marked || unseen) {
-      const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, marked && UNANSWERED_PROMPT]
+      const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, marked && UNANSWERED_PROMPT, watchesMood && UPSET_PROMPT]
         .filter(Boolean)
         .join('\n\n');
       if (messages[0]?.role === 'system') messages[0] = { role: 'system', content };
@@ -529,6 +534,17 @@ async function runLlmAgent(
         });
       }
       messages.push({ role: 'tool', tool_call_id: tc.id, content: payload });
+    }
+  }
+
+  // 没要求写时模型也可能照着前面的例子写，都要去掉
+  const upset = takeMark(lastContent, 'UPSET');
+  if (upset.text !== null) {
+    lastContent = upset.content || unsureReply(askedText);
+    const peer = watchesMood && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
+    if (peer?.peerType === 'contact') {
+      await markWaiting(peer.botId, peer, 'upset');
+      await saveMood(peer.botId, peer.peerId, upset.text, Date.now()).catch((e) => console.warn('[llm_agent] save mood failed', e));
     }
   }
 
