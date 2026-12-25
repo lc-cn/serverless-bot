@@ -148,6 +148,16 @@ export abstract class Bot {
     return this.sendMessage(target, event.content.filter((seg) => seg.type !== 'reply' && !seg.data.quoted));
   }
 
+  /** 在群里禁言一个人多少秒，0 是解除；办不到返回 false */
+  async muteMember(_groupId: string, _userId: string, _seconds: number): Promise<boolean> {
+    return false;
+  }
+
+  /** 把一个人移出群；办不到返回 false */
+  async removeMember(_groupId: string, _userId: string): Promise<boolean> {
+    return false;
+  }
+
   /**
    * 获取登录信息
    */

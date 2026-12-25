@@ -14,7 +14,7 @@ import {
 } from './step-handlers/messaging';
 import { executeLog, executeGetUserInfo, executeGetGroupInfo } from './step-handlers/log-users';
 import { executeSetVariable, executeConditional, executeDelay } from './step-handlers/control';
-import { executeHandleRequest, executeRecallMessage } from './step-handlers/request-recall';
+import { executeHandleRequest, executeModerateMember, executeRecallMessage } from './step-handlers/request-recall';
 import { executeExtractData } from './step-handlers/extract';
 import {
   executeParseJson,
@@ -62,6 +62,9 @@ export class StepExecutor {
           break;
         case 'ask_human':
           data = await executeAskHuman(action, context);
+          break;
+        case 'moderate_member':
+          data = await executeModerateMember(action, context);
           break;
         case 'customer_tag':
           data = await executeCustomerTag(action, context);

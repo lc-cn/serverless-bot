@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MATCHES, toMatch } from '@/lib/bots/match-words';
 import { cleanExtras, DraftExtrasSchema, type ReplyExtras } from '@/lib/bots/reply-extras';
-import { canForward, canPush, canRecall, followsByMessage, hasGroups, knowsRoles, sendsMedia, tells } from '@/lib/bots/platform-abilities';
+import { canForward, canModerate, canPush, canRecall, followsByMessage, hasGroups, knowsRoles, sendsMedia, tells } from '@/lib/bots/platform-abilities';
 import { AskItemSchema, goodAsks, MAX_ASKS, type AskItem } from '@/lib/customers/ask';
 import { REPEATS } from '@/lib/shared/schedule-time';
 
@@ -85,6 +85,8 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('tag'), op: z.enum(['add', 'remove']), tag: text(20) }),
   z.object({ kind: z.literal('forward'), to: RecipientSchema }),
   z.object({ kind: z.literal('recall') }),
+  // 禁言几分钟，或移出群；最长 30 天
+  z.object({ kind: z.literal('moderate'), remove: z.boolean(), minutes: z.number().int().min(1).max(43_200) }),
   z.object({ kind: z.literal('approve'), accept: z.boolean(), reason: text(200) }),
   z.object({ kind: z.literal('wait'), seconds: z.number().int().min(1).max(30) }),
 ]);
@@ -246,6 +248,7 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
     tag: isPersonal(event),
     forward: event === 'message' && canForward(platform),
     recall: event === 'message' && canRecall(platform),
+    moderate: event === 'message' && canModerate(platform),
   };
   return (Object.keys(can) as StepKind[]).filter((kind) => can[kind]);
 }
@@ -354,6 +357,7 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
     case 'forward':
       return d.to.id.trim() ? null : 'to';
     case 'recall':
+    case 'moderate':
       return startOf(graph).data.where === 'group' ? null : 'group';
     case 'approve':
     case 'wait':

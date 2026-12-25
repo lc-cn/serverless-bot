@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl';
 import {
-  Bell, Bot, CalendarClock, Clock, ClipboardList, DoorOpen, Forward, GitFork, Globe, HeartHandshake, MessageCircle, MessageSquare, PanelBottom,
+  Ban, Bell, Bot, CalendarClock, Clock, ClipboardList, DoorOpen, Forward, GitFork, Globe, HeartHandshake, MessageCircle, MessageSquare, PanelBottom,
   Tag, TextSelect, Trash2, UserCheck, UserMinus, UserPlus, UserRound, UserRoundX, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useExtrasText } from '@/components/bot/reply-extras-fields';
@@ -31,6 +31,7 @@ export const KINDS: Record<StepKind, { icon: LucideIcon; tone: Tone }> = {
   tag: { icon: Tag, tone: 'success' },
   forward: { icon: Forward, tone: 'success' },
   recall: { icon: Trash2, tone: 'success' },
+  moderate: { icon: Ban, tone: 'success' },
 };
 export const EVENT_ICONS: Record<CanvasEvent, LucideIcon> = {
   message: MessageCircle,
@@ -49,7 +50,7 @@ export const GROUPS = [
   { key: 'answer', kinds: ['reply', 'ai', 'ask'] },
   { key: 'decide', kinds: ['check', 'wait'] },
   { key: 'act', kinds: ['approve', 'human', 'notify', 'fetch'] },
-  { key: 'more', kinds: ['pick', 'tag', 'forward', 'recall'] },
+  { key: 'more', kinds: ['pick', 'tag', 'forward', 'recall', 'moderate'] },
 ] as const satisfies { key: string; kinds: StepKind[] }[];
 
 export const lookOf = (data: NodeData): { icon: LucideIcon; tone: Tone } =>
@@ -97,6 +98,8 @@ export function newStep(kind: StepKind, defaults: StepDefaults): NodeData {
       return { kind, to: NOBODY };
     case 'recall':
       return { kind };
+    case 'moderate':
+      return { kind, remove: false, minutes: 10 };
   }
 }
 
@@ -129,6 +132,7 @@ export function useDescribe() {
   const s = useTranslations('Dashboard.schedule');
   const extrasText = useExtrasText();
   const list = (words: string[]) => words.map((word) => t('quoted', { word })).join(t('or'));
+  const muteTime = (minutes: number) => (minutes % 1440 === 0 ? t('days', { count: minutes / 1440 }) : minutes % 60 === 0 ? t('hours', { count: minutes / 60 }) : t('minutes', { count: minutes }));
   const checkText = (d: CheckData): string => {
     switch (d.by ?? 'words') {
       case 'words':
@@ -203,6 +207,8 @@ export function useDescribe() {
         return { label, text: data.to.id ? t('forwardTo', { name: data.to.name || data.to.id }) : '' };
       case 'recall':
         return { label, text: t('recallText') };
+      case 'moderate':
+        return { label, text: data.remove ? t('moderateText.remove') : t('moderateText.mute', { time: muteTime(data.minutes) }) };
     }
   };
 }

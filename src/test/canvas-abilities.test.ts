@@ -243,6 +243,21 @@ describe('步骤', () => {
   });
 });
 
+it('禁言、移出群：调用平台，只在群里，做不到的平台不提供', async () => {
+  const moderate = (remove: boolean): Graph => graph([start({ where: 'group', words: ['刷单'] }), { kind: 'moderate', remove, minutes: 60 }], 'n0 n1');
+  expect(findProblems(moderate(true), 'qq')).toEqual([]);
+  expect(findProblems(moderate(true), 'wechat_mp').at(-1)?.code).toBe('unsupported');
+  expect((await run(moderate(true), '刷单', 'alice-qq')).body).toMatchObject({ path: ['n1'] });
+  const { executeModerateMember } = await import('@/core/flow/step-handlers/request-recall');
+  const bot = { muteMember: vi.fn(async () => true), removeMember: vi.fn(async () => false) };
+  const step = (remove: boolean, groupId?: string) =>
+    executeModerateMember({ type: 'moderate_member', config: { remove, minutes: 60 } } as never, { bot, event: { type: 'message', groupId, sender: { userId: 'u' } } } as never);
+  await step(false, 'g');
+  expect(bot.muteMember).toHaveBeenCalledWith('g', 'u', 3600);
+  await expect(step(true, 'g')).rejects.toThrow('may not be an admin');
+  await expect(step(true)).rejects.toThrow('group');
+});
+
 describe('各种开头', () => {
   it('试一试：每种开头都能走', async () => {
     const to7 = { type: 'private' as const, id: '7', name: '' };

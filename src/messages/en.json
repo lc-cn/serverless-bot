@@ -876,15 +876,17 @@
       "step4Title": "Add the callback address",
       "step4Body": "After you choose “Connect”, the bot page shows an address. Copy it into “Developer settings” → “Callback configuration”.",
       "step5Title": "Event subscriptions",
-      "step5Body": "Under “Event subscriptions”, enable the events you need, for example:",
-      "eventC2C": "C2C_MESSAGE_CREATE — direct messages",
-      "eventGroupAt": "GROUP_AT_MESSAGE_CREATE — group @ mentions",
+      "step5Body": "Under “Event subscriptions”, select the events to receive. If unsure, select them all. Unused ones do no harm:",
+      "eventC2C": "C2C_MESSAGE_CREATE — direct messages (required)",
+      "eventGroupAt": "GROUP_AT_MESSAGE_CREATE — group @ mentions (required)",
+      "eventPeople": "FRIEND_ADD, GROUP_MEMBER_ADD, GROUP_JOIN_REQUEST — someone adds the bot, joins a group or asks to join",
+      "eventGroupAll": "GROUP_MESSAGE_CREATE — every group message. The group owner also has to let the bot receive all messages, in QQ on a phone",
       "eventDirect": "DIRECT_MESSAGE_CREATE — channel DMs",
       "eventAt": "AT_MESSAGE_CREATE — channel @ mentions",
       "tip": "The AppSecret works like a password. Don’t share it.",
       "warnTitle": "QQ bots have message sending limits:",
       "warnPassive": "Replies: within 60 minutes of a message in private and group chats, 5 minutes in channels, and only a few per message",
-      "warnActive": "After that, a message counts as sent by the bot, which the platform limits"
+      "warnActive": "Other messages count as sent by the bot: up to 1,000 a day for each person or group. People and group owners can turn these off"
     },
     "onebot11": {
       "setupTitle": "Connect via OneBot 11 (HTTP)",
@@ -1482,10 +1484,10 @@
     "intentDirectMessage": "Guild DMs",
     "intentInteraction": "Interactions (buttons, etc.)",
     "limitsHeading": "Messaging limits",
-    "limitDm": "Private: up to 4 replies per message within 60 minutes. Later messages are limited by the platform",
-    "limitGroup": "Group: up to 5 replies per message within 60 minutes. Later messages are limited by the platform",
+    "limitDm": "Private: up to 4 replies per message within 60 minutes. Other messages: up to 1,000 a day per person",
+    "limitGroup": "Group: up to 5 replies per message within 60 minutes. Other messages: up to 1,000 a day per group",
     "limitGuild": "Guild: 20 proactive messages/day per sub-channel; passive replies valid 5 minutes",
-    "limitDeprecated": "Proactive messages were discontinued as of 2025-04-21",
+    "limitSpeed": "Sending too fast is blocked: bots that are not verified can start at most 30 messages a minute",
     "openConsole": "Open QQ Open Platform",
     "pageTitle": "QQ bot settings",
     "pageDescription": "Callback address and the events to subscribe to.",
@@ -1528,7 +1530,8 @@
       "handle_request": "Handle request",
       "ask_human": "Call the owner",
       "ask_customer": "Ask for details",
-      "customer_tag": "Tag the customer"
+      "customer_tag": "Tag the customer",
+      "moderate_member": "Mute or remove a member"
     },
     "descriptions": {
       "send_message": "Send a message to a user or group",
@@ -1556,7 +1559,8 @@
       "url_decode": "decodeURIComponent to restore encoded values",
       "ask_human": "Marks the chat for the owner and stops the bot in private chats",
       "ask_customer": "Asks the customer a few things in order, then goes on. Used in the canvas",
-      "customer_tag": "Adds or removes a customer tag, or checks for one. Used in the canvas"
+      "customer_tag": "Adds or removes a customer tag, or checks for one. Used in the canvas",
+      "moderate_member": "Mutes the person who spoke in the group, or removes them. Used in the canvas"
     }
   },
   "LlmAssetForms": {
@@ -2090,7 +2094,7 @@
     "removeButton": "Delete button {n}",
     "sayHint": "When someone clicks a button, the bot answers as if they had said it.",
     "platform": {
-      "qq": "QQ requires approval for real buttons, so this is sent as “可以回复：「…」” (“You can reply: …”).",
+      "qq": "QQ shows up to 10 characters on a button. In groups, a tap fills in the message and the person sends it. A button that opens a web page may be left out if the address isn’t registered on the QQ Open Platform.",
       "wechat_mp": "WeChat has no buttons, so they appear as blue text people can tap."
     },
     "unanswered": "{words} has no reply of its own yet, so a click won’t get the right answer. Add one under “Special cases”.",
@@ -2314,6 +2318,10 @@
       "recall": {
         "label": "Delete the message",
         "hint": "Ads in a group, for example"
+      },
+      "moderate": {
+        "label": "Mute or remove",
+        "hint": "For people who misbehave in the group"
       }
     },
     "group": {
@@ -2764,8 +2772,25 @@
       "tag": "Added the tag “{tag}”",
       "untag": "Removed the tag “{tag}”",
       "forward": "Forwarded to {name}",
-      "recall": "Deleted the message"
-    }
+      "recall": "Deleted the message",
+      "mute": "Muted them",
+      "remove": "Removed them from the group"
+    },
+    "moderateLabel": "Action",
+    "moderate": {
+      "mute": "Mute",
+      "remove": "Remove"
+    },
+    "muteLabel": "For how long",
+    "minutes": "{count, plural, one {# minute} other {# minutes}}",
+    "hours": "{count, plural, one {# hour} other {# hours}}",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "moderateText": {
+      "mute": "Mute them for {time}",
+      "remove": "Remove them from the group"
+    },
+    "muteHint": "Make the bot a group admin first. It can’t mute the owner or other admins.",
+    "removeHint": "Make the bot a group admin that can remove members first. It can’t remove the owner or other admins."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",

@@ -268,7 +268,7 @@ function Editor({
       return count(next.nodes) > count(latest.current.nodes);
     };
     // 资料只能在私聊里问，删消息只在群里有用，加上这一步时把开头也改好
-    const where = !hasGroups(bot.platform) ? undefined : more('ask') ? 'private' : more('recall') ? 'group' : undefined;
+    const where = !hasGroups(bot.platform) ? undefined : more('ask') ? 'private' : more('recall') || more('moderate') ? 'group' : undefined;
     remember();
     setRun(null);
     setPicture(where ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where } } : n)) } : next);

@@ -210,6 +210,8 @@ function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, canvasId =
       return [{ type: 'forward_message', config: { targetType: d.to.type, targetId: d.to.id.trim() } }];
     case 'recall':
       return [{ type: 'recall_message', config: { strict: true } }];
+    case 'moderate':
+      return [{ type: 'moderate_member', config: { remove: d.remove, minutes: d.minutes } }];
     case 'approve':
       return [{ type: 'handle_request', config: { approve: d.accept, reason: d.accept ? undefined : fill(d.reason.trim()) || undefined, strict: true } }];
     case 'wait':

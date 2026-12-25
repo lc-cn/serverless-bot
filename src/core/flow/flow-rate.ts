@@ -49,6 +49,7 @@ const BOT_STEPS = new Set([
   'forward_message',
   'handle_request',
   'recall_message',
+  'moderate_member',
 ]);
 
 /** 大模型一步里会请求多次，由 llm_agent 自己计数 */

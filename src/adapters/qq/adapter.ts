@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Adapter, FormUISchema, AdapterFeature, WebhookResponse } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { QQBot } from './bot';
+import { cardText, plainText, quoteOf } from './content';
 import {
   BotConfig,
   BotEvent,
@@ -72,7 +73,7 @@ export class QQAdapter extends Adapter {
           body: {
             kind: 'paragraphAndList',
             paragraphKey: 'step5Body',
-            listItemKeys: ['eventC2C', 'eventGroupAt', 'eventDirect', 'eventAt'],
+            listItemKeys: ['eventC2C', 'eventGroupAt', 'eventPeople', 'eventGroupAll', 'eventDirect', 'eventAt'],
           },
         },
       ],
@@ -488,43 +489,33 @@ export class QQAdapter extends Adapter {
     } satisfies NoticeEvent;
   }
 
-  private parseInteractionCreate(botId: string, data: any, payload: any): MessageEvent {
-    const isGroup = !!data.guild_id;
-    const cmdName =
-      data.data?.name ||
-      data.application_command?.name ||
-      data.data?.resolved?.name ||
-      '';
-    const rawContent = cmdName ? `/${cmdName}`.trim() : 'INTERACTION_CREATE';
-    const ts = this.qqTimestampMs(data);
-    const userId =
-      data.member?.user?.id ||
-      data.user?.id ||
-      data.channel?.user_id ||
-      '';
-    const nickname = data.member?.user?.username || data.user?.username || '';
+  /** 点了按钮或快捷菜单，当成对方说了按钮带的那句话。评价、授权、清空会话这些不是在说话，不处理 */
+  private parseInteractionCreate(botId: string, data: any, payload: any): MessageEvent | null {
+    const { button_data, feature_id, user_id } = data.data?.resolved ?? {};
+    const rawContent = String(button_data || feature_id || '').trim();
+    if (![11, 12].includes(data.data?.type ?? data.type) || !rawContent) return null;
+    const groupId = data.group_openid || (data.guild_id ? data.channel_id : undefined);
 
     return {
       id: qqEventId(payload),
       type: 'message',
-      subType: isGroup ? 'group' : 'private',
+      subType: groupId ? 'group' : 'private',
       platform: 'qq',
       botId,
-      timestamp: ts,
-      sender: {
-        userId: String(userId),
-        nickname,
-        role: 'normal' as UserRole,
-      },
+      timestamp: this.qqTimestampMs(data),
+      sender: { userId: String(data.group_member_openid || data.user_openid || user_id || ''), nickname: '', role: 'normal' as UserRole },
       content: [{ type: 'text', data: { text: rawContent } }],
       rawContent,
-      groupId: isGroup ? data.guild_id || data.channel_id : undefined,
-      messageId: String(data.id || data.token || generateId()),
+      groupId,
+      messageId: String(data.id || generateId()),
       raw: payload,
     };
   }
 
-  private parseMessageEvent(botId: string, eventType: string, data: any, payload: any): MessageEvent {
+  private parseMessageEvent(botId: string, eventType: string, data: any, payload: any): MessageEvent | null {
+    // 别的机器人在群里说的话不回，免得两个机器人互相回个没完
+    if (data.author?.bot) return null;
+
     // 判断消息场景
     let subType: 'private' | 'group' = 'private';
     let groupId: string | undefined;
@@ -541,18 +532,24 @@ export class QQAdapter extends Adapter {
       subType = 'private';
     }
 
-    // 收群里全部消息时，@ 机器人的写在内容里；去掉以后才能按说的话判断
-    const me = data.mentions?.find((m: { is_you?: boolean }) => m.is_you)?.member_openid;
-    const said = typeof data.content === 'string' ? data.content : '';
-    const text = me ? said.replaceAll(`<@${me}>`, '').trim() : said;
-    const { segments, hints } = this.attachmentsToSegments(data.attachments);
+    const quote = quoteOf(data);
+    let text = [plainText(data), cardText(data.ark_data)].filter(Boolean).join('\n');
+    let { segments, hints } = this.attachmentsToSegments(data.attachments);
+    // 引用一条消息再 @ 机器人、自己什么都没写，问的就是引用的那条
+    const asksAboutQuote = Boolean(quote && !text && !segments.length && !hints.length);
+    if (quote && asksAboutQuote) {
+      text = quote.text;
+      ({ segments, hints } = this.attachmentsToSegments(quote.attachments));
+    }
     const parts: Message = [];
-    if (text.trim()) parts.push({ type: 'text', data: { text } });
+    if (text) parts.push({ type: 'text', data: { text } });
     parts.push(...segments);
-    const rawContent = [text.trim(), ...hints.filter((h) => h && h !== text.trim())]
-      .filter(Boolean)
-      .join('\n')
-      .trim();
+    if (quote && !asksAboutQuote) {
+      const images = this.attachmentsToSegments(quote.attachments).segments.filter((x) => x.type === 'image');
+      parts.push(...images.map((x) => ({ ...x, data: { ...x.data, quoted: true } })));
+      if (quote.text) parts.push(quote.segment);
+    }
+    const rawContent = [text, ...hints.filter((h) => h && h !== text)].filter(Boolean).join('\n');
 
     const messageId = data.id;
     const timestamp = this.qqTimestampMs(data);
@@ -570,12 +567,12 @@ export class QQAdapter extends Adapter {
       timestamp,
       sender: {
         userId: author.id || author.user_openid || author.member_openid || '',
-        nickname: member.nick || author.username || '',
+        nickname: author.member_nickname || member.nick || author.username || '',
         avatar: author.avatar || undefined,
         role: (author.member_role === 'owner' || author.member_role === 'admin' ? author.member_role : 'normal') as UserRole,
       },
-      content: parts.length ? parts : text ? [{ type: 'text', data: { text } }] : [],
-      rawContent: rawContent || text,
+      content: parts,
+      rawContent,
       groupId,
       messageId,
       raw: payload,

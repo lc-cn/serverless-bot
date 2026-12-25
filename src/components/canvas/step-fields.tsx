@@ -299,6 +299,9 @@ function FetchFields({ id, data, canSend }: { id: string; data: FetchData; canSe
   );
 }
 
+/** 禁言多少分钟 */
+const MUTES = [10, 60, 720, 1440, 10_080, 43_200];
+
 /** 这一步的内容。电脑上展开在节点下方，手机上从底部弹出 */
 export function StepFields({ id, data }: { id: string; data: NodeData }) {
   return (
@@ -400,6 +403,22 @@ function Fields({ id, data }: { id: string; data: NodeData }) {
       );
     case 'recall':
       return <p className="text-sm text-muted-foreground">{t(bot.platform === 'qq' ? 'recallHintQq' : 'recallHint')}</p>;
+    case 'moderate':
+      return (
+        <>
+          <Segmented label={t('moderateLabel')} value={data.remove ? 'remove' : 'mute'} onChange={(x) => set({ remove: x === 'remove' })} options={(['mute', 'remove'] as const).map((x) => ({ value: x, label: t(`moderate.${x}`) }))} />
+          {data.remove ? null : (
+            <Choice
+              id="step-mute"
+              label={t('muteLabel')}
+              value={String(data.minutes)}
+              options={[...new Set([...MUTES, data.minutes])].sort((a, b) => a - b).map((x) => ({ value: String(x), label: x % 1440 === 0 ? t('days', { count: x / 1440 }) : x % 60 === 0 ? t('hours', { count: x / 60 }) : t('minutes', { count: x }) }))}
+              onChange={(x) => set({ minutes: Number(x) })}
+            />
+          )}
+          <p className="text-xs text-muted-foreground">{t(data.remove ? 'removeHint' : 'muteHint')}</p>
+        </>
+      );
     case 'approve':
       return (
         <>

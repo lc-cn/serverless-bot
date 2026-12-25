@@ -75,6 +75,8 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
           return note(t(data.accept ? 'did.accept' : 'did.refuse'));
         case 'recall':
           return note(t('did.recall'));
+        case 'moderate':
+          return note(t(data.remove ? 'did.remove' : 'did.mute'));
         case 'tag':
           return note(t(data.op === 'add' ? 'did.tag' : 'did.untag', { tag: data.tag }));
         default:
