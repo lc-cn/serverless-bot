@@ -11,15 +11,16 @@ import { getBotSettings, isBotPaused, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bo
 import { Matcher } from '@/core/flow/matcher';
 import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { toMatch } from '@/lib/bots/match-words';
+import { followsByMessage } from '@/lib/bots/platform-abilities';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
 import { SandboxBot } from '@/lib/sandbox/sandbox-bot';
 import { toCron } from '@/lib/shared/schedule-time';
-import type { BotEvent, MessageEvent, NoticeEvent, SendTarget } from '@/types';
+import type { BotEvent, MessageEvent, NoticeEvent, RequestEvent, SendTarget } from '@/types';
 import { AskingSchema, takeAnswer } from '@/lib/customers/ask';
 import { eventWithAnswers } from '@/lib/customers/asking';
 import { platformName } from '@/lib/chat/peer-name';
-import { compileJob, pathOf } from './compile';
+import { carry, compileJob, pathOf } from './compile';
 import { startOf, type Graph, type Recipient } from './graph';
 import { claimTimedRun, listTimedCanvases, type Canvas } from './store';
 import '@/adapters';
@@ -68,7 +69,7 @@ async function runTimed(canvas: Canvas): Promise<string | undefined> {
   const bot = adapter.getOrCreateBot(config);
   const budget = (await getPlatformSettings()).flowProcessBudgetMs;
   const name = to.type === 'group' ? '' : await platformName(config, to.id.trim());
-  const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas), replyingTo(bot, to), timedEvent(config.platform, config.id, to, name), {
+  const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform), replyingTo(bot, to), timedEvent(config.platform, config.id, to, name), {
     traceId: randomUUID(),
     flowDeadlineAt: budget > 0 ? Date.now() + budget : undefined,
   });
@@ -101,7 +102,7 @@ export async function runDueCanvases(): Promise<{ checked: number; ran: string[]
 }
 
 /** 问到哪一步的哪一项 */
-export const TryWaitingSchema = z.object({ node: z.string(), asking: AskingSchema });
+export const TryWaitingSchema = z.object({ node: z.string(), asking: AskingSchema, values: z.record(z.string(), z.string().max(4000)).optional() });
 export type TryWaiting = z.infer<typeof TryWaitingSchema>;
 
 export type TryResult = {
@@ -120,33 +121,41 @@ export type TryResult = {
 /** 不保存、不发到聊天平台，看这张图会怎么走 */
 export async function tryCanvas(input: {
   graph: Graph;
-  bot: { id: string; name: string; ownerId: string };
+  bot: { id: string; name: string; platform: string; ownerId: string };
   text: string;
   name: string;
+  /** 假装在哪个群 */
+  group?: string;
   waiting?: TryWaiting;
 }): Promise<TryResult> {
   const { graph, bot: config, text, name, waiting } = input;
-  const { event: when, words, to } = startOf(graph).data;
+  const { event: when, words, match, where, to } = startOf(graph).data;
   const base = { id: `try:${randomUUID()}`, platform: 'sandbox', botId: config.id, timestamp: Date.now(), raw: {} };
   // web 不对应任何会话：每次试都从头开始，也不写进聊天记录
   const sender = { userId: 'web', nickname: name, role: 'normal' as const };
-  let event: MessageEvent | NoticeEvent =
-    when === 'join'
-      ? { ...base, type: 'notice', subType: 'group_member_increase', sender, groupId: 'try' }
-      : when === 'time'
-        ? { ...timedEvent('sandbox', config.id, to, name), subType: 'private', groupId: undefined, sender }
-        : { ...base, type: 'message', subType: 'private', messageId: base.id, sender, content: [{ type: 'text', data: { text } }], rawContent: text };
+  const message: MessageEvent = { ...base, type: 'message', subType: 'private', messageId: base.id, sender, content: [{ type: 'text', data: { text } }], rawContent: text };
+  const inGroup = { groupId: 'try', groupName: input.group };
+  let event: MessageEvent | NoticeEvent | RequestEvent = message;
+  if (when === 'time') event = { ...timedEvent('sandbox', config.id, to, name), subType: 'private', groupId: undefined, sender };
+  else if (when === 'message') event = where === 'group' ? { ...message, ...inGroup, subType: 'group' } : message;
+  else if (when === 'request') event = { ...base, ...inGroup, type: 'request', subType: 'group_join', sender, comment: text, flag: 'try' };
+  else if (when !== 'follow' || !followsByMessage(config.platform)) {
+    event = { ...base, type: 'notice', subType: 'custom', sender, ...(['join', 'leave', 'added'].includes(when) ? inGroup : {}), extra: { event_key: words[0] ?? '' } };
+  }
   let after: string | undefined;
+  let variables: Record<string, string> = {};
   if (waiting) {
     const turn = takeAnswer(waiting.asking, text);
+    const { node, values } = waiting;
     const say = (text: string, next?: TryWaiting): TryResult => ({ matched: true, path: [waiting.node], sent: [{ text, elsewhere: false }], passed: false, waiting: next });
     if (turn.do === 'cancel') return say(turn.say);
-    if (turn.do === 'ask') return say(turn.say, { node: waiting.node, asking: turn.asking });
+    if (turn.do === 'ask') return say(turn.say, { node, asking: turn.asking, values });
     // 说的是别的：真的聊天里会按平时的方式回答，再问一遍
-    if (turn.do === 'aside') return { matched: true, path: [waiting.node], sent: [], passed: true, waiting: turn.asking && { node: waiting.node, asking: turn.asking } };
+    if (turn.do === 'aside') return { matched: true, path: [waiting.node], sent: [], passed: true, waiting: turn.asking && { node, asking: turn.asking, values } };
     event = eventWithAnswers(event as MessageEvent, turn.asking);
-    after = waiting.node;
-  } else if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [], passed: false };
+    after = node;
+    variables = carry(graph, values, turn.asking.got);
+  } else if (when === 'message' && !Matcher.match(event, toMatch(words, match))) return { matched: false, path: [], sent: [], passed: false };
 
   const now = Date.now();
   const sandbox = new SandboxBot({ ...config, platform: 'sandbox', enabled: true, config: { captureOutbound: true }, createdAt: now, updatedAt: now });
@@ -165,7 +174,7 @@ export async function tryCanvas(input: {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const result: JobResult = await flowProcessor.runStandaloneJob(compileJob(canvas, { quick: true, after }), bot, event, { traceId: base.id });
+  const result: JobResult = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform, { quick: true, after }), bot, event, { traceId: base.id, variables });
   return {
     matched: true,
     path: pathOf(result.steps),

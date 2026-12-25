@@ -13,14 +13,14 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { useRouter } from '@/i18n/navigation';
 import { hasGroups } from '@/lib/bots/platform-abilities';
-import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { canLink, checksFor, findProblems, kindsFor, MAX_NODES, nextOf, reach, repliesTo, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { carriedDraft, dropDraft } from './carried-draft';
 import { DRAG_TYPE, SideMenu, ViewTools } from './canvas-tools';
 import { EditorContext, type CardNodeType, type EditorState } from './editor-context';
-import { lookOf, newStep, useTags } from './kinds';
+import { lookOf, newStep, useTags, type StepDefaults } from './kinds';
 import { Library } from './library';
 import { StepEdge, StepNode } from './step-card';
 import { StepList, StepSheet } from './step-list';
@@ -240,12 +240,15 @@ function Editor({
     editing.current = null;
   };
   const change = (next: Picture) => {
-    const asks = (list: CardNodeType[]) => list.filter((n) => n.data.kind === 'ask').length;
-    // 资料只能在私聊里问，加上这一步时把开头也改好
-    const privately = asks(next.nodes) > asks(latest.current.nodes) && hasGroups(bot.platform);
+    const more = (kind: StepKind) => {
+      const count = (list: CardNodeType[]) => list.filter((n) => n.data.kind === kind).length;
+      return count(next.nodes) > count(latest.current.nodes);
+    };
+    // 资料只能在私聊里问，删消息只在群里有用，加上这一步时把开头也改好
+    const where = !hasGroups(bot.platform) ? undefined : more('ask') ? 'private' : more('recall') ? 'group' : undefined;
     remember();
     setRun(null);
-    setPicture(privately ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where: 'private' } } : n)) } : next);
+    setPicture(where ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where } } : n)) } : next);
   };
   const travel = (from: Picture[], setFrom: typeof setPast, setTo: typeof setPast) => {
     const to = from.at(-1);
@@ -281,12 +284,21 @@ function Editor({
     setPicture((p) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n, selected: n.id === id })) }));
     if (id) reveal();
   };
+  const stepDefaults = (): StepDefaults => ({
+    modelId: models[0]?.id ?? '',
+    prompt: defaultPrompt,
+    tags,
+    asks: [askItem('callName'), askItem('phone')],
+    by: checksFor(bot.platform, start.data.event)[0],
+    pickName: t('defaultName.pick'),
+    keepAs: repliesTo(bot.platform, start.data.event) ? undefined : t('defaultName.result'),
+  });
   const added = (kind: StepKind, position = { x: 0, y: 0 }): CardNodeType | null => {
     if (latest.current.nodes.length >= MAX_NODES) {
       toast.error(t('tooMany', { max: MAX_NODES }), BELOW);
       return null;
     }
-    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags, asks: [askItem('callName'), askItem('phone')] });
+    const data = newStep(kind, stepDefaults());
     return { id: `n${crypto.randomUUID().slice(0, 8)}`, type: 'card', position, data, selected: true };
   };
   const show = (id: string) => {
@@ -400,7 +412,7 @@ function Editor({
     const after = firstNext(links, id);
     const next = links.filter((l) => l.from !== id);
     if (after) next.push({ from: id, out: kind === 'check' ? 'yes' : 'out', to: after });
-    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags, asks: [askItem('callName'), askItem('phone')] });
+    const data = newStep(kind, stepDefaults());
     change({ nodes: nodes.map((n) => (n.id === id ? { ...n, data } : n)), links: next });
     reveal();
   };
@@ -506,9 +518,9 @@ function Editor({
     const enabled = turnOn ?? saved?.enabled ?? ready;
     setSaving(true);
     // 没起名字的，用说到的词当名字，多几个也分得清
-    const { event, words } = start.data;
+    const { event, words, match } = start.data;
     const title = name.trim() || blank.name;
-    const body = { name: title === blank.name && event === 'message' && words.length ? words.slice(0, 3).join(t('comma')) : title, enabled, graph };
+    const body = { name: title !== blank.name ? title : event === 'message' && words.length && match !== 'regex' ? words.slice(0, 3).join(t('comma')) : event === 'message' ? title : t(`event.${event}`), enabled, graph };
     const result = await sendJson<{ canvas: SavedCanvas }>(saved ? `${base}/${saved.id}` : base, saved ? 'PATCH' : 'POST', body, t('saveFailed'));
     setSaving(false);
     if (!result) return false;
@@ -720,7 +732,7 @@ function Editor({
           ) : null}
         </div>
       </div>
-      {library ? <Library templates={templates} blank={blank} onOpen={open} onClose={() => (initial || saved || past.length > 0 || nodes.length > 1 ? setLibrary(false) : leave())} /> : null}
+      {library ? <Library templates={templates} blank={blank} onOpen={open} platform={bot.platform} onClose={() => (initial || saved || past.length > 0 || nodes.length > 1 ? setLibrary(false) : leave())} /> : null}
       <Overlay isOpen={leaving} onClose={() => setLeaving(false)} title={t('leaveTitle')}>
         <div className="space-y-5">
           <p className="text-sm">{t('leaveText')}</p>

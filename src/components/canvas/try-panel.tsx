@@ -28,7 +28,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   const { bot, problems } = useEditor();
   const start = startOf(graph);
   const { event, at } = start.data;
-  const [text, setText] = useState(sample);
+  const [text, setText] = useState(event === 'request' ? '' : sample);
   const [lines, setLines] = useState<Line[]>([]);
   /** 正在问资料，下一句话是回答 */
   const [waiting, setWaiting] = useState<TryResult['waiting']>();
@@ -37,6 +37,9 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const name = t('sampleName');
+  const group = t('sampleGroup');
+  /** 要写点什么才能开始；进群申请的理由可以空着 */
+  const writes = event === 'message' || event === 'request' || waiting !== undefined;
 
   // 改了图就从头试
   useEffect(() => setWaiting(undefined), [graph]);
@@ -46,12 +49,12 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
 
   const go = async (said: string) => {
     const first: Line =
-      event === 'message' ? { from: 'me', text: said } : { from: 'note', text: event === 'join' ? t('joined', { name }) : t('timeCame', { time: at.time }) };
-    setLines((l) => [...l, first]);
+      event === 'message' || waiting ? { from: 'me', text: said } : { from: 'note', text: event === 'time' ? t('timeCame', { time: at.time }) : t(`happened.${event}`, { name }) };
+    setLines((l) => [...l, first, ...(event === 'request' && !waiting && said ? [{ from: 'me' as const, text: said }] : [])]);
     setText('');
     setRun(null);
     setBusy(true);
-    const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name, waiting }, t('tryFailed'));
+    const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name, group, waiting }, t('tryFailed'));
     setBusy(false);
     if (!result) return;
     setWaiting(result.waiting);
@@ -61,23 +64,36 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       setLines((l) => [...l, { from: 'note', text: t('notMatched') }]);
       return;
     }
-    // 等待在这里不会真的等，写出来免得以为没有这一步
-    const waits = result.path.flatMap((id): Line[] => {
-      const data = graph.nodes.find((n) => n.id === id)?.data;
-      return data?.kind === 'wait' ? [{ from: 'note', text: t('waited', { seconds: data.seconds }) }] : [];
+    const steps = result.path.flatMap((id) => graph.nodes.find((n) => n.id === id)?.data ?? []);
+    // 这些在这里不会真的做，写出来免得以为没有这一步
+    const did = steps.flatMap((data): Line[] => {
+      const note = (text: string): Line[] => [{ from: 'note', text }];
+      switch (data.kind) {
+        case 'wait':
+          return note(t('waited', { seconds: data.seconds }));
+        case 'approve':
+          return note(t(data.accept ? 'did.accept' : 'did.refuse'));
+        case 'recall':
+          return note(t('did.recall'));
+        case 'tag':
+          return note(t(data.op === 'add' ? 'did.tag' : 'did.untag', { tag: data.tag }));
+        default:
+          return [];
+      }
     });
-    const people = result.path.flatMap((id) => {
-      const data = graph.nodes.find((n) => n.id === id)?.data;
-      return data?.kind === 'notify' || (data?.kind === 'human' && data.to.id) ? [data.to.name || data.to.id] : [];
+    const told = steps.flatMap((data) => (data.kind === 'notify' || data.kind === 'forward' || (data.kind === 'human' && data.to.id) ? [{ name: data.to.name || data.to.id, as: data.kind }] : []));
+    const asked = steps.some((data) => data.kind === 'human');
+    const added = result.sent.map(({ text, image, buttons, elsewhere }): Line => {
+      if (!elsewhere) return { from: 'bot', text, image, buttons };
+      const { name = '', as } = told.shift() ?? {};
+      return { from: 'note', text: as === 'forward' ? t('did.forward', { name }) : t('sentTo', { name, text }) };
     });
-    const asked = result.path.some((id) => graph.nodes.find((n) => n.id === id)?.data.kind === 'human');
-    const added = result.sent.map(({ text, image, buttons, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text, image, buttons }));
     if (asked) added.push({ from: 'note', text: t('asked') });
     if (result.error) added.push({ from: 'error', text: result.error });
     else if (result.passed && result.waiting) added.push({ from: 'note', text: t('passed') }, { from: 'bot', text: result.waiting.asking.left[0].question });
     else if (result.passed) added.push({ from: 'note', text: t('passed') });
-    else if (added.length === 0) added.push({ from: 'note', text: t('nothingSent') });
-    setLines((l) => [...l, ...waits, ...added]);
+    else if (did.length + added.length === 0) added.push({ from: 'note', text: t('nothingSent') });
+    setLines((l) => [...l, ...did, ...added]);
   };
 
   const unfinished = problems.size > 0;
@@ -94,10 +110,10 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       </div>
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl bg-muted p-3" aria-live="polite">
         {lines.length === 0 ? (
-          <p className="m-auto text-center text-xs text-muted-foreground">{t(unfinished ? 'finishFirst' : event === 'message' ? 'tryHint' : 'tryStartHint')}</p>
+          <p className="m-auto text-center text-xs text-muted-foreground">{t(unfinished ? 'finishFirst' : writes ? 'tryHint' : 'tryStartHint')}</p>
         ) : null}
         {lines.map((line, i) => (
-          <SentExtras key={i} image={line.image} buttons={line.buttons} disabled={busy || unfinished || event !== 'message'} onSay={(said) => void go(said)}>
+          <SentExtras key={i} image={line.image} buttons={line.buttons} disabled={busy || unfinished || !writes} onSay={(said) => void go(said)}>
             {line.text || !line.image ? (
               <div className={cn('rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', line.image || line.buttons ? 'max-w-full' : 'max-w-[88%]', LINE_CLASS[line.from])}>
                 {line.from === 'error' ? <FailureText error={line.text} /> : line.text}
@@ -111,11 +127,11 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
         e.preventDefault();
         void go(text.trim());
       }} className="flex gap-2">
-        {event === 'message' ? (
-          <Input className="min-w-0 flex-1" aria-label={t('tryText')} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+        {writes ? (
+          <Input className="min-w-0 flex-1" aria-label={t(event === 'request' && !waiting ? 'reasonText' : 'tryText')} placeholder={event === 'request' && !waiting ? t('reasonText') : undefined} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         ) : null}
-        <Button type="submit" variant="outline" className={event === 'message' ? 'h-auto self-stretch' : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
-          {t(event === 'message' ? 'send' : 'begin')}
+        <Button type="submit" variant="outline" className={writes ? 'h-auto self-stretch' : 'flex-1'} disabled={busy || unfinished || (writes && event !== 'request' && !text.trim())}>
+          {t(writes ? 'send' : 'begin')}
         </Button>
       </form>
     </section>

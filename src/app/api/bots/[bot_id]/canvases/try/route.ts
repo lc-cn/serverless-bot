@@ -11,6 +11,7 @@ const TrySchema = z.object({
   text: z.string().trim().max(2000).default(''),
   /** 假装是谁在说话 */
   name: z.string().trim().max(50).default(''),
+  group: z.string().trim().max(50).default(''),
   waiting: TryWaitingSchema.optional(),
 });
 
@@ -20,8 +21,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (error) return error;
   const parsed = TrySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'canvas.invalid');
-  const { graph, text, name, waiting } = parsed.data;
+  const { graph, text, name, group, waiting } = parsed.data;
   const refused = await checkGraph(graph, bot.platform, user.id, true);
   if (refused) return refused;
-  return NextResponse.json(await tryCanvas({ graph, bot: { id: bot.id, name: bot.name, ownerId: user.id }, text, name, waiting }));
+  return NextResponse.json(await tryCanvas({ graph, bot: { id: bot.id, name: bot.name, platform: bot.platform, ownerId: user.id }, text, name, group, waiting }));
 }

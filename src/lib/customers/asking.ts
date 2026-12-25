@@ -1,7 +1,7 @@
 import { flowProcessor, type Bot } from '@/core';
 import { isPassed } from '@/core/flow/flow-run-policy';
 import type { FlowExecutionResult } from '@/core/flow/types';
-import { compileJob } from '@/lib/canvas/compile';
+import { carry, compileJob } from '@/lib/canvas/compile';
 import { startOf, type Graph } from '@/lib/canvas/graph';
 import { getCanvas, type Canvas } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -19,7 +19,8 @@ const WAIT_SEC = 2 * 60 * 60;
 /** “试一试”里隔一会儿就从头来 */
 const TRY_WAIT_SEC = 10 * 60;
 
-type Saved = { canvasId: string; node: string; asking: Asking };
+/** values：开始问之前流程里已经记下的内容 */
+type Saved = { canvasId: string; node: string; asking: Asking; values?: Record<string, string> };
 
 /** 只在私聊里问：群里别人也会接话，电话也不该让大家看到 */
 function keyOf(event: BotEvent): string | null {
@@ -110,7 +111,7 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (ca
     results: [{ flowId: canvasId, matched: true, executed: true, jobs, error, noRetry: true, duration: Date.now() - started }],
   });
 
-  const next = await inTurn(event, async (): Promise<Continued | { canvas: Canvas; node: string; asking: Omit<Asking, 'left'> } | null> => {
+  const next = await inTurn(event, async (): Promise<Continued | { canvas: Canvas; node: string; asking: Omit<Asking, 'left'>; values: Saved['values'] } | null> => {
     const saved = await readAsking(event);
     if (!saved) return null;
     const { canvasId, node } = saved;
@@ -132,7 +133,7 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (ca
           if (asking) {
             // 刚才的回答可能又开始问别的，或者把主人叫来了
             if (!sameSpot(saved, await readAsking(event))) return false;
-            await rememberAsking(event, { canvasId, node, asking });
+            await rememberAsking(event, { ...saved, asking });
           }
           if (!answered) await say(answerLater(item, Boolean(asking)));
           else if (asking) await say(item.question);
@@ -149,19 +150,20 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (ca
       if (turn.saved) await saveAnswer(event, turn.saved);
       if (turn.do === 'ask') {
         await say(turn.say);
-        await rememberAsking(event, { canvasId, node, asking: turn.asking });
+        await rememberAsking(event, { ...saved, asking: turn.asking });
         return result(canvasId);
       }
     } catch (e) {
       return result(canvasId, e instanceof Error ? e.message : String(e));
     }
     await forgetAsking(event);
-    return { canvas, node, asking: turn.asking };
+    return { canvas, node, asking: turn.asking, values: saved.values };
   });
   if (!next || !('canvas' in next)) return next;
 
   const budget = (await getPlatformSettings()).flowProcessBudgetMs;
-  const done = await flowProcessor.runStandaloneJob(compileJob(next.canvas, { after: next.node }), bot, eventWithAnswers(event, next.asking), {
+  const done = await flowProcessor.runStandaloneJob(compileJob(next.canvas, event.platform, { after: next.node }), bot, eventWithAnswers(event, next.asking), {
+    variables: carry(next.canvas.graph, next.values, next.asking.got),
     traceId,
     flowDeadlineAt: budget > 0 ? Date.now() + budget : undefined,
   });

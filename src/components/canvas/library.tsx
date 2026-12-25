@@ -1,11 +1,10 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Overlay } from '@/components/ui/overlay';
 import { cn } from '@/lib/shared/utils';
-import { lookOf, TONE_CLASS } from './kinds';
+import { lookOf, newStart, TONE_CLASS } from './kinds';
+import { EventPicker } from './event-picker';
 import type { Template } from './templates';
 import { startOf } from '@/lib/canvas/graph';
 
@@ -39,7 +38,7 @@ export function TemplateCard({ template, onOpen, compact = false }: { template: 
 }
 
 /** 从能做的事里挑一个，打开就是连好的图 */
-export function Library({ templates, blank, onOpen, onClose }: { templates: Template[]; blank: Template; onOpen: (template: Template) => void; onClose: () => void }) {
+export function Library({ templates, blank, platform, onOpen, onClose }: { templates: Template[]; blank: Template; platform: string; onOpen: (template: Template) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
   return (
     <Overlay isOpen onClose={onClose} title={t('libraryTitle')} className="sm:max-w-4xl 2xl:max-w-6xl">
@@ -57,9 +56,10 @@ export function Library({ templates, blank, onOpen, onClose }: { templates: Temp
             </section>
           );
         })}
-        <Button type="button" variant="outline" onClick={() => onOpen(blank)}>
-          <Plus aria-hidden /> {t('blank')}
-        </Button>
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">{t('blank')}</h3>
+          <EventPicker wide platform={platform} onPick={(event) => onOpen({ ...blank, graph: { ...blank.graph, nodes: blank.graph.nodes.map((n) => ({ ...n, data: newStart(event) })) } })} />
+        </section>
       </div>
     </Overlay>
   );

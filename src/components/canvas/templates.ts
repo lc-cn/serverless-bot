@@ -4,7 +4,7 @@ import { useAskItem } from '@/components/bot/ask-fields';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import type { AskItem } from '@/lib/customers/ask';
 import { tidy } from '@/lib/canvas/layout';
-import { newStart, newStep, useTags } from './kinds';
+import { newCheck, newStart, newStep, NOBODY, useTags } from './kinds';
 
 export type Template = {
   id: string;
@@ -38,7 +38,7 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
   const f = useTranslations('ReplyFields');
   const tags = useTags();
   const askItem = useAskItem();
-  const defaults = { modelId: options.modelId, prompt: f('defaultPrompt'), tags, asks: [askItem('callName'), askItem('phone')] };
+  const defaults = { modelId: options.modelId, prompt: f('defaultPrompt'), tags, asks: [askItem('callName'), askItem('phone')], by: 'words' as const, pickName: c('defaultName.pick') };
   /** 资料只在私聊里问；没有群的平台不分 */
   const privately = { where: hasGroups(platform) ? ('private' as const) : ('all' as const) };
   const custom = (id: string): AskItem => ({ key: 'custom', label: t(`${id}.item` as 'signup.item'), question: t(`${id}.question` as 'signup.question') });
@@ -53,7 +53,11 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
     ['menu', 'answer', [[newStart('message', words('menu'))], [says('menu'), '1']]],
     ['order', 'answer', [[newStart('message', words('order'))], [says('order', 'wait'), '1'], [newStep('fetch', defaults), '2']]],
     ['signup', 'answer', [[{ ...newStart('message', words('signup')), ...privately }], [{ kind: 'ask', items: [...defaults.asks, custom('signup')] }, '1'], [says('signup'), '2'], ...(canPush(platform) ? [[notify, '3'] as Step] : [])]],
+    ['offhours', 'answer', [[newStart('message')], [newCheck('hours'), '1'], [says('offhours'), '2 no']]],
+    ['follow', 'answer', [[newStart('follow')], [says('follow'), '1'], [{ kind: 'tag', op: 'add', tag: t('follow.tag') }, '2']]],
     ['welcome', 'manage', [[newStart('join')], [{ kind: 'wait', seconds: 3 }, '1'], [says('welcome'), '2']]],
+    ['request', 'manage', [[newStart('request')], [{ ...newCheck('words'), words: words('request') }, '1'], [{ kind: 'approve', accept: true, reason: '' }, '2 yes'], ...(canPush(platform) ? [[{ kind: 'notify', to: NOBODY, text: t('request.note', tags) }, '2 no'] as Step] : [])]],
+    ['clean', 'manage', [[{ ...newStart('message', words('clean')), where: 'group' }], [{ kind: 'recall' }, '1'], [says('clean'), '2']]],
     ['daily', 'manage', [[newStart('time')], [says('daily'), '1']]],
     ['write', 'manage', [[newStart('time')], [ai(t('write.prompt')), '1']]],
   ];
@@ -78,4 +82,7 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
   return { templates, blank };
 }
 
-export const sampleOf = (graph: Graph, fallback: string) => startOf(graph).data.words[0] ?? fallback;
+export const sampleOf = (graph: Graph, fallback: string) => {
+  const { words, match } = startOf(graph).data;
+  return (match === 'regex' ? undefined : words[0]) ?? fallback;
+};

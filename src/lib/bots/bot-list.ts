@@ -1,6 +1,6 @@
 import type { Bot } from '@/core/bot';
 import { TriggerScopeChecker } from '@/core/flow/trigger-scope-checker';
-import { listOwnerCanvases, loadCanvasFlows } from '@/lib/canvas/store';
+import { listOwnerCanvases } from '@/lib/canvas/store';
 import { storage } from '@/lib/persistence';
 import type { BotConfig, MessageEvent, Trigger } from '@/types';
 import { listThreads, type ChatThread } from '@/lib/chat/threads';
@@ -40,10 +40,9 @@ async function botsWithReplies(bots: BotConfig[]): Promise<{ on: Set<string>; st
   const loaded = new Map(
     await Promise.all(
       owners.map(async (id) => {
-        const [flows, triggers, canvases, saved] = await Promise.all([
+        const [flows, triggers, saved] = await Promise.all([
           storage.listFlowsForUser(id, 'message'),
           storage.listTriggersForUser(id, 'message'),
-          loadCanvasFlows(id),
           listOwnerCanvases(id),
         ]);
         const used = new Set(flows.filter((f) => f.enabled).flatMap((f) => f.triggerIds));
@@ -52,11 +51,10 @@ async function botsWithReplies(bots: BotConfig[]): Promise<{ on: Set<string>; st
         return [
           id,
           {
-            on: [...triggers.filter(isOn), ...canvases.triggers.filter((t) => t.eventType === 'message')],
+            on: triggers.filter(isOn),
             stopped: triggers.filter((t) => !isOn(t) && inFlow.has(t.id)),
             canvases: new Set(saved.map((c) => c.botId)),
-            // 只欢迎新人、只定时发消息的，也算在工作
-            working: new Set(saved.filter((c) => c.enabled && c.event !== 'message').map((c) => c.botId)),
+            working: new Set(saved.filter((c) => c.enabled).map((c) => c.botId)),
           },
         ] as const;
       }),

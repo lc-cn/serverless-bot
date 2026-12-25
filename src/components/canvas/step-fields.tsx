@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowLeftRight, Loader2 } from 'lucide-react';
+import { ArrowLeftRight, Loader2, Plus, X } from 'lucide-react';
 import { AskFields } from '@/components/bot/ask-fields';
 import { modelInput, ModelPicker, NEW_MODEL, newModelDraft } from '@/components/bot/model-picker';
 import { ReplyFields, toDraft } from '@/components/bot/reply-fields';
@@ -14,36 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { Textarea } from '@/components/ui/textarea';
-import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
-import type { NodeData } from '@/lib/canvas/graph';
+import { canGiveReason, canPush, hasGroups } from '@/lib/bots/platform-abilities';
+import { checksFor, MEDIA, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
-import { useJoinWords, useTags } from './kinds';
-
-const splitWords = (text: string) => [...new Set(text.split(/[,，、\n]+/).map((w) => w.trim()).filter(Boolean))].slice(0, 20);
-
-function Words({ label, hint, value, onChange }: { label: string; hint: string; value: string[]; onChange: (words: string[]) => void }) {
-  const t = useTranslations('Canvas');
-  // 逗号还没打完时也要原样显示
-  const joinWords = useJoinWords();
-  const [text, setText] = useState(joinWords(value));
-  return (
-    <div className="space-y-2">
-      <Label htmlFor="step-words">{label}</Label>
-      <Input
-        id="step-words"
-        value={text}
-        maxLength={1000}
-        placeholder={t('wordsPlaceholder')}
-        onChange={(e) => {
-          setText(e.target.value);
-          onChange(splitWords(e.target.value));
-        }}
-      />
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
+import { EventPicker } from './event-picker';
+import { Choice, KeepOrSend, More, NameField, People, TagBar, useNames, Words } from './field-parts';
+import { newCheck, useJoinWords, WORK_HOURS } from './kinds';
 
 function ModelField({ modelId, onChange }: { modelId: string; onChange: (id: string) => void }) {
   const t = useTranslations('Canvas');
@@ -84,34 +61,125 @@ function ModelField({ modelId, onChange }: { modelId: string; onChange: (id: str
   );
 }
 
-/** 这一步的内容。电脑上展开在节点下方，手机上从底部弹出 */
-export function StepFields({ id, data }: { id: string; data: NodeData }) {
+/** 分两条路时看什么，怎么算“是” */
+function CheckFields({ id, data }: { id: string; data: CheckData }) {
+  const t = useTranslations('Canvas');
+  const schedule = useTranslations('Dashboard.schedule');
+  const { bot, nodes, edit, swap } = useEditor();
+  const names = useNames(id);
+  const start = nodes.find((n) => n.data.kind === 'start')!.data as StartData;
+  const by = data.by ?? 'words';
+  const set = (patch: Partial<CheckData>) => edit(id, patch);
+  const hours = data.hours ?? WORK_HOURS;
+  const value = data.value ?? { name: '', op: 'filled' as const, to: '' };
+  const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const box = (key: string, label: string, checked: boolean, onChange: () => void) => (
+    <label key={key} className="inline-flex min-h-8 items-center gap-1.5 text-sm pointer-coarse:min-h-11">
+      <input type="checkbox" className="size-4 accent-primary" checked={checked} onChange={onChange} /> {label}
+    </label>
+  );
+  const fields = () => {
+    switch (by) {
+      case 'words':
+        return <Words label={t('checkLabel')} hint={t(start.event === 'request' ? 'checkReasonHint' : 'checkHint')} value={data.words} match={data.match} onChange={set} />;
+      case 'media':
+        return (
+          <fieldset>
+            <legend className="mb-1 text-sm font-medium">{t('mediaLabel')}</legend>
+            <div className="flex flex-wrap gap-x-4">{MEDIA.map((x) => box(x, t(`media.${x}`), Boolean(data.media?.includes(x)), () => set({ media: toggle(data.media ?? [], x) })))}</div>
+          </fieldset>
+        );
+      case 'hours':
+        return (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="step-from">{t('hoursLabel')}</Label>
+              <div className="flex items-center gap-2">
+                <Input id="step-from" type="time" className="w-32" value={hours.from} onChange={(e) => e.target.value && set({ hours: { ...hours, from: e.target.value } })} />
+                <span className="text-sm text-muted-foreground">{t('until')}</span>
+                <Input type="time" className="w-32" aria-label={t('hoursEnd')} value={hours.to} onChange={(e) => e.target.value && set({ hours: { ...hours, to: e.target.value } })} />
+              </div>
+            </div>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium">{t('daysLabel')}</legend>
+              <div className="grid grid-cols-4 gap-x-2">
+                {[1, 2, 3, 4, 5, 6, 0].map((day) => box(String(day), schedule(`weekday.${day as 0}`), hours.days.includes(day), () => set({ hours: { ...hours, days: toggle(hours.days, day) } })))}
+              </div>
+            </fieldset>
+            <TimeZoneSelect value={start.timezone} onChange={(timezone) => edit(nodes.find((n) => n.data.kind === 'start')!.id, { timezone })} />
+          </>
+        );
+      case 'people':
+        return <People label={t('peopleLabel')} hint={t('checkPeopleHint')} value={data.people ?? []} onChange={(people) => set({ people })} />;
+      case 'tag':
+        return <TagField value={data.tag ?? ''} hint={t('checkTagHint')} onChange={(tag) => set({ tag })} />;
+      case 'value':
+        if (names.length === 0) return <p className="text-sm text-muted-foreground">{t('noNames')}</p>;
+        return (
+          <>
+            <Choice id="step-value" label={t('valueLabel')} value={names.includes(value.name) ? value.name : ''} options={names.map((name) => ({ value: name, label: name }))} onChange={(name) => set({ value: { ...value, name } })} />
+            <Choice id="step-op" label={t('opLabel')} value={value.op} options={VALUE_OPS.map((op) => ({ value: op, label: t(`op.${op}`) }))} onChange={(op) => set({ value: { ...value, op } })} />
+            {value.op === 'filled' ? null : (
+              <Input aria-label={t('opValue')} placeholder={t('opValue')} maxLength={200} value={value.to} onChange={(e) => set({ value: { ...value, to: e.target.value } })} />
+            )}
+          </>
+        );
+      default:
+        return <p className="text-sm text-muted-foreground">{t(by === 'role' ? 'roleHint' : 'placeHint')}</p>;
+    }
+  };
+  return (
+    <>
+      <Choice id="step-by" label={t('byLabel')} value={by} options={checksFor(bot.platform, start.event).map((x) => ({ value: x, label: t(`by.${x}`) }))} onChange={(next) => set({ ...newCheck(next), ...(next === 'value' ? { value: { name: names[0] ?? '', op: 'filled', to: '' } } : {}) })} />
+      <Fragment key={by}>{fields()}</Fragment>
+      <Button type="button" variant="outline" size="sm" onClick={() => swap(id)}>
+        <ArrowLeftRight aria-hidden /> {t('swap')}
+      </Button>
+    </>
+  );
+}
+
+function TagField({ value, hint, onChange }: { value: string; hint: string; onChange: (tag: string) => void }) {
+  const t = useTranslations('Canvas');
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="step-tag">{t('tagLabel')}</Label>
+      <Input id="step-tag" maxLength={20} value={value} placeholder={t('tagPlaceholder')} onChange={(e) => onChange(e.target.value)} />
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
+
+function StartFields({ id, data }: { id: string; data: StartData }) {
   const t = useTranslations('Canvas');
   const rules = useTranslations('ReplyRules');
   const schedule = useTranslations('Dashboard.schedule');
-  const tags = useTags();
-  const { bot, models, vendors, canUseImages, edit, swap } = useEditor();
-  const set = (patch: Partial<NodeData>) => edit(id, patch);
-
-  switch (data.kind) {
-    case 'start':
-      if (data.event === 'join') return <p className="text-sm text-muted-foreground">{t('joinHint')}</p>;
-      if (data.event === 'time') {
-        return (
-          <>
-            <RecipientPicker bot={bot} value={data.to} onChange={(to) => set({ to })} />
-            <div className="space-y-2">
-              <Label htmlFor="task-repeat">{schedule('when')}</Label>
-              <TimeFields at={data.at} onChange={(at) => set({ at })}>
-                <TimeZoneSelect value={data.timezone} onChange={(timezone) => set({ timezone })} />
-              </TimeFields>
-            </div>
-          </>
-        );
-      }
+  const { bot, edit } = useEditor();
+  const { event } = data;
+  const set = (patch: Partial<StartData>) => edit(id, patch);
+  const people = (
+    <More label={t('onlyPeople')} filled={Boolean(data.people?.length)}>
+      <People label={t('peopleLabel')} hint={t('peopleHint')} value={data.people ?? []} onChange={(people) => set({ people })} />
+    </More>
+  );
+  const fields = () => {
+    if (event === 'time') {
       return (
         <>
-          <Words label={t('startWordsLabel')} hint={t('startWordsHint')} value={data.words} onChange={(words) => set({ words })} />
+          <RecipientPicker bot={bot} value={data.to} onChange={(to) => set({ to })} />
+          <div className="space-y-2">
+            <Label htmlFor="task-repeat">{schedule('when')}</Label>
+            <TimeFields at={data.at} onChange={(at) => set({ at })}>
+              <TimeZoneSelect value={data.timezone} onChange={(timezone) => set({ timezone })} />
+            </TimeFields>
+          </div>
+        </>
+      );
+    }
+    if (event === 'message') {
+      return (
+        <>
+          <Words label={t('startWordsLabel')} hint={t('startWordsHint')} value={data.words} match={data.match} onChange={set} />
           {hasGroups(bot.platform) ? (
             <div className="space-y-2">
               <Label className="block">{rules('whereLabel')}</Label>
@@ -124,8 +192,132 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
               {data.where !== 'private' && data.words.length > 0 ? <p className="text-xs text-muted-foreground">{rules('groupHint')}</p> : null}
             </div>
           ) : null}
+          {people}
         </>
       );
+    }
+    return (
+      <>
+        <p className="text-sm text-muted-foreground">{t(`eventHint.${event}`)}</p>
+        {event === 'menu' ? <MenuKeys value={data.words} onChange={(words) => set({ words })} /> : null}
+        {bot.platform === 'qq' || (bot.platform === 'telegram' && event === 'request') ? (
+          <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]">{t(bot.platform === 'telegram' ? 'needs.telegram' : event === 'request' ? 'needs.qqRequest' : 'needs.qq')}</p>
+        ) : null}
+        {['join', 'leave', 'request', 'added'].includes(event) ? people : null}
+      </>
+    );
+  };
+  return (
+    <>
+      <EventPicker platform={bot.platform} value={event} onPick={(next) => set({ event: next, words: [], match: undefined, people: undefined })} />
+      <Fragment key={event}>{fields()}</Fragment>
+    </>
+  );
+}
+
+/** 点了哪一个菜单：公众号后台里给菜单填的 KEY */
+function MenuKeys({ value, onChange }: { value: string[]; onChange: (keys: string[]) => void }) {
+  const t = useTranslations('Canvas');
+  const joinWords = useJoinWords();
+  const [text, setText] = useState(joinWords(value));
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="step-keys">{t('menuKeys')}</Label>
+      <Input
+        id="step-keys"
+        maxLength={1000}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange([...new Set(e.target.value.split(/[,，、\n]+/).map((x) => x.trim().slice(0, 200)).filter(Boolean))].slice(0, 20));
+        }}
+      />
+      <p className="text-xs text-muted-foreground">{t('menuKeysHint')}</p>
+    </div>
+  );
+}
+
+type FetchData = Extract<NodeData, { kind: 'fetch' }>;
+const PLAIN_REQUEST: NonNullable<FetchData['custom']> = { method: 'GET', headers: [], body: '', path: '' };
+
+function FetchFields({ id, data, canSend }: { id: string; data: FetchData; canSend: boolean }) {
+  const t = useTranslations('Canvas');
+  const { edit } = useEditor();
+  const set = (patch: Partial<FetchData>) => edit(id, patch);
+  const { custom } = data;
+  const change = (patch: Partial<typeof PLAIN_REQUEST>) => set({ custom: { ...(custom ?? PLAIN_REQUEST), ...patch } });
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor="step-url">{t('urlLabel')}</Label>
+        <Input id="step-url" data-tags type="text" inputMode="url" maxLength={2000} value={data.url} placeholder="https://" onChange={(e) => set({ url: e.target.value })} />
+        {custom ? null : <p className="text-xs text-muted-foreground">{t('urlHint')}</p>}
+      </div>
+      <Choice
+        id="step-request"
+        label={t('requestLabel')}
+        value={custom ? 'custom' : 'simple'}
+        options={(['simple', 'custom'] as const).map((x) => ({ value: x, label: t(`request.${x}`) }))}
+        onChange={(next) => set({ custom: next === 'custom' ? PLAIN_REQUEST : undefined })}
+      />
+      {custom ? (
+        <>
+          <Segmented label={t('methodLabel')} value={custom.method} onChange={(method) => change({ method })} options={(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((x) => ({ value: x, label: x }))} />
+          <div className="space-y-2">
+            <p className="text-sm font-medium">{t('headersLabel')}</p>
+            {custom.headers.map((h, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Input className="min-w-0 flex-1" aria-label={t('headerName')} placeholder="Authorization" maxLength={100} value={h.name} onChange={(e) => change({ headers: custom.headers.with(i, { ...h, name: e.target.value }) })} />
+                <Input className="min-w-0 flex-[2]" data-tags aria-label={t('headerValue')} placeholder={t('headerValue')} maxLength={2000} value={h.value} onChange={(e) => change({ headers: custom.headers.with(i, { ...h, value: e.target.value }) })} />
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={t('removeHeader')} onClick={() => change({ headers: custom.headers.toSpliced(i, 1) })}>
+                  <X />
+                </Button>
+              </div>
+            ))}
+            {custom.headers.length < 10 ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => change({ headers: [...custom.headers, { name: '', value: '' }] })}>
+                <Plus aria-hidden /> {t('addHeader')}
+              </Button>
+            ) : null}
+          </div>
+          {custom.method === 'GET' ? null : (
+            <div className="space-y-2">
+              <Label htmlFor="step-body">{t('bodyLabel')}</Label>
+              <Textarea id="step-body" rows={4} maxLength={8000} className="font-mono text-[13px]" value={custom.body} placeholder={'{"id": "{…}"}'} onChange={(e) => change({ body: e.target.value })} />
+            </div>
+          )}
+          <TagBar id={id} />
+          <div className="space-y-2">
+            <Label htmlFor="step-path">{t('pathLabel')}</Label>
+            <Input id="step-path" maxLength={200} value={custom.path} placeholder="data.status" onChange={(e) => change({ path: e.target.value })} />
+            <p className="text-xs text-muted-foreground">{t('pathHint')}</p>
+          </div>
+        </>
+      ) : null}
+      <KeepOrSend value={data.save} canSend={canSend} defaultName={t('defaultName.result')} onChange={(save) => set({ save })} />
+    </>
+  );
+}
+
+/** 这一步的内容。电脑上展开在节点下方，手机上从底部弹出 */
+export function StepFields({ id, data }: { id: string; data: NodeData }) {
+  return (
+    <div data-step-fields className="space-y-4">
+      <Fields id={id} data={data} />
+    </div>
+  );
+}
+
+function Fields({ id, data }: { id: string; data: NodeData }) {
+  const t = useTranslations('Canvas');
+  const { bot, nodes, models, vendors, canUseImages, edit } = useEditor();
+  const set = (patch: Partial<NodeData>) => edit(id, patch);
+  const start = nodes.find((n) => n.data.kind === 'start')!.data as StartData;
+  const canSend = repliesTo(bot.platform, start.event) !== null;
+
+  switch (data.kind) {
+    case 'start':
+      return <StartFields id={id} data={data} />;
     case 'reply':
       return (
         <>
@@ -137,7 +329,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
             onChange={({ texts, extras }) => set({ texts, extras })}
             options={{ models, vendors, canUseImages, canUseAi: true }}
           />
-          <p className="text-xs text-muted-foreground">{t('nameHint', { tag: tags.name })}</p>
+          <TagBar id={id} />
         </>
       );
     case 'ai':
@@ -148,20 +340,15 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
             <Textarea id="step-prompt" rows={5} maxLength={8000} value={data.prompt} onChange={(e) => set({ prompt: e.target.value })} />
             <p className="text-xs text-muted-foreground">{t('promptHint')}</p>
           </div>
+          <TagBar id={id} />
           <ModelField modelId={data.modelId} onChange={(modelId) => set({ modelId })} />
+          <KeepOrSend value={data.save} canSend={canSend} defaultName={t('defaultName.answer')} onChange={(save) => set({ save })} />
         </>
       );
     case 'ask':
       return <AskFields id="step" items={data.items} onChange={(items) => set({ items })} />;
     case 'check':
-      return (
-        <>
-          <Words label={t('checkLabel')} hint={t('checkHint')} value={data.words} onChange={(words) => set({ words })} />
-          <Button type="button" variant="outline" size="sm" onClick={() => swap(id)}>
-            <ArrowLeftRight aria-hidden /> {t('swap')}
-          </Button>
-        </>
-      );
+      return <CheckFields id={id} data={data} />;
     case 'human':
       return (
         <>
@@ -176,17 +363,55 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
           <div className="space-y-2">
             <Label htmlFor="step-notify">{t('notifyLabel')}</Label>
             <Textarea id="step-notify" rows={3} maxLength={2000} value={data.text} onChange={(e) => set({ text: e.target.value })} />
-            <p className="text-xs text-muted-foreground">{t('notifyHint', tags)}</p>
           </div>
+          <TagBar id={id} />
         </>
       );
     case 'fetch':
+      return <FetchFields id={id} data={data} canSend={canSend} />;
+    case 'pick':
       return (
-        <div className="space-y-2">
-          <Label htmlFor="step-url">{t('urlLabel')}</Label>
-          <Input id="step-url" type="url" maxLength={2000} value={data.url} placeholder="https://" onChange={(e) => set({ url: e.target.value })} />
-          <p className="text-xs text-muted-foreground">{t('urlHint')}</p>
-        </div>
+        <>
+          <Choice id="step-what" label={t('pickLabel')} value={data.what} options={PICKS.map((x) => ({ value: x, label: t(`pick.${x}`) }))} onChange={(what) => set({ what, pattern: '' })} />
+          {data.what === 'after' || data.what === 'regex' ? (
+            <div className="space-y-2">
+              <Label htmlFor="step-pattern">{t(`pickPattern.${data.what}`)}</Label>
+              <Input id="step-pattern" maxLength={200} value={data.pattern} placeholder={t(`pickPlaceholder.${data.what}`)} onChange={(e) => set({ pattern: e.target.value })} />
+              {data.what === 'regex' ? <p className="text-xs text-muted-foreground">{t('patternHint')}</p> : null}
+            </div>
+          ) : null}
+          <NameField value={data.name} onChange={(name) => set({ name })} />
+          <p className="text-xs text-muted-foreground">{t('pickHint')}</p>
+        </>
+      );
+    case 'tag':
+      return (
+        <>
+          <Segmented label={t('tagOpLabel')} value={data.op} onChange={(op) => set({ op })} options={(['add', 'remove'] as const).map((x) => ({ value: x, label: t(`tagOp.${x}`) }))} />
+          <TagField value={data.tag} hint={t(hasGroups(bot.platform) && start.event === 'message' ? 'tagHintGroups' : 'tagHint')} onChange={(tag) => set({ tag })} />
+        </>
+      );
+    case 'forward':
+      return (
+        <>
+          <RecipientPicker bot={bot} value={data.to} onChange={(to) => set({ to })} />
+          <p className="text-xs text-muted-foreground">{t('forwardHint')}</p>
+        </>
+      );
+    case 'recall':
+      return <p className="text-sm text-muted-foreground">{t(bot.platform === 'qq' ? 'recallHintQq' : 'recallHint')}</p>;
+    case 'approve':
+      return (
+        <>
+          <Segmented label={t('approveLabel')} value={data.accept ? 'yes' : 'no'} onChange={(x) => set({ accept: x === 'yes' })} options={(['yes', 'no'] as const).map((x) => ({ value: x, label: t(`approve.${x}`) }))} />
+          {!data.accept && canGiveReason(bot.platform) ? (
+            <div className="space-y-2">
+              <Label htmlFor="step-reason">{t('reasonLabel')}</Label>
+              <Textarea id="step-reason" rows={2} maxLength={200} value={data.reason} onChange={(e) => set({ reason: e.target.value })} />
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground">{t('approveHint')}</p>
+        </>
       );
     case 'wait':
       return (

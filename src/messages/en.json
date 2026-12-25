@@ -66,7 +66,9 @@
     "canvas": {
       "invalid": "This flow is not valid. Reload the page and try again.",
       "missing": "This flow does not exist. It may have been deleted.",
-      "unfinished": "Some steps are not filled in yet. Finish them before turning this on."
+      "unfinished": "Some steps are not filled in yet. Finish them before turning this on.",
+      "badPattern": "The pattern isn’t valid or is too complex. Try a simpler one",
+      "telegramUnreachable": "Telegram didn’t respond, so the flow wasn’t turned on. Try again later"
     },
     "autoReply": {
       "missing": "This reply does not exist. It may have been deleted.",
@@ -2214,25 +2216,27 @@
     "tag": {
       "name": "name",
       "message": "message",
-      "colon": ": "
+      "colon": ": ",
+      "group": "group",
+      "date": "date",
+      "time": "time"
     },
     "wherePrefix": {
       "private": "In private chats, ",
       "group": "In groups, "
     },
-    "startWords": "they mention {words}",
     "startAny": "Whatever they say",
-    "startJoin": "For each new member",
     "startHourly": "Minute {minute} of every hour",
     "event": {
-      "message": "When a message arrives",
-      "join": "When someone joins a group",
-      "time": "At a set time"
-    },
-    "eventShort": {
-      "message": "Message",
-      "join": "New member",
-      "time": "Set time"
+      "message": "A message arrives",
+      "join": "Someone joins a group",
+      "time": "At a set time",
+      "follow": "Someone’s first visit",
+      "request": "Someone asks to join",
+      "menu": "A menu item is tapped",
+      "leave": "Someone leaves a group",
+      "added": "The bot is added to a group",
+      "unfollow": "Someone unfollows"
     },
     "kind": {
       "reply": {
@@ -2244,8 +2248,8 @@
         "hint": "Answers on the spot, using your instructions and knowledge"
       },
       "check": {
-        "label": "Check what they said",
-        "hint": "Two paths: mentioned or not mentioned"
+        "label": "Choose a path",
+        "hint": "By what they said, the time, who they are and more"
       },
       "notify": {
         "label": "Notify someone",
@@ -2253,7 +2257,7 @@
       },
       "fetch": {
         "label": "Ask my system",
-        "hint": "Orders, stock: send their message to your URL and reply with the result"
+        "hint": "Orders, stock: call your URL and use what it returns"
       },
       "wait": {
         "label": "Wait a moment",
@@ -2266,18 +2270,38 @@
       "ask": {
         "label": "Ask for details",
         "hint": "Asks for name, phone and so on, and saves them"
+      },
+      "approve": {
+        "label": "Accept or decline",
+        "hint": "Handles the request to join"
+      },
+      "pick": {
+        "label": "Pick something out",
+        "hint": "An order number or phone, for later steps"
+      },
+      "tag": {
+        "label": "Tag the customer",
+        "hint": "Saved with the customer. Broadcasts can use it"
+      },
+      "forward": {
+        "label": "Forward as is",
+        "hint": "Pictures, voice and files included"
+      },
+      "recall": {
+        "label": "Delete the message",
+        "hint": "Ads in a group, for example"
       }
     },
     "group": {
       "answer": "Reply",
       "decide": "Decide",
-      "act": "Act"
+      "act": "Act",
+      "more": "More"
     },
     "quoted": "“{word}”",
     "or": " or ",
     "randomOf": "One of {count} at random: {text}",
     "noPrompt": "No instructions yet",
-    "checkWords": "Did they mention {words}?",
     "notifyTo": "Pass it on to {name}",
     "waitFor": "Wait {seconds} s, then continue",
     "problem": {
@@ -2291,7 +2315,16 @@
       "stepBelow": "No next step yet. Use the plus below",
       "button": "Finish the buttons",
       "ask": "Open to write what to ask",
-      "private": "Works in private chats only: open the first step and choose “Private chats”"
+      "private": "Works in private chats only: open the first step and choose “Private chats”",
+      "pattern": "The pattern isn’t valid. Open to fix it",
+      "media": "Open to choose the kinds",
+      "days": "Open to choose the days",
+      "people": "Open to choose people or groups",
+      "tag": "Open to write the tag",
+      "name": "Open to give it a name",
+      "value": "Open to choose what to compare",
+      "group": "Works in groups only: open the first step and choose “Groups”",
+      "body": "A header name isn’t valid. Open to fix it"
     },
     "addStep": "Add a step",
     "addHere": "Add a step here",
@@ -2304,16 +2337,13 @@
     "wordsPlaceholder": "For example: address, where",
     "modelFailed": "Could not connect to this model. Check it and try again",
     "useModel": "Use this model",
-    "joinHint": "Starts whenever someone joins the group. Nothing else to set.",
     "startWordsLabel": "Start only when they mention",
     "startWordsHint": "Separate words with commas; any one of them counts. Leave empty to handle every message, and your usual answer is no longer used. In groups, only messages aimed at the bot count.",
-    "nameHint": "{tag} is replaced with the person’s name.",
     "promptLabel": "Tell the AI how to answer",
     "promptHint": "It also uses the knowledge you added to this bot.",
     "checkLabel": "Look for these words",
     "checkHint": "Looks only at the message that started this flow. Separate words with commas. Any one of them takes the “Mentioned” path.",
     "notifyLabel": "What to send",
-    "notifyHint": "{name} becomes the person’s name and {message} becomes what they said.",
     "urlLabel": "Your URL",
     "urlHint": "The bot sends their message to it, then replies with the text it returns.",
     "waitLabel": "Seconds to wait",
@@ -2371,7 +2401,6 @@
     "begin": "Start",
     "running": "Running",
     "tryFailed": "The test did not run. Please try again",
-    "joined": "{name} joined the group",
     "timeCame": "It is {time}",
     "notMatched": "None of the starting words were mentioned, so this flow would not start.",
     "sentTo": "Sent to {name}: {text}",
@@ -2386,7 +2415,7 @@
       "answer": "Answer customers",
       "manage": "Groups and reminders"
     },
-    "blank": "Start from scratch",
+    "blank": "Start from scratch: choose when it starts",
     "templates": {
       "service": {
         "name": "Hand over to me",
@@ -2442,6 +2471,33 @@
         "first": "Every day at 09:00",
         "example": "Good morning! Make today count.",
         "prompt": "Write a short good-morning greeting. Word it differently each day, two sentences at most."
+      },
+      "offhours": {
+        "name": "Reply after hours",
+        "first": "Are you there?",
+        "example": "We’re closed now. We’ll reply after 9 am.",
+        "reply": "We’re closed now. We’ll reply after 9 am. If it’s urgent, leave your phone number."
+      },
+      "follow": {
+        "name": "Greet first-time visitors",
+        "first": "Sam opened the chat",
+        "example": "Hi! Ask me about prices or our address.",
+        "reply": "Hi {name}! Ask me about prices or our address.",
+        "tag": "new customer"
+      },
+      "request": {
+        "name": "Handle requests to join",
+        "first": "Sam asks to join: a friend told me",
+        "example": "Let them in",
+        "words": "friend|customer|order",
+        "note": "{name} asks to join {group}. Reason: {message}"
+      },
+      "clean": {
+        "name": "Delete ads in groups",
+        "first": "Earn $3000 a day, message me",
+        "example": "Please don’t post ads here.",
+        "words": "earn $|crypto signal|work from home",
+        "reply": "Please don’t post ads here."
       }
     },
     "needsAi": "Needs an AI model",
@@ -2474,7 +2530,218 @@
     "movedDown": "Moved one step later",
     "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step.",
     "withExtras": "{text} (with {extras})",
-    "askFor": "Ask for {items}"
+    "askFor": "Ask for {items}",
+    "onlyFor": "Only for {names}: ",
+    "startMatch": {
+      "contains": "they mention {words}",
+      "exact": "they say exactly {words}",
+      "prefix": "their message starts with {words}",
+      "regex": "their message matches {words}"
+    },
+    "startMenu": "They tap {words}",
+    "startText": {
+      "follow": "Once per person",
+      "join": "For each new member",
+      "request": "For each request",
+      "menu": "Any menu item",
+      "leave": "For each member who leaves",
+      "added": "In each new group",
+      "unfollow": "You can’t message them any more, but you can notify someone"
+    },
+    "moreEvents": "More ({count})",
+    "limited": {
+      "wechat_mp": "Official Accounts have no groups and can’t message people first, so group and timed starts aren’t available.",
+      "discord": "Discord only sends commands and buttons to this bot, so ordinary chat and members joining or leaving aren’t available."
+    },
+    "eventHint": {
+      "follow": "Starts when someone first opens the chat, adds the bot or follows. This replaces the welcome message.",
+      "join": "Starts whenever someone joins.",
+      "request": "Starts when someone asks to join. Look at their reason, then accept or decline.",
+      "menu": "Starts when someone taps the menu below the chat.",
+      "leave": "Starts when someone leaves. Messages go to the group.",
+      "added": "Starts when the bot joins a group. A good moment to introduce it.",
+      "unfollow": "Starts when someone unfollows, removes or blocks the bot. You can’t message them any more."
+    },
+    "needs": {
+      "telegram": "Make the bot a group admin with the “Invite users” permission first, or it won’t receive requests.",
+      "qq": "Tick this kind of event under event subscriptions on the QQ Open Platform, or the bot won’t receive it.",
+      "qqRequest": "Tick join requests under event subscriptions on the QQ Open Platform and make the bot a group admin."
+    },
+    "onlyPeople": "Only for certain people or groups",
+    "peopleLabel": "People or groups",
+    "peopleHint": "Leave empty for everyone. Choose groups to limit it to them.",
+    "checkPeopleHint": "Takes the “Yes” path for any of these people, or in any of these groups.",
+    "addOne": "Add",
+    "removeOne": "Remove {name}",
+    "menuKeys": "Which menu items",
+    "menuKeysHint": "Enter the item’s KEY from the Official Account console, separated by commas. Leave empty for any item.",
+    "matchLabel": "What counts",
+    "match": {
+      "contains": "Mentioned anywhere",
+      "exact": "The whole message is the same",
+      "prefix": "The message starts with it",
+      "regex": "My own pattern (regular expression)"
+    },
+    "patternPlaceholder": "For example: order\\s*\\d+",
+    "patternHint": "Not case-sensitive. If you don’t know regular expressions, the other choices are enough.",
+    "checkReasonHint": "Looks at the reason they wrote. Separate words with commas. Any one of them takes the “Mentioned” path.",
+    "moreSteps": "More: {names}",
+    "byLabel": "Look at",
+    "by": {
+      "words": "What they said",
+      "media": "Whether it’s a picture, voice or file",
+      "hours": "The time and day",
+      "people": "Whether it’s these people or groups",
+      "place": "Group or private chat",
+      "role": "Whether they’re a group admin",
+      "tag": "Whether they have a tag",
+      "value": "Something noted earlier"
+    },
+    "checkMatch": {
+      "contains": "Did they mention {words}?",
+      "exact": "Did they say exactly {words}?",
+      "prefix": "Does it start with {words}?",
+      "regex": "Does it match {words}?"
+    },
+    "checkText": {
+      "media": "Is it {kinds}?",
+      "hours": "Is it {days}, {from} to {to}?",
+      "people": "Is it {names}?",
+      "place": "Is it in a group?",
+      "role": "Is it a group owner or admin?",
+      "tag": "Do they have the tag “{tag}”?"
+    },
+    "valueText": {
+      "filled": "Is there a “{name}”?",
+      "has": "Does “{name}” include “{to}”?",
+      "is": "Is “{name}” the same as “{to}”?",
+      "more": "Is “{name}” more than {to}?",
+      "less": "Is “{name}” less than {to}?"
+    },
+    "everyDay": "every day",
+    "workdays": "Monday to Friday",
+    "media": {
+      "image": "a picture",
+      "audio": "voice",
+      "video": "a video",
+      "file": "a file"
+    },
+    "mediaLabel": "Counts if it’s",
+    "hoursLabel": "Between",
+    "until": "and",
+    "hoursEnd": "End time",
+    "daysLabel": "On",
+    "checkTagHint": "Looks at this customer’s details in private chats.",
+    "noNames": "Nothing has been noted yet. Add “Pick something out” or “Ask for details” first, or let “Ask my system” or “AI answer” note its result.",
+    "valueLabel": "Which one",
+    "opLabel": "Compare",
+    "op": {
+      "filled": "Has something",
+      "has": "Includes",
+      "is": "Is the same as",
+      "more": "Is more than",
+      "less": "Is less than"
+    },
+    "opValue": "Compare with",
+    "placeHint": "Groups take “Yes”, private chats take “No”.",
+    "roleHint": "Group owners and admins take “Yes”. Everyone else, and private chats, take “No”.",
+    "outPlain": {
+      "yes": "Yes",
+      "no": "No"
+    },
+    "tagLabel": "Tag",
+    "tagPlaceholder": "For example: new customer",
+    "tagOpLabel": "Action",
+    "tagOp": {
+      "add": "Add",
+      "remove": "Remove"
+    },
+    "tagText": {
+      "add": "Add the tag “{tag}”",
+      "remove": "Remove the tag “{tag}”"
+    },
+    "tagHint": "Shown in Chats. Broadcasts can pick people by it.",
+    "tagHintGroups": "Private chats only. Shown in Chats. Broadcasts can pick people by it.",
+    "requestLabel": "How to call it",
+    "request": {
+      "simple": "Send it their message",
+      "custom": "Set it up myself"
+    },
+    "methodLabel": "Method",
+    "headersLabel": "Headers",
+    "headerName": "Name",
+    "headerValue": "Value",
+    "removeHeader": "Remove",
+    "addHeader": "Add one, such as a key",
+    "bodyLabel": "Body",
+    "pathLabel": "Which part of the answer to use",
+    "pathHint": "For JSON answers, such as data.status. Leave empty to use everything.",
+    "resultLabel": "Result",
+    "result": {
+      "send": "Send it to them",
+      "keep": "Note it for later steps"
+    },
+    "nameLabel": "Give it a name",
+    "nameUse": "Write {tag} in later steps to use it.",
+    "defaultName": {
+      "result": "result",
+      "answer": "answer",
+      "pick": "number"
+    },
+    "keepAs": "Note the result as “{name}”",
+    "pickLabel": "What to pick out",
+    "pick": {
+      "number": "A number",
+      "phone": "A phone number",
+      "email": "An email address",
+      "link": "A link",
+      "after": "What comes after a word",
+      "regex": "By my own pattern"
+    },
+    "pickPattern": {
+      "after": "After which word",
+      "regex": "Pattern (regular expression)"
+    },
+    "pickPlaceholder": {
+      "after": "For example: order",
+      "regex": "For example: [A-Z]\\d+"
+    },
+    "pickAs": "Pick out {what}, note it as “{name}”",
+    "pickHint": "It’s empty when nothing is found. Add “Choose a path” afterwards to check.",
+    "tagsHint": "Tap to insert. Replaced with the real thing when sent:",
+    "forwardTo": "Forward to {name}",
+    "forwardHint": "They can see who sent it, with pictures, voice and files.",
+    "recallText": "Deletes the message that started this flow",
+    "recallHint": "Deletes the group message that started this flow. Make the bot a group admin that can delete messages first.",
+    "recallHintQq": "Deletes the group message that started this flow, within two minutes. Make the bot a group admin first.",
+    "approveLabel": "Decision",
+    "approve": {
+      "yes": "Accept",
+      "no": "Decline"
+    },
+    "accepts": "Lets them in",
+    "refuses": "Declines the request",
+    "reasonLabel": "Reason (optional)",
+    "approveHint": "Without this step, the request waits for you.",
+    "happened": {
+      "follow": "{name} opened the chat for the first time",
+      "join": "{name} joined the group",
+      "request": "{name} asked to join",
+      "menu": "{name} tapped the menu",
+      "leave": "{name} left the group",
+      "added": "The bot was added to a group",
+      "unfollow": "{name} unfollowed"
+    },
+    "sampleGroup": "Customers",
+    "reasonText": "Reason they wrote",
+    "did": {
+      "accept": "Let them in",
+      "refuse": "Declined the request",
+      "tag": "Added the tag “{tag}”",
+      "untag": "Removed the tag “{tag}”",
+      "forward": "Forwarded to {name}",
+      "recall": "Deleted the message"
+    }
   },
   "AutoReplySwitch": {
     "label": "Auto reply",

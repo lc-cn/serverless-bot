@@ -1,9 +1,12 @@
 import { useTranslations } from 'next-intl';
-import { Bell, Bot, CalendarClock, Clock, ClipboardList, GitFork, Globe, MessageCircle, MessageSquare, UserPlus, UserRound, type LucideIcon } from 'lucide-react';
+import {
+  Bell, Bot, CalendarClock, Clock, ClipboardList, DoorOpen, Forward, GitFork, Globe, HeartHandshake, MessageCircle, MessageSquare, PanelBottom,
+  Tag, TextSelect, Trash2, UserCheck, UserMinus, UserPlus, UserRound, UserRoundX, UserRoundCheck, type LucideIcon,
+} from 'lucide-react';
 import { useExtrasText } from '@/components/bot/reply-extras-fields';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import type { AskItem } from '@/lib/customers/ask';
-import type { CanvasEvent, NodeData, StepKind } from '@/lib/canvas/graph';
+import type { CanvasEvent, CheckBy, CheckData, NodeData, StepKind } from '@/lib/canvas/graph';
 
 export type Tone = 'brand' | 'warning' | 'success' | 'plain' | 'solid';
 export const TONE_CLASS: Record<Tone, string> = {
@@ -23,41 +26,77 @@ export const KINDS: Record<StepKind, { icon: LucideIcon; tone: Tone }> = {
   notify: { icon: Bell, tone: 'success' },
   fetch: { icon: Globe, tone: 'success' },
   wait: { icon: Clock, tone: 'plain' },
+  approve: { icon: UserCheck, tone: 'success' },
+  pick: { icon: TextSelect, tone: 'plain' },
+  tag: { icon: Tag, tone: 'success' },
+  forward: { icon: Forward, tone: 'success' },
+  recall: { icon: Trash2, tone: 'success' },
 };
-export const EVENTS: Record<CanvasEvent, LucideIcon> = { message: MessageCircle, join: UserPlus, time: CalendarClock };
+export const EVENT_ICONS: Record<CanvasEvent, LucideIcon> = {
+  message: MessageCircle,
+  follow: HeartHandshake,
+  join: UserPlus,
+  time: CalendarClock,
+  request: UserRoundCheck,
+  menu: PanelBottom,
+  leave: UserMinus,
+  added: DoorOpen,
+  unfollow: UserRoundX,
+};
 
-/** 左侧菜单的分组 */
+/** 加一步时的分组；more 平时收起来 */
 export const GROUPS = [
   { key: 'answer', kinds: ['reply', 'ai', 'ask'] },
   { key: 'decide', kinds: ['check', 'wait'] },
-  { key: 'act', kinds: ['human', 'notify', 'fetch'] },
+  { key: 'act', kinds: ['approve', 'human', 'notify', 'fetch'] },
+  { key: 'more', kinds: ['pick', 'tag', 'forward', 'recall'] },
 ] as const satisfies { key: string; kinds: StepKind[] }[];
 
 export const lookOf = (data: NodeData): { icon: LucideIcon; tone: Tone } =>
-  data.kind === 'start' ? { icon: EVENTS[data.event], tone: 'solid' } : KINDS[data.kind];
+  data.kind === 'start' ? { icon: EVENT_ICONS[data.event], tone: 'solid' } : KINDS[data.kind];
 
 export const NOBODY = { type: 'private' as const, id: '', name: '' };
 /** note：转给别人时默认写的内容 */
-export type Tags = { name: string; message: string; note: string };
+export type Tags = { name: string; message: string; group: string; date: string; time: string; note: string };
+export const WORK_HOURS = { from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5] };
+/** 换成看别的时，先填好常用的 */
+export const newCheck = (by: CheckBy): CheckData => ({
+  kind: 'check',
+  by,
+  words: [],
+  ...(by === 'hours' ? { hours: WORK_HOURS } : {}),
+  ...(by === 'media' ? { media: ['image'] } : {}),
+});
 
-export function newStep(kind: StepKind, defaults: { modelId: string; prompt: string; tags: Tags; asks: AskItem[] }): NodeData {
+export type StepDefaults = { modelId: string; prompt: string; tags: Tags; asks: AskItem[]; by: CheckBy; /** 取出一段时起的名称 */ pickName: string; /** 没有人能收到，写好的只能先记下 */ keepAs?: string };
+export function newStep(kind: StepKind, defaults: StepDefaults): NodeData {
   switch (kind) {
     case 'reply':
       return { kind, texts: [''] };
     case 'ai':
-      return { kind, prompt: defaults.prompt, modelId: defaults.modelId };
+      return { kind, prompt: defaults.prompt, modelId: defaults.modelId, save: defaults.keepAs };
     case 'ask':
       return { kind, items: defaults.asks };
     case 'check':
-      return { kind, words: [] };
+      return newCheck(defaults.by);
     case 'notify':
       return { kind, to: NOBODY, text: defaults.tags.note };
     case 'human':
       return { kind, to: NOBODY };
     case 'fetch':
-      return { kind, url: '' };
+      return { kind, url: '', save: defaults.keepAs };
     case 'wait':
       return { kind, seconds: 3 };
+    case 'approve':
+      return { kind, accept: true, reason: '' };
+    case 'pick':
+      return { kind, what: 'number', pattern: '', name: defaults.pickName };
+    case 'tag':
+      return { kind, op: 'add', tag: '' };
+    case 'forward':
+      return { kind, to: NOBODY };
+    case 'recall':
+      return { kind };
   }
 }
 
@@ -77,11 +116,11 @@ export const useJoinWords = () => {
   return (words: string[]) => words.join(separator);
 };
 
-/** 写在内容里的 {名字}、{原话} */
+/** 写在内容里的 {名字}、{原话}，运行时换成真的 */
 export function useTags(): Tags {
   const t = useTranslations('Canvas.tag');
-  const [name, message] = [`{${t('name')}}`, `{${t('message')}}`];
-  return { name, message, note: `${name}${t('colon')}${message}` };
+  const [name, message, group, date, time] = (['name', 'message', 'group', 'date', 'time'] as const).map((key) => `{${t(key)}}`);
+  return { name, message, group, date, time, note: `${name}${t('colon')}${message}` };
 }
 
 /** 卡片上的名称和一句话说明；没填好时 text 为空 */
@@ -90,16 +129,43 @@ export function useDescribe() {
   const s = useTranslations('Dashboard.schedule');
   const extrasText = useExtrasText();
   const list = (words: string[]) => words.map((word) => t('quoted', { word })).join(t('or'));
+  const checkText = (d: CheckData): string => {
+    switch (d.by ?? 'words') {
+      case 'words':
+        return d.words.length ? t(`checkMatch.${d.match ?? 'contains'}`, { words: list(d.words) }) : '';
+      case 'media':
+        return t('checkText.media', { kinds: (d.media ?? []).map((x) => t(`media.${x}`)).join(t('or')) });
+      case 'hours': {
+        const { from, to, days } = d.hours ?? WORK_HOURS;
+        const workdays = days.length === 5 && !days.includes(0) && !days.includes(6);
+        const which = days.length === 7 ? t('everyDay') : workdays ? t('workdays') : [...days].sort().map((x) => s(`weekday.${x as 0}`)).join(t('comma'));
+        return t('checkText.hours', { days: which, from, to });
+      }
+      case 'people':
+        return t('checkText.people', { names: (d.people ?? []).map((p) => p.name || p.id).join(t('or')) });
+      case 'place':
+        return t('checkText.place');
+      case 'role':
+        return t('checkText.role');
+      case 'tag':
+        return t('checkText.tag', { tag: d.tag ?? '' });
+      case 'value':
+        return d.value ? t(`valueText.${d.value.op}`, { name: d.value.name, to: d.value.to }) : '';
+    }
+  };
   return (data: NodeData): { label: string; text: string } => {
     if (data.kind === 'start') {
-      const { event, words, where, at } = data;
+      const { event, words, where, at, match = 'contains', people } = data;
       const place = where === 'all' ? '' : t(`wherePrefix.${where}`);
+      const whom = people?.length ? t('onlyFor', { names: people.map((p) => p.name || p.id).join(t('comma')) }) : '';
       const day = at.repeat === 'weekly' ? s(`weekday.${at.weekday as 0}`) : at.repeat === 'monthly' ? s('dayN', { day: at.day }) : '';
       const text =
         event === 'message'
-          ? place + (words.length ? t('startWords', { words: list(words) }) : t('startAny'))
-          : event === 'join'
-            ? t('startJoin')
+          ? place + whom + (words.length ? t(`startMatch.${match}`, { words: list(words) }) : t('startAny'))
+          : event === 'menu' && words.length
+            ? t('startMenu', { words: list(words) })
+          : event !== 'time'
+            ? whom + t(`startText.${event}`)
             : at.repeat === 'hourly'
               ? t('startHourly', { minute: Number(at.time.slice(3)) })
               : [s(`preset.${at.repeat}`), day, at.time].filter(Boolean).join(' ');
@@ -114,19 +180,29 @@ export function useDescribe() {
         return { label, text: text && extras ? t('withExtras', { text, extras }) : data.extras?.image ? extras : text };
       }
       case 'ai':
-        return { label, text: data.prompt.trim() || t('noPrompt') };
+        return { label, text: data.save?.trim() ? t('keepAs', { name: data.save }) : data.prompt.trim() || t('noPrompt') };
       case 'ask':
         return { label, text: data.items.length ? t('askFor', { items: data.items.map((x) => x.label.trim()).filter(Boolean).join(t('comma')) }) : '' };
       case 'check':
-        return { label, text: data.words.length ? t('checkWords', { words: list(data.words) }) : '' };
+        return { label, text: checkText(data) };
       case 'notify':
         return { label, text: data.to.id ? t('notifyTo', { name: data.to.name || data.to.id }) : '' };
       case 'human':
         return { label, text: data.to.id ? t('humanTo', { name: data.to.name || data.to.id }) : t('humanHere') };
       case 'fetch':
-        return { label, text: data.url.trim() };
+        return { label, text: data.save?.trim() && data.url.trim() ? t('keepAs', { name: data.save }) : data.url.trim() };
       case 'wait':
         return { label, text: t('waitFor', { seconds: data.seconds }) };
+      case 'approve':
+        return { label, text: t(data.accept ? 'accepts' : 'refuses') };
+      case 'pick':
+        return { label, text: t('pickAs', { what: t(`pick.${data.what}`), name: data.name }) };
+      case 'tag':
+        return { label, text: data.tag.trim() ? t(`tagText.${data.op}`, { tag: data.tag }) : '' };
+      case 'forward':
+        return { label, text: data.to.id ? t('forwardTo', { name: data.to.name || data.to.id }) : '' };
+      case 'recall':
+        return { label, text: t('recallText') };
     }
   };
 }

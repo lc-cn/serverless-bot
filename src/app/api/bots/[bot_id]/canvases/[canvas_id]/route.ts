@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
-import { CanvasInputSchema, checkGraph, fail, requireCanvasBot } from '@/lib/canvas/access';
+import { CanvasInputSchema, checkGraph, checkReceiving, fail, requireCanvasBot } from '@/lib/canvas/access';
 import { deleteCanvas, getCanvas, updateCanvas } from '@/lib/canvas/store';
 
 type Route = { params: Promise<{ bot_id: string; canvas_id: string }> };
@@ -17,7 +17,8 @@ export async function PATCH(request: NextRequest, { params }: Route) {
   const change = parsed.data;
   // 只是停用时不用检查内容
   if (change.graph || change.enabled) {
-    const refused = await checkGraph(change.graph ?? old.graph, bot.platform, user.id, change.enabled ?? old.enabled);
+    const [graph, enabled] = [change.graph ?? old.graph, change.enabled ?? old.enabled];
+    const refused = (await checkGraph(graph, bot.platform, user.id, enabled)) ?? (enabled ? await checkReceiving(bot, graph) : null);
     if (refused) return refused;
   }
   const canvas = await updateCanvas(old, change);

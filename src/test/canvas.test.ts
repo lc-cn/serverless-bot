@@ -109,7 +109,7 @@ const say = async (text: string) => {
 describe('连线', () => {
   /** 和引擎一样执行：条件不满足时跳过后面几步 */
   const walkSteps = (g: Graph, answers: Record<string, boolean>) => {
-    const steps = compileSteps(g);
+    const steps = compileSteps(g, 'telegram');
     const seen: string[] = [];
     for (let i = 0; i < steps.length; i++) {
       const id = steps[i].id.split(':')[0];

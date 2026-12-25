@@ -22,6 +22,8 @@ const BROADCAST = [...BROADCAST_PEOPLE, 'discord'];
 const FORWARD = ['telegram'];
 /** 是管理员时能删掉群里别人发的消息 */
 const RECALL = ['telegram', 'qq'];
+/** 消息里可能有图片、语音这些；Discord 目前只收得到命令和按钮 */
+const MEDIA = ['telegram', 'qq', 'wechat_mp'];
 /** 分得出群主和管理员 */
 const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
@@ -36,9 +38,12 @@ export const canSendExtras = (platform: string) => EXTRAS.includes(platform);
 /** QQ 会拒绝带有没登记过的网址的消息 */
 export const canLinkButtons = (platform: string) => platform !== 'qq';
 export const tells = (platform: string, what: Happening | 'request') => HAPPENINGS[what].includes(platform);
+/** 第一次打开聊天时，对方其实是发来了一条消息（Telegram 的 /start） */
+export const followsByMessage = (platform: string) => platform === 'telegram';
 export const canForward = (platform: string) => FORWARD.includes(platform);
 export const canRecall = (platform: string) => RECALL.includes(platform);
 export const knowsRoles = (platform: string) => ROLES.includes(platform);
+export const sendsMedia = (platform: string) => MEDIA.includes(platform);
 export const canGiveReason = (platform: string) => REFUSE_REASON.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);
 export const canBroadcast = (platform: string) => BROADCAST.includes(platform);

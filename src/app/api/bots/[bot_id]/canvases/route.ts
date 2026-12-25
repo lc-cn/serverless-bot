@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
-import { CanvasInputSchema, checkGraph, fail, requireCanvasBot } from '@/lib/canvas/access';
+import { CanvasInputSchema, checkGraph, checkReceiving, fail, requireCanvasBot } from '@/lib/canvas/access';
 import { deleteCanvas, insertCanvas, listBotCanvases, newCanvas } from '@/lib/canvas/store';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   if (error) return error;
   const parsed = CanvasInputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'canvas.invalid');
-  const refused = await checkGraph(parsed.data.graph, bot.platform, user.id, parsed.data.enabled);
+  const refused = (await checkGraph(parsed.data.graph, bot.platform, user.id, parsed.data.enabled)) ?? (parsed.data.enabled ? await checkReceiving(bot, parsed.data.graph) : null);
   if (refused) return refused;
 
   const canvas = newCanvas({ ...parsed.data, botId: bot.id, ownerId: user.id });
