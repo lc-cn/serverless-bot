@@ -16,7 +16,8 @@ export async function executeAskCustomer(action: FlowAction, context: JobContext
   context.variables[saveAs] = asking.left.length === 0;
   if (!asking.left.length) {
     context.event = eventWithAnswers(event, asking);
-    return { type: 'ask_customer' };
+    // 什么也没发，后面没有要做的就交给平时的回答
+    return { type: 'known_customer' };
   }
   const sendResult = await context.bot.reply(event, [{ type: 'text', data: { text: asking.left[0].question } }]);
   if (!sendResult.success) throw new Error(sendResult.error || 'ask_customer failed');

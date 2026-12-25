@@ -1,14 +1,17 @@
 import { flowProcessor, type Bot } from '@/core';
-import { PASS } from '@/core/flow/flow-run-policy';
+import { isPassed } from '@/core/flow/flow-run-policy';
 import type { FlowExecutionResult } from '@/core/flow/types';
 import { compileJob } from '@/lib/canvas/compile';
-import { getCanvas } from '@/lib/canvas/store';
+import { startOf, type Graph } from '@/lib/canvas/graph';
+import { getCanvas, type Canvas } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { withHistory } from '@/lib/chat/record-history';
 import { getKvRedis } from '@/lib/data-layer';
 import { getPlatformSettings } from '@/lib/platform-settings';
+import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotEvent, MessageEvent } from '@/types';
-import { AskingSchema, takeAnswer, withAnswers, type Answer, type Asking } from './ask';
+import { answerLater, AskingSchema, takeAnswer, withAnswers, type Answer, type Asking, type Other } from './ask';
+import { askingKey } from './asking-key';
 import { setField } from './profile';
 
 /** 正在问哪位客人的资料、问到哪了。过了这么久没回就不再等 */
@@ -21,7 +24,7 @@ type Saved = { canvasId: string; node: string; asking: Asking };
 /** 只在私聊里问：群里别人也会接话，电话也不该让大家看到 */
 function keyOf(event: BotEvent): string | null {
   const peer = resolveChatMemoryPeer(event);
-  return peer?.peerType === 'contact' ? `bots:asking:${peer.platform}:${peer.botId}:${peer.peerId}` : null;
+  return peer?.peerType === 'contact' ? askingKey(peer.botId, peer.peerId, peer.platform === 'sandbox') : null;
 }
 
 export async function rememberAsking(event: BotEvent, saved: Saved): Promise<void> {
@@ -52,16 +55,21 @@ export async function saveAnswer(event: BotEvent, { key, label, value }: Answer)
   );
 }
 
-/** 后面的步骤看到的“原话”带上问到的资料：通知、AI、判断和查系统都用得上 */
+/** 后面的步骤看到的“原话”带上问到的资料：通知、AI、判断和查系统都用得上。问了称呼的，就用它叫对方 */
 export function eventWithAnswers<T extends BotEvent>(event: T, asking: Pick<Asking, 'said' | 'got'>): T {
   const text = withAnswers(asking);
-  return { ...event, rawContent: text, content: [{ type: 'text', data: { text } }] };
+  const callName = asking.got.find((x) => x.key === 'callName')?.value;
+  const sender = event.sender && callName ? { ...event.sender, nickname: callName, fullName: callName } : event.sender;
+  return { ...event, sender, rawContent: text, content: [{ type: 'text', data: { text } }] };
 }
 
 export type Continued =
   | { results: FlowExecutionResult[] }
-  /** 这句话按平时的方式回答；回答完再调用 askAgain */
-  | { askAgain?: () => Promise<void> };
+  /**
+   * 这句话交给 without 以外的流程回答，用 event 代替原来的那条。
+   * 回答完再调用 after，接着问；没人回答时告诉对方，返回 true 表示要主人来回
+   */
+  | { without: string; event?: MessageEvent; after?: (answered: boolean) => Promise<boolean> };
 
 /** 连着发来两句时排队：后一句等前一句问出下一项再处理，才不会都当成同一项的回答 */
 async function inTurn<T>(event: BotEvent, work: () => Promise<T>): Promise<T> {
@@ -82,20 +90,27 @@ async function inTurn<T>(event: BotEvent, work: () => Promise<T>): Promise<T> {
 const sameSpot = (a: Saved, b: Saved | null) =>
   a.canvasId === b?.canvasId && a.node === b.node && a.asking.misses === b.asking.misses && a.asking.left.length === b.asking.left.length;
 
+/** 又说了一遍开始时的词，例如“预约”“我要预约” */
+const startsOver = (graph: Graph, text: string) => {
+  const said = text.toLowerCase().replace(/^(我|想|要|再)+/, '').replace(/[\s。.!！~～]+$/, '');
+  return startOf(graph).data.words.some((w) => w.trim().toLowerCase() === said);
+};
+
 /** 正在问资料时，这句话先当成回答。没有在问时返回 null */
-export async function continueAsking(bot: Bot, event: MessageEvent, isOther: () => Promise<boolean>, traceId: string): Promise<Continued | null> {
+export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (canvasId: string) => Other | undefined, traceId: string): Promise<Continued | null> {
   if (!(await readAsking(event))) return null;
   const started = Date.now();
   const say = async (text: string) => {
+    if (event.platform !== 'sandbox' && !(await allowBotAction(bot.ownerId || 'global'))) throw new Error('too many bot actions this minute');
     const sent = await withHistory(bot).reply(event, [{ type: 'text', data: { text } }]);
     if (!sent.success) throw new Error(sent.error || 'send failed');
   };
   /** 重试会从头开始问，所以不重试；没发出去时客人再说一次就接着问 */
-  const result = (canvasId: string, error?: string, jobs: FlowExecutionResult['jobs'] = []): Continued => ({
+  const result = (canvasId: string, error?: string, jobs: FlowExecutionResult['jobs'] = []): { results: FlowExecutionResult[] } => ({
     results: [{ flowId: canvasId, matched: true, executed: true, jobs, error, noRetry: true, duration: Date.now() - started }],
   });
 
-  const next = await inTurn(event, async () => {
+  const next = await inTurn(event, async (): Promise<Continued | { canvas: Canvas; node: string; asking: Omit<Asking, 'left'> } | null> => {
     const saved = await readAsking(event);
     if (!saved) return null;
     const { canvasId, node } = saved;
@@ -105,19 +120,23 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: () 
       await forgetAsking(event);
       return null;
     }
-    const turn = takeAnswer(saved.asking, messageTextFromMessageEvent(event), await isOther());
+    const text = messageTextFromMessageEvent(event).trim();
+    const turn = takeAnswer(saved.asking, text, startsOver(canvas.graph, text) ? 'again' : isOther(canvasId));
     if (turn.do === 'aside') {
       const { asking } = turn;
-      if (!asking) {
-        await forgetAsking(event);
-        return {};
-      }
+      const [item] = saved.asking.left;
+      if (!asking) await forgetAsking(event);
       return {
-        askAgain: async () => {
-          // 刚才的回答可能又开始问别的，或者把主人叫来了
-          if (!sameSpot(saved, await readAsking(event))) return;
-          await say(asking.left[0].question);
-          await rememberAsking(event, { canvasId, node, asking });
+        without: canvasId,
+        after: async (answered: boolean) => {
+          if (asking) {
+            // 刚才的回答可能又开始问别的，或者把主人叫来了
+            if (!sameSpot(saved, await readAsking(event))) return false;
+            await rememberAsking(event, { canvasId, node, asking });
+          }
+          if (!answered) await say(answerLater(item, Boolean(asking)));
+          else if (asking) await say(item.question);
+          return !answered;
         },
       };
     }
@@ -146,6 +165,8 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: () 
     traceId,
     flowDeadlineAt: budget > 0 ? Date.now() + budget : undefined,
   });
-  // 走到没有下一步的分支时没有别的要做
-  return result(next.canvas.id, done.error, [{ ...done, steps: done.steps.filter((s) => !s.stepId.startsWith(`${PASS}:`)) }]);
+  const { results } = result(next.canvas.id, done.error, [done]);
+  results[0].rateLimited = done.rateLimited;
+  // 走到没有下一步的分支，按平时的方式回答
+  return isPassed(results[0]) ? { without: next.canvas.id, event: eventWithAnswers(event, next.asking) } : { results };
 }

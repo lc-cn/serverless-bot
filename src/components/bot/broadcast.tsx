@@ -29,6 +29,8 @@ const ARM_MS = 700;
 const NAMED = 5;
 
 type Audience = { peers: Peer[]; optedOut: number };
+/** 按哪些标签选的，和选标签以前选了谁 */
+type ByTag = { tags: string[]; before: Set<string> } | null;
 const keyOf = (peer: Peer) => `${peer.type}:${peer.id}`;
 const box = 'size-4 shrink-0 accent-primary';
 const row = 'flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm';
@@ -51,11 +53,15 @@ function useCountText(platform: string) {
 function ChooseAudience({
   audience,
   chosen,
+  byTag,
+  setByTag,
   onChange,
   platform,
 }: {
   audience: Audience;
   chosen: Set<string>;
+  byTag: ByTag;
+  setByTag: (byTag: ByTag) => void;
   onChange: (chosen: Set<string>) => void;
   platform: string;
 }) {
@@ -82,12 +88,13 @@ function ChooseAudience({
   const counts = new Map<string, number>();
   for (const tag of audience.peers.flatMap((x) => x.tags ?? [])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const tags = [...counts].sort(([, a], [, b]) => b - a);
-  const [picked, setPicked] = useState<string[]>([]);
-  /** 只发给有这些标签的人；都不选就是所有人。选好的群不变 */
+  /** 只发给有这些标签的人；都不选就回到选标签以前。选好的群不变 */
+  const picked = byTag?.tags ?? [];
   const pickTag = (tag: string) => {
     const now = picked.includes(tag) ? picked.filter((x) => x !== tag) : [...picked, tag];
-    setPicked(now);
-    const people = audience.peers.filter((x) => x.type === 'contact' && (now.length === 0 || x.tags?.some((y) => now.includes(y))));
+    const before = byTag?.before ?? chosen;
+    setByTag(now.length ? { tags: now, before } : null);
+    const people = audience.peers.filter((x) => x.type === 'contact' && (now.length ? x.tags?.some((y) => now.includes(y)) : before.has(keyOf(x))));
     onChange(new Set([...people.map(keyOf), ...audience.peers.filter((x) => x.type === 'group' && chosen.has(keyOf(x))).map(keyOf)]));
   };
 
@@ -107,7 +114,7 @@ function ChooseAudience({
                   if (el) el.indeterminate = count > 0 && count < peers.length;
                 }}
                 onChange={(e) => {
-                  if (type === 'contact') setPicked([]);
+                  if (type === 'contact') setByTag(null);
                   toggle(peers, e.target.checked);
                 }}
               />
@@ -147,7 +154,7 @@ function ChooseAudience({
               <Input value={search} className="pl-9" aria-label={t('searchName')} placeholder={t('searchName')} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <Button type="button" variant="ghost" className="h-10 shrink-0 max-md:h-12" disabled={chosen.size === 0} onClick={() => {
-              setPicked([]);
+              setByTag(null);
               onChange(new Set());
             }}>
               {t('clear')}
@@ -158,7 +165,7 @@ function ChooseAudience({
               <label key={keyOf(x)} className={row}>
                 <input type="checkbox" className={box} checked={chosen.has(keyOf(x))} onChange={(e) => {
                   // 手动改过名单，就不再是按标签选的
-                  setPicked([]);
+                  setByTag(null);
                   toggle([x], e.target.checked);
                 }} />
                 <span className="min-w-0 flex-1 truncate">{x.name}</span>
@@ -311,6 +318,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [byTag, setByTag] = useState<ByTag>(null);
   /** 正在确认：发新的，或接着发上次剩下的 */
   const [confirming, setConfirming] = useState<'new' | Sent | null>(null);
   const [armed, setArmed] = useState(false);
@@ -343,6 +351,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const resetForm = (peers: Peer[]) => {
     setConfirming(null);
     setText('');
+    setByTag(null);
     setChosen(new Set(peers.filter((x) => x.type === 'contact').map(keyOf)));
     attempt.current = { key: '', id: '' };
   };
@@ -486,7 +495,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                   ) : null}
                 </div>
                 {platform === 'discord' ? <p className="text-xs text-muted-foreground">{t('whyChannels')}</p> : null}
-                <ChooseAudience audience={audience} chosen={chosen} onChange={setChosen} platform={platform} />
+                <ChooseAudience audience={audience} chosen={chosen} byTag={byTag} setByTag={setByTag} onChange={setChosen} platform={platform} />
                 <div className="flex justify-end">
                   <Button type="submit" disabled={!text.trim() || to.length === 0}>
                     {to.length ? t('next', { who: countText(to) }) : t('nextNobody')}

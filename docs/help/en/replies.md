@@ -54,7 +54,7 @@ The bot asks one question at a time and saves each answer to that customer’s d
 
 - It only asks in private chats, never in groups.
 - It doesn’t ask again for a name, phone, email, address or birthday it already knows. Questions you added are asked every time. It never changes details you filled in yourself.
-- If the customer asks something else halfway, the bot answers, then carries on asking. Your “hand over to you” words still work.
+- If the customer asks something else halfway, the bot answers, then carries on asking. If it has no answer, it says someone will reply later and marks the chat for you. Once you reply yourself, it stops asking. Your “hand over to you” words still work.
 - Customers can reply “skip” to leave one out, or “cancel” to stop. After two hours without an answer, the bot stops waiting.
 - Phone numbers and emails are checked for a valid format, and the bot asks again if one looks wrong.
 

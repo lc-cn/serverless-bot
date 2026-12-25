@@ -25,7 +25,7 @@ export function Overlay({
   }, [isOpen]);
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn('flex! flex-col overflow-hidden!', className)} aria-describedby={undefined} onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus?.()}>
+      <DialogContent className={cn('flex! flex-col overflow-clip!', className)} aria-describedby={undefined} onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus?.()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

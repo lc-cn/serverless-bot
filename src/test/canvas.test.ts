@@ -399,7 +399,7 @@ describe('叫我来回', () => {
     expect(await profile('90')).toEqual([['callName', '小林', 'bot'], ['phone', '13800000000', 'bot']]);
     state.sent.length = 0;
     await receive('4 位', '90');
-    expect(texts()).toEqual(['都记下了', expect.stringContaining('小明：我要预约\n称呼：小林\n电话：13800000000\n人数：4 位')]);
+    expect(texts()).toEqual(['都记下了', expect.stringContaining('小林：我要预约\n称呼：小林\n电话：13800000000\n人数：4 位')]);
     expect(state.sent[1].target).toEqual({ type: 'private', userId: '500' });
     expect((await profile('90')).at(-1)).toEqual(['custom:人数', '4 位', 'bot']);
 
@@ -412,6 +412,32 @@ describe('叫我来回', () => {
     expect((await profile('90')).at(-1)).toEqual(['custom:人数', '4 位', 'bot']);
     await remove(body.canvas.id);
     await remove(hours.body.canvas.id);
+  });
+
+  it('问资料时：说到自己的词、反问、主人插话、没连的分支', async () => {
+    const items = [{ key: 'custom' as const, label: '人数', question: '一共几位？' }, { key: 'custom' as const, label: '日期', question: '哪天来？' }];
+    const { body } = await create({ graph: graph([start({ words: ['订座'], where: 'private' }), { kind: 'ask', items }, check('十位'), reply('大桌')], 'n0 n1', 'n1 n2', 'n2 yes n3') });
+    await receive('订座', '91');
+    await receive('订座要多少钱？', '91');
+    // 平时的回答答了，再接着问；不从头开始
+    expect(texts()).toEqual(['一共几位？', '平时', '一共几位？']);
+    await receive('4位', '91');
+    await receive('订座', '91');
+    expect(texts().slice(3)).toEqual(['哪天来？', '哪天来？']);
+    state.sent.length = 0;
+    await receive('周六', '91');
+    // 没连的分支按平时的方式回答
+    expect(texts()).toEqual(['平时']);
+
+    // 主人回复过就不再等
+    const { PAUSE_AFTER_MANUAL_REPLY_MS, pauseChat, resumeChat } = await import('@/lib/bots/bot-settings');
+    const { getProfile } = await import('@/lib/customers/profile');
+    await receive('订座', '92');
+    await pauseChat('alice-telegram', { peerType: 'contact', peerId: '92' }, Date.now() + PAUSE_AFTER_MANUAL_REPLY_MS);
+    await resumeChat('alice-telegram', { peerType: 'contact', peerId: '92' });
+    await receive('太好了谢谢老板', '92');
+    expect((await getProfile('alice-telegram', '92')).fields).toEqual([]);
+    await remove(body.canvas.id);
   });
 
   it('试运行也能一句一句答', async () => {

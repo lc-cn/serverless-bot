@@ -32,6 +32,8 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   const [lines, setLines] = useState<Line[]>([]);
   /** 正在问资料，下一句话是回答 */
   const [waiting, setWaiting] = useState<TryResult['waiting']>();
+  /** 从第一句话起走过的 */
+  const trail = useRef<string[]>([]);
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const name = t('sampleName');
@@ -53,7 +55,8 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     setBusy(false);
     if (!result) return;
     setWaiting(result.waiting);
-    setRun(result.matched ? [start.id, ...result.path] : []);
+    trail.current = [...(waiting ? trail.current : []), ...result.path];
+    setRun(result.matched ? [start.id, ...trail.current] : []);
     if (!result.matched) {
       setLines((l) => [...l, { from: 'note', text: t('notMatched') }]);
       return;

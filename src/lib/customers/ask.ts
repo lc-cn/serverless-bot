@@ -58,20 +58,48 @@ export const withAnswers = ({ said, got }: Pick<Asking, 'said' | 'got'>) => {
 
 const MAX_MISSES = 3;
 const END = String.raw`[\s。.!！~～]*$`;
-const CANCEL = new RegExp(`^\\s*(取消|算了|不填了|不用了|不报了|不约了|不想填|cancel|stop|never ?mind)${END}`, 'i');
+/** 一句话的最后一小句是这些就不填了：“算了，不约了”“临时有事，下次吧”。“算了，还是周六吧”不是 */
+const CANCEL = /^(那|那就|还是|先|我|想|要|我想|我要|都|就)*(取消(吧|了|预约|报名)*|算了(吧)?|不(填|报|约|来|去|想填|想报|想约|想来)了?(吧)?|(下次|改天|以后)(吧|再说(吧)?|再约(吧)?|再来(吧)?)|cancel( it)?|stop|never ?mind|forget it)$/i;
+/** 问“要停车位吗”时说“不用了”是回答 */
+const NO_NEED = /^(不用|不要|不需要)了?$/;
+const POLITE = /^(谢谢(你|您|啦|了)?|多谢|不好意思|抱歉|麻烦了|thanks?|thank you|sorry)$/i;
 const SKIP = new RegExp(`^\\s*(跳过|不方便(说|给|透露)?|保密|skip|pass)${END}`, 'i');
 /** 问电话、邮箱时说“没有”就是跳过；问“有忌口吗”时说“没有”是回答 */
 const NONE = new RegExp(`^\\s*(没有|没|无|none|no|i don'?t have (one|any))${END}`, 'i');
 const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|(多少钱|怎么走|怎么卖)[\s。]*$/;
+/** “3 位，可以吗？”“周六行吗”里前半句是回答 */
+const OK_ASK = /[\s，,]*(可以|行|好|ok)(的)?(吗|么|嘛|不|吧)?[\s?？~～]*$/i;
+const HAS_AMOUNT = /[\d一二两三四五六七八九十]|今天|明天|后天|周|星期|礼拜/;
+const HELLO = new RegExp(`^\\s*(你好|您好|哈喽|在吗|hi|hello|hey|/\\w+)${END}`, 'i');
+const YES = new RegExp(`^\\s*(好|好的|好啊|可以|行|嗯+|哦+|收到|ok|okay|yes|sure)${END}`, 'i');
+/** 平台把图片、贴纸这些写成的占位文字 */
+const STICKER = /\[贴纸[^[\]]*\]/g;
+const MEDIA = /\[(?:贴纸|图片|语音|音频|视频|文件|附件|链接)[^[\]]*\]/g;
+const MOBILE = /^\D{0,8}(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
+
+function isCancel(item: AskItem, text: string): boolean {
+  const parts = text.split(/[，,。.!！~～；;\n]+/).map((x) => x.trim()).filter(Boolean);
+  while (parts.length > 1 && POLITE.test(parts.at(-1)!)) parts.pop();
+  const last = parts.at(-1) ?? '';
+  return CANCEL.test(last) || (item.key !== 'custom' && NO_NEED.test(last));
+}
 
 function valueFrom(key: AskItem['key'], text: string): string | null {
   if (key === 'phone') {
     const value = text.match(/\+?\(?\d[\d\s().-]{4,22}\d/)?.[0].trim();
-    const digits = value?.replace(/\D/g, '').length ?? 0;
-    return value && digits >= 6 && digits <= 15 ? value : null;
+    const digits = value?.replace(/\D/g, '') ?? '';
+    // 像手机号但少了几位
+    if (/^1[3-9]/.test(digits) && !value!.startsWith('+') && digits.length < 11) return null;
+    return digits.length >= 6 && digits.length <= 15 ? value! : null;
   }
   if (key === 'email') return text.match(/[\w.+-]{1,64}@[a-z\d-]+(?:\.[a-z\d-]+)+/i)?.[0] ?? null;
-  const value = text.trim();
+  // 自己加的一项可能就是要对方发图片
+  let value = text.replace(key === 'custom' ? STICKER : MEDIA, '').trim();
+  if (HELLO.test(value)) return null;
+  if (key === 'callName') {
+    value = value.replace(/^(你好|您好)?[，,\s]*(我的名字(是|叫)|我叫|我是|叫我|my name is|i'?m|i am|call me)\s*/i, '').replace(/[\s。.!！~～]+$/, '');
+    if (YES.test(value) || /^[\d\s+-]+$/.test(value)) return null;
+  }
   return value ? Array.from(value).slice(0, 300).join('') : null;
 }
 
@@ -80,6 +108,11 @@ const again = (item: AskItem) => {
   const zh = isChinese(item);
   const what = item.key === 'email' ? (zh ? '这个邮箱' : 'That email') : zh ? '这个号码' : 'That number';
   return zh ? `${what}好像不对，再发一次？不方便的话回复「跳过」。` : `${what} doesn't look right. Could you send it again? Or reply SKIP.`;
+};
+/** 岔开问的事没有人回答时说的。next：接着问的那一项 */
+export const answerLater = (item: AskItem, next: boolean) => {
+  const later = isChinese(item) ? '这个问题稍后有人回复你。' : 'Someone will get back to you on that.';
+  return next ? `${later}\n${item.question}` : later;
 };
 
 export type Turn =
@@ -91,24 +124,37 @@ export type Turn =
   | { do: 'aside'; asking?: Asking }
   | { do: 'cancel'; say: string };
 
-/** other：这句话是在找别的回复，例如点了按钮、要找真人 */
-export function takeAnswer(asking: Asking, text: string, other = false): Turn {
+/** 这句话不像回答：要找真人；正好是别的回复要的词（多半是点了按钮）；又说了一遍开始时的词 */
+export type Other = 'human' | 'word' | 'again';
+
+export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   const [item, ...left] = asking.left;
-  if (CANCEL.test(text)) return { do: 'cancel', say: isChinese(item) ? '好的，那先不填了。需要时再跟我说。' : "No problem, we'll leave it there. Just tell me if you need it later." };
+  const { said } = asking;
+  if (isCancel(item, text)) return { do: 'cancel', say: isChinese(item) ? '好的，那先不填了。需要时再跟我说。' : "No problem, we'll leave it there. Just tell me if you need it later." };
   const next = (saved?: Answer): Turn => {
     const got = saved ? [...asking.got, saved] : asking.got;
-    const { said, misses } = asking;
-    return left.length ? { do: 'ask', say: left[0].question, asking: { left, got, said, misses }, saved } : { do: 'done', asking: { got, said, misses }, saved };
+    return left.length ? { do: 'ask', say: left[0].question, asking: { left, got, said, misses: 0 }, saved } : { do: 'done', asking: { got, said, misses: 0 }, saved };
   };
   const strict = item.key === 'phone' || item.key === 'email';
   if (SKIP.test(text) || (strict && NONE.test(text))) return next();
   const missed = { ...asking, misses: asking.misses + 1 };
-  const value = valueFrom(item.key, text);
-  // 号码写在问句里也算答了：“13800000000 可以吗？”
-  if (other || !(strict && value)) {
-    if (other || QUESTION.test(text)) return { do: 'aside', asking: missed.misses < MAX_MISSES ? missed : undefined };
+  const goOn = missed.misses < MAX_MISSES;
+  // 刚才的号码发错了，补发一个对的
+  const old = asking.got.find((x) => x.key === 'phone');
+  const fixed = item.key !== 'phone' && old && text.match(MOBILE)?.[1];
+  if (fixed) {
+    const saved = { ...old, value: fixed };
+    return { do: 'ask', say: item.question, asking: { ...asking, got: asking.got.map((x) => (x === old ? saved : x)) }, saved };
   }
+  const plain = item.key === 'custom' && QUESTION.test(text) ? text.replace(OK_ASK, '') : text;
+  const answered = plain !== text && HAS_AMOUNT.test(plain) && !QUESTION.test(plain);
+  const value = valueFrom(item.key, answered ? plain : text);
+  // 问“哪天来”，正好又有一条说到“周六”的回复：再说一遍就当成回答
+  const insists = item.key === 'custom' && asking.misses > 0 && other !== 'human';
+  if (other === 'again' && !insists) return goOn ? { do: 'ask', say: item.question, asking: missed } : { do: 'aside' };
+  const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && QUESTION.test(text);
+  if (aside) return { do: 'aside', asking: goOn ? missed : undefined };
   if (value) return next({ key: item.key, label: item.label.trim(), value });
   // 说了几次都不对，按平时的方式回答，不一直追着问
-  return missed.misses < MAX_MISSES ? { do: 'ask', say: strict ? again(item) : item.question, asking: missed } : { do: 'aside' };
+  return goOn ? { do: 'ask', say: strict ? again(item) : item.question, asking: missed } : { do: 'aside' };
 }
