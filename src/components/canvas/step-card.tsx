@@ -232,7 +232,7 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
         <Fragment key={out}>
           <Handle type="source" id={out} position={Position.Right} style={{ top: OUT_TOP[out] }} />
           {nextOf(links, id, out) ? null : (
-            <span data-out className="pointer-events-none absolute left-full flex -translate-y-1/2 items-center gap-3.5 pl-4 has-[[role=menu]]:z-10" style={{ top: OUT_TOP[out] }}>
+            <span data-out={`${id} ${out}`} className="pointer-events-none absolute left-full flex -translate-y-1/2 items-center gap-3.5 pl-4 has-[[role=menu]]:z-10" style={{ top: OUT_TOP[out] }}>
               {out === 'out' ? null : <BranchLabel out={out} />}
               <AddStep from={id} out={out} />
               <EmptyOut from={id} out={out} />

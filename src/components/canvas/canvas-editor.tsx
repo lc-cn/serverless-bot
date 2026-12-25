@@ -75,6 +75,7 @@ function Editor({
   saved: initial,
   use,
   options,
+  usualPrompt,
 }: {
   bot: { id: string; platform: string; paused: boolean };
   /** 不传时先从能力库挑一个 */
@@ -82,13 +83,16 @@ function Editor({
   /** 直接打开能力库里的这一个 */
   use?: string;
   options: ReplyOptions;
+  /** 平时用 AI 回答时写的要求，新加的 AI 步骤先照着填 */
+  usualPrompt?: string;
 }) {
   const t = useTranslations('Canvas');
   const router = useRouter();
   const flow = useReactFlow<CardNodeType>();
   const phone = usePhone();
   const tags = useTags();
-  const defaultPrompt = useTranslations('ReplyFields')('defaultPrompt');
+  const f = useTranslations('ReplyFields');
+  const defaultPrompt = usualPrompt || f('defaultPrompt');
   const home = `/adapter/${bot.platform}/${bot.id}`;
   const base = `/api/bots/${encodeURIComponent(bot.id)}/canvases`;
 
@@ -343,7 +347,7 @@ function Editor({
     change(arrange({ nodes, links: next }));
     settle();
     // 手机上编辑框盖住了列表，说一声换到了哪里
-    if (phone) toast.success(t(by < 0 ? 'movedUp' : 'movedDown', { name: t(`kind.${(nodes.find((n) => n.id === other)!.data as { kind: StepKind }).kind}.label`) }), BELOW);
+    if (phone) toast.success(t(by < 0 ? 'movedUp' : 'movedDown', { name: t(`kind.${(nodes.find((n) => n.id === other)!.data as { kind: StepKind }).kind}.label`) }), { duration: 2000 });
   };
   /** 拖着的这一步盖住了哪条线 */
   const under = (id: string): CanvasLink | undefined => {
@@ -420,6 +424,15 @@ function Editor({
     // 放在连线上就直接插进去
     const hit = edgeAt(e.clientX, e.clientY, links);
     if (hit) return insert(hit.from, hit.out, kind);
+    // 放在还空着的出口旁边，就接在那里
+    const open = [...(canvas.current?.querySelectorAll<HTMLElement>('[data-out]') ?? [])].find((x) => {
+      const r = x.getBoundingClientRect();
+      return e.clientX > r.left - 24 && e.clientX < r.right + 24 && e.clientY > r.top - 24 && e.clientY < r.bottom + 24;
+    });
+    if (open) {
+      const [from, out] = open.dataset.out!.split(' ');
+      return insert(from, out as Out, kind);
+    }
     const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
     const node = added(kind, { x: p.x - NODE_WIDTH / 2, y: p.y - NODE_HEIGHT / 2 });
     if (!node) return;
@@ -491,7 +504,7 @@ function Editor({
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
     const took = saved?.enabled && startOf(saved.graph).data.where === 'all' && takesAll(saved.graph);
     if (loose) toast.warning(t('savedLoose'), { ...BELOW, description: t('looseCount', { count: nodes.length - connected.size }) });
-    else if (enabled && !took && event === 'message' && start.data.where === 'all' && takesAll(graph)) toast.warning(t('takesAll'), { ...BELOW, duration: 10_000, description: t('takesAllHint') });
+    else if (enabled && !took && event === 'message' && start.data.where === 'all' && takesAll(graph)) toast.warning(t('takesAll'), { ...BELOW, duration: 10_000, description: t(graph.nodes.some((n) => n.data.kind === 'check') ? 'takesAllHint' : 'takesAllHintPlain') });
     else toast.success(t(enabled ? (saved?.enabled ? 'saved' : bot.paused ? 'savedOnPaused' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
     return true;
   };

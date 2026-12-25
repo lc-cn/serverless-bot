@@ -464,6 +464,14 @@ it('AI 按资料回答，每个人每天的次数有上限，统计收发数量'
   await settings.saveBotSettings('heidi-1', { ...base, aiDailyLimit: 2 });
   expect(await receive('还有呢')).toEqual(['两天内']);
 
+  // 次数用完的、AI 看出要找真人的，都等主人回；对方看不到标记
+  safeFetch.mockImplementation(answer('好的，帮你转告。\n[[NO_ANSWER: HUMAN]]'));
+  expect(await receive('帮我找个人来', 9)).toEqual(['好的，帮你转告。']);
+  safeFetch.mockImplementation(answer('两天内'));
+  const waiting = await (await import('@/lib/chat/waiting')).listWaiting('heidi-1');
+  expect(waiting.get('contact:9')).toMatchObject({ reason: 'human' });
+  expect(waiting.get('contact:7')).toMatchObject({ reason: 'unsure' });
+
   // 次数用完不会盖住另一个流程的真实错误
   const { getLastFailure } = await import('@/lib/bots/failure-alert');
   const [flow] = await data.listFlowsForUser('heidi');

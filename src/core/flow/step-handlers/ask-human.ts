@@ -2,6 +2,7 @@ import { PAUSE_FOR_HUMAN_MS, getChatPausedUntil, pauseChat } from '@/lib/bots/bo
 import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { rememberCalled } from '@/lib/chat/call-owner';
 import { markWaiting } from '@/lib/chat/waiting';
+import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { FlowAction } from '@/types';
 import type { JobContext } from '../types';
 import { executeSendMessage } from './messaging';
@@ -20,6 +21,10 @@ export async function executeAskHuman(action: FlowAction, context: JobContext): 
       if (to?.id) await rememberCalled(peer.botId, peer, to);
     }
   }
-  if (action.config.target) await executeSendMessage(action, context);
+  if (action.config.target) {
+    // 在收到通知的地方回话，对方是看不到的；附上能回他的页面
+    const link = peer && getPublicAppUrl() ? `\n👉 ${getPublicAppUrl()}/adapter/${event.platform}/${bot.id}?tab=chat&with=${encodeURIComponent(`${peer.peerType}:${peer.peerId}`)}` : '';
+    await executeSendMessage({ ...action, config: { ...action.config, content: `${String(action.config.content ?? '')}${link}` } }, context);
+  }
   return { type: 'ask_human', botId: bot.id };
 }

@@ -120,6 +120,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
                 onChange={(where) => set({ where })}
                 options={(['all', 'private', 'group'] as const).map((value) => ({ value, label: rules(`where.${value}`) }))}
               />
+              {data.where !== 'private' && data.words.length > 0 ? <p className="text-xs text-muted-foreground">{rules('groupHint')}</p> : null}
             </div>
           ) : null}
         </>

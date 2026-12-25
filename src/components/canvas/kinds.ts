@@ -97,7 +97,7 @@ export function useDescribe() {
             : at.repeat === 'hourly'
               ? t('startHourly', { minute: Number(at.time.slice(3)) })
               : [s(`preset.${at.repeat}`), day, at.time].filter(Boolean).join(' ');
-      return { label: t(`event.${event}`), text };
+      return { label: t(`event.${event}`), text: text.charAt(0).toUpperCase() + text.slice(1) };
     }
     const label = t(`kind.${data.kind}.label`);
     switch (data.kind) {

@@ -1,6 +1,7 @@
 import { BotNotFound } from '@/components/bot/bot-not-found';
 import { CanvasEditor } from '@/components/canvas/canvas-editor';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { listAutoReplies } from '@/lib/bots/auto-reply';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { getCanvas } from '@/lib/canvas/store';
@@ -29,6 +30,8 @@ export default async function FlowPage({ params, searchParams }: FlowPageProps) 
   const canvas = id === 'new' ? null : await getCanvas(id, bot.id);
   if (id !== 'new' && canvas?.ownerId !== user.id) return <BotNotFound />;
 
+  const usual = (await listAutoReplies(bot)).find((r) => r.kind === 'ai' && r.enabled && r.words.length === 0 && r.where === 'all');
+
   return (
     <CanvasEditor
       key={id}
@@ -36,6 +39,7 @@ export default async function FlowPage({ params, searchParams }: FlowPageProps) 
       saved={canvas ? { id: canvas.id, name: canvas.name, enabled: canvas.enabled, graph: canvas.graph } : undefined}
       use={(await searchParams).use}
       options={await getReplyOptions(user)}
+      usualPrompt={usual?.kind === 'ai' ? usual.prompt : undefined}
     />
   );
 }

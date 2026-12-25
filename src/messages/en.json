@@ -1559,7 +1559,7 @@
     "show": "Show",
     "shows": {
       "all": "All",
-      "unanswered": "No reply",
+      "unanswered": "Unanswered",
       "failed": "Failed"
     },
     "loadFailed": "Could not load. Try again",
@@ -1577,7 +1577,7 @@
       "replied": "Replied",
       "failed": "The reply failed",
       "unanswered": "Not answered. Nothing is set up for it",
-      "manual": "The bot was stopped. Nobody has answered yet",
+      "manual": "The bot is stopped, needs your reply",
       "handled": "The bot was stopped. You handled it"
     },
     "sent": "Sent"
@@ -1602,7 +1602,7 @@
     "welcome": {
       "label": "Welcome message",
       "placeholder": "For example: Hi, ask me about products and prices.",
-      "hint": "Sent when someone first opens the chat or follows the account. Leave empty to use auto replies."
+      "hint": "Sent when someone first opens the chat. Leave empty to use auto replies."
     },
     "failureReply": {
       "label": "Reply when something fails",
@@ -1620,7 +1620,7 @@
     "aiDailyLimit": {
       "label": "AI questions per person per day",
       "placeholder": "No limit",
-      "hint": "Stops one person from running up your model bill. Resets at midnight. Leave empty for no limit."
+      "hint": "Stops one person from running up your model bill. Resets at midnight your time. Leave empty for no limit."
     },
     "aiLimitReply": {
       "label": "Reply when the limit is reached",
@@ -1699,7 +1699,7 @@
     "loading": "Loading",
     "fromPeople": "from {count, plural, one {# person} other {# people}}",
     "unanswered": "Bot didn’t reply",
-    "unansweredHint": "No reply set up, stopped or over the limit",
+    "unansweredHint": "Includes chats you answered yourself",
     "failedHint": "See why below",
     "noneFailed": "All good",
     "today": "Today",
@@ -1973,12 +1973,14 @@
     "introEmpty": "Choose how it answers first, then try it here",
     "noReplyGroup": "In a group it stays quiet unless mentioned with @ or a keyword comes up",
     "by": "From “{name}”",
-    "savesFirst": "Your changes are saved before sending",
+    "savesFirst": "You have unsaved changes. They’re saved first, and people get the new answers right away.",
     "sample": {
       "hello": "Hello",
       "hours": "How do I contact you?",
       "price": "What should I know?"
-    }
+    },
+    "saveAndSend": "Save and send",
+    "introDirty": "Pretend to be a user and say something. Your changes are saved first."
   },
   "ReplyRules": {
     "quoted": "“{word}”",
@@ -2035,8 +2037,9 @@
       "stay": "Keeps replying"
     },
     "callHint": {
-      "stop": "The chat is marked “Needs you”, and what they say next is forwarded too. The bot resumes when you hand back, or after a day. In groups it doesn’t stop.",
-      "stay": "You just get notified. The bot keeps answering follow-up questions."
+      "stop": "The chat is marked “Needs you”. The bot resumes when you’re done, or after a day. In groups it doesn’t stop.",
+      "stay": "You just get notified. The bot keeps answering follow-up questions.",
+      "follow": "What they say next is forwarded too."
     },
     "groupHint": "In groups it replies to these words without being mentioned."
   },
@@ -2070,7 +2073,7 @@
     "loading": "Loading",
     "choose": "Choose a person or group",
     "groupName": "{name} (group)",
-    "manual": "Know the account ID? Enter it",
+    "manual": "Enter a platform user ID",
     "manualHint": "The user or group ID on the platform. You rarely need this.",
     "emptyHint": "Nobody has messaged this bot yet. Send it a message from your account, or add it to a group and say something, then refresh.",
     "type": "Type",
@@ -2079,7 +2082,8 @@
     "id": "ID",
     "refresh": "Refresh",
     "none": "Nobody, I’ll check Chats",
-    "missing": "Don’t see yourself? Message the bot from your own account, then refresh. For a group, mention the bot there."
+    "missing": "Don’t see yourself? Message the bot from your own account, then refresh. For a group, mention the bot there.",
+    "nobodyHint": "Without a recipient, you won’t get a notification."
   },
   "Canvas": {
     "tag": {
@@ -2091,7 +2095,7 @@
       "private": "In private chats, ",
       "group": "In groups, "
     },
-    "startWords": "They mention {words}",
+    "startWords": "they mention {words}",
     "startAny": "Whatever they say",
     "startJoin": "For each new member",
     "startHourly": "Minute {minute} of every hour",
@@ -2256,7 +2260,7 @@
         "name": "Hand over to me",
         "first": "I want a person",
         "example": "OK, I’ve called someone. They’ll be right here.",
-        "words": "person|human|refund|complaint",
+        "words": "real person|talk to someone|human|refund|complaint",
         "reply": "OK, I’ve called someone. They’ll be right here."
       },
       "faq": {
@@ -2333,13 +2337,14 @@
     "takesAllHint": "Your usual answer is no longer used. To keep it, add words to the first step or leave “Not mentioned” empty.",
     "savedLoose": "Saved",
     "movedUp": "Moved before “{name}”",
-    "movedDown": "Moved after “{name}”"
+    "movedDown": "Moved after “{name}”",
+    "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
     "named": "Auto reply for {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused. People get no answer, and their messages wait for you",
+    "paused": "Paused. Messages wait for you, and scheduled messages aren’t sent",
     "resumed": "Auto reply is back on",
     "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
@@ -2429,8 +2434,8 @@
     "empty": "When someone messages the bot, the chat appears here and you can take over at any time.",
     "pauseFailed": "That did not work. Try again",
     "autoOn": "Auto reply is on",
-    "autoOff": "The bot is stopped here, replies are up to you",
-    "autoOffUntil": "The bot is stopped until {time}, replies are up to you",
+    "autoOff": "Bot stopped. You reply here",
+    "autoOffUntil": "Bot stopped until {time}. You reply here",
     "botPaused": "Auto reply is paused for this bot",
     "resume": "Hand back",
     "takeOver": "I’ll reply",

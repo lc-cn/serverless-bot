@@ -114,7 +114,7 @@ export function TryChat({
           <div ref={list} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-muted p-4" aria-live="polite">
             {lines.length === 0 ? (
               <div className="m-auto max-w-64 space-y-3 text-center">
-                <p className="text-sm text-muted-foreground">{t(ready ? 'intro' : 'introEmpty')}</p>
+                <p className="text-sm text-muted-foreground">{t(!ready ? 'introEmpty' : dirty ? 'introDirty' : 'intro')}</p>
                 <div className="flex flex-wrap justify-center gap-2">
                   {SAMPLES.map((key) => (
                     <button
@@ -154,8 +154,8 @@ export function TryChat({
                 className="min-w-0 flex-1"
                 onChange={(e) => setText(e.target.value)}
               />
-              <Button type="submit" variant="outline" size="icon" aria-label={t('send')} title={t('send')} disabled={busy || !text.trim()}>
-                <SendHorizontal />
+              <Button type="submit" variant="outline" size={dirty ? 'default' : 'icon'} className="shrink-0" aria-label={t(dirty ? 'saveAndSend' : 'send')} title={t(dirty ? 'saveAndSend' : 'send')} disabled={busy || !text.trim()}>
+                {dirty ? t('saveAndSend') : <SendHorizontal />}
               </Button>
             </div>
             {dirty ? <p className="text-xs text-muted-foreground">{t('savesFirst')}</p> : null}

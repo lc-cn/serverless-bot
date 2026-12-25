@@ -178,7 +178,8 @@ function Conversation({
                   : t('autoOffUntil', { time: `${day(pausedUntil) === day(Date.now()) ? '' : `${day(pausedUntil)} `}${clock(pausedUntil)}` })}
           </p>
         </div>
-        {canSend && !botPaused ? (
+        {/* 还在等回复时只留“不用回了”，它也会让机器人接着回 */}
+        {canSend && !botPaused && !(mine && waiting) ? (
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void setPaused(!mine)}>
             {t(mine ? 'resume' : 'takeOver')}
           </Button>

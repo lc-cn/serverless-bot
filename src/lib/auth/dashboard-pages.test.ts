@@ -22,6 +22,11 @@ vi.mock('@/lib/persistence', () => {
     listBotsForConsole: async (owner: string) => BOTS.filter((b) => b.ownerId === owner),
     listFlowsForUser: async () => [],
     listTriggersForUser: async () => [],
+    listJobsForUser: async () => [],
+    getLlmAgentsByOwner: async () => [],
+    listScheduledTasksForUser: async () => [],
+    getAgentIdsUsedByTools: async () => [],
+    getBots: async () => [],
     hasPermission: (have: string[], need: string[]) => need.every((p) => have.includes(p)),
     hasAnyPermission: (have: string[], need: string[]) => need.some((p) => have.includes(p)),
   };

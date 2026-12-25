@@ -375,8 +375,8 @@ export async function executeLlmAgent(
       console.warn('[llm_agent] load knowledge failed', e);
       return '';
     });
-    if (knowledge) {
-      marked = !jsonMode;
+    marked = !jsonMode && Boolean(knowledge || systemContent.trim());
+    if (knowledge || marked) {
       const content = [systemContent.trim() && systemContent, knowledge, marked && UNANSWERED_PROMPT]
         .filter(Boolean)
         .join('\n\n');
@@ -464,14 +464,17 @@ export async function executeLlmAgent(
   if (marked) {
     const taken = takeUnansweredMark(lastContent);
     lastContent = taken.content;
-    if (taken.question !== null && !lastContent) lastContent = unsureReply(taken.question || askedText);
+    const wantsPerson = taken.question === 'HUMAN';
+    if (taken.question !== null && !lastContent) lastContent = unsureReply(wantsPerson ? askedText : taken.question || askedText);
     // “试一试”里的提问不记
     if (taken.question !== null && context.event.platform !== 'sandbox') {
-      await recordUnanswered(context.bot.id, taken.question || askedText).catch((e) =>
-        console.warn('[llm_agent] record unanswered failed', e),
-      );
+      if (!wantsPerson) {
+        await recordUnanswered(context.bot.id, taken.question || askedText).catch((e) =>
+          console.warn('[llm_agent] record unanswered failed', e),
+        );
+      }
       const peer = resolveChatMemoryPeer(context.event);
-      if (peer?.peerType === 'contact') await markWaiting(peer.botId, peer, 'unsure');
+      if (peer?.peerType === 'contact') await markWaiting(peer.botId, peer, wantsPerson ? 'human' : 'unsure');
     }
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -81,7 +81,10 @@ export function RuleForm({
 
   // 修改时多半是改回复内容，光标放在它的末尾
   const editing = Boolean(reply || human);
+  const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
+    // 从例子里点进来时，弹窗还停在例子列表滚到的位置
+    if (!editing) form.current?.closest('[role=dialog]')?.scrollTo({ top: 0 });
     const field = editing ? document.querySelector<HTMLTextAreaElement>('#rule-text-0,#rule-prompt') : null;
     field?.focus();
     field?.setSelectionRange(field.value.length, field.value.length);
@@ -134,7 +137,7 @@ export function RuleForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form ref={form} onSubmit={submit} className="space-y-5">
       <div className="space-y-2">
         <Label htmlFor="rule-words">{t('whenLabel')}</Label>
         <Input
@@ -196,7 +199,7 @@ export function RuleForm({
                   />
                 </>
               ) : null}
-              <p className="text-xs text-muted-foreground">{t(`callHint.${stops ? 'stop' : 'stay'}`)}</p>
+              <p className="text-xs text-muted-foreground">{t(`callHint.${stops ? 'stop' : 'stay'}`)}{stops && to.id ? ` ${t('callHint.follow')}` : null}</p>
             </div>
           </>
         ) : null}

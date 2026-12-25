@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,10 @@ export function RecipientPicker({
   const [peers, setPeers] = useState<Recipient[] | null>(null);
   const [manual, setManual] = useState(false);
   const [round, setRound] = useState(0);
+  /** 点刷新后只多出来一个人，那就是刚给机器人发过话的自己 */
+  const before = useRef<{ botId: string; keys: Set<string> } | null>(null);
+  const choose = useRef(onChange);
+  choose.current = value.id ? () => undefined : onChange;
 
   useEffect(() => {
     let stale = false;
@@ -46,10 +50,15 @@ export function RecipientPicker({
       getJson<{ contacts?: Peer[] }>(`/api/chat/contacts?${query}`, '').catch(() => ({ contacts: [] })),
     ]).then(([{ groups = [] }, { contacts = [] }]) => {
       if (stale) return;
-      setPeers([
+      const list = [
         ...groups.map(({ id, name }) => ({ type: 'group' as const, id, name })),
         ...contacts.map(({ id, name }) => ({ type: 'private' as const, id, name })),
-      ]);
+      ];
+      setPeers(list);
+      const known = before.current?.botId === bot.id ? before.current.keys : null;
+      const fresh = known ? list.filter((p) => !known.has(keyOf(p))) : [];
+      if (fresh.length === 1) choose.current(fresh[0]);
+      before.current = { botId: bot.id, keys: new Set(list.map(keyOf)) };
     });
     return () => {
       stale = true;
@@ -88,6 +97,7 @@ export function RecipientPicker({
       ) : null}
       {peers?.length && !manual && !value.id ? (
         <p className="text-xs text-muted-foreground">
+          {optional ? `${t('nobodyHint')} ` : null}
           {t('missing')}{' '}
           <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => setRound(round + 1)}>
             {t('refresh')}
