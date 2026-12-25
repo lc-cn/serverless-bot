@@ -393,6 +393,71 @@ it('图片太大、不是图片或取不到时照常回答，密钥不进日志'
   expect(JSON.stringify(logged)).not.toContain('9:t');
 });
 
+const pictures = async (urls: string[], sizes: Record<string, number> = {}) => {
+  const lib = await import('@/lib/chat/images');
+  safeFetch.mockImplementation(async (url: string) =>
+    new Response(new Uint8Array(Buffer.concat([PNG, Buffer.from(url), Buffer.alloc(sizes[url] ?? 0)]))),
+  );
+  const event = (list: string[]) =>
+    ({
+      type: 'message', subType: 'private', platform: 'qq', botId: 'qq', id: `p${++id}`, timestamp: 1, sender: { userId: `P${chat}` },
+      content: list.map((url) => ({ type: 'image', data: { url } })), rawContent: '[图片]',
+    }) as unknown as BotEvent;
+  const bot = new QQBot(config('qq', { appId: '1', appSecret: 's' }));
+  const load = async (list: string[]) => {
+    const { images, release, ...rest } = await lib.loadImages(bot, event(list));
+    release();
+    return { ...rest, urls: images.map((i) => /https:\/\/i\.test\/\w/.exec(Buffer.from(i.data, 'base64').toString('latin1'))![0]) };
+  };
+  await Promise.all(urls.map((url) => lib.rememberImages(event([url]))));
+  return { lib, bot, event, load };
+};
+const [A, B, C] = ['a', 'b', 'c'].map((n) => `https://i.test/${n}`);
+
+it('几张图同时到都记得，重复的只记一次；这次发来的排在最后', async () => {
+  const { load } = await pictures([A, B, A]);
+  expect(await load([])).toEqual({ urls: [B, A], earlier: 2, missed: false });
+  // 没有记下这次的图时也要看到
+  expect(await load([C])).toEqual({ urls: [B, A, C], earlier: 2, missed: false });
+});
+
+it('放不下时先保住最新的图', async () => {
+  const { load } = await pictures([A], { [A]: 3 * 1024 * 1024, [B]: 2 * 1024 * 1024 });
+  expect(await load([B])).toEqual({ urls: [B], earlier: 0, missed: false });
+});
+
+it('公众号随响应回复时不排队等图片', async () => {
+  const { lib, bot, event, load } = await pictures([], { [A]: 3 * 1024 * 1024 });
+  const held = [await lib.loadImages(bot, event([A])), await lib.loadImages(bot, event([A]))];
+  const { wechatMpPassiveReplyStorage } = await import('@/lib/runtime/wechat-mp-passive-context');
+  const started = Date.now();
+  const store = { inboundFields: {}, token: '', appId: '', encodingAESKey: '', encrypted: false, open: true };
+  expect(await wechatMpPassiveReplyStorage.run(store, () => load([B]))).toEqual({ urls: [], earlier: 0, missed: true });
+  expect(Date.now() - started).toBeLessThan(500);
+  // 其他人排队，有空位就继续
+  const queued = load([B]);
+  held.forEach((h) => h.release());
+  expect((await queued).urls).toEqual([B]);
+});
+
+it('模型服务用别的错误拒绝图片，或额度只够文字时，也去掉图片再答', async () => {
+  const { chatWithImages } = await import('@/llm/images');
+  const { LlmHttpError } = await import('@/llm/types');
+  const { ManagedLlmQuotaError } = await import('@/lib/billing/managed-chat');
+  const ask = async (error: Error) => {
+    const send = vi.fn(async (messages: any[]) => {
+      if (messages.some((m) => m.images)) throw error;
+      return { content: 'ok', raw: null };
+    });
+    await chatWithImages([{ role: 'user', content: 'q', images: [{ mediaType: 'image/png', data: 'QQ==' }] }], { seen: '', unseen: 'n' }, send).catch(() => undefined);
+    return send.mock.calls.length;
+  };
+  for (const status of [400, 403, 500, 501]) expect(await ask(new LlmHttpError(status, 'x'))).toBe(2);
+  for (const status of [401, 429, 503]) expect(await ask(new LlmHttpError(status, 'x'))).toBe(1);
+  expect(await ask(new ManagedLlmQuotaError('USER_QUOTA_EXHAUSTED', 'x'))).toBe(2);
+  expect(await ask(new TypeError('fetch failed'))).toBe(1);
+});
+
 it('同时回答很多张图时排队，都能答完', async () => {
   respond = telegramFiles();
   answerImages();

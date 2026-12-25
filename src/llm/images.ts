@@ -1,9 +1,11 @@
 import { LlmHttpError, type ChatMessage, type LlmChatResult } from './types';
 
-/** 模型服务说请求内容不对，没有生成回答 */
-function rejected(error: unknown): boolean {
+/** 去掉图片也许就能回答：模型服务说请求不对（各家用的状态码不同），或内置模型的额度只够文字 */
+function mayWorkWithoutImages(error: unknown): boolean {
   for (let e = error, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
-    if (e instanceof LlmHttpError) return [400, 404, 413, 415, 422].includes(e.status);
+    if (['USER_QUOTA_EXHAUSTED', 'SITE_BUDGET_EXHAUSTED'].includes(String((e as { code?: unknown }).code))) return true;
+    // 密钥、欠费、超时、限流和服务繁忙和图片无关
+    if (e instanceof LlmHttpError) return ![401, 402, 408, 429, 502, 503, 504, 529].includes(e.status);
   }
   return false;
 }
@@ -18,7 +20,7 @@ function withNote(messages: ChatMessage[], note: string): ChatMessage[] {
 }
 
 /**
- * 带着图片请求模型；模型看不了图片时去掉图片再请求一次。
+ * 带着图片请求模型；看不了图片时去掉图片再请求一次。
  * 没有地方能查到用户填写的模型是否支持图片，所以用试的，用户不用设置。
  * 不记住结果：也可能只是这一张图有问题，而被拒绝的请求很快，也不收费。
  *
@@ -32,7 +34,7 @@ export async function chatWithImages(
   try {
     return await send(withNote(messages, notes.seen));
   } catch (error) {
-    if (!rejected(error)) throw error;
+    if (!mayWorkWithoutImages(error)) throw error;
     const plain = messages.map((m): ChatMessage => (m.role === 'user' ? { role: m.role, content: m.content } : m));
     return send(withNote(plain, notes.unseen));
   }

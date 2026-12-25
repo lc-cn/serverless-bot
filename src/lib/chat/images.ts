@@ -14,41 +14,43 @@ const TIMEOUT_MS = 10_000;
 const PASSIVE_TIMEOUT_MS = 2_500;
 /** 发完图再问一句，这段时间里都知道问的是哪张 */
 const REMEMBER_SEC = 5 * 60;
-/** 图片回答完之前一直占内存，同时处理的不能太多 */
-const MAX_ANSWERS = 4;
-const SLOT_WAIT_MS = 20_000;
+/** 图片回答完之前一直占内存，所有回答加起来不超过这么大 */
+const TOTAL_BYTES = 8 * 1024 * 1024;
+const MEMORY_WAIT_MS = 20_000;
 
 type ImageData = Record<string, unknown>;
 
-let answering = 0;
+let used = 0;
 const waiting: (() => void)[] = [];
 
-/** 排队等一个位置；等太久返回 null，按看不到图片回答 */
-async function takeSlot(): Promise<(() => void) | null> {
-  if (answering < MAX_ANSWERS) answering++;
-  else {
-    const got = await new Promise<boolean>((resolve) => {
-      const take = () => {
-        clearTimeout(timer);
-        resolve(true);
-      };
-      const timer = setTimeout(() => {
-        waiting.splice(waiting.indexOf(take), 1);
-        resolve(false);
-      }, SLOT_WAIT_MS);
-      waiting.push(take);
-    });
-    if (!got) return null;
+const hasRoom = () => used + MAX_BYTES <= TOTAL_BYTES;
+
+function free(bytes: number): void {
+  used -= bytes;
+  while (waiting.length > 0 && hasRoom()) {
+    used += MAX_BYTES;
+    waiting.shift()!();
   }
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    // 位置直接交给下一个，人数不变
-    const next = waiting.shift();
-    if (next) next();
-    else answering--;
-  };
+}
+
+/** 先按最大的占用，排队等到有空位；等太久返回 false，按看不到图片回答 */
+async function takeMemory(waitMs: number): Promise<boolean> {
+  if (waiting.length === 0 && hasRoom()) {
+    used += MAX_BYTES;
+    return true;
+  }
+  if (waitMs <= 0) return false;
+  return new Promise((resolve) => {
+    const take = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      waiting.splice(waiting.indexOf(take), 1);
+      resolve(false);
+    }, waitMs);
+    waiting.push(take);
+  });
 }
 
 /** 只看文件内容，平台给的类型不一定对。几家模型都支持这四种 */
@@ -60,9 +62,17 @@ function imageType(bytes: Buffer): LlmImage['mediaType'] | null {
   return null;
 }
 
-async function download(bot: Bot, data: ImageData, maxBytes: number): Promise<LlmImage> {
-  const signal = AbortSignal.timeout(wechatMpPassiveReplyStorage.getStore()?.open ? PASSIVE_TIMEOUT_MS : TIMEOUT_MS);
-  let response = await bot.openImage(data, signal);
+/** 超时就不等了，不管 openImage 里面用了什么时限 */
+function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    work.then(resolve, reject);
+  });
+}
+
+async function download(bot: Bot, data: ImageData, maxBytes: number, signal: AbortSignal): Promise<LlmImage> {
+  let response = await within(bot.openImage(data, signal), signal);
   if (!response) {
     const url = String(data.url ?? '');
     if (!url) throw new Error('没有图片地址');
@@ -97,53 +107,76 @@ function rememberKey(event: BotEvent): string | null {
   return peer?.peerType === 'contact' ? `chat:images:${peer.botId}:${peer.peerId}` : null;
 }
 
+/** 同一张图可能记下两次，如重试或几条流程都用到 */
+const sameImage = (a: ImageData) => (b: ImageData) => (a.file ?? a.url) === (b.file ?? b.url);
+
+/** 几张图同时到时，一张一张记，免得互相覆盖 */
+const remembering = new Map<string, Promise<void>>();
+
 /** 记下私聊里刚发来的图片（只记在哪里取），接着问的那句话要用 */
 export async function rememberImages(event: BotEvent): Promise<void> {
   const images = imagesIn(event);
   const key = rememberKey(event);
   if (images.length === 0 || !key) return;
-  try {
+  const work = (remembering.get(key) ?? Promise.resolve()).then(async () => {
     const before = (await getKvRedis().get<ImageData[]>(key)) ?? [];
-    await getKvRedis().set(key, [...before, ...images].slice(-MAX_IMAGES), { ex: REMEMBER_SEC });
-  } catch (e) {
-    console.warn('[Chat] remember images failed', e);
-  }
+    const others = before.filter((image) => !images.some(sameImage(image)));
+    await getKvRedis().set(key, [...others, ...images].slice(-MAX_IMAGES), { ex: REMEMBER_SEC });
+  }).catch((e) => console.warn('[Chat] remember images failed', e));
+  remembering.set(key, work);
+  await work;
+  if (remembering.get(key) === work) remembering.delete(key);
 }
 
 export interface AnswerImages {
+  /** 按发来的先后排 */
   images: LlmImage[];
-  /** 这条消息或前面刚发的图片，有没取到的 */
+  /** 其中有几张是前面的消息里发的，排在最前面 */
+  earlier: number;
+  /** 有没取到的 */
   missed: boolean;
-  /** 回答完要调用，让出位置 */
+  /** 回答完要调用，让出内存 */
   release: () => void;
 }
 
 /** 取这次回答要看的图片。取不到的跳过，不影响回答 */
 export async function loadImages(bot: Bot, event: BotEvent): Promise<AnswerImages> {
-  const none = { images: [], missed: false, release: () => undefined };
-  let wanted = imagesIn(event);
+  const own = imagesIn(event);
   const key = rememberKey(event);
-  if (key) {
-    // 几张图常常分成几条发，记下的已经包括这一条里的
-    const remembered = await getKvRedis().get<ImageData[]>(key).catch(() => null);
-    if (remembered?.length) wanted = remembered;
-  }
+  const remembered = (key && (await getKvRedis().get<ImageData[]>(key).catch(() => null))) || [];
+  const before = remembered.filter((image) => !own.some(sameImage(image)));
+  const wanted = [...before.map((data) => ({ data, own: false })), ...own.map((data) => ({ data, own: true }))];
+  const none = { images: [], earlier: 0, missed: wanted.length > 0, release: () => undefined };
   if (wanted.length === 0) return none;
-  const release = await takeSlot();
-  if (!release) return { ...none, missed: true };
-  const images: LlmImage[] = [];
-  let missed = wanted.length > MAX_IMAGES;
+
+  const passive = wechatMpPassiveReplyStorage.getStore()?.open;
+  if (!(await takeMemory(passive ? 0 : MEMORY_WAIT_MS))) return none;
+  const signal = AbortSignal.timeout(passive ? PASSIVE_TIMEOUT_MS : TIMEOUT_MS);
+  const loaded: { image: LlmImage; own: boolean }[] = [];
+  // 没取到前面消息里的图不要紧，除非这条消息没有图，问的就是前面的
+  let missed = own.length > MAX_IMAGES;
   let left = MAX_BYTES;
-  for (const data of wanted.slice(-MAX_IMAGES)) {
+  // 先取最新的，放不下时舍弃前面的
+  for (const item of wanted.slice(-MAX_IMAGES).reverse()) {
     try {
-      const image = await download(bot, data, left);
+      const image = await download(bot, item.data, left, signal);
       left -= Buffer.byteLength(image.data, 'base64');
-      images.push(image);
+      loaded.unshift({ image, own: item.own });
     } catch (e) {
-      missed = true;
+      if (item.own || own.length === 0) missed = true;
       console.warn('[Chat] load image failed', e instanceof Error ? e.message : e);
     }
   }
-  if (images.length === 0) release();
-  return { images, missed, release };
+  // 按实际大小占用
+  free(left);
+  let held = MAX_BYTES - left;
+  return {
+    images: loaded.map((l) => l.image),
+    earlier: loaded.filter((l) => !l.own).length,
+    missed,
+    release: () => {
+      free(held);
+      held = 0;
+    },
+  };
 }

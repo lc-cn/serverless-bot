@@ -436,13 +436,14 @@ async function runLlmAgent(
     });
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
     const event = context.event as MessageEvent;
-    const { images, missed, release } = await loadImages(context.bot, event);
+    const { images, earlier, missed, release } = await loadImages(context.bot, event);
     onFinish(release);
     if (images.length > 0) question.images = images;
     const unseen = hasUnseenMedia(event, history, images.length > 0);
     if (images.length > 0 && !unseen && hasUnseenMedia(event, history)) imageNotes.unseen = UNSEEN_MEDIA_PROMPT;
     if (missed) imageNotes.seen = SOME_IMAGES_PROMPT;
-    else if (!event.content.some((seg) => seg.type === 'image')) imageNotes.seen = EARLIER_IMAGES_PROMPT;
+    else if (earlier === images.length) imageNotes.seen = EARLIER_IMAGES_PROMPT;
+    else if (earlier > 0) imageNotes.seen = `前 ${earlier} 张图片是对方刚才发来的，后面的才是这次发来的。`;
     if (knowledge || marked || unseen) {
       const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, marked && UNANSWERED_PROMPT]
         .filter(Boolean)
