@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -13,7 +13,13 @@ import { errorText } from '@/lib/http/api-wire-error';
 export const NEW_MODEL = 'new';
 
 export type ReplyModel = { id: string; name: string };
-export type ReplyVendor = { id: string; label: string; baseUrl: string };
+export type ReplyVendor = { id: string; label: string; baseUrl: string; keyUrl?: string };
+
+/** 便宜又快、适合聊天的一款；看不出来时选第一个能聊天的 */
+export function suggestModel(names: string[]): string {
+  const chat = names.filter((n) => !/embed|rerank|tts|whisper|audio|image|vision|ocr|moderation|realtime|transcri|dall|video/i.test(n));
+  return chat.find((n) => /flash|mini|haiku|turbo|lite|deepseek-chat/i.test(n)) ?? chat[0] ?? names[0] ?? '';
+}
 
 export type ModelDraft = { modelId: string; vendorId: string; apiBaseUrl: string; apiKey: string; model: string };
 
@@ -101,7 +107,8 @@ export function ModelPicker({
 }) {
   const t = useTranslations('ModelPicker');
   const own = value.modelId === NEW_MODEL;
-  const fixedUrl = vendors.find((v) => v.id === value.vendorId)?.baseUrl;
+  const vendor = vendors.find((v) => v.id === value.vendorId);
+  const fixedUrl = vendor?.baseUrl;
   // 自己填的地址写完才查，免得把密钥发到只写了一半的地址
   const [finishedUrl, setFinishedUrl] = useState('');
   const lookup = useVendorModels(
@@ -111,6 +118,13 @@ export function ModelPicker({
     t('insecureUrl'),
   );
   const set = (patch: Partial<ModelDraft>) => onChange({ ...value, ...patch });
+  // 查到以后先选好一个，不懂模型的人不用再挑
+  const suggested = own && lookup.state === 'ready' && !value.model ? suggestModel(lookup.models) : '';
+  const latest = useRef(set);
+  latest.current = set;
+  useEffect(() => {
+    if (suggested) latest.current({ model: suggested });
+  }, [suggested]);
   // 正在用的模型可能已经不在可选列表里，也要显示出来
   const items =
     own || models.some((m) => m.id === value.modelId) ? models : [{ id: value.modelId, name: t('current') }, ...models];
@@ -166,7 +180,20 @@ export function ModelPicker({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-key`}>{t('apiKey')}</Label>
+            <div className="flex items-baseline justify-between gap-3">
+              <Label htmlFor={`${id}-key`}>{t('apiKey')}</Label>
+              {vendor?.keyUrl ? (
+                <a
+                  href={vendor.keyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-brand underline-offset-4 hover:underline"
+                >
+                  {t('getKey')}
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+              ) : null}
+            </div>
             <Input
               id={`${id}-key`}
               type="password"
@@ -211,6 +238,7 @@ export function ModelPicker({
                     ))}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-muted-foreground">{t('modelHint')}</p>
               </>
             ) : null}
             {lookup.state === 'failed' ? (

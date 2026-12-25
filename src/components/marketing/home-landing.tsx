@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { BarChart3, BellRing, BookOpenText, HeartHandshake, KeyRound, UserRound, Workflow } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/layout/language-switcher';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
@@ -23,8 +24,8 @@ function Bubble({ own = false, children }: { own?: boolean; children: React.Reac
   return (
     <p
       className={cn(
-        'w-fit max-w-[85%] rounded-lg px-3 py-2 text-sm',
-        own ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted',
+        'w-fit max-w-[85%] rounded-xl px-3 py-2 text-sm',
+        own ? 'ml-auto border border-primary-line bg-primary-soft' : 'border border-border bg-muted',
       )}
     >
       {children}
@@ -40,10 +41,13 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
     : ({ href: '/sign-in', label: t('ctaSignIn') } as const);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="auth-shell min-h-screen bg-background">
       <header className="border-b border-border">
         <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-2 px-4">
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{t('title')}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold sm:text-base">
+            <BrandMark />
+            <span className="truncate">{t('title')}</span>
+          </span>
           <ThemeSwitcher />
           <LanguageSwitcher />
           {registrationEnabled ? (
@@ -57,7 +61,7 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-20 px-4 py-12 sm:space-y-28 sm:py-20">
+      <main className="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:space-y-20 sm:py-16">
         <section className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="space-y-5">
             <h1 className="text-hero text-balance">{t('heroTitle')}</h1>
@@ -87,12 +91,16 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
 
         <section className="space-y-8">
           <h2 className="text-2xl font-bold sm:text-3xl">{t('featuresTitle')}</h2>
-          <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(([key, Icon]) => (
-              <li key={key} className="space-y-2">
-                <Icon className="size-5 text-primary" aria-hidden />
-                <h3 className="font-semibold">{t(`features.${key}.title`)}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">{t(`features.${key}.desc`)}</p>
+              <li key={key}>
+                <Card className="h-full gap-3 p-5">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-primary-soft text-brand" aria-hidden>
+                    <Icon className="size-5" />
+                  </span>
+                  <h3 className="font-semibold">{t(`features.${key}.title`)}</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{t(`features.${key}.desc`)}</p>
+                </Card>
               </li>
             ))}
           </ul>
@@ -100,13 +108,16 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
 
         <section className="space-y-8">
           <h2 className="text-2xl font-bold sm:text-3xl">{t('stepsTitle')}</h2>
-          <ol className="grid gap-8 md:grid-cols-3 md:gap-10">
+          <ol className="grid gap-4 md:grid-cols-3">
             {STEPS.map((key, i) => (
-              <li key={key} className="space-y-2 border-t-2 border-primary pt-4">
-                <h3 className="font-semibold">
-                  {i + 1}. {t(`steps.${key}.title`)}
-                </h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">{t(`steps.${key}.desc`)}</p>
+              <li key={key}>
+                <Card className="h-full gap-3 p-5">
+                  <span className="flex size-8 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-brand" aria-hidden>
+                    {i + 1}
+                  </span>
+                  <h3 className="font-semibold">{t(`steps.${key}.title`)}</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{t(`steps.${key}.desc`)}</p>
+                </Card>
               </li>
             ))}
           </ol>
@@ -130,7 +141,7 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
         </section>
 
         {registrationEnabled ? (
-          <section className="flex flex-wrap items-center justify-between gap-6 rounded-lg bg-muted p-6 sm:p-10">
+          <section className="flex flex-wrap items-center justify-between gap-6 rounded-[18px] border border-primary-line bg-primary-soft p-6 sm:p-10">
             <h2 className="text-xl font-bold sm:text-2xl">{t('ctaBandTitle')}</h2>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg">

@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { signOut } from 'next-auth/react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Overlay } from '@/components/ui/overlay';
@@ -34,16 +34,14 @@ export function DeleteAccount({ name, hasPassword }: { name: string; hasPassword
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('title')}</CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Button type="button" variant="outline" className="text-destructive" onClick={() => setOpen(true)}>
-          {t('open')}
-        </Button>
-      </CardContent>
+    <Card className="flex flex-row flex-wrap items-center justify-between gap-3 p-5">
+      <div className="min-w-0">
+        <h2 className="text-base font-semibold">{t('title')}</h2>
+        <p className="text-sm text-muted-foreground">{t('description')}</p>
+      </div>
+      <Button type="button" variant="danger-text" onClick={() => setOpen(true)}>
+        {t('open')}
+      </Button>
       <Overlay isOpen={open} onClose={close} title={t('title')}>
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm">{t('warning')}</p>

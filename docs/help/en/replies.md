@@ -1,12 +1,12 @@
 # Set up auto replies
 
-On the bot page, “Replies” has three parts: how it usually answers, special replies, and your own flows.
+On the bot page, “Replies” has two parts: how it usually answers, and what to do in special cases.
 
-## Special replies
+## When certain words come up, send a reply
 
-When certain words come up, the bot replies differently from usual. For example, when someone mentions “address” or “where”, send the shop address.
+For example, when someone mentions “address” or “where”, send the shop address instead of the usual answer.
 
-1. Choose “Add” and enter the words, separated by commas. Any one of them counts.
+1. Under “Special cases”, choose “Add” and pick the first option. Enter the words, separated by commas. Any one of them counts.
 2. Choose where it applies: everywhere, private chats or groups.
 3. Write the reply, or choose “AI answer” and say how to answer in this case.
 
@@ -37,16 +37,16 @@ In “Settings”:
 - **Welcome message**: sent when someone first opens the Telegram chat or follows the WeChat account.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
-- **In groups, respond only when mentioned or replied to**: for Telegram groups. Other platforms only send messages that mention the bot.
+- **Stay quiet in groups**: for Telegram groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.
 
-## Your own flows
+## When it takes several steps
 
 When one reply isn’t enough, connect several steps: check what someone said, then let the AI answer, notify a colleague or look something up in your own system.
 
-1. Choose “See what it can do” and pick the closest match from the ability library. It opens as a connected diagram.
-2. Select any step to edit it right below. Steps that still need something are highlighted. Use a plus to add a step in between, or drag one in from the left.
+1. Under “Special cases”, choose “Add” and pick the closest example. It opens as a connected diagram.
+2. Select any step to edit it right below. Steps that still need something are highlighted. Use a plus to add a step in between, or drag one in from the left. Select a line to remove it.
 3. Choose “Try it” and send a message. The steps it goes through light up. Nothing goes to the chat platform.
-4. Choose “Save and turn on”.
+4. Choose “Save and turn on”. Later changes also apply only after you save.
 
 On a phone, the same steps appear as a list from top to bottom.
 
@@ -58,7 +58,7 @@ A flow can start when a message arrives, when someone joins a group, or at a set
 | Start at a set time, notify someone | Yes | Yes | | |
 | Wait a moment | Yes | Yes | Yes | |
 
-Flows with starting words run before “Special replies”. Flows without words handle every message: they run after “Special replies” and replace the usual answer.
+Flows with starting words run before the simple word replies. Flows without words handle every message: they run after the word replies and replace the usual answer.
 
 ### Ask my system
 
@@ -73,4 +73,4 @@ Whatever text you return is sent as the reply. Return nothing to stay silent. Th
 
 ## More complex needs
 
-To set up several bots at once or use more kinds of triggers, turn on “Developer mode” at the bottom left. Triggers, step pipelines and event routing then appear in the sidebar. Flows you build there are also listed under the bot’s “Replies”. By default they don’t stop the replies after them, so both may reply.
+To set up several bots at once or use more kinds of triggers, turn on “Dev mode” at the bottom left. Triggers, step pipelines and event routing then appear in the sidebar. Flows you build there are also listed under the bot’s “Replies”. By default they don’t stop the replies after them, so both may reply.

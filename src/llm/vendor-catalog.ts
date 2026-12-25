@@ -8,18 +8,22 @@ export const LLM_VENDOR_OPTIONS: {
   label: string;
   protocol?: 'anthropic' | 'gemini' | 'openai_compatible';
   hint?: string;
+  /** 在哪里创建 API 密钥 */
+  keyUrl?: string;
 }[] = [
   {
     id: 'anthropic',
     label: 'Anthropic Claude（原生 Messages API）',
     protocol: 'anthropic',
     hint: 'https://api.anthropic.com/v1',
+    keyUrl: 'https://platform.claude.com/settings/keys',
   },
   {
     id: 'google_gemini',
     label: 'Google Gemini（原生 API）',
     protocol: 'gemini',
     hint: 'https://generativelanguage.googleapis.com/v1beta',
+    keyUrl: 'https://aistudio.google.com/apikey',
   },
   {
     id: 'openai_compatible',
@@ -27,18 +31,18 @@ export const LLM_VENDOR_OPTIONS: {
     protocol: 'openai_compatible',
     hint: '自建网关、小厂商；连接页「高级 JSON」可写 http 块定制鉴权/路径/请求体',
   },
-  { id: 'openai', label: 'OpenAI', protocol: 'openai_compatible', hint: 'https://api.openai.com/v1' },
+  { id: 'openai', label: 'OpenAI', protocol: 'openai_compatible', hint: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys' },
   {
     id: 'azure_openai',
     label: 'Azure OpenAI（兼容端点）',
     protocol: 'openai_compatible',
     hint: 'Azure 资源上开通的 OpenAI 兼容地址',
   },
-  { id: 'deepseek', label: 'DeepSeek', protocol: 'openai_compatible', hint: 'https://api.deepseek.com/v1' },
-  { id: 'moonshot', label: 'Moonshot (Kimi)', protocol: 'openai_compatible', hint: 'https://api.moonshot.cn/v1' },
-  { id: 'zhipu', label: '智谱 GLM', protocol: 'openai_compatible', hint: 'https://open.bigmodel.cn/api/paas/v4' },
+  { id: 'deepseek', label: 'DeepSeek', protocol: 'openai_compatible', hint: 'https://api.deepseek.com/v1', keyUrl: 'https://platform.deepseek.com/api_keys' },
+  { id: 'moonshot', label: 'Moonshot (Kimi)', protocol: 'openai_compatible', hint: 'https://api.moonshot.cn/v1', keyUrl: 'https://platform.moonshot.cn/console/api-keys' },
+  { id: 'zhipu', label: '智谱 GLM', protocol: 'openai_compatible', hint: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
   { id: 'groq', label: 'Groq', protocol: 'openai_compatible', hint: 'https://api.groq.com/openai/v1' },
-  { id: 'siliconflow', label: '硅基流动 SiliconFlow', protocol: 'openai_compatible', hint: 'https://api.siliconflow.cn/v1' },
+  { id: 'siliconflow', label: '硅基流动 SiliconFlow', protocol: 'openai_compatible', hint: 'https://api.siliconflow.cn/v1', keyUrl: 'https://cloud.siliconflow.cn/account/ak' },
   { id: 'openrouter', label: 'OpenRouter', protocol: 'openai_compatible', hint: 'https://openrouter.ai/api/v1' },
   { id: 'together', label: 'Together AI', protocol: 'openai_compatible', hint: 'https://api.together.xyz/v1' },
   { id: 'fireworks', label: 'Fireworks AI', protocol: 'openai_compatible', hint: 'https://api.fireworks.ai/inference/v1' },
@@ -52,9 +56,9 @@ export const LLM_VENDOR_OPTIONS: {
   },
   {
     id: 'dashscope',
-    label: '阿里云 DashScope（OpenAI 兼容）',
+    label: '阿里云百炼（通义千问）',
     protocol: 'openai_compatible',
-    hint: '兼容模式 Base URL 见阿里云模型服务文档',
+    hint: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
   },
   {
     id: 'volcengine_ark',

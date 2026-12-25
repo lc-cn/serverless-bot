@@ -15,7 +15,7 @@ import {
   type EdgeProps,
   type NodeProps,
 } from '@xyflow/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { eventsFor, nextOf, outsOf, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH } from '@/lib/canvas/layout';
 import { cn } from '@/lib/shared/utils';
@@ -46,7 +46,7 @@ export function StepSummary({ id, data }: { id: string; data: NodeData }) {
       <StepIcon {...lookOf(data)} />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-semibold">{label}</span>
-        <span className={cn('line-clamp-2 text-xs break-words', problem ? 'text-warning' : 'text-muted-foreground')}>
+        <span className={cn('line-clamp-2 text-[13px] leading-snug break-words', problem ? 'text-warning' : 'text-muted-foreground')}>
           {problem ? t(`problem.${problem}`) : text}
         </span>
       </span>
@@ -168,8 +168,9 @@ function StepToolbar({ id, data }: { id: string; data: NodeData }) {
           {kinds.map((kind) => {
             const { icon: Icon } = KINDS[kind];
             return (
-              <button key={kind} type="button" className={TOOL} aria-pressed={data.kind === kind} onClick={() => data.kind !== kind && convert(id, kind)}>
-                <Icon className="size-4" aria-hidden /> {t(`kind.${kind}.short`)}
+              <button key={kind} type="button" className={TOOL} aria-pressed={data.kind === kind} aria-label={t('changeTo', { name: t(`kind.${kind}.label`) })} title={t('changeTo', { name: t(`kind.${kind}.label`) })} onClick={() => data.kind !== kind && convert(id, kind)}>
+                <Icon className="size-4" aria-hidden />
+                {data.kind === kind ? t(`kind.${kind}.short`) : null}
               </button>
             );
           })}
@@ -194,7 +195,9 @@ export function cardClass(state: { selected: boolean; run: string[] | null; id: 
 }
 
 export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
-  const { links, run, menu, phone, locked, connected, selected: open } = useEditor();
+  const t = useTranslations('Canvas');
+  const { label } = useDescribe()(data);
+  const { links, run, menu, phone, locked, connected, select, selected: open } = useEditor();
   const refresh = useUpdateNodeInternals();
   // 出口的数量变了，要重新量连线的位置
   useEffect(() => refresh(id), [id, data.kind, refresh]);
@@ -223,8 +226,14 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
       <NodeToolbar isVisible={editing} position={Position.Bottom} align="start" offset={12}>
         <div
           data-reveal
-          className={cn(FLOAT, 'nodrag nopan nowheel max-h-[min(26rem,60dvh)] w-[27.5rem] max-w-[calc(100vw-2.5rem)] cursor-default space-y-4 overflow-auto p-4')}
+          className={cn(FLOAT, 'nodrag nopan nowheel max-h-[min(28rem,60dvh)] w-[21.5rem] max-w-[calc(100vw-2.5rem)] cursor-default space-y-4 overflow-auto p-4')}
         >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{data.kind === 'start' ? t('whenToStart') : label}</h2>
+            <button type="button" className={cn(TOOL, '-my-1.5 -mr-1.5')} aria-label={t('close')} title={t('close')} onClick={() => select(null)}>
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
           <StepFields key={`${id}-${data.kind}`} id={id} data={data} />
         </div>
       </NodeToolbar>
@@ -232,8 +241,9 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
   );
 }
 
-export function StepEdge({ id, source, target, sourceHandleId, sourceX, sourceY, targetX, targetY }: EdgeProps) {
-  const { run } = useEditor();
+export function StepEdge({ id, source, target, selected, sourceHandleId, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+  const t = useTranslations('Canvas');
+  const { run, locked, unlink } = useEditor();
   const [path, x, y] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition: Position.Right, targetPosition: Position.Left });
   const at = run?.indexOf(source) ?? -1;
   const out = (sourceHandleId ?? 'out') as Out;
@@ -251,6 +261,21 @@ export function StepEdge({ id, source, target, sourceHandleId, sourceX, sourceY,
         <span className="pointer-events-auto absolute has-[[role=menu]]:z-10" style={out === 'out' ? place(x, y) : place(targetX - 26, targetY)}>
           <AddStep from={source} out={out} />
         </span>
+        {selected && !locked ? (
+          <button
+            type="button"
+            aria-label={t('unlink')}
+            title={t('unlink')}
+            className="nodrag nopan pointer-events-auto absolute grid size-6 place-items-center rounded-full border border-destructive bg-card text-destructive after:absolute after:-inset-1 hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            style={out === 'out' ? place(x, y + 30) : place(targetX - 26, targetY + 30)}
+            onClick={(e) => {
+              e.stopPropagation();
+              unlink(source, out);
+            }}
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        ) : null}
       </EdgeLabelRenderer>
     </>
   );

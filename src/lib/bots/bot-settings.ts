@@ -11,10 +11,12 @@ export const BotSettingsSchema = z.object({
   aiDailyLimit: z.number().int().min(0).max(10_000).default(0),
   /** 次数用完时发给对方；空表示不发 */
   aiLimitReply: z.string().trim().max(500).default(''),
-  /** 群里只有被 @ 或被回复时才处理 */
+  /** 群里没有 @ 机器人、也不是回复它的消息，只处理说到了关键词的，不插话 */
   groupMentionOnly: z.boolean().default(false),
   /** 自动回复出错时发邮件给机器人的主人 */
   alertEmail: z.boolean().default(true),
+  /** 主人暂停了自动回复：消息照样收下，只是不回 */
+  paused: z.boolean().default(false),
 });
 
 export type BotSettings = z.infer<typeof BotSettingsSchema>;
@@ -42,6 +44,17 @@ export async function saveBotSettings(botId: string, settings: BotSettings): Pro
     Date.now(),
   ]);
 }
+
+export async function setBotPaused(botId: string, paused: boolean): Promise<void> {
+  await saveBotSettings(botId, { ...(await getBotSettings(botId)), paused });
+}
+
+/** 还没执行数据库迁移时没有这张表，按没有暂停处理 */
+export const isBotPaused = (botId: string): Promise<boolean> =>
+  getBotSettings(botId).then(
+    (s) => s.paused,
+    () => false,
+  );
 
 export type ChatPeer = { peerType: PeerType; peerId: string };
 
@@ -75,4 +88,13 @@ export async function resumeChat(botId: string, peer: ChatPeer): Promise<void> {
     peer.peerType,
     peer.peerId,
   ]);
+}
+
+/** 正由主人接手的会话 */
+export async function listChatPauses(botId: string): Promise<(ChatPeer & { until: number })[]> {
+  const rows = await db.query<{ peer_type: PeerType; peer_id: string; resume_at: number }>(
+    'SELECT peer_type, peer_id, resume_at FROM paused_chats WHERE bot_id = ? AND resume_at > ?',
+    [botId, Date.now()],
+  );
+  return rows.map((r) => ({ peerType: r.peer_type, peerId: r.peer_id, until: Number(r.resume_at) }));
 }

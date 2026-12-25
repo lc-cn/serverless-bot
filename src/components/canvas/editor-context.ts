@@ -27,6 +27,7 @@ export type EditorState = {
   select: (id: string | null) => void;
   insert: (from: string, out: Out, kind: StepKind) => void;
   remove: (ids: string[]) => void;
+  unlink: (from: string, out: Out) => void;
   convert: (id: string, kind: StepKind) => void;
   edit: (id: string, patch: Partial<NodeData>) => void;
 };

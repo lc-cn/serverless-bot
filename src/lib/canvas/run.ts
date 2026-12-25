@@ -5,7 +5,7 @@ import { getUserPermissions, storage } from '@/lib/persistence';
 import { userCanAccessBot } from '@/lib/auth/permissions';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { TIMED_EVENT_PREFIX } from '@/lib/bots/chatter-limit';
-import { getBotSettings, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bot-settings';
+import { getBotSettings, isBotPaused, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bot-settings';
 import { Matcher } from '@/core/flow/matcher';
 import { toMatch } from '@/lib/bots/match-words';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -52,7 +52,7 @@ const replyingTo = (bot: Bot, to: Recipient): Bot =>
 
 async function runTimed(canvas: Canvas): Promise<string | undefined> {
   const config = await storage.getBot(canvas.botId);
-  if (!config?.enabled) return 'bot_missing_or_disabled';
+  if (!config?.enabled || (await isBotPaused(config.id))) return 'bot_missing_or_disabled';
   const owner = { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) };
   if (!userCanAccessBot({ user: owner }, config)) return 'bot_owner_mismatch';
   const adapter = adapterRegistry.get(config.platform);

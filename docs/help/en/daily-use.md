@@ -2,11 +2,12 @@
 
 ## Take over a chat
 
-“Chats” on the bot page shows the messages from every person and group.
+“Chats” on the bot page shows the messages from every person and group. Private chats nobody has answered yet are listed under “Waiting”.
 
-- When you reply in a private chat, auto replies pause there for 1 hour, so you and the bot don’t talk at the same time.
-- You can also pause auto replies until you resume them.
-- Group chats don’t pause by themselves. Pause them by hand when needed.
+- After you reply, the bot stays quiet in that chat for 1 hour so you don’t both answer. Choose “Keep it with me” if you need longer.
+- You can also choose “I’ll reply” first and take your time.
+- When you’re done, choose “Hand back to the bot”.
+- Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.
 
@@ -20,13 +21,13 @@ Pausing affects only that conversation. Everyone else still gets auto replies.
 
 Under “Scheduled messages”, choose “New scheduled message”, then pick the bot, who to send to, the message and the time. For example, remind a group every morning at 9.
 
-“Send to” lists the people and groups that have talked to the bot. For anyone else, enter their ID from the platform. Times use your computer’s time zone, and you can change it.
+“Send to” lists the people and groups that have talked to the bot. For anyone else, enter their ID from the platform. Times use your local time zone, and you can change it.
 
 WeChat only delivers to people who contacted you in the last 48 hours. QQ limits how often a bot can message first, and messages over the limit aren’t delivered.
 
 ## Failure notices
 
-If a message wasn’t handled in the last 24 hours, the bot page shows the reason and what to do. Once the problem is fixed, the notice goes away when the reply that failed works again, or after 24 hours.
+If a message wasn’t handled in the last 24 hours, “My bots” and the bot page show it, with the reason and what to do. Once the problem is fixed, the notice goes away when the reply that failed works again, or after 24 hours.
 
 If “Email me when replies fail” is on, you also get an email, at most one every 6 hours. This needs an email address on your account and outgoing mail set up on this site.
 
@@ -38,4 +39,4 @@ Common causes:
 
 ## See how it’s going
 
-“Activity” on the bot page shows messages, people, auto replies and failures over the last 7 or 30 days. Below that is each recent message and whether the bot replied.
+“Activity” on the bot page shows messages, people, auto replies and failures over the last 7 or 30 days. Below that is each recent message, whether the bot replied, and which setting it used. Open one to see the whole chat.

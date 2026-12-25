@@ -1,17 +1,14 @@
 import { Link } from '@/i18n/navigation';
-import { EMBEDDED_DOCS } from '@/generated/embedded-files';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { HELP, loadDoc } from '@/lib/help-docs';
 import { DocsMarkdown } from '../docs-markdown';
-
-const SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
 
 interface Props {
   params: Promise<{ locale: string; segments?: string[] }>;
 }
 
-const HELP = ['getting-started', 'replies', 'daily-use', 'faq'] as const;
 const DEVELOPER = [
   ['deployment', '/docs/runbook/deployment'],
   ['server', '/docs/runbook/server'],
@@ -62,21 +59,6 @@ async function DocsHub() {
       </div>
     </main>
   );
-}
-
-function loadDoc(segments: string[], locale: string): string | null {
-  if (!segments.length || !segments.every((s) => SEGMENT_RE.test(s))) {
-    return null;
-  }
-  // 使用帮助每种语言一份
-  const slug = (segments[0] === 'help' ? ['help', locale, ...segments.slice(1)] : segments).join('/');
-  for (const candidate of [slug, `${slug}/README`]) {
-    const file = `${candidate}.md`;
-    if (Object.hasOwn(EMBEDDED_DOCS, file)) {
-      return EMBEDDED_DOCS[file];
-    }
-  }
-  return null;
 }
 
 export default async function DocsPage({ params }: Props) {

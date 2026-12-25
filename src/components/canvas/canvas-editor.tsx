@@ -31,6 +31,11 @@ type Picture = { nodes: CardNodeType[]; links: CanvasLink[] };
 const nodeTypes = { card: StepNode };
 const edgeTypes = { step: StepEdge };
 
+/** 再小字就看不清了 */
+const READABLE = 0.75;
+/** 步骤多了才需要小地图 */
+const MANY = 6;
+
 /** 顶上是工具条，提示放到下面 */
 const BELOW = { position: 'bottom-center' } as const;
 
@@ -65,7 +70,7 @@ function Editor({
   use,
   options,
 }: {
-  bot: { id: string; platform: string };
+  bot: { id: string; platform: string; paused: boolean };
   /** 不传时先从能力库挑一个 */
   saved?: SavedCanvas;
   /** 直接打开能力库里的这一个 */
@@ -84,7 +89,7 @@ function Editor({
   const [models, setModels] = useState(options.models);
   const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
-  const [picked] = useState(() => (initial ? undefined : templates.find((x) => x.id === use)));
+  const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
   const [saved, setSaved] = useState(initial);
   const [name, setName] = useState((initial ?? picked ?? blank).name);
   const [picture, setPicture] = useState<Picture>(() => toPicture((initial ?? picked ?? blank).graph));
@@ -119,15 +124,18 @@ function Editor({
   const connected = useMemo(() => reach(links, start.id), [links, start.id]);
   const dirty = !library && (!saved || saved.name !== name.trim() || JSON.stringify(saved.graph) !== JSON.stringify(graph));
 
+  /** 只打开了一个例子、什么都没改时，离开不用问 */
+  const touched = dirty && (Boolean(saved) || past.length > 0 || ![blank, ...templates].some((x) => x.name === name.trim()));
+
   // 浏览器的后退不会触发 beforeunload：有修改时多放一层记录，退到这一层先问要不要保存
   const layered = useRef(false);
-  const unsaved = useRef(dirty);
+  const unsaved = useRef(touched);
   useEffect(() => {
-    unsaved.current = dirty;
-    if (!dirty || layered.current) return;
+    unsaved.current = touched;
+    if (!touched || layered.current) return;
     layered.current = true;
     window.history.pushState(window.history.state, '');
-  }, [dirty]);
+  }, [touched]);
   useEffect(() => {
     const back = () => {
       if (!layered.current) return;
@@ -143,17 +151,29 @@ function Editor({
     return () => window.removeEventListener('popstate', back);
   }, []);
   useEffect(() => {
-    if (!dirty) return;
+    if (!touched) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [touched]);
 
   /** 四周留出悬浮菜单和小地图的位置 */
   const fit = (right = 64) =>
     setTimeout(() => {
-      const padding = window.matchMedia(phoneQuery).matches ? ('24px' as const) : ({ top: '96px', left: '228px', right: `${right}px`, bottom: '96px' } as const);
-      void flow.fitView({ duration: 350, padding, maxZoom: 1, minZoom: 0.15 });
+      if (window.matchMedia(phoneQuery).matches) return void flow.fitView({ duration: 350, padding: '24px', maxZoom: 1, minZoom: 0.15 });
+      const box = canvas.current?.getBoundingClientRect();
+      const all = flow.getNodesBounds(latest.current.nodes);
+      if (!box || !all.width) return;
+      const room = { width: box.width - 228 - right, height: box.height - 192 };
+      const zoom = Math.min(1, Math.max(READABLE, Math.min(room.width / all.width, room.height / all.height)));
+      // 放不下时保持看得清的大小，从开头那一步看起
+      const first = startOf(toGraph(latest.current));
+      const x = all.width * zoom > room.width ? 228 - first.x * zoom : 228 + (room.width - all.width * zoom) / 2 - all.x * zoom;
+      const y =
+        all.height * zoom > room.height
+          ? 96 + room.height / 2 - (first.y + NODE_HEIGHT / 2) * zoom
+          : 96 + (room.height - all.height * zoom) / 2 - all.y * zoom;
+      void flow.setViewport({ x, y, zoom }, { duration: 350 });
     }, 60);
 
   /** 操作条、编辑框或菜单伸到画布外面时，把画布挪过去一点 */
@@ -249,9 +269,15 @@ function Editor({
   const append = (kind: StepKind) => {
     const { nodes, links } = latest.current;
     const outOf = (id: string): Out => (nodes.find((n) => n.id === id)?.data.kind === 'check' ? 'no' : 'out');
-    let at = selected ?? start.id;
-    if (!selected) for (let to = nextOf(links, at, outOf(at)); to; to = nextOf(links, at, outOf(at))) at = to;
-    insert(at, outOf(at), kind);
+    if (selected) return insert(selected, outOf(selected), kind);
+    // 没有选中步骤又分了岔，不知道要接在哪边
+    if (nodes.some((n) => n.data.kind === 'check')) {
+      toast.info(t('pickPlace'), BELOW);
+      return;
+    }
+    let at = start.id;
+    for (let to = nextOf(links, at, 'out'); to; to = nextOf(links, at, 'out')) at = to;
+    insert(at, 'out', kind);
   };
   /** 删掉几步，前后自动接上 */
   const remove = (ids: string[]) => {
@@ -263,6 +289,12 @@ function Editor({
     }
     change({ nodes, links });
     setSelected(null);
+  };
+  /** 只断开连线，步骤留着 */
+  const unlink = (from: string, out: Out) => {
+    const { nodes, links } = latest.current;
+    change({ nodes, links: links.filter((l) => !(l.from === from && l.out === out)) });
+    setCut(null);
   };
   /** 换成别的做法，位置和前后的连线不变 */
   const convert = (id: string, kind: StepKind) => {
@@ -341,7 +373,6 @@ function Editor({
   };
 
   const showProblem = () => {
-    toast.error(t('unfinished'), BELOW);
     const first = problems.keys().next().value;
     if (first) select(first);
   };
@@ -349,6 +380,7 @@ function Editor({
   const save = async (turnOn?: boolean): Promise<boolean> => {
     const ready = problems.size === 0;
     if (!ready && (turnOn || (saved?.enabled && turnOn === undefined))) {
+      toast.error(t('unfinished'), BELOW);
       showProblem();
       return false;
     }
@@ -364,7 +396,7 @@ function Editor({
     setName((now) => (now === name ? body.name : now));
     // 地址换成这个流程自己的，刷新后还在这里
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
-    toast.success(t(enabled ? (saved?.enabled ? 'saved' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
+    toast.success(t(enabled ? (saved?.enabled ? 'saved' : bot.paused ? 'savedOnPaused' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
     return true;
   };
   const leave = () => {
@@ -381,7 +413,7 @@ function Editor({
   const context: EditorState = {
     bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, selected, menu, setMenu, phone, locked,
     addModel: (model) => setModels((list) => [...list, model]),
-    select, insert, remove, convert, edit,
+    select, insert, remove, unlink, convert, edit,
   };
   const edges: Edge[] = links.map((l) => ({ id: edgeIdOf(l), source: l.from, sourceHandle: l.out, target: l.to, type: 'step', selected: edgeIdOf(l) === cut }));
 
@@ -408,7 +440,7 @@ function Editor({
             'md:absolute md:top-3.5 md:left-3.5 md:max-w-[calc(100%-17rem)] md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
           )}
         >
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (dirty ? setLeaving(true) : leave())}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (touched ? setLeaving(true) : leave())}>
             <ArrowLeft />
           </Button>
           <input
@@ -445,6 +477,13 @@ function Editor({
               <span className="shrink! flex-1" />
               {tryButton}
             </div>
+          ) : null}
+          {problems.size > 0 ? (
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={showProblem}>
+              {t('left', { count: problems.size })}
+            </button>
+          ) : saved?.enabled && dirty ? (
+            <span className="px-1 text-[13px] whitespace-nowrap text-muted-foreground max-lg:hidden">{t('afterSaving')}</span>
           ) : null}
           {phone ? null : tryButton}
           <Button type="button" disabled={saving || !dirty} onClick={() => void save()}>
@@ -494,7 +533,7 @@ function Editor({
                 maxZoom={1.6}
               >
                 <Background gap={22} size={1.6} />
-                {phone ? null : (
+                {phone || nodes.length <= MANY ? null : (
                   <MiniMap position="top-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
                 )}
               </ReactFlow>

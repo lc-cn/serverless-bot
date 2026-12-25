@@ -1,28 +1,17 @@
 import { useTranslations } from 'next-intl';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { LocalTime } from '@/components/ui/local-time';
-import { Link } from '@/i18n/navigation';
-import type { BotFailure } from '@/lib/bots/failure-alert';
 import { modelErrorKind } from '@/lib/bots/model-error';
 
-/** 最近 24 小时里自动回复出过错的提醒 */
-export function FailureNotice({ failure, bot }: { failure: BotFailure; bot?: { id: string; platform: string; name: string } }) {
+/** 出错的原因：能看懂的一句话，原文收起来 */
+export function FailureText({ error }: { error: string }) {
   const t = useTranslations('FailureNotice');
-  const kind = modelErrorKind(failure.error);
+  const kind = modelErrorKind(error);
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{bot ? t('titleBot', { name: bot.name }) : t('title')}</AlertTitle>
-      <AlertDescription className="space-y-1 break-words">
-        {kind ? <p>{t(`hint.${kind}`)}</p> : null}
-        <p>
-          <LocalTime value={failure.at} /> {failure.error}
-        </p>
-        {bot ? (
-          <Link href={`/adapter/${bot.platform}/${bot.id}`} className="underline underline-offset-4">
-            {t('open')}
-          </Link>
-        ) : null}
-      </AlertDescription>
-    </Alert>
+    <div className="space-y-1 text-[13px]">
+      <p>{t(`hint.${kind ?? 'other'}`)}</p>
+      <details>
+        <summary className="w-fit cursor-pointer text-muted-foreground">{t('raw')}</summary>
+        <p className="mt-1 break-words rounded-lg bg-muted px-3 py-2 font-mono text-xs">{error}</p>
+      </details>
+    </div>
   );
 }

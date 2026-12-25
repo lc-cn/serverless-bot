@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Pencil, Trash2 } from 'lucide-react';
+import { CalendarClock, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -11,15 +11,19 @@ import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
+import { useZoneName } from './time-zone';
 import { useWhenText } from './use-when-text';
 
-export type ScheduleRow = ScheduledItem & { botName: string; jobName: string };
+export type ScheduleRow = ScheduledItem & { botName: string; jobName: string; platform: string; nextRunAt: number | null };
 
 export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const router = useRouter();
   const whenText = useWhenText();
+  const zoneName = useZoneName();
+  const [myZone, setMyZone] = useState('Asia/Shanghai');
+  useEffect(() => setMyZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const [removing, setRemoving] = useState<ScheduleRow | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -40,18 +44,22 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
           const { message } = task;
           const to = message && (message.name || message.id);
           return (
-            <li key={task.id} className="flex items-start gap-3 px-5 py-4 sm:px-6">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="font-semibold">{whenText(task.cronExpr)}</p>
-                <p className="line-clamp-2 break-words">{message ? message.text : t('runsJob', { name: task.jobName })}</p>
-                <p className="break-words text-sm text-muted-foreground">
+            <li key={task.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-brand" aria-hidden>
+                <CalendarClock className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1 basis-48 space-y-1">
+                <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+                  {whenText(task.cronExpr)}
+                  {task.timezone === myZone ? null : <span className="text-xs font-normal text-muted-foreground">{zoneName(task.timezone)}</span>}
+                </p>
+                <p className="line-clamp-2 break-words text-sm">{message ? message.text : t('runsJob', { name: task.jobName })}</p>
+                <p className="break-words text-xs text-muted-foreground">
                   {to ? t('fromTo', { bot: task.botName, to }) : task.botName}
-                  {task.lastRunAt != null ? (
-                    <>
-                      {' · '}
-                      {t.rich('lastRun', { datetime: () => <LocalTime value={task.lastRunAt!} /> })}
-                    </>
-                  ) : null}
+                  {' · '}
+                  {task.enabled && task.nextRunAt !== null
+                    ? t.rich('nextRun', { datetime: () => <LocalTime value={task.nextRunAt!} /> })
+                    : t('off')}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">

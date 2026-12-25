@@ -43,8 +43,6 @@ After connecting, the bot page opens. Under “How it usually answers”, choose
 
 “Try it” next to it shows the result right away. Nothing is sent to the chat platform.
 
-## Start replying
-
-When you’re happy with it, choose “Start replying” at the top right and send a message in a real chat. You can choose “Pause” at any time.
+It works as soon as you save. Send a message in a real chat to check. To keep the bot quiet for a while, turn off the switch at the top right. You can turn it back on at any time.
 
 Next, see [Set up auto replies](/docs/help/replies).

@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page';
 import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, Edit, Shield, Key, Github, Gitlab, CircleUser, Chrome } from 'lucide-react';
@@ -30,13 +31,15 @@ interface UserInfo {
 }
 
 interface UserListClientProps {
+  title: string;
+  description: string;
   initialUsers: UserInfo[];
   roles: Role[];
 }
 
 const EMPTY_FORM = { name: '', email: '', roleIds: [SYSTEM_ROLES.MEMBER.id] };
 
-export function UserListClient({ initialUsers, roles }: UserListClientProps) {
+export function UserListClient({ title, description, initialUsers, roles }: UserListClientProps) {
   const t = useTranslations('Ui');
   const router = useRouter();
   const [users, setUsers] = useState<UserInfo[]>(initialUsers);
@@ -126,18 +129,22 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
   };
 
   return (
-    <>
+    <div className="space-y-6">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          <Button onClick={() => setShowCreateOverlay(true)}>
+            <Plus aria-hidden />
+            {t('addUser')}
+          </Button>
+        }
+      />
       {error && !showCreateOverlay && !showEditOverlay && !showDeleteOverlay && (
         <p role="alert" className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </p>
       )}
-      <div className="flex justify-end mb-6">
-        <Button onClick={() => setShowCreateOverlay(true)}>
-          <Plus className="w-4 h-4" />
-          {t('addUser')}
-        </Button>
-      </div>
 
       {users.length === 0 ? (
         <Card className="p-8 text-center">
@@ -310,6 +317,6 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
           </div>
         </div>
       </Overlay>
-    </>
+    </div>
   );
 }

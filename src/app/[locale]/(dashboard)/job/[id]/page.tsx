@@ -244,7 +244,7 @@ export default function JobEditPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-2xl font-bold mb-6">{tj('editTitle')}</h1>
+        <h1 className="text-[22px] font-semibold mb-6">{tj('editTitle')}</h1>
         <p className="text-muted-foreground">{ui('loading')}</p>
       </div>
     );
@@ -265,7 +265,7 @@ export default function JobEditPage() {
         </Link>
         <div className="flex items-center justify-between mt-4">
           <div>
-            <h1 className="text-2xl font-bold">{tj('editTitle')}</h1>
+            <h1 className="text-[22px] font-semibold">{tj('editTitle')}</h1>
             <p className="text-muted-foreground mt-1">{tj('editSubtitle')}</p>
           </div>
           <Button onClick={handleSave} disabled={saving}>

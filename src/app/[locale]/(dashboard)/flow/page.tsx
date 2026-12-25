@@ -61,7 +61,7 @@ export default function FlowPage() {
     <div>
       <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">{t('title')}</h1>
+          <h1 className="text-[22px] font-semibold">{t('title')}</h1>
           <p className="text-muted-foreground mt-1">{t('subtitle')}</p>
         </div>
       </div>
@@ -124,7 +124,7 @@ export default function FlowPage() {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <p className="text-muted-foreground mb-4">{noFlowsMessage}</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-center gap-2">
               {filter === 'all' ? (
                 <>
                   <Link href="/flow/message">

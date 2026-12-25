@@ -1,77 +1,109 @@
-import { getTranslations } from 'next-intl/server';
-import { ChevronRight, Plus } from 'lucide-react';
+import { getFormatter, getTranslations } from 'next-intl/server';
+import { ChevronRight, CircleAlert, MessageCircleReply, MessagesSquare, Plus, Reply } from 'lucide-react';
 import { AddBot } from '@/components/bot/add-bot';
-import { FailureNotice } from '@/components/bot/failure-notice';
-import { Badge } from '@/components/ui/badge';
+import { BotCard } from '@/components/bot/bot-card';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { EmptyState, PageHeader, StatCard, StatGrid } from '@/components/ui/page';
+import { ShortTime } from '@/components/ui/short-time';
 import { adapterRegistry } from '@/core';
 import { Link } from '@/i18n/navigation';
 import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
 import { listAddBotPlatforms } from '@/lib/bots/add-bot-platforms';
-import { listBotItems } from '@/lib/bots/bot-list';
+import { listBotItems, type BotListItem } from '@/lib/bots/bot-list';
 import { hasAnyPermission } from '@/lib/persistence';
 import '@/adapters';
 
-const VARIANT = { on: 'success', off: 'secondary', address: 'warning', silent: 'warning' } as const;
+const SHOWN_WAITING = 5;
 
 /** 我的机器人 */
 export default async function DashboardPage() {
   const { user } = await requireAuth();
   const t = await getTranslations('DashboardPage');
   const bots = await listAccessibleBots();
-  const canCreate = hasAnyPermission(user.permissions || [], ['bots:create', 'bots:manage']);
+  const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
+  const canCreate = can('bots:create', 'bots:manage');
 
   // 还没有机器人时，首页就是添加机器人
   if (bots.length === 0) {
-    return canCreate ? (
-      <AddBot platforms={listAddBotPlatforms()} />
-    ) : (
-      <p className="py-12 text-center text-muted-foreground">{t('emptyReadOnly')}</p>
-    );
+    return canCreate ? <AddBot platforms={listAddBotPlatforms()} /> : <EmptyState title={t('emptyReadOnly')} />;
   }
 
+  const format = await getFormatter();
   const items = await listBotItems(bots);
+  const week = (key: keyof BotListItem['week']) => items.reduce((sum, bot) => sum + bot.week[key], 0);
+  const waiting = items
+    .flatMap((bot) => bot.waiting.map((thread) => ({ bot, thread })))
+    .sort((a, b) => b.thread.last.at - a.thread.last.at);
+  const received = week('received');
+  const replied = week('replied');
+
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t('title')}</h1>
-        {canCreate ? (
-          <Button asChild>
-            <Link href="/adapter/new">
-              <Plus aria-hidden />
-              {t('add')}
-            </Link>
-          </Button>
-        ) : null}
+    <div className="space-y-4">
+      <PageHeader
+        title={t('title')}
+        description={t('description')}
+        actions={
+          canCreate ? (
+            <Button asChild>
+              <Link href="/adapter/new">
+                <Plus aria-hidden />
+                {t('add')}
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {received > 0 ? (
+        <StatGrid label={t('week')}>
+          <StatCard icon={<MessagesSquare aria-hidden />} label={t('received')} value={format.number(received)} sub={t('week')} />
+          <StatCard
+            icon={<Reply aria-hidden />}
+            label={t('replied')}
+            value={format.number(replied)}
+            sub={t('share', { value: format.number(replied / received, { style: 'percent' }) })}
+          />
+          <StatCard icon={<MessageCircleReply aria-hidden />} label={t('waiting')} value={format.number(waiting.length)} sub={t('waitingHint')} tone="warning" />
+          <StatCard icon={<CircleAlert aria-hidden />} label={t('failed')} value={format.number(week('failed'))} sub={t('week')} tone="danger" />
+        </StatGrid>
+      ) : null}
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {items.map((bot) => (
+          <BotCard
+            key={bot.id}
+            bot={bot}
+            platformName={adapterRegistry.get(bot.platform)?.getInfo().name ?? bot.platform}
+            canEdit={can('bots:update', 'bots:manage')}
+          />
+        ))}
       </div>
 
-      {items.map((bot) => (bot.failure ? <FailureNotice key={bot.id} bot={bot} failure={bot.failure} /> : null))}
-
-      <Card className="overflow-hidden p-0">
-        <ul className="divide-y divide-border">
-          {items.map((bot) => {
-            const platform = adapterRegistry.get(bot.platform)?.getInfo().name ?? bot.platform;
-            return (
-              <li key={bot.id}>
+      {waiting.length > 0 ? (
+        <Card className="gap-0 p-2">
+          <h2 className="px-3 pb-1 pt-2 text-base font-semibold">{t('waitingTitle')}</h2>
+          <ul>
+            {waiting.slice(0, SHOWN_WAITING).map(({ bot, thread }) => (
+              <li key={`${bot.id}-${thread.id}`}>
                 <Link
-                  href={`/adapter/${bot.platform}/${bot.id}`}
-                  className="flex items-center gap-4 px-5 py-4 outline-none transition-colors hover:bg-muted focus-visible:bg-muted sm:px-6"
+                  href={`/adapter/${bot.platform}/${bot.id}?tab=chat&with=${thread.type}:${encodeURIComponent(thread.id)}`}
+                  className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-semibold">{bot.name}</span>
-                    <span className="block text-sm text-muted-foreground">
-                      {bot.state === 'on' ? t('replied', { platform, count: bot.repliedToday }) : bot.name === platform ? null : platform}
-                    </span>
-                  </span>
-                  <Badge variant={VARIANT[bot.state]}>{t(`state.${bot.state}`)}</Badge>
+                  <span className="w-28 shrink-0 truncate font-medium sm:w-40">{thread.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{thread.last.text}</span>
+                  {items.length > 1 ? <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">{bot.name}</span> : null}
+                  <ShortTime value={thread.last.at} className="shrink-0 text-xs tabular-nums text-muted-foreground" />
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
-            );
-          })}
-        </ul>
-      </Card>
+            ))}
+          </ul>
+          {waiting.length > SHOWN_WAITING ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">{t('waitingMore', { count: waiting.length - SHOWN_WAITING })}</p>
+          ) : null}
+        </Card>
+      ) : null}
     </div>
   );
 }

@@ -13,10 +13,10 @@ import { useEditor } from './editor-context';
 
 type Line = { from: 'me' | 'bot' | 'note' | 'error'; text: string };
 const LINE_CLASS: Record<Line['from'], string> = {
-  me: 'ml-auto border border-primary-line bg-primary-soft',
-  bot: 'mr-auto border border-border bg-card',
+  me: 'mr-auto border border-border bg-card',
+  bot: 'ml-auto border border-primary-line bg-primary-soft',
   note: 'mx-auto text-center text-xs text-muted-foreground',
-  error: 'mr-auto border border-destructive/40 bg-card text-destructive',
+  error: 'ml-auto border border-destructive/40 bg-card text-destructive',
 };
 
 /** 不用保存，直接看它走哪条路、回什么 */
@@ -37,10 +37,11 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
 
   const go = async (e: FormEvent) => {
     e.preventDefault();
-    const said = event === 'message' ? text.trim() || t('sample') : '';
+    const said = text.trim();
     const first: Line =
       event === 'message' ? { from: 'me', text: said } : { from: 'note', text: event === 'join' ? t('joined', { name }) : t('timeCame', { time: at.time }) };
     setLines((l) => [...l, first]);
+    setText('');
     setRun(null);
     setBusy(true);
     const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name }, t('tryFailed'));
@@ -51,6 +52,11 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       setLines((l) => [...l, { from: 'note', text: t('notMatched') }]);
       return;
     }
+    // 等待在这里不会真的等，写出来免得以为没有这一步
+    const waits = result.path.flatMap((id): Line[] => {
+      const data = graph.nodes.find((n) => n.id === id)?.data;
+      return data?.kind === 'wait' ? [{ from: 'note', text: t('waited', { seconds: data.seconds }) }] : [];
+    });
     const people = result.path.flatMap((id) => {
       const data = graph.nodes.find((n) => n.id === id)?.data;
       return data?.kind === 'notify' ? [data.to.name || data.to.id] : [];
@@ -58,7 +64,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     const added = result.sent.map(({ text, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text }));
     if (result.error) added.push({ from: 'error', text: result.error });
     else if (added.length === 0) added.push({ from: 'note', text: t('nothingSent') });
-    setLines((l) => [...l, ...added]);
+    setLines((l) => [...l, ...waits, ...added]);
   };
 
   const unfinished = problems.size > 0;
@@ -88,7 +94,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
         {event === 'message' ? (
           <Input className="min-w-0 flex-1" aria-label={t('tryText')} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         ) : null}
-        <Button type="submit" variant="outline" className={event === 'message' ? undefined : 'flex-1'} disabled={busy || unfinished}>
+        <Button type="submit" variant="outline" className={event === 'message' ? undefined : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
           {t(event === 'message' ? 'send' : 'begin')}
         </Button>
       </form>

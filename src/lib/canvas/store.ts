@@ -88,9 +88,15 @@ export async function deleteCanvas(id: string, ownerId: string): Promise<void> {
   await db.execute('DELETE FROM bot_canvases WHERE id = ? AND owner_id = ?', [id, ownerId]);
 }
 
-/** 收到事件时要运行的画布，变成引擎认识的流程 */
-export async function loadCanvasFlows(ownerId: string): Promise<{ flows: Flow[]; jobs: Job[]; triggers: Trigger[] }> {
-  const compiled = (await orNone(query("owner_id = ? AND enabled = 1 AND event <> 'time'", [ownerId]))).flatMap((c) => compileCanvas(c) ?? []);
+/** 通知会发到这个群：同事在群里议论时，不能当成客人回答 */
+const notifies = ({ graph }: Canvas, groupId: string) =>
+  graph.nodes.some(({ data }) => data.kind === 'notify' && data.to.type === 'group' && data.to.id.trim() === groupId);
+
+/** 收到事件时要运行的画布，变成引擎认识的流程。groupId 是事件所在的群 */
+export async function loadCanvasFlows(ownerId: string, groupId?: string): Promise<{ flows: Flow[]; jobs: Job[]; triggers: Trigger[] }> {
+  const compiled = (await orNone(query("owner_id = ? AND enabled = 1 AND event <> 'time'", [ownerId])))
+    .filter((c) => c.event !== 'message' || !groupId || !notifies(c, String(groupId)))
+    .flatMap((c) => compileCanvas(c) ?? []);
   return {
     flows: compiled.map((c) => c.flow),
     jobs: compiled.map((c) => c.job),

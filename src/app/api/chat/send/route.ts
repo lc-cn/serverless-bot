@@ -7,6 +7,7 @@ import {
   pauseChat,
   type ChatPeer,
 } from '@/lib/bots/bot-settings';
+import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { recordBotMessage } from '@/lib/chat/record-history';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { ChatMessage } from '@/lib/persistence';
@@ -59,11 +60,11 @@ export async function POST(req: NextRequest) {
       const reason = result.error ?? '';
       return NextResponse.json({ error: await apiMessage('sendFailed', { reason }) }, { status: 502 });
     }
-    await recordBotMessage(bot, { peerType, peerId }, content);
+    await recordBotMessage(bot, { peerType, peerId }, content, true);
     const pausedUntil = await holdAutoReply(bot.id, { peerType, peerId });
 
     const message: ChatMessage = {
-      id: result.messageId || crypto.randomUUID(),
+      id: `${OWNER_MESSAGE}${crypto.randomUUID()}`,
       role: 'bot',
       text,
       timestamp: Date.now(),

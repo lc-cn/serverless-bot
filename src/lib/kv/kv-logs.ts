@@ -7,7 +7,8 @@ export interface EventLogEntry {
   platform: string;
   botId: string;
   timestamp: number;
-  sender?: { userId?: string };
+  sender?: { userId?: string; name?: string };
+  groupId?: string;
   summary?: Record<string, unknown>;
 }
 

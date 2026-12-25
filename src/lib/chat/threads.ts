@@ -1,0 +1,57 @@
+import { listChatPauses } from '@/lib/bots/bot-settings';
+import { db } from '@/lib/data-layer';
+import type { PeerType } from '@/lib/persistence/chat-store';
+import { OWNER_MESSAGE } from './owner-message';
+
+const MAX_THREADS = 200;
+
+export type ChatThread = {
+  type: PeerType;
+  id: string;
+  name: string;
+  last: { text: string; at: number; from: 'them' | 'bot' | 'owner' };
+  /** 正在由主人接手，到这个时间为止 */
+  pausedUntil: number | null;
+  /** 私聊里最后一句是对方说的，还没有人回 */
+  waiting: boolean;
+};
+
+type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string; name: string | null };
+
+/** 聊过的会话，最近的在前 */
+export async function listThreads(bot: { id: string; platform: string }): Promise<ChatThread[]> {
+  const [rows, pauses] = await Promise.all([
+    db.query<Row>(
+      `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at, COALESCE(g.name, c.name) AS name
+       FROM messages m
+       JOIN (
+         SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
+         WHERE platform = ? AND bot_id = ? AND peer_id <> ''
+         GROUP BY peer_type, peer_id ORDER BY last_at DESC LIMIT ${MAX_THREADS}
+       ) t ON t.peer_type = m.peer_type AND t.peer_id = m.peer_id AND t.last_at = m.created_at
+       LEFT JOIN contacts c ON m.peer_type = 'contact' AND c.peer_id = m.peer_id AND c.platform = m.platform AND c.bot_id = m.bot_id
+       LEFT JOIN \`groups\` g ON m.peer_type = 'group' AND g.group_id = m.peer_id AND g.platform = m.platform AND g.bot_id = m.bot_id
+       WHERE m.platform = ? AND m.bot_id = ?
+       ORDER BY m.created_at DESC`,
+      [bot.platform, bot.id, bot.platform, bot.id],
+    ),
+    listChatPauses(bot.id).catch(() => []),
+  ]);
+  const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
+  const threads = new Map<string, ChatThread>();
+  for (const row of rows) {
+    const key = `${row.peer_type}:${row.peer_id}`;
+    const from = row.role !== 'bot' ? 'them' : row.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE) ? 'owner' : 'bot';
+    // 同一毫秒里有两条时，以回复为准
+    if (threads.has(key) && from === 'them') continue;
+    threads.set(key, {
+      type: row.peer_type,
+      id: row.peer_id,
+      name: row.name || row.peer_id,
+      last: { text: row.content.slice(0, 200), at: new Date(row.created_at).getTime(), from },
+      pausedUntil: paused.get(key) ?? null,
+      waiting: row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start'),
+    });
+  }
+  return [...threads.values()];
+}

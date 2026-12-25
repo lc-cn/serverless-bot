@@ -7,6 +7,7 @@ import { modelInput, ModelPicker, NEW_MODEL, newModelDraft } from '@/components/
 import { ReplyFields, toDraft } from '@/components/bot/reply-fields';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { TimeFields } from '@/components/schedule/time-fields';
+import { TimeZoneSelect } from '@/components/schedule/time-zone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -100,7 +101,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
             <div className="space-y-2">
               <Label htmlFor="task-repeat">{schedule('when')}</Label>
               <TimeFields at={data.at} onChange={(at) => set({ at })} />
-              <p className="text-xs text-muted-foreground">{schedule('zone', { zone: data.timezone })}</p>
+              <TimeZoneSelect value={data.timezone} onChange={(timezone) => set({ timezone })} />
             </div>
           </>
         );

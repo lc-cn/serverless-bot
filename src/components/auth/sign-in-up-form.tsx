@@ -1,14 +1,17 @@
 'use client';
 
-import { useState, useEffect, useCallback, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, type FormEvent, type ReactNode } from 'react';
 import { signIn } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
+import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
+import { Card } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Github, Gitlab, Chrome, Loader2, Fingerprint } from 'lucide-react';
+import { PasswordInput } from './password-input';
+import { Github, Gitlab, Chrome, Loader2, Fingerprint, type LucideIcon } from 'lucide-react';
 
 export type PublicAuthConfig = {
   registrationEnabled: boolean;
@@ -68,11 +71,53 @@ function authHref(path: '/sign-in' | '/sign-up', callbackUrl: string): string {
   return `${path}?${new URLSearchParams({ callbackUrl }).toString()}`;
 }
 
+const OAUTH = [
+  { id: 'github', icon: Github, failed: 'errGithub' },
+  { id: 'google', icon: Chrome, failed: 'errGoogle' },
+  { id: 'gitlab', icon: Gitlab, failed: 'errGitlab' },
+] as const;
+
+/** 标题、说明和白色卡片，登录和注册共用 */
+function AuthCard({ title, hint, error, footer, children }: { title: string; hint: string; error: string | null; footer?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <div className="space-y-1.5 text-center">
+        <h1 className="text-balance text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-balance text-sm text-muted-foreground">{hint}</p>
+      </div>
+      <Card className="gap-4 p-5 sm:p-6">
+        {error ? <ErrorAlert error={error} /> : null}
+        {children}
+      </Card>
+      {footer}
+    </>
+  );
+}
+
+function AuthLoading() {
+  const t = useTranslations('Ui');
+  return (
+    <Card className="p-6">
+      <LoadingBlock label={t('loading')} lines={5} />
+    </Card>
+  );
+}
+
+function SwitchLink({ prefix, link, href }: { prefix: string; link: string; href: string }) {
+  return (
+    <p className="text-center text-sm text-muted-foreground">
+      {prefix}{' '}
+      <Link href={href} className="inline-flex min-h-11 items-center font-medium text-brand underline-offset-4 hover:underline">
+        {link}
+      </Link>
+    </p>
+  );
+}
+
 export function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tForm = useTranslations('SignInUpForm');
-  const tPage = useTranslations('SignInPage');
   const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
 
   const cfg = usePublicAuthConfig();
@@ -85,46 +130,13 @@ export function SignInForm() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  const handleGithubSignIn = async () => {
-    setLoading('github');
+  const oauth = async (provider: 'profilehub' | (typeof OAUTH)[number]['id'], failed: 'errProfilehub' | (typeof OAUTH)[number]['failed']) => {
+    setLoading(provider);
     setError(null);
     try {
-      await signIn('github', { callbackUrl });
+      await signIn(provider, { callbackUrl });
     } catch {
-      setError(tForm('errGithub'));
-      setLoading(null);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setLoading('google');
-    setError(null);
-    try {
-      await signIn('google', { callbackUrl });
-    } catch {
-      setError(tForm('errGoogle'));
-      setLoading(null);
-    }
-  };
-
-  const handleGitlabSignIn = async () => {
-    setLoading('gitlab');
-    setError(null);
-    try {
-      await signIn('gitlab', { callbackUrl });
-    } catch {
-      setError(tForm('errGitlab'));
-      setLoading(null);
-    }
-  };
-
-  const handleProfilehubSignIn = async () => {
-    setLoading('profilehub');
-    setError(null);
-    try {
-      await signIn('profilehub', { callbackUrl });
-    } catch {
-      setError(tForm('errProfilehub'));
+      setError(tForm(failed));
       setLoading(null);
     }
   };
@@ -203,197 +215,96 @@ export function SignInForm() {
     }
   };
 
-  if (!cfg) {
-    return (
-      <Card className="w-full max-w-md">
-        <CardContent className="flex justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </CardContent>
-      </Card>
-    );
-  }
+  if (!cfg) return <AuthLoading />;
+
+  const withPassword = cfg.passwordLoginEnabled && cfg.databaseConfigured;
+  const others: { id: 'passkey' | (typeof OAUTH)[number]['id']; icon: LucideIcon; label: string; run: () => Promise<void> }[] = [
+    ...(cfg.passkey.enabled && cfg.databaseConfigured
+      ? [{ id: 'passkey' as const, icon: Fingerprint, label: tForm('passkeySubmit'), run: handlePasskeySignIn }]
+      : []),
+    ...OAUTH.filter(({ id }) => cfg[id].enabled).map(({ id, icon, failed }) => ({ id, icon, label: tForm(id), run: () => oauth(id, failed) })),
+  ];
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-2 p-5 text-center sm:space-y-1.5 sm:p-6">
-        <CardTitle className="text-xl sm:text-2xl">{tPage('title')}</CardTitle>
-        <CardDescription className="text-xs sm:text-sm">{tForm('chooseMethod')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4 px-5 pb-6 sm:px-6">
-        {error && (
-          <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
-        )}
+    <AuthCard
+      title={tForm('signInTitle')}
+      hint={tForm('signInHint')}
+      error={error}
+      footer={
+        cfg.registrationEnabled || cfg.needsFirstAdmin ? (
+          <SwitchLink
+            prefix={tForm(cfg.needsFirstAdmin ? 'noAdminPrefix' : 'noAccountPrefix')}
+            link={tForm(cfg.needsFirstAdmin ? 'noAdminLink' : 'noAccountLink')}
+            href={authHref('/sign-up', callbackUrl)}
+          />
+        ) : undefined
+      }
+    >
+      {!cfg.databaseConfigured ? <p className="text-sm text-warning">{tForm('noDatabase')}</p> : null}
 
-        {!cfg.databaseConfigured && (
-          <p className="text-sm text-warning">{tForm('noDatabase')}</p>
-        )}
-
-        <div className="space-y-4">
-          {cfg.passwordLoginEnabled && cfg.databaseConfigured && (
-            <form onSubmit={handlePasswordSignIn} className="space-y-3">
-              <div className="space-y-2">
-                <label htmlFor="signin-id" className="text-xs font-medium sm:text-sm">
-                  {tForm('identifierLabel')}
-                </label>
-                <Input
-                  id="signin-id"
-                  autoComplete="username"
-                  placeholder={tForm('identifierPlaceholder')}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  disabled={loading !== null}
-                />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="signin-pw" className="text-xs font-medium sm:text-sm">
-                  {tForm('passwordLabel')}
-                </label>
-                <Input
-                  id="signin-pw"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={loading !== null}
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={loading !== null}>
-                {loading === 'password' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {tForm('passwordSubmit')}
-              </Button>
-            </form>
-          )}
-
-          {cfg.passwordLoginEnabled &&
-            cfg.databaseConfigured &&
-            (cfg.passkey.enabled || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled || cfg.profilehub.enabled) && (
-              <div className="relative py-2">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t" />
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-2 text-muted-foreground">{tForm('or')}</span>
-                </div>
-              </div>
-            )}
-
-          {cfg.profilehub.enabled && (
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => void handleProfilehubSignIn()}
+      {withPassword ? (
+        <form onSubmit={handlePasswordSignIn} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="signin-id">{tForm('identifierLabel')}</Label>
+            <Input
+              id="signin-id"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               disabled={loading !== null}
-            >
-              {loading === 'profilehub' ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-              ) : null}
-              {tForm('profilehub')}
-            </Button>
-          )}
-
-          {(cfg.passkey.enabled && cfg.databaseConfigured) ||
-          cfg.github.enabled ||
-          cfg.google.enabled ||
-          cfg.gitlab.enabled ? (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {cfg.passkey.enabled && cfg.databaseConfigured && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-9 shrink-0 [&_svg]:size-[1.125rem]"
-                  aria-label={tForm('passkeySubmit')}
-                  title={tForm('passkeySubmit')}
-                  onClick={() => void handlePasskeySignIn()}
-                  disabled={loading !== null}
-                >
-                  {loading === 'passkey' ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <Fingerprint aria-hidden />
-                  )}
-                </Button>
-              )}
-              {cfg.github.enabled && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-9 shrink-0 [&_svg]:size-[1.125rem]"
-                  aria-label={tForm('github')}
-                  title={tForm('github')}
-                  onClick={() => void handleGithubSignIn()}
-                  disabled={loading !== null}
-                >
-                  {loading === 'github' ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <Github aria-hidden />
-                  )}
-                </Button>
-              )}
-              {cfg.google.enabled && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-9 shrink-0 [&_svg]:size-[1.125rem]"
-                  aria-label={tForm('google')}
-                  title={tForm('google')}
-                  onClick={() => void handleGoogleSignIn()}
-                  disabled={loading !== null}
-                >
-                  {loading === 'google' ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <Chrome aria-hidden />
-                  )}
-                </Button>
-              )}
-              {cfg.gitlab.enabled && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="size-9 shrink-0 [&_svg]:size-[1.125rem]"
-                  aria-label={tForm('gitlab')}
-                  title={tForm('gitlab')}
-                  onClick={() => void handleGitlabSignIn()}
-                  disabled={loading !== null}
-                >
-                  {loading === 'gitlab' ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <Gitlab aria-hidden />
-                  )}
-                </Button>
-              )}
-            </div>
-          ) : null}
-        </div>
-      </CardContent>
-      {cfg.registrationEnabled || cfg.needsFirstAdmin || cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled || cfg.profilehub.enabled ? (
-        <CardFooter className="flex flex-col gap-3 border-t border-border/50 px-5 pb-6 pt-4 sm:px-6">
-          {cfg.registrationEnabled || cfg.needsFirstAdmin ? (
-            <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-1 sm:text-sm">
-              <span className="shrink-0">{tForm(cfg.needsFirstAdmin ? 'noAdminPrefix' : 'noAccountPrefix')}</span>
-              <Link
-                href={authHref('/sign-up', callbackUrl)}
-                className="shrink-0 font-medium text-primary underline-offset-4 hover:underline"
-              >
-                {tForm(cfg.needsFirstAdmin ? 'noAdminLink' : 'noAccountLink')}
-              </Link>
-            </div>
-          ) : null}
-          {cfg.github.enabled || cfg.google.enabled || cfg.gitlab.enabled || cfg.profilehub.enabled ? (
-            <p className="max-w-sm text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {tForm('oauthFooterHint')}
-            </p>
-          ) : null}
-        </CardFooter>
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="signin-pw">{tForm('passwordLabel')}</Label>
+            <PasswordInput
+              id="signin-pw"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={loading !== null}
+            />
+          </div>
+          <Button type="submit" size="lg" className="w-full" disabled={loading !== null}>
+            {loading === 'password' ? <Loader2 className="animate-spin" aria-hidden /> : null}
+            {tForm('passwordSubmit')}
+          </Button>
+          <details className="text-sm text-muted-foreground">
+            <summary className="w-fit cursor-pointer">{tForm('forgot')}</summary>
+            <p className="mt-2">{tForm(cfg.profilehub.enabled ? 'forgotProfilehub' : 'forgotHint')}</p>
+          </details>
+        </form>
       ) : null}
-    </Card>
+
+      {withPassword && (cfg.profilehub.enabled || others.length > 0) ? (
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          {tForm('or')}
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      ) : null}
+
+      {cfg.profilehub.enabled ? (
+        <Button
+          type="button"
+          size="lg"
+          variant={withPassword ? 'outline' : 'default'}
+          className="w-full"
+          onClick={() => void oauth('profilehub', 'errProfilehub')}
+          disabled={loading !== null}
+        >
+          {loading === 'profilehub' ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {tForm('profilehub')}
+        </Button>
+      ) : null}
+      {others.map(({ id, icon: Icon, label, run }) => (
+        <Button key={id} type="button" size="lg" variant="outline" className="w-full" onClick={() => void run()} disabled={loading !== null}>
+          {loading === id ? <Loader2 className="animate-spin" aria-hidden /> : <Icon aria-hidden />}
+          {label}
+        </Button>
+      ))}
+    </AuthCard>
   );
 }
 
@@ -401,7 +312,6 @@ export function SignUpForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tForm = useTranslations('SignInUpForm');
-  const tPage = useTranslations('SignUpPage');
   const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
 
   const cfg = usePublicAuthConfig();
@@ -411,7 +321,6 @@ export function SignUpForm() {
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
-  const [regName, setRegName] = useState('');
   const [installSecret, setInstallSecret] = useState('');
 
   const handleSignUp = async (e: FormEvent) => {
@@ -431,7 +340,6 @@ export function SignUpForm() {
           username: regUsername.trim(),
           email: regEmail.trim(),
           password: regPassword,
-          name: regName.trim() || undefined,
         }),
       });
       const d = await r.json();
@@ -467,68 +375,56 @@ export function SignUpForm() {
     }
   };
 
-  if (!cfg) {
-    return (
-      <Card className="w-full max-w-md">
-        <CardContent className="flex justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </CardContent>
-      </Card>
-    );
-  }
+  if (!cfg) return <AuthLoading />;
 
   const viaProfilehub = cfg.signUpUsesProfilehub && !cfg.needsFirstAdmin;
+  const hint = cfg.needsFirstAdmin ? 'firstAdminHint' : viaProfilehub ? 'profilehubSignUpHint' : 'signUpHint';
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-2 p-5 text-center sm:space-y-1.5 sm:p-6">
-        <CardTitle className="text-xl sm:text-2xl">{cfg.needsFirstAdmin ? tForm('firstAdminTitle') : tPage('title')}</CardTitle>
-        <CardDescription className="text-xs sm:text-sm">{cfg.needsFirstAdmin ? tForm('firstAdminHint') : viaProfilehub ? tForm('profilehubSignUpHint') : tPage('subtitle')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4 px-5 pb-2 sm:px-6">
-        {error && (
-          <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
-        )}
+    <AuthCard
+      title={tForm(cfg.needsFirstAdmin ? 'firstAdminTitle' : 'signUpTitle')}
+      hint={tForm(hint)}
+      error={error}
+      footer={<SwitchLink prefix={tForm('haveAccountPrefix')} link={tForm('haveAccountLink')} href={authHref('/sign-in', callbackUrl)} />}
+    >
+      {!cfg.databaseConfigured ? <p className="text-sm text-warning">{tForm('noDatabase')}</p> : null}
 
-        {!cfg.databaseConfigured && (
-          <p className="text-sm text-warning">{tForm('noDatabase')}</p>
-        )}
-
-        {viaProfilehub ? (
-          <Button
-            type="button"
-            className="w-full"
-            disabled={loading !== null}
-            onClick={() => {
-              setLoading('profilehub');
-              signIn('profilehub', { callbackUrl }).catch(() => {
-                setError(tForm('errProfilehub'));
-                setLoading(null);
-              });
-            }}
-          >
-            {loading === 'profilehub' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {tForm('profilehubSignUp')}
-          </Button>
-        ) : (
-        <form onSubmit={handleSignUp} className="space-y-3">
+      {viaProfilehub ? (
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          disabled={loading !== null}
+          onClick={() => {
+            setLoading('profilehub');
+            signIn('profilehub', { callbackUrl }).catch(() => {
+              setError(tForm('errProfilehub'));
+              setLoading(null);
+            });
+          }}
+        >
+          {loading === 'profilehub' ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {tForm('profilehubSignUp')}
+        </Button>
+      ) : (
+        <form onSubmit={handleSignUp} className="space-y-4">
           <div className="space-y-2">
-            <label htmlFor="signup-user" className="text-xs font-medium sm:text-sm">
-              {tForm('signUpUsername')}
-            </label>
+            <Label htmlFor="signup-user">{tForm('signUpUsername')}</Label>
             <Input
               id="signup-user"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               value={regUsername}
               onChange={(e) => setRegUsername(e.target.value)}
               disabled={loading !== null}
+              aria-describedby="signup-user-hint"
               required
             />
+            <p id="signup-user-hint" className="text-xs text-muted-foreground">{tForm('signUpUsernameHint')}</p>
           </div>
           <div className="space-y-2">
-            <label htmlFor="signup-email" className="text-xs font-medium sm:text-sm">
-              {tForm('signUpEmail')}
-            </label>
+            <Label htmlFor="signup-email">{tForm('signUpEmail')}</Label>
             <Input
               id="signup-email"
               type="email"
@@ -540,23 +436,9 @@ export function SignUpForm() {
             />
           </div>
           <div className="space-y-2">
-            <label htmlFor="signup-name" className="text-xs font-medium sm:text-sm">
-              {tForm('signUpNameOptional')}
-            </label>
-            <Input
-              id="signup-name"
-              value={regName}
-              onChange={(e) => setRegName(e.target.value)}
-              disabled={loading !== null}
-            />
-          </div>
-          <div className="space-y-2">
-            <label htmlFor="signup-pw" className="text-xs font-medium sm:text-sm">
-              {tForm('signUpPassword')}
-            </label>
-            <Input
+            <Label htmlFor="signup-pw">{tForm('signUpPassword')}</Label>
+            <PasswordInput
               id="signup-pw"
-              type="password"
               autoComplete="new-password"
               value={regPassword}
               onChange={(e) => setRegPassword(e.target.value)}
@@ -565,39 +447,24 @@ export function SignUpForm() {
               minLength={8}
             />
           </div>
-          {cfg.needsFirstAdmin && (
+          {cfg.needsFirstAdmin ? (
             <div className="space-y-2">
-              <label htmlFor="signup-install-secret" className="text-xs font-medium sm:text-sm">
-                {tForm('installSecretLabel')}
-              </label>
-              <Input
+              <Label htmlFor="signup-install-secret">{tForm('installSecretLabel')}</Label>
+              <PasswordInput
                 id="signup-install-secret"
-                type="password"
                 autoComplete="off"
                 value={installSecret}
                 onChange={(e) => setInstallSecret(e.target.value)}
                 disabled={loading !== null}
               />
             </div>
-          )}
-          <Button type="submit" className="w-full" disabled={loading !== null || !cfg.databaseConfigured}>
-            {loading === 'signUp' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          ) : null}
+          <Button type="submit" size="lg" className="w-full" disabled={loading !== null || !cfg.databaseConfigured}>
+            {loading === 'signUp' ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {tForm(cfg.needsFirstAdmin ? 'firstAdminSubmit' : 'signUpSubmit')}
           </Button>
         </form>
-        )}
-      </CardContent>
-      <CardFooter className="flex flex-col gap-2 border-t border-border/50 px-5 pb-6 pt-4 sm:px-6">
-        <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-1 sm:text-sm">
-          <span className="shrink-0">{tForm('haveAccountPrefix')}</span>
-          <Link
-            href={authHref('/sign-in', callbackUrl)}
-            className="shrink-0 font-medium text-primary underline-offset-4 hover:underline"
-          >
-            {tForm('haveAccountLink')}
-          </Link>
-        </div>
-      </CardFooter>
-    </Card>
+      )}
+    </AuthCard>
   );
 }

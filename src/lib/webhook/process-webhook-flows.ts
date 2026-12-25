@@ -214,12 +214,15 @@ export async function runWebhookFlowPipeline(params: {
   let results: Awaited<ReturnType<typeof flowProcessor.process>> = [];
   // 出错时的道歉不算回复
   let answered = false;
-  let handledBy: 'paused' | 'welcome' | 'limited' | undefined;
+  /** 群里的闲聊，不是对机器人说的 */
+  let chatter = false;
+  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | undefined;
   try {
-    if (await isPaused(event)) {
+    // “试一试”不受暂停影响
+    if (settings.paused && platform !== 'sandbox') {
+      handledBy = 'off';
+    } else if (await isPaused(event)) {
       handledBy = 'paused';
-    } else if (event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event))) {
-      return [];
     } else if (settings.welcome && bot.isGreeting(event)) {
       const started = Date.now();
       const sent = await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.welcome } }]);
@@ -239,12 +242,14 @@ export async function runWebhookFlowPipeline(params: {
     } else {
       const [saved, canvases] = await Promise.all([
         storage.getWebhookFlowRuntimeSnapshot(owner),
-        owner ? loadCanvasFlows(owner) : { flows: [], jobs: [], triggers: [] },
+        owner ? loadCanvasFlows(owner, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [] },
       ]);
+      chatter =
+        event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event));
       const snapshot = {
         flows: [...saved.flows, ...canvases.flows],
         jobs: [...saved.jobs, ...canvases.jobs],
-        triggers: [...saved.triggers, ...canvases.triggers],
+        triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
       results = await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
       const ofCanvas = new Set(canvases.flows.map((f) => f.id));
@@ -257,6 +262,8 @@ export async function runWebhookFlowPipeline(params: {
     await bot.finishEvent(event);
   }
 
+  if (chatter && !results.some((r) => r.matched)) return results;
+
   // “试一试”的结果直接显示在页面上，不写运行记录
   if (platform !== 'sandbox') try {
     await appendEventLog(platform, botId, {
@@ -266,7 +273,8 @@ export async function runWebhookFlowPipeline(params: {
       platform,
       botId,
       timestamp: Date.now(),
-      sender: { userId: (event as { sender?: { userId?: string } })?.sender?.userId },
+      sender: { userId: event.sender?.userId, name: event.sender?.nickname },
+      groupId: (event as { groupId?: string }).groupId,
       summary: {
         text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,
         handledBy,

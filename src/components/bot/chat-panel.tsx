@@ -1,13 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ArrowLeft, Hand, Loader2, MessagesSquare, Search, SendHorizontal, Sparkles, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { LocalTime } from '@/components/ui/local-time';
+import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
+import { Segmented } from '@/components/ui/segmented';
+import { ShortTime } from '@/components/ui/short-time';
+import type { ChatThread } from '@/lib/chat/threads';
+import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { errorText } from '@/lib/http/api-wire-error';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
@@ -16,247 +20,333 @@ import { usePoll } from './use-poll';
 
 /** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
 const PAUSE_FOREVER = 253402300799000;
+const POLL_MS = 5_000;
 
-type Peer = { type: 'group' | 'contact'; id: string; name: string };
+type Peer = Pick<ChatThread, 'type' | 'id' | 'name'>;
 type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number };
 
-function ErrorLine({ text }: { text: string }) {
-  return text ? (
-    <Alert variant="destructive">
-      <AlertDescription className="break-words">{text}</AlertDescription>
-    </Alert>
-  ) : null;
+const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
+
+function PeerAvatar({ peer }: { peer: Peer }) {
+  return (
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground" aria-hidden>
+      {peer.type === 'group' ? <Users className="size-4" /> : Array.from(peer.name.trim())[0]?.toUpperCase()}
+    </span>
+  );
 }
 
 function Conversation({
   platform,
   botId,
   peer,
+  botPaused,
   canSend,
   onBack,
+  onChanged,
 }: {
   platform: string;
   botId: string;
   peer: Peer;
+  /** 整个机器人都暂停了自动回复 */
+  botPaused: boolean;
   canSend: boolean;
   onBack: () => void;
+  /** 发了消息或接手后，更新左边的列表 */
+  onChanged: () => void;
 }) {
-  const t = useTranslations('BotHomeClient');
-  const [messages, setMessages] = useState<Message[]>([]);
+  const t = useTranslations('ChatPanel');
+  const [messages, setMessages] = useState<Message[] | null>(null);
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const [pausing, setPausing] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const bottom = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
 
-  // quiet：定时刷新，不显示加载状态，偶尔失败也不提示
-  const load = useCallback(async (quiet = false) => {
-    if (!quiet) {
-      setLoading(true);
-      setError('');
-    }
-    try {
-      const query = new URLSearchParams({ platform, bot_id: botId, peer_id: peer.id, peer_type: peer.type });
-      const data = await getJson<{ messages: Message[]; pausedUntil: number | null }>(
-        `/api/chat/messages?${query}`,
-        t('loadFailed'),
-      );
-      setPausedUntil(data.pausedUntil);
-      // 接口返回新的在前，聊天里旧的在上面
-      setMessages((data.messages ?? []).toReversed().sort((a, b) => a.timestamp - b.timestamp));
-    } catch (e) {
-      if (!quiet) setError(reason(e, t('loadFailed')));
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }, [platform, botId, peer.id, peer.type, t]);
+  // quiet：定时刷新，偶尔失败不提示
+  const load = useCallback(
+    async (quiet = false) => {
+      try {
+        const query = new URLSearchParams({ platform, bot_id: botId, peer_id: peer.id, peer_type: peer.type });
+        const data = await getJson<{ messages: Message[]; pausedUntil: number | null }>(`/api/chat/messages?${query}`, t('loadFailed'));
+        setPausedUntil(data.pausedUntil);
+        // 接口返回新的在前，聊天里旧的在上面
+        setMessages((data.messages ?? []).toReversed().sort((a, b) => a.timestamp - b.timestamp));
+        setError('');
+      } catch (e) {
+        if (!quiet) setError(reason(e, t('loadFailed')));
+      }
+    },
+    [platform, botId, peer.id, peer.type, t],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
-  usePoll(load, 5_000);
+  usePoll(load, POLL_MS);
+
+  const count = messages?.length ?? 0;
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [count]);
 
   const setPaused = async (paused: boolean) => {
     setPausing(true);
-    const data = await sendJson<{ pausedUntil: number | null }>(
-      '/api/chat/pause',
-      'PUT',
-      { bot_id: botId, peer_id: peer.id, peer_type: peer.type, paused },
-      t('pauseFailed'),
-    );
-    if (data) setPausedUntil(data.pausedUntil);
+    const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type, paused };
+    const data = await sendJson<{ pausedUntil: number | null }>('/api/chat/pause', 'PUT', body, t('pauseFailed'));
+    if (data) {
+      setPausedUntil(data.pausedUntil);
+      onChanged();
+    }
     setPausing(false);
   };
-
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'nearest' });
-  }, [messages.length]);
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
     setSending(true);
     setError('');
-    try {
-      const res = await fetch('/api/chat/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platform, bot_id: botId, text, peer_id: peer.id, peer_type: peer.type }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok) {
-        setMessages((prev) => [...prev, data.message]);
-        setPausedUntil(data.pausedUntil);
-        setText('');
-      } else {
-        setError(errorText(data, t('sendFailed')));
-      }
-    } catch {
-      setError(t('sendFailed'));
-    } finally {
-      setSending(false);
+    const res = await fetch('/api/chat/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform, bot_id: botId, text, peer_id: peer.id, peer_type: peer.type }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (res?.ok) {
+      setMessages((prev) => [...(prev ?? []), data.message]);
+      setPausedUntil(data.pausedUntil);
+      setText('');
+      onChanged();
+    } else {
+      setError(errorText(data, t('sendFailed')));
     }
+    setSending(false);
   };
 
+  const mine = pausedUntil !== null;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <Button type="button" variant="ghost" size="icon" className="md:hidden" aria-label={t('backToList')} onClick={onBack}>
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
+        <Button type="button" variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{peer.name}</span>
-        <Button type="button" variant="ghost" size="icon" disabled={loading} aria-label={t('refresh')} title={t('refresh')} onClick={() => void load()}>
-          <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        {messages.length === 0 && !loading ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p>
-        ) : null}
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={cn(
-              'w-fit max-w-[85%] rounded-xl px-3 py-2 sm:max-w-[70%]',
-              m.role === 'bot' ? 'ml-auto bg-primary-soft' : 'bg-muted',
-            )}
-          >
-            <p className="whitespace-pre-wrap break-words text-sm">{m.text}</p>
-            <p className="mt-1 text-[11px] opacity-70">
-              <LocalTime value={m.timestamp} />
-            </p>
-          </div>
-        ))}
-        <div ref={bottom} />
-      </div>
-      <div className="space-y-2 border-t border-border p-3">
-        <ErrorLine text={error} />
-        {canSend ? (
-          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>
-              {pausedUntil === null
-                ? t(peer.type === 'contact' ? 'autoOnContact' : 'autoOn')
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{peer.name}</span>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground max-sm:w-full max-sm:justify-between">
+          <span className="flex items-center gap-1.5">
+            {mine || botPaused ? <Hand className="size-3.5 text-warning" aria-hidden /> : <Sparkles className="size-3.5 text-brand" aria-hidden />}
+            {botPaused
+              ? t('botPaused')
+              : !mine
+                ? t('autoOn')
                 : pausedUntil >= PAUSE_FOREVER
                   ? t('autoOff')
-                  : t.rich('autoOffUntil', { time: () => <LocalTime value={pausedUntil} /> })}
+                  : t.rich('autoOffUntil', { time: () => <ShortTime value={pausedUntil} /> })}
+          </span>
+          {canSend && !botPaused ? (
+            <span className="flex gap-1.5">
+              {mine && pausedUntil < PAUSE_FOREVER ? (
+                <Button type="button" variant="ghost" size="sm" disabled={pausing} onClick={() => void setPaused(true)}>
+                  {t('keep')}
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" disabled={pausing} onClick={() => void setPaused(!mine)}>
+                {t(mine ? 'resume' : 'takeOver')}
+              </Button>
             </span>
-            <Button type="button" variant="outline" size="sm" disabled={pausing} onClick={() => void setPaused(pausedUntil === null)}>
-              {t(pausedUntil === null ? 'pause' : 'resume')}
-            </Button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
+      </div>
+      <div ref={list} className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-muted p-4">
+        {messages === null && !error ? <LoadingBlock label={t('loading')} lines={4} /> : null}
+        {messages?.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p> : null}
+        {messages?.map((m) => {
+          const theirs = m.role !== 'bot';
+          const owner = !theirs && m.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE);
+          return (
+            <div key={m.id} className={cn('flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]', !theirs && 'ml-auto items-end')}>
+              <p
+                className={cn(
+                  'w-fit whitespace-pre-wrap break-words rounded-xl border px-3 py-2 text-sm',
+                  theirs ? 'border-border bg-card' : owner ? 'border-transparent bg-primary text-primary-foreground' : 'border-primary-line bg-primary-soft',
+                )}
+              >
+                {m.text}
+              </p>
+              <p className="text-[11px] tabular-nums text-muted-foreground">
+                {theirs ? null : `${t(owner ? 'byOwner' : 'byBot')} · `}
+                <LocalTime value={m.timestamp} />
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <div className="space-y-2 border-t border-border p-3">
+        {error ? <ErrorAlert error={error} /> : null}
         {canSend ? (
-          <form onSubmit={send} className="flex gap-2">
-            <Input
-              value={text}
-              aria-label={t('inputPlaceholder')}
-              placeholder={t('inputPlaceholder')}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <Button type="submit" disabled={sending || !text.trim()}>
-              {sending ? <Loader2 className="size-4 animate-spin" aria-label={t('sending')} /> : t('send')}
-            </Button>
-          </form>
+          <>
+            <form onSubmit={send} className="flex gap-2">
+              <Input
+                value={text}
+                aria-label={t('inputPlaceholder')}
+                placeholder={t('inputPlaceholder')}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <Button type="submit" disabled={sending || !text.trim()}>
+                {sending ? <Loader2 className="animate-spin" aria-hidden /> : <SendHorizontal aria-hidden />}
+                {t('send')}
+              </Button>
+            </form>
+            {!mine && !botPaused && peer.type === 'contact' ? <p className="text-xs text-muted-foreground">{t('pauseHint')}</p> : null}
+          </>
         ) : null}
       </div>
     </div>
   );
 }
 
-/** 看聊天记录，也可以自己接手回复 */
-export function ChatPanel({ platform, botId, canSend }: { platform: string; botId: string; canSend: boolean }) {
-  const t = useTranslations('BotHomeClient');
-  const [peers, setPeers] = useState<Peer[] | null>(null);
+/** 会话：左边是谁说了什么、谁在等，右边看完整对话，也可以自己回 */
+export function ChatPanel({
+  platform,
+  botId,
+  botPaused,
+  canSend,
+  selected,
+  onSelect,
+}: {
+  platform: string;
+  botId: string;
+  botPaused: boolean;
+  canSend: boolean;
+  /** 打开的会话，写成 contact:编号 */
+  selected: string | null;
+  onSelect: (key: string | null) => void;
+}) {
+  const t = useTranslations('ChatPanel');
+  const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<Peer | null>(null);
-  const query = new URLSearchParams({ platform, bot_id: botId }).toString();
+  const [search, setSearch] = useState('');
+  const [show, setShow] = useState<'all' | 'waiting'>('all');
 
-  const loadPeers = useCallback(
+  const load = useCallback(
     async (quiet = false) => {
       try {
-        const [c, g] = await Promise.all([
-          getJson<{ contacts: { id: string; name: string }[] }>(`/api/chat/contacts?${query}`, t('loadFailed')),
-          getJson<{ groups: { id: string; name: string }[] }>(`/api/chat/groups?${query}`, t('loadFailed')),
-        ]);
-        setPeers([
-          ...(g.groups ?? []).map(({ id, name }): Peer => ({ type: 'group', id, name })),
-          ...(c.contacts ?? []).map(({ id, name }): Peer => ({ type: 'contact', id, name })),
-        ]);
+        const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
+        setThreads(data.threads);
+        setError('');
       } catch (e) {
         if (!quiet) setError(reason(e, t('loadFailed')));
       }
     },
-    [query, t],
+    [botId, t],
   );
-
   useEffect(() => {
-    void loadPeers();
-  }, [loadPeers]);
-  usePoll(loadPeers, 20_000);
+    void load();
+  }, [load]);
+  usePoll(load, POLL_MS);
+
+  const waiting = threads?.filter((x) => x.waiting).length ?? 0;
+  const words = search.trim().toLowerCase();
+  const list = threads?.filter(
+    (x) => (show === 'all' || x.waiting || keyOf(x) === selected) && (!words || `${x.name}\n${x.last.text}`.toLowerCase().includes(words)),
+  );
+  // 从记录点进来的会话可能已经不在列表里，用编号当名字
+  const peer = useMemo((): Peer | null => {
+    if (!selected) return null;
+    const found = threads?.find((x) => keyOf(x) === selected);
+    if (found) return found;
+    const at = selected.indexOf(':');
+    const type = selected.slice(0, at);
+    return type === 'group' || type === 'contact' ? { type, id: selected.slice(at + 1), name: selected.slice(at + 1) } : null;
+  }, [selected, threads]);
+
+  if (error && !threads) return <ErrorAlert error={error} onRetry={() => void load()} />;
+  if (threads?.length === 0 && !peer) {
+    return (
+      <Card className="p-5">
+        <EmptyState illustration="messages" title={t('emptyTitle')} description={t('empty')} />
+      </Card>
+    );
+  }
 
   return (
-    <div className="space-y-3">
-      <ErrorLine text={error} />
-      <Card className="grid h-[min(640px,70dvh)] gap-0 overflow-hidden p-0 md:grid-cols-[240px_1fr]">
-        <div className={cn('min-h-0 overflow-y-auto border-border p-2 md:block md:border-r', selected && 'hidden')}>
-          {peers?.length === 0 ? <p className="p-3 text-sm text-muted-foreground">{t('emptyPeers')}</p> : null}
-          {(['group', 'contact'] as const).map((type) => {
-            const list = peers?.filter((p) => p.type === type) ?? [];
-            return list.length === 0 ? null : (
-              <div key={type} className="mb-2">
-                <p className="px-3 py-1.5 text-xs text-muted-foreground">{t(`section.${type}`)}</p>
-                {list.map((p) => (
-                  <Button
-                    key={p.id}
+    <Card className="grid h-[max(28rem,calc(100dvh-14.5rem))] gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className={cn('flex min-h-0 flex-col border-border lg:flex lg:border-r', peer && 'max-lg:hidden')}>
+        <div className="space-y-2 border-b border-border p-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <Segmented
+            label={t('show')}
+            value={show}
+            onChange={setShow}
+            options={[
+              { value: 'all', label: t('all') },
+              { value: 'waiting', label: t('waitingCount', { count: waiting }) },
+            ]}
+          />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {list ? null : <LoadingBlock label={t('loading')} lines={5} />}
+          {list?.length === 0 ? <p className="p-4 text-center text-sm text-muted-foreground">{t(words ? 'noMatch' : 'nobodyWaiting')}</p> : null}
+          <ul className="space-y-0.5">
+            {list?.map((x) => {
+              const key = keyOf(x);
+              const active = key === selected;
+              return (
+                <li key={key}>
+                  <button
                     type="button"
-                    variant="ghost"
-                    className={cn('w-full justify-start', selected?.type === p.type && selected.id === p.id && 'bg-primary-soft text-brand')}
-                    onClick={() => setSelected(p)}
+                    aria-current={active || undefined}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-xl border border-transparent px-2.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring',
+                      active ? 'border-primary-line bg-primary-soft' : 'hover:bg-muted',
+                    )}
+                    onClick={() => onSelect(key)}
                   >
-                    <span className="truncate">{p.name}</span>
-                  </Button>
-                ))}
-              </div>
-            );
-          })}
+                    <PeerAvatar peer={x} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-sm font-medium">{x.name}</span>
+                        <ShortTime value={x.last.at} className="shrink-0 text-[11px] tabular-nums text-muted-foreground" />
+                      </span>
+                      <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                        <span className="min-w-0 flex-1 truncate">
+                          {x.last.from === 'them' ? null : `${t(x.last.from === 'owner' ? 'byOwner' : 'byBot')}：`}
+                          {x.last.text}
+                        </span>
+                        {x.waiting ? (
+                          <span className="shrink-0 rounded-full bg-warning-soft px-2 text-[11px] font-medium leading-5 text-warning">{t('waiting')}</span>
+                        ) : x.pausedUntil ? (
+                          <Hand className="size-3.5 shrink-0 text-warning" aria-label={t('autoOff')} />
+                        ) : null}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-        <div className={cn('min-h-0 min-w-0 md:block', !selected && 'hidden')}>
-          {selected ? (
-            <Conversation
-              key={`${selected.type}-${selected.id}`}
-              platform={platform}
-              botId={botId}
-              peer={selected}
-              canSend={canSend}
-              onBack={() => setSelected(null)}
-            />
-          ) : (
-            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{t('selectPeer')}</p>
-          )}
-        </div>
-      </Card>
-    </div>
+      </div>
+      <div className={cn('min-h-0 min-w-0', !peer && 'max-lg:hidden')}>
+        {peer ? (
+          <Conversation
+            key={keyOf(peer)}
+            platform={platform}
+            botId={botId}
+            peer={peer}
+            botPaused={botPaused}
+            canSend={canSend}
+            onBack={() => onSelect(null)}
+            onChanged={() => void load(true)}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center bg-muted p-6">
+            <EmptyState icon={MessagesSquare} title={t('selectPeer')} />
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

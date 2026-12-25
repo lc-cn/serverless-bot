@@ -1,6 +1,7 @@
 import { BotNotFound } from '@/components/bot/bot-not-found';
 import { CanvasEditor } from '@/components/canvas/canvas-editor';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { isBotPaused } from '@/lib/bots/bot-settings';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { getCanvas } from '@/lib/canvas/store';
 import { hasAnyPermission } from '@/lib/persistence';
@@ -31,7 +32,7 @@ export default async function FlowPage({ params, searchParams }: FlowPageProps) 
   return (
     <CanvasEditor
       key={id}
-      bot={{ id: bot.id, platform }}
+      bot={{ id: bot.id, platform, paused: !bot.enabled || (await isBotPaused(bot.id)) }}
       saved={canvas ? { id: canvas.id, name: canvas.name, enabled: canvas.enabled, graph: canvas.graph } : undefined}
       use={(await searchParams).use}
       options={await getReplyOptions(user)}

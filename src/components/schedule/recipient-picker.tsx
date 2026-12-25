@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
@@ -26,6 +28,7 @@ export function RecipientPicker({
   const t = useTranslations('RecipientPicker');
   const [peers, setPeers] = useState<Recipient[] | null>(null);
   const [manual, setManual] = useState(false);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     let stale = false;
@@ -45,17 +48,17 @@ export function RecipientPicker({
     return () => {
       stale = true;
     };
-  }, [bot.id, bot.platform]);
+  }, [bot.id, bot.platform, round]);
 
   // 之前选的人可能已经不在列表里
   const options = peers && value.id && !peers.some((p) => keyOf(p) === keyOf(value)) ? [value, ...peers] : (peers ?? []);
-  const byHand = manual || peers?.length === 0;
+  const none = peers?.length === 0;
   return (
     <div className="space-y-2">
       <Label htmlFor="recipient">{t('label')}</Label>
       {peers === null || peers.length > 0 ? (
         <Select
-          value={byHand ? MANUAL : value.id ? keyOf(value) : ''}
+          value={manual ? MANUAL : value.id ? keyOf(value) : ''}
           disabled={peers === null}
           onValueChange={(key) => {
             setManual(key === MANUAL);
@@ -76,9 +79,23 @@ export function RecipientPicker({
           </SelectContent>
         </Select>
       ) : null}
-      {byHand ? (
+      {none && !manual ? (
+        <div className="space-y-3 rounded-xl border border-border bg-sunken p-4 text-sm">
+          <p>{t('emptyHint')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setRound(round + 1)}>
+              <RefreshCw aria-hidden />
+              {t('refresh')}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setManual(true)}>
+              {t('manual')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {manual ? (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{t(peers?.length ? 'manualHint' : 'emptyHint')}</p>
+          <p className="text-sm text-muted-foreground">{t('manualHint')}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
               label={t('type')}
@@ -87,7 +104,7 @@ export function RecipientPicker({
               options={(['private', 'group'] as const).map((type) => ({ value: type, label: t(type) }))}
             />
             <Input
-              id={peers?.length ? 'recipient-id' : 'recipient'}
+              id={none ? 'recipient' : 'recipient-id'}
               className="min-w-0 flex-1 basis-40"
               aria-label={t('id')}
               placeholder={t('id')}

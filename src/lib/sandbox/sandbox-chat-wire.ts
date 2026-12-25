@@ -43,7 +43,7 @@ export type SandboxSseFlowResultWire = {
 };
 
 export type ParsedSandboxChatRequest =
-  | { ok: true; content: string; clientRequestId?: string; botId?: string }
+  | { ok: true; content: string; clientRequestId?: string; botId?: string; inGroup?: boolean }
   | { ok: false; code: string };
 
 /**
@@ -87,6 +87,7 @@ export function parseSandboxPOSTBody(body: unknown): ParsedSandboxChatRequest {
 
   let clientRequestId: string | undefined;
   let botId: string | undefined;
+  let inGroup = false;
   const meta = o.meta;
   if (meta !== undefined) {
     if (typeof meta !== 'object' || meta === null) {
@@ -102,9 +103,10 @@ export function parseSandboxPOSTBody(body: unknown): ParsedSandboxChatRequest {
       return { ok: false, code: 'INVALID_META_BOT_ID' };
     }
     botId = (bot as string | undefined) || undefined;
+    inGroup = (meta as Record<string, unknown>).inGroup === true;
   }
 
-  return { ok: true, content, clientRequestId, botId };
+  return { ok: true, content, clientRequestId, botId, inGroup };
 }
 
 export function encodeSandboxSseMessage(

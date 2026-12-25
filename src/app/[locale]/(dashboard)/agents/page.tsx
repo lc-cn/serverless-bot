@@ -40,7 +40,7 @@ export default function AgentsPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-2xl font-bold mb-6">{ta('title')}</h1>
+        <h1 className="text-[22px] font-semibold mb-6">{ta('title')}</h1>
         <p className="text-muted-foreground">{t('loading')}</p>
       </div>
     );
@@ -50,7 +50,7 @@ export default function AgentsPage() {
     <div>
       <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">{ta('title')}</h1>
+          <h1 className="text-[22px] font-semibold">{ta('title')}</h1>
           <p className="text-muted-foreground mt-1">{ta('description')}</p>
         </div>
         <Link href="/agents/new">

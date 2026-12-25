@@ -71,7 +71,7 @@ export class TelegramAdapter extends Adapter {
         },
         {
           name: 'secret',
-          label: 'Webhook Secret',
+          label: '消息校验码（一般不用改）',
           type: 'password',
           required: false,
           placeholder: '可不填，系统会自动生成',

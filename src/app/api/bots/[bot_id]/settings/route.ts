@@ -17,7 +17,9 @@ export async function PUT(request: NextRequest, { params }: Route) {
   if (error) return error;
   const parsed = BotSettingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
-  await saveBotSettings(bot!.id, parsed.data);
+  // 暂停和恢复走 auto-reply 接口，这张表单里不改
+  const settings = { ...parsed.data, paused: (await getBotSettings(bot!.id)).paused };
+  await saveBotSettings(bot!.id, settings);
   await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'bot.update',
@@ -26,5 +28,5 @@ export async function PUT(request: NextRequest, { params }: Route) {
     payload: { source: 'bot-settings' },
     request,
   });
-  return NextResponse.json({ settings: parsed.data });
+  return NextResponse.json({ settings });
 }

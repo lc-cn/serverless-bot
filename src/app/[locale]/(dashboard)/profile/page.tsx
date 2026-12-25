@@ -1,9 +1,11 @@
+import { SYSTEM_ROLES } from '@/types/auth';
 import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
 import { PlanCard } from '@/components/billing/plan-card';
 import { DeleteAccount } from '@/components/auth/delete-account';
+import { PageHeader } from '@/components/ui/page';
 import { ProfileClient } from '@/components/auth/profile-client';
 import { listCredentialsForUser } from '@/lib/webauthn/repo';
 
@@ -32,7 +34,9 @@ export default async function ProfilePage() {
     email: user.email,
     image: user.image,
     roleIds: user.roleIds,
+    // 普通用户不需要知道自己是什么角色
     roles: user.roleIds
+      .filter((rid) => rid !== SYSTEM_ROLES.MEMBER.id)
       .map((rid) => roles.find((r) => r.id === rid)?.name)
       .filter((name): name is string => !!name),
     linked,
@@ -45,17 +49,14 @@ export default async function ProfilePage() {
   }));
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <p className="text-muted-foreground">{t('description')}</p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <PageHeader title={t('title')} description={t('description')} />
 
+      <ProfileClient user={userData} passkeys={passkeys} />
       {/* 购买页地址来自 AccessHub，不等它返回就先显示其他内容 */}
       <Suspense>
         <PlanCard userId={userId} linked={linked.includes('profilehub')} />
       </Suspense>
-      <ProfileClient user={userData} passkeys={passkeys} />
       <DeleteAccount name={user.name} hasPassword={hasPassword} />
     </div>
   );

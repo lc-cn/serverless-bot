@@ -10,9 +10,12 @@ export type RunLogEntry = {
   type: string;
   timestamp: number;
   sender?: string;
+  senderName?: string;
+  /** 在哪个会话里 */
+  peer?: { type: 'group' | 'contact'; id: string };
   text?: string;
-  /** 没有交给流程：正在人工接手，发送欢迎语，或对方的 AI 次数用完 */
-  handledBy?: 'paused' | 'welcome' | 'limited';
+  /** 没有交给流程：主人暂停了自动回复，正在人工接手，发送欢迎语，或对方的 AI 次数用完 */
+  handledBy?: 'off' | 'paused' | 'welcome' | 'limited';
   /** 只列匹配到的流程；为空表示没有流程处理这条消息 */
   runs: { flowId: string; name: string | null; error?: string; duration: number }[];
 };
@@ -43,6 +46,12 @@ export async function getRunLog(
           type: entry.type,
           timestamp: entry.timestamp,
           sender: entry.sender?.userId,
+          senderName: entry.sender?.name || undefined,
+          peer: entry.groupId
+            ? { type: 'group' as const, id: String(entry.groupId) }
+            : entry.sender?.userId
+              ? { type: 'contact' as const, id: entry.sender.userId }
+              : undefined,
           text: summary?.text,
           handledBy: summary?.handledBy,
           runs: (summary?.flowResults ?? [])

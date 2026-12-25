@@ -56,7 +56,7 @@ export default function StepPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">{t('pageTitle')}</h1>
+        <h1 className="text-[22px] font-semibold">{t('pageTitle')}</h1>
         <p className="text-muted-foreground mt-1">{t('pageSubtitle')}</p>
       </div>
 

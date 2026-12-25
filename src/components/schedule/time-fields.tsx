@@ -7,6 +7,24 @@ import { REPEATS, toCron, type Repeat, type ScheduleTime } from '@/lib/shared/sc
 
 const CUSTOM = 'custom';
 
+/** 系统的时间框会按浏览器语言显示成上午、下午，这里固定用 24 小时 */
+function TimePart({ label, count, value, onChange }: { label: string; count: number; value: string; onChange: (value: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className="w-20 tabular-nums" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-72">
+        {Array.from({ length: count }, (_, i) => String(i).padStart(2, '0')).map((part) => (
+          <SelectItem key={part} value={part}>
+            {part}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /** 每隔多久、几点；custom 不传时没有“自定义” */
 export function TimeFields({
   at,
@@ -18,6 +36,7 @@ export function TimeFields({
   custom?: { on: boolean; cron: string; setOn: (on: boolean) => void; setCron: (cron: string) => void };
 }) {
   const t = useTranslations('Dashboard.schedule');
+  const [hour, minute] = at.time.split(':');
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -73,14 +92,15 @@ export function TimeFields({
                 </SelectContent>
               </Select>
             ) : null}
-            <Input
-              type="time"
-              required
-              className="w-32"
-              aria-label={t('time')}
-              value={at.time}
-              onChange={(e) => e.target.value && onChange({ ...at, time: e.target.value })}
-            />
+            <span className="flex items-center gap-1.5" role="group" aria-label={t('time')}>
+              {at.repeat === 'hourly' ? null : (
+                <>
+                  <TimePart label={t('hour')} count={24} value={hour} onChange={(h) => onChange({ ...at, time: `${h}:${minute}` })} />
+                  <span aria-hidden>:</span>
+                </>
+              )}
+              <TimePart label={t('minute')} count={60} value={minute} onChange={(m) => onChange({ ...at, time: `${hour}:${m}` })} />
+            </span>
           </>
         )}
       </div>

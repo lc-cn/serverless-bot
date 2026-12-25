@@ -21,6 +21,8 @@ export async function runSandboxChatPipeline(opts: {
   text: string;
   /** 以这个机器人的身份运行，限定了机器人的触发器才会匹配；调用方须先核对归属 */
   botId?: string;
+  /** 当成在群里说的 */
+  inGroup?: boolean;
   /** 若省略则内部生成，便于路由提前下发 start 事件 */
   traceId?: string;
 }): Promise<{
@@ -44,7 +46,8 @@ export async function runSandboxChatPipeline(opts: {
   const bot = new SandboxBot(cfg);
   const event = buildSandboxChatMessageEvent(botId, {
     text: opts.text,
-    subType: 'private',
+    subType: opts.inGroup ? 'group' : 'private',
+    groupId: opts.inGroup ? `try-${opts.userId}` : undefined,
     // 每个用户各用一份聊天记录
     senderUserId: opts.userId,
     senderNickname: '我',

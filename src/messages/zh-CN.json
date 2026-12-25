@@ -239,7 +239,8 @@
     "expandSidebar": "展开侧栏",
     "collapseSidebar": "收起侧栏",
     "goProfile": "个人设置",
-    "userMenu": "账户菜单"
+    "userMenu": "账户菜单",
+    "skip": "跳到主要内容"
   },
   "Sidebar": {
     "brand": "Serverless Bot",
@@ -267,7 +268,8 @@
     "navUsage": "套餐与用量",
     "groupAdmin": "管理",
     "groupDeveloper": "开发者",
-    "developerMode": "开发者模式"
+    "developerMode": "开发者模式",
+    "tagline": "聊天机器人控制台"
   },
   "Breadcrumb": {
     "job": "步骤流水线",
@@ -306,11 +308,11 @@
     "edit": "编辑",
     "detail": "详情",
     "addBot": "添加机器人",
-    "bot": "机器人"
+    "help": "使用帮助"
   },
   "UnauthorizedPage": {
     "title": "权限不足",
-    "description": "您没有权限访问此页面，请联系管理员获取相应权限。",
+    "description": "你没有权限访问此页面，请联系管理员获取相应权限。",
     "backHome": "返回首页"
   },
   "DashboardPage": {
@@ -360,13 +362,16 @@
     "title": "我的机器人",
     "add": "添加机器人",
     "emptyReadOnly": "还没有机器人。你的账号只能查看，需要添加的话请联系管理员。",
-    "replied": "{platform}，近 24 小时自动回复 {count} 条",
-    "state": {
-      "on": "自动回复中",
-      "off": "未开启",
-      "address": "还差一步",
-      "silent": "没设置回复"
-    }
+    "replied": "自动回复",
+    "description": "看看每个机器人有没有在好好回答，谁还在等你。",
+    "week": "近 7 天",
+    "received": "收到消息",
+    "share": "占收到的 {value}",
+    "waiting": "等你回复",
+    "waitingHint": "私聊里还没人回答的",
+    "failed": "回复出错",
+    "waitingTitle": "等你回复",
+    "waitingMore": "还有 {count} 个，在各个机器人的会话里"
   },
   "HomePage": {
     "title": "Serverless Bot",
@@ -412,7 +417,7 @@
       },
       "advanced": {
         "title": "复杂需求也能做",
-        "desc": "定时发送、条件分支、调用你自己的接口，用步骤流水线组合。"
+        "desc": "先判断再回答、定时发送、查你自己的系统，像搭积木一样连起来。"
       }
     },
     "stepsTitle": "三步开始",
@@ -427,7 +432,7 @@
       },
       "try": {
         "title": "试一试",
-        "desc": "先在网页里发消息看效果，满意了再到真实聊天里用。"
+        "desc": "先在网页里假装客户问几句，再到真实聊天里用。"
       }
     },
     "faqTitle": "常见问题",
@@ -504,14 +509,6 @@
     "send": "发送",
     "noBot": "不指定机器人",
     "noMatch": "没有流程匹配这条消息。请检查触发器的关键词，以及它限定的机器人。"
-  },
-  "SignInPage": {
-    "title": "登录",
-    "subtitle": "使用 GitHub 账号登录控制台"
-  },
-  "SignUpPage": {
-    "title": "注册",
-    "subtitle": "填写信息创建账户，完成后将自动登录"
   },
   "AuthSettingsPage": {
     "title": "认证设置",
@@ -707,19 +704,16 @@
     "noPurchaseUrl": "暂时无法打开购买页，请稍后再试或联系管理员。"
   },
   "SignInUpForm": {
-    "chooseMethod": "选择登录方式继续",
     "noAccountPrefix": "没有账号？",
     "noAccountLink": "注册",
     "haveAccountPrefix": "已有账号？",
     "haveAccountLink": "登录",
     "identifierLabel": "邮箱或用户名",
-    "identifierPlaceholder": "you@example.com 或 my_account",
     "passwordLabel": "密码",
-    "passwordSubmit": "使用密码登录",
+    "passwordSubmit": "登录",
     "passkeySubmit": "使用 Passkey 登录",
-    "signUpUsername": "用户名（字母数字下划线）",
+    "signUpUsername": "用户名",
     "signUpEmail": "邮箱",
-    "signUpNameOptional": "显示名（可选）",
     "signUpPassword": "密码（至少 8 位）",
     "signUpSubmit": "注册",
     "noDatabase": "数据库未就绪，请先在安装向导完成配置。",
@@ -738,7 +732,6 @@
     "errPasskeyFailed": "Passkey 登录失败",
     "github": "使用 GitHub 登录",
     "or": "或",
-    "oauthFooterHint": "首次使用上方第三方登录时，若管理员允许，可能自动创建账户。",
     "errGithub": "GitHub 登录失败",
     "google": "使用 Google 登录",
     "errGoogle": "Google 登录失败",
@@ -757,7 +750,17 @@
     "noAdminLink": "创建管理员",
     "errUseProfilehub": "请使用 ProfileHub 注册",
     "profilehubSignUp": "使用 ProfileHub 注册",
-    "profilehubSignUpHint": "账号由 ProfileHub 统一管理。注册后会自动回到这里并登录。"
+    "profilehubSignUpHint": "账号由 ProfileHub 统一管理。注册后会自动回到这里并登录。",
+    "signInTitle": "登录",
+    "signInHint": "让机器人替你回复每一条消息",
+    "signUpTitle": "注册",
+    "signUpHint": "注册后就能接入第一个机器人",
+    "signUpUsernameHint": "用字母、数字或下划线，登录时要用。",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "forgot": "忘记密码？",
+    "forgotHint": "请联系网站管理员帮你重设。",
+    "forgotProfilehub": "用 ProfileHub 注册的，点下面的「使用 ProfileHub 登录」，在那边找回。其他账号请联系网站管理员重设。"
   },
   "LogoutPage": {
     "signingOut": "正在退出登录…"
@@ -1010,22 +1013,19 @@
     },
     "profile": {
       "title": "个人设置",
-      "description": "管理您的账户和安全设置",
+      "description": "你的账号和登录方式。",
       "userNotFound": "用户不存在",
-      "personalInfo": "个人信息",
-      "username": "用户名",
       "loginMethod": "登录方式",
-      "loginCredentialsHint": "管理您的登录凭证",
-      "passkeysTitle": "Passkey",
-      "addPasskey": "添加 Passkey",
-      "noPasskeys": "尚未添加 Passkey",
+      "loginCredentialsHint": "关联后，可以用这些方式登录同一个账号。",
+      "passkeysTitle": "通行密钥",
+      "addPasskey": "添加",
       "linked": "已关联",
-      "notLinked": "未关联",
       "bind": "关联",
       "unlink": "解除关联",
       "bindFailed": "关联失败，请重试",
       "unlinkFailed": "解除关联失败，请重试",
-      "passkeyFailed": "添加 Passkey 失败，请重试"
+      "passkeyFailed": "没有添加成功，请重试",
+      "passkeysHint": "用指纹、面容或设备密码登录，不用输密码。"
     },
     "triggerHub": {
       "title": "触发器管理",
@@ -1275,18 +1275,13 @@
       "configUnreadable": "加密密钥已更换，之前保存的内容读不出来，请重新填写。",
       "unownedTitle": "这个机器人没有归属",
       "unownedHint": "认领后归你所有，你设置的回复才会生效。接收地址不变。",
-      "claim": "认领",
-      "save": "保存",
-      "saved": "已保存",
-      "saveFailed": "没有保存成功，请重试"
+      "claim": "认领"
     },
     "schedule": {
       "title": "定时消息",
       "newTask": "新建定时消息",
       "editTask": "修改定时消息",
-      "empty": "还没有定时消息。例如每天早上 9 点给群里发一句提醒。",
-      "needBot": "先添加一个机器人，再来设置定时消息。",
-      "needBotOn": "没有开启的机器人。先在机器人页面点「开始自动回复」。",
+      "needBot": "先添加一个机器人，再来设置定时消息",
       "bot": "用哪个机器人",
       "limit": {
         "qq": "QQ 限制机器人主动发消息，超过平台给的次数会发不出去。",
@@ -1310,9 +1305,8 @@
       "time": "几点",
       "cron": "Cron 表达式",
       "cronHint": "依次是：分 时 日 月 周。例如 30 8 * * * 表示每天 8:30。",
-      "hourlyHint": "每小时只看分钟，例如 09:30 表示每个小时的 30 分。",
+      "hourlyHint": "每个小时到这一分钟就发。",
       "shortMonthHint": "没有这一天的月份不会发。",
-      "zone": "时区：{zone}",
       "timezone": "时区",
       "needRecipient": "请选择发给谁",
       "jobNote": "这一条执行的是你自己写的流程「{name}」，这里可以改时间和机器人。",
@@ -1325,7 +1319,6 @@
       },
       "runsJob": "执行流程「{name}」",
       "fromTo": "{bot} 发给 {to}",
-      "lastRun": "上次 <datetime></datetime>",
       "enable": "启用",
       "deleteTitle": "删除定时消息",
       "runs": "最近发送",
@@ -1343,8 +1336,30 @@
         "5": "周五",
         "6": "周六"
       },
-      "openBots": "去我的机器人",
-      "addBot": "添加机器人"
+      "addBot": "添加机器人",
+      "description": "到点自动把消息发给人或群。",
+      "emptyTitle": "还没有定时消息，从一个例子开始",
+      "emptyHint": "时间和内容都可以改。",
+      "examples": {
+        "report": {
+          "title": "工作日 17:30 提醒交日报",
+          "text": "下班前别忘了交日报。"
+        },
+        "activity": {
+          "title": "每周五 20:00 通知活动",
+          "text": "明天早上 7 点公园南门集合，记得带水。"
+        },
+        "bill": {
+          "title": "每月 1 号 09:00 提醒缴费",
+          "text": "新的一个月开始了，请在 5 号前完成缴费。"
+        }
+      },
+      "hour": "时",
+      "minute": "分",
+      "beijing": "北京时间",
+      "utc": "协调世界时（UTC）",
+      "nextRun": "下次 <datetime></datetime>",
+      "off": "已停用"
     }
   },
   "FlowTemplateHint": {
@@ -1482,93 +1497,74 @@
     "platformSays": "Telegram 返回：{detail}",
     "pending": "还有 {count} 条消息等待送达",
     "state": {
-      "not_connected": "未接通",
-      "elsewhere": "接到了别处",
-      "failing": "消息送达出错",
-      "unknown": "状态未知"
+      "not_connected": "现在收不到消息",
+      "elsewhere": "消息发到了别处",
+      "failing": "消息送达出错"
     },
     "hint": {
       "not_connected": "Telegram 还没有把消息发到这里，点「重新接通」即可。",
       "elsewhere": "这个机器人的消息正发往另一个地址。重新接通后，那边将不再收到消息。",
-      "failing": "Telegram 最近一次送达消息失败。可以重新接通，仍然失败时请联系管理员。",
-      "unknown": "没能联系上 Telegram，请稍后再检查。"
+      "failing": "Telegram 最近一次送达消息失败。可以重新接通，仍然失败时请联系管理员。"
     },
     "copyToken": "复制 Token",
     "addressTitle": "还差一步：把地址填到{platform}后台",
-    "addressAuto": "填好并保存后，这条提示会自动消失。"
+    "addressAuto": "填好并保存后，这条提示会自动消失。",
+    "detail": "查看原因"
   },
   "BotHomeClient": {
-    "refresh": "刷新",
-    "loadFailed": "加载失败，请重试",
-    "sendFailed": "发送失败，请重试",
-    "backToList": "返回会话列表",
-    "noMessages": "暂无消息",
-    "inputPlaceholder": "输入要发送的消息",
-    "sending": "发送中",
-    "send": "发送",
-    "emptyPeers": "有人给机器人发消息后，会话会出现在这里。",
-    "section": {
-      "group": "群聊",
-      "contact": "私聊"
-    },
-    "selectPeer": "选择一个会话查看消息",
-    "pauseFailed": "没有设置成功，请重试",
-    "autoOn": "自动回复开着。",
-    "autoOnContact": "自动回复开着。你在这里回复后，会自动暂停 1 小时。",
-    "autoOff": "自动回复已暂停，由你来回复。",
-    "autoOffUntil": "自动回复已暂停，<time></time> 恢复。",
-    "pause": "暂停自动回复",
-    "resume": "恢复自动回复",
-    "state": {
-      "on": "自动回复中",
-      "off": "未开启",
-      "address": "还差一步"
-    },
-    "start": "开始自动回复",
-    "stop": "暂停",
-    "switchFailed": "没有设置成功，请重试",
+    "noMessages": "收不到消息",
     "tab": {
       "reply": "回复",
       "chat": "会话",
       "log": "记录",
       "settings": "设置"
     },
-    "logHint": "最近 50 条收到的消息，以及机器人有没有回复。"
+    "failing": "刚才有消息没有回成功"
   },
   "RunLog": {
     "empty": "还没有收到消息。",
-    "type": {
-      "message": "消息",
-      "request": "请求",
-      "notice": "通知"
-    },
-    "from": "来自 {id}",
-    "noMatch": "没有回复：没有匹配的设置",
-    "done": "已处理",
-    "failed": "出错",
-    "deletedFlow": "已删除的回复",
-    "seconds": "{value} 秒",
-    "paused": "人工接手中，没有自动回复",
-    "welcome": "已发送欢迎语",
     "welcomeName": "欢迎语",
-    "limited": "对方今天的 AI 次数已用完"
+    "limited": "对方今天的 AI 次数已用完",
+    "title": "最近的消息",
+    "hint": "点开可以看完整对话。",
+    "show": "显示",
+    "shows": {
+      "all": "全部",
+      "unanswered": "没有回复",
+      "failed": "出错"
+    },
+    "loadFailed": "加载失败，请重试",
+    "loading": "加载中",
+    "emptyShow": {
+      "unanswered": "最近的消息都处理了",
+      "failed": "最近没有出错"
+    },
+    "notice": "通知",
+    "someone": "有人",
+    "usual": "平时的回答",
+    "repliedBy": "已回复，来自「{name}」",
+    "openChat": "看完整对话",
+    "outcome": {
+      "replied": "已回复",
+      "failed": "没有回成功",
+      "unanswered": "没有回复，没有合适的设置",
+      "manual": "没有自动回复，留给你来回"
+    }
   },
   "FailureNotice": {
-    "title": "最近有消息没有处理成功",
-    "titleBot": "「{name}」最近有消息没有处理成功",
-    "open": "查看机器人",
     "hint": {
       "key": "模型服务拒绝了密钥，请检查 API 密钥是否正确、有没有过期。",
       "quota": "模型账号的额度用完了，或者请求太频繁。请到模型厂商那里查看余额和限制。",
       "model": "模型服务找不到这个模型，请检查模型名称和接口地址。",
-      "busy": "模型服务暂时出了问题，一般过一会儿会恢复。"
-    }
+      "busy": "模型服务暂时出了问题，一般过一会儿会恢复。",
+      "other": "处理这条消息时出了错。"
+    },
+    "raw": "查看原始信息"
   },
   "BotSettings": {
     "loadFailed": "设置加载失败，请刷新重试",
     "saveFailed": "没有保存成功，请重试",
     "saved": "已保存",
-    "save": "保存",
     "welcome": {
       "label": "欢迎语",
       "placeholder": "例如：你好，我是小助手，可以直接问我产品和价格。",
@@ -1580,8 +1576,8 @@
       "hint": "AI 出错或额度用完时发给对方。留空则不回复。"
     },
     "groupMentionOnly": {
-      "label": "群里只在被 @ 或被回复时响应",
-      "hint": "关闭后，机器人会处理它能看到的每条群消息。"
+      "label": "群里不插话",
+      "hint": "没有 @ 它、也不是回复它的消息，只有说到你设置的词才会回。"
     },
     "alertEmail": {
       "label": "出错时发邮件提醒我",
@@ -1596,7 +1592,16 @@
       "label": "次数用完时的回复",
       "placeholder": "例如：今天的提问次数用完了，明天再来吧。",
       "hint": "留空则不回复。"
-    }
+    },
+    "loading": "加载中",
+    "group": {
+      "texts": "固定的话",
+      "textsHint": "这几种时候，机器人直接说这些。",
+      "limits": "AI 用量",
+      "limitsHint": "控制花费，防止有人刷。",
+      "alerts": "提醒"
+    },
+    "mailNotReady": "管理员还没有配置发信邮箱，暂时发不了邮件。出错时会在“我的机器人”里提示。"
   },
   "Knowledge": {
     "hint": "放进产品介绍、价格、常见问题等内容，这个机器人用 AI 回答时会从中查找。",
@@ -1606,8 +1611,8 @@
     "deleteFailed": "没有删除成功，请重试",
     "saved": "已保存",
     "deleted": "已删除",
-    "name": "名称",
-    "namePlaceholder": "例如：常见问题",
+    "name": "名称（可不填）",
+    "namePlaceholder": "不填就用第一行",
     "content": "内容",
     "contentPlaceholder": "问：多久发货？\n答：付款后 24 小时内发货。",
     "contentHint": "每个问题或主题之间空一行，更容易找准。",
@@ -1647,18 +1652,21 @@
     "hint": "不含“试一试”里的消息。",
     "range": "近 {days} 天",
     "loadFailed": "统计加载失败，请刷新重试",
-    "empty": "这段时间没有收到消息。",
     "received": "收到的消息",
-    "chatters": "聊天人数",
-    "newChatters": "其中新增 {count}",
     "replied": "自动回复",
     "share": "占收到的 {value}",
-    "ai": "AI 回答",
+    "ai": "AI 回答了 {count} 次",
     "failed": "出错",
     "daily": "每天收到的消息",
     "peak": "最多一天 {value} 条",
     "dayDetail": "{date}：收到 {received} 条，自动回复 {replied} 条",
-    "date": "日期"
+    "date": "日期",
+    "rangeLabel": "时间范围",
+    "loading": "加载中",
+    "fromPeople": "来自 {count} 个人",
+    "unanswered": "没有自动回复",
+    "unansweredHint": "没设置，或留给你回",
+    "failedHint": "点下面的「出错」看原因"
   },
   "DeleteAccount": {
     "title": "注销账号",
@@ -1706,7 +1714,7 @@
   },
   "UserBilling": {
     "title": "套餐与用量",
-    "description": "查看套餐的上限、本月的内置 AI 用量和最近的 AI 调用。",
+    "description": "看看还能建多少、AI 用了多少。",
     "loadFailed": "读取失败，请刷新页面重试。",
     "unlimited": "不限",
     "viewPlans": "查看套餐",
@@ -1719,33 +1727,25 @@
     "bots": "机器人",
     "flows": "回复规则和流程",
     "scheduledTasks": "定时消息",
-    "aiPerMinute": "每分钟 AI 请求",
     "linkFirst": "购买前请先在<link>个人设置</link>绑定 ProfileHub 账号，付款后会自动到账。",
     "aiTitle": "内置 AI 用量（{month}）",
     "aiDesc": "使用自己的模型不占用这个额度。每月 1 日 08:00（北京时间）重新计算。",
-    "aiOff": "平台没有启用内置 AI，你可以使用自己的模型。",
-    "aiNotIncluded": "当前套餐不包含内置 AI，你可以使用自己的模型。",
     "used": "本月已用",
     "usedCost": "折合费用",
-    "requests": "请求次数",
-    "inputTokens": "输入 token",
-    "outputTokens": "输出 token",
-    "modelsTitle": "可以使用的内置模型",
-    "modelsDesc": "添加 AI 自动回复或新建 Agent 时直接选择，不用填写密钥。",
+    "requests": "AI 回答次数",
     "ledgerTitle": "最近的 AI 调用",
-    "ledgerDesc": "最近 30 次，包括内置 AI 和你自己的模型。明细保留 90 天。",
-    "ledgerEmpty": "还没有 AI 调用",
-    "time": "时间",
-    "model": "模型",
-    "source": "来源",
-    "tokens": "token（输入 / 输出）",
-    "latency": "用时",
-    "status": "结果",
-    "seconds": "{value} 秒",
+    "ledgerDesc": "最近 30 次，包括内置 AI 和你自己的模型。",
+    "ledgerEmpty": "还没有 AI 回答",
     "sourceBuiltIn": "内置",
     "sourceOwn": "自己的",
-    "ok": "成功",
-    "failed": "失败"
+    "failed": "失败",
+    "loading": "加载中",
+    "limits": "数量上限",
+    "ofLimit": "最多 {max} 个",
+    "thisMonth": "本月内置 AI",
+    "modelsAre": "可以用的模型：{names}",
+    "tokensOf": "输入 {input} · 输出 {output} token",
+    "ledgerEmptyHint": "机器人用 AI 回答后，这里会列出每次用了多少 token。"
   },
   "Pricing": {
     "title": "套餐",
@@ -1834,13 +1834,13 @@
     }
   },
   "AddBot": {
-    "title": "接入哪个平台的机器人？",
-    "platform": "平台",
+    "title": "添加机器人",
+    "platform": "机器人在哪个平台？",
     "how": {
-      "telegram": "在 Telegram 里找 @BotFather，发送 /newbot，把它给你的 Token 粘贴到下面。",
-      "wechat_mp": "登录公众平台，在「开发」里的「基本配置」找到下面两项。",
-      "qq": "登录 QQ 开放平台，打开你的机器人，在「开发设置」里找到下面两项。",
-      "discord": "在 Discord 开发者后台打开你的应用，把下面几项复制过来。",
+      "telegram": "给 @BotFather 发送 /newbot，按提示取名，它会回你一串 Token。已经有机器人的，发送 /token 可以再看一次。",
+      "wechat_mp": "登录后打开「开发」里的「基本配置」，能看到 AppID 和 AppSecret。",
+      "qq": "登录后打开你的机器人，在「开发设置」里能看到 AppID 和 AppSecret。",
+      "discord": "Public Key 在 General Information 页，Token 在 Bot 页。",
       "other": "在平台后台找到下面几项，复制过来。"
     },
     "open": {
@@ -1851,16 +1851,27 @@
     },
     "guide": "看详细步骤",
     "guideTitle": "接入 {platform}",
-    "more": "更多设置（可不填）",
-    "name": "机器人名称",
-    "nameAuto": "不填就用 Telegram 上的名字",
+    "name": "给它起个名字（可不填）",
     "namePlaceholder": "不填就叫「{platform}」",
     "submit": "接入",
     "connecting": "正在接入",
     "failed": "没有接入成功，请重试",
     "skip": "先不接入，进去看看",
     "skipFailed": "没有保存成功，请再试一次",
-    "readOnly": "你的账号只能查看，不能添加机器人。需要的话请联系管理员。"
+    "readOnly": "你的账号只能查看，不能添加机器人。需要的话请联系管理员。",
+    "description": "选平台，粘贴凭据，接入后就能设置它怎么回答。",
+    "get": {
+      "telegram": "在 Telegram 里创建机器人，拿到 Token",
+      "wechat_mp": "在公众平台找到开发者信息",
+      "qq": "在 QQ 开放平台找到开发设置",
+      "discord": "在 Discord 开发者后台打开你的应用"
+    },
+    "pasteToken": "把 Token 粘贴到这里",
+    "paste": "粘贴到这里",
+    "after": {
+      "telegram": "名字会自动取 Telegram 上的。接入后马上可以收到消息。",
+      "other": "接入后还差一步：把我们给的地址填回平台，页面上会一步步带你做。"
+    }
   },
   "DeleteBot": {
     "title": "删除机器人",
@@ -1877,17 +1888,19 @@
     "model": "模型",
     "manage": "管理已保存的模型",
     "ownKey": "用我自己的密钥",
-    "bringKey": "用你自己的密钥时，费用由模型厂商向你收取。",
-    "vendor": "模型厂商",
+    "bringKey": "AI 要接一家模型厂商。到厂商那里拿一个密钥粘贴进来，费用由厂商向你收取。",
+    "vendor": "用哪家的 AI",
     "apiKey": "API 密钥",
     "apiBaseUrl": "接口地址",
     "keyFirst": "填好密钥后，在这里选模型",
     "insecureUrl": "这个地址不是 https 开头，不会自动发送密钥查询，请自己填模型名。",
     "looking": "正在查询可用的模型",
-    "modelName": "模型名称",
+    "modelName": "模型",
     "choose": "选择模型",
     "noModels": "没有可用的模型",
-    "typeModel": "手动填写模型名称"
+    "typeModel": "手动填写模型名称",
+    "getKey": "去拿密钥",
+    "modelHint": "已经选了一个快而便宜的，日常客服够用。"
   },
   "ReplyFields": {
     "text": "回复内容",
@@ -1905,14 +1918,27 @@
   },
   "TryChat": {
     "title": "试一试",
-    "hint": "按私聊来试，不会发到聊天平台",
-    "sample": "你好",
+    "hint": "不会发到聊天平台",
     "failed": "没有收到回复，请重试",
-    "noReply": "机器人没有回复这句话",
+    "noReply": "机器人不会回复这句话",
     "waiting": "等待回复",
-    "message": "输入消息",
+    "message": "说点什么",
     "send": "发送",
-    "saveAndSend": "保存并发送"
+    "messageGroup": "说点什么，写 @ 表示叫它",
+    "where": "在哪里说",
+    "private": "私聊",
+    "group": "群里",
+    "close": "关闭",
+    "intro": "假装你是客户，问它一句",
+    "introEmpty": "先在左边选好怎么回答，再来试",
+    "noReplyGroup": "群里没有 @ 它，也没说到你设置的词，它不会插话",
+    "by": "来自「{name}」",
+    "savesFirst": "发送时会先保存左边的修改",
+    "sample": {
+      "hello": "你好",
+      "hours": "几点营业？",
+      "price": "怎么收费？"
+    }
   },
   "ReplyRules": {
     "quoted": "「{word}」",
@@ -1920,7 +1946,7 @@
     "and": "，再",
     "whenLabel": "对方说到这些词时",
     "wordsPlaceholder": "例如：地址，在哪",
-    "wordsHint": "几个词用逗号隔开，说到任何一个就回复。",
+    "wordsHint": "几个词用逗号隔开，说到任何一个就算。把同一个意思的不同说法都写上，例如：地址，在哪，怎么走。",
     "wordsOptionalHint": "不填就是在这里的所有消息；几个词用逗号隔开，说到任何一个就回复。",
     "whereLabel": "在哪里生效",
     "where": {
@@ -1936,9 +1962,6 @@
     "cancel": "取消",
     "save": "保存",
     "saveFailed": "没有保存成功，请重试",
-    "title": "特别的回复",
-    "hint": "说到某些词时，不按平时的方式回答。",
-    "add": "添加",
     "when": "说到{words}",
     "whenAny": "所有消息",
     "replyAi": "AI 回答：{prompt}",
@@ -1946,15 +1969,6 @@
     "replyText": "{text}",
     "noPrompt": "没有写要求",
     "open": "查看",
-    "edit": "编辑",
-    "delete": "删除",
-    "toggle": "启用",
-    "deleteConfirm": "删除后，说到这些词时按平时的方式回答。确定删除吗？",
-    "dialog": {
-      "add": "添加特别的回复",
-      "edit": "修改特别的回复",
-      "delete": "删除特别的回复"
-    },
     "matchesRegex": "符合 {pattern}",
     "says": "说到{words}",
     "askAgent": "交给 AI「{name}」处理",
@@ -1978,15 +1992,21 @@
       "text": "固定内容",
       "none": "不回复"
     },
-    "noneHint": "只在说到下面设置的词时回复。",
     "discordHint": "Discord 只把斜杠命令发给机器人，先<link>创建命令</link>。",
-    "save": "保存",
     "saved": "已保存",
     "saveFailed": "没有保存成功，请重试",
     "loadFailed": "加载失败，请刷新重试",
     "loading": "加载中",
-    "notYet": "保存后才会生效",
-    "takenOver": "流程「{name}」会先处理所有消息，这里的回答现在用不到。"
+    "takenOver": "现在由流程「{name}」处理所有消息。",
+    "hint": "没有遇到下面的特定情况时，就这样回答。",
+    "modeHint": {
+      "ai": "按你写的要求和资料，现场组织语言",
+      "text": "每次都发你写好的话",
+      "none": "只处理下面的特定情况，其他不出声"
+    },
+    "special": "特定情况",
+    "usualUnused": "平时的回答（现在用不到）",
+    "openFlow": "打开流程"
   },
   "RecipientPicker": {
     "label": "发给谁",
@@ -1995,11 +2015,12 @@
     "groupName": "{name}（群）",
     "manual": "手动填写编号",
     "manualHint": "填平台上的用户编号或群编号。",
-    "emptyHint": "还没有人和这个机器人说过话。先给它发一条消息，再回来选；也可以直接填编号。",
+    "emptyHint": "还没有人和这个机器人说过话。请对方先给它发一条消息，或者把它拉进群里发一句，再点刷新。",
     "type": "类型",
     "private": "私聊",
     "group": "群",
-    "id": "编号"
+    "id": "编号",
+    "refresh": "刷新"
   },
   "Canvas": {
     "tag": {
@@ -2132,12 +2153,12 @@
       "canvas": "画布"
     },
     "save": "保存",
-    "saveDraft": "先存着",
+    "saveDraft": "存为草稿",
     "saveAndStart": "保存并开启",
     "saved": "已保存",
     "savedOn": "已保存并开启",
     "savedOff": "已保存，现在是停用的",
-    "savedDraft": "已经存好，填完再开启",
+    "savedDraft": "草稿存好了，填完再开启",
     "saveFailed": "没有保存成功，请重试",
     "unfinished": "还有没填好的步骤，先填完再开启",
     "tooMany": "一个流程最多 {max} 步",
@@ -2232,23 +2253,139 @@
         "example": "早安！今天也是值得认真过的一天。",
         "prompt": "写一段简短的早安问候，每天换个说法，不超过两句话。"
       }
-    }
+    },
+    "needsAi": "需要一个 AI 模型",
+    "savedOnPaused": "已保存。机器人现在暂停着，恢复自动回复后才会执行",
+    "left": "还差 {count} 步没填好",
+    "afterSaving": "改动保存后生效",
+    "pickPlace": "先点一下要接在哪一步后面，或者点图上的加号",
+    "unlink": "断开这条线",
+    "waited": "这里会等 {seconds} 秒",
+    "changeTo": "换成「{name}」"
   },
-  "BotFlows": {
-    "title": "自己搭的流程",
-    "hint": "把判断、回答、通知人、查系统连成一条。",
+  "AutoReplySwitch": {
+    "label": "自动回复",
+    "named": "{name}的自动回复",
+    "failed": "没有设置成功，请重试",
+    "paused": "已暂停。消息照样收下，由你来回复",
+    "resumed": "自动回复已恢复"
+  },
+  "BotCard": {
+    "state": {
+      "on": "自动回复中",
+      "off": "已暂停",
+      "address": "还差一步",
+      "silent": "还没设置回复"
+    },
+    "said": "{name}：{text}",
+    "noChats": "在{platform}里给它发一句话，这里就会出现",
+    "todo": {
+      "address": "把地址填到{platform}后台，它才能收到消息",
+      "silent": "消息已经能收到了，再告诉它怎么回答"
+    },
+    "fix": {
+      "address": "去填地址",
+      "silent": "设置回复"
+    },
+    "received": "收到",
+    "replied": "已回复",
+    "failed": "{count} 次出错",
+    "waiting": "{count} 人在等你",
+    "day": "近 24 小时"
+  },
+  "SpecialCases": {
+    "title": "遇到特定情况",
+    "hint": "说到某些词、有人进群、到了时间，或者需要好几步时。",
     "add": "添加",
-    "library": "看看能做什么",
-    "starts": "{when}：{detail}",
-    "unfinished": "还没有填好，点编辑接着填",
     "edit": "编辑",
     "editNamed": "编辑「{name}」",
     "delete": "删除",
     "deleteNamed": "删除「{name}」",
     "toggle": "开启「{name}」",
-    "saveFailed": "没有保存成功，请重试",
-    "deleteTitle": "删除流程",
-    "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
-    "cancel": "取消"
+    "unfinished": "还差 {count} 处没填，填完才能开启",
+    "starts": "{when}：{detail}",
+    "steps": "{count} 步",
+    "simple": "说到某些词，就回一句话",
+    "simpleHint": "最常用。写上几个词和要回的话就好。",
+    "group": {
+      "answer": "回答客户",
+      "manage": "管群和提醒"
+    },
+    "blank": "都不合适，自己搭",
+    "dialog": {
+      "pick": "想让它做什么？",
+      "add": "说到某些词，就回一句话",
+      "edit": "修改",
+      "delete": "删除"
+    },
+    "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？"
+  },
+  "SaveBar": {
+    "unsaved": "有修改还没保存，保存后才会生效",
+    "discard": "放弃修改",
+    "save": "保存"
+  },
+  "ChatPanel": {
+    "loadFailed": "加载失败，请重试",
+    "sendFailed": "发送失败，请重试",
+    "loading": "加载中",
+    "backToList": "返回会话列表",
+    "noMessages": "暂无消息",
+    "inputPlaceholder": "以机器人的身份回复",
+    "send": "发送",
+    "emptyTitle": "还没有人来聊天",
+    "empty": "有人给机器人发消息后，会话会出现在这里，你可以随时自己接手回复。",
+    "selectPeer": "从左边选一个会话",
+    "pauseFailed": "没有设置成功，请重试",
+    "autoOn": "机器人在回复",
+    "autoOff": "由你来回复，机器人不插话",
+    "autoOffUntil": "由你来回复，<time></time> 后机器人接着回",
+    "botPaused": "自动回复已整体暂停",
+    "keep": "一直由我来",
+    "resume": "交还给机器人",
+    "takeOver": "我来回复",
+    "pauseHint": "你回复后，机器人在这个会话里先停 1 小时，免得两边一起答。",
+    "byOwner": "我",
+    "byBot": "机器人",
+    "search": "搜索名字或内容",
+    "show": "显示",
+    "all": "全部",
+    "waitingCount": "等你回复 {count}",
+    "waiting": "等你回复",
+    "noMatch": "没有找到",
+    "nobodyWaiting": "没有人在等你"
+  },
+  "NotFoundPage": {
+    "title": "找不到这个页面",
+    "description": "地址可能写错了，或者内容已经删掉。",
+    "back": "回到我的机器人"
+  },
+  "PlatformText": {
+    "name": {
+      "wechat_mp": "微信公众号"
+    },
+    "field": {
+      "telegram": {
+        "secret": {
+          "label": "消息校验码（一般不用改）",
+          "placeholder": "可不填，系统会自动生成"
+        }
+      },
+      "wechat_mp": {
+        "token": {
+          "label": "服务器配置 Token",
+          "placeholder": "和公众平台“服务器配置”里填的一致"
+        },
+        "encodingAESKey": {
+          "label": "EncodingAESKey（可选）",
+          "placeholder": "43 位。加解密方式选“明文模式”时留空"
+        }
+      }
+    }
+  },
+  "PageError": {
+    "title": "这一页暂时打不开",
+    "description": "你的内容没有丢。过一会儿再试一次。",
+    "retry": "重试"
   }
 }
