@@ -30,6 +30,7 @@ const PORTALS = {
   telegram: 'https://t.me/BotFather',
   wechat_mp: 'https://mp.weixin.qq.com',
   qq: 'https://q.qq.com',
+  line: 'https://developers.line.biz/console/',
   discord: 'https://discord.com/developers/applications',
 } as const;
 const isPortal = (platform: string): platform is keyof typeof PORTALS => platform in PORTALS;

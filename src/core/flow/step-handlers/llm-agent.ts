@@ -441,6 +441,7 @@ async function runLlmAgent(
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
     const event = context.event as MessageEvent;
     watchesMood = marked && Boolean(config.askOwner) && event.subType === 'private';
+    void context.bot.showTyping(event);
     const { images, earlier, missed, release } = await loadImages(context.bot, event);
     onFinish(release);
     if (images.length > 0) question.images = images;
@@ -570,7 +571,7 @@ async function runLlmAgent(
   }
 
   // 这些平台不认识 Markdown，标题和加粗的符号会原样显示出来
-  if (['telegram', 'qq', 'wechat_mp', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
+  if (['telegram', 'qq', 'wechat_mp', 'line', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
 
   context.variables[varName] = lastContent;
 
