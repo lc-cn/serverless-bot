@@ -33,6 +33,8 @@
 
 /* 手机横过来，高度很少 */
 @custom-variant short (@media (height < 31.25rem));
+/* 又矮又宽，才把上下两行并成一行；竖着的手机弹出键盘时也很矮，但放不下 */
+@custom-variant flat (@media (width >= 40rem) and (height < 31.25rem));
 
 /* 颜色和字号都取自 zhin console 的变量，深浅色由 .dark 切换 */
 @theme {

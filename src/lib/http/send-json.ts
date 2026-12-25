@@ -7,9 +7,12 @@ export async function sendJson<T = Record<string, unknown>>(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body: unknown,
   fallback: string,
+  /** keepalive：关掉页面也发完 */
+  options: { keepalive?: boolean } = {},
 ): Promise<T | null> {
   try {
     const res = await fetch(url, {
+      ...options,
       method,
       headers: { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),

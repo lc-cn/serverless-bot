@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Loader2, SendHorizontal, Sparkles, Undo2, Zap } from 'lucide-react';
@@ -14,6 +14,8 @@ import type { Phrases } from './use-customer';
 
 /** 写到一半的话，切到别的会话再回来还在 */
 const unsent = new Map<string, string>();
+const keyOf = (botId: string, peer: { type: string; id: string }) => `${botId}:${peer.type}:${peer.id}`;
+export const unsentText = (botId: string, peer: { type: string; id: string }) => unsent.get(keyOf(botId, peer))?.trim();
 
 type Draft = { source: string | null; unsure: boolean };
 
@@ -24,6 +26,7 @@ export function Composer({
   phrases,
   callName,
   hint,
+  autoFocus,
   onSend,
 }: {
   botId: string;
@@ -33,13 +36,15 @@ export function Composer({
   callName: string;
   /** 输入框下面平时显示的话 */
   hint: string | null;
+  /** 打开会话后直接能打字 */
+  autoFocus: boolean;
   /** 返回有没有发出去 */
   onSend: (text: string) => Promise<boolean>;
 }) {
   const t = useTranslations('Composer');
   const p = useTranslations('Phrases');
   const menuId = useId();
-  const key = `${botId}:${peer.type}:${peer.id}`;
+  const key = keyOf(botId, peer);
   const [text, setTextNow] = useState(() => unsent.get(key) ?? '');
   const [sending, setSending] = useState(false);
   const [open, setOpen] = useState(false);
@@ -62,6 +67,10 @@ export function Composer({
     else unsent.delete(key);
     setTextNow(next);
   };
+  useEffect(() => {
+    // 触屏上会弹出键盘，挡住对话
+    if (autoFocus && window.matchMedia('(pointer: fine)').matches) box.current?.focus();
+  }, [autoFocus]);
   // 跟着内容长高
   useLayoutEffect(() => {
     const el = box.current;
@@ -134,9 +143,11 @@ export function Composer({
   const send = async () => {
     const say = text.trim();
     if (!say || sending || writing) return;
-    const left = blanks.find((x) => text.includes(x));
+    // 把字删掉只剩括号的也算没填
+    const left = blanks.find((x) => text.includes(x)) ?? (blanks.length > 0 ? /【\s*】/.exec(text)?.[0] : undefined);
     if (left) {
-      setWarning(t('blankLeft', { name: left.slice(1, -1) }));
+      const name = left.slice(1, -1).trim();
+      setWarning(name ? t('blankLeft', { name }) : t('blankEmpty'));
       box.current?.focus();
       box.current?.setSelectionRange(text.indexOf(left), text.indexOf(left) + left.length);
       return;
@@ -198,7 +209,7 @@ export function Composer({
           canSave={!slash && Boolean(text.trim())}
           onPick={pick}
           onPoint={setIndex}
-          onSave={() => manage({ phrase: { group: '', title: '', content: text.trim() } })}
+          onSave={() => manage({ alone: true, phrase: { group: '', title: '', content: text.trim() } })}
           onManage={() => manage('list')}
           onStarters={starters}
         />
@@ -244,7 +255,7 @@ export function Composer({
           }}
           onKeyDown={onKeyDown}
         />
-        <div className="flex items-center gap-0.5 p-1.5 pt-0">
+        <div className="flex items-center gap-0.5 p-1.5 pt-0 max-[23rem]:[&_button]:px-2">
           <Button
             type="button"
             variant="ghost"
@@ -278,7 +289,11 @@ export function Composer({
           {note}
         </p>
       ) : null}
-      <PhraseDialog phrases={phrases} editing={editing} onEditing={setEditing} />
+      <PhraseDialog phrases={phrases} editing={editing} onEditing={(next) => {
+          setEditing(next);
+          // 关掉以后接着打字
+          if (!next) setTimeout(() => box.current?.focus());
+        }} />
     </div>
   );
 }

@@ -158,13 +158,13 @@ export async function peersWithTags(botId: string, tags: string[]): Promise<stri
   return rows.map((r) => r.peer_id);
 }
 
-/** 标签里有这些字的人 */
-export async function peersByTagText(botId: string, words: string): Promise<Set<string>> {
-  const rows = await db.query<{ peer_id: string }>("SELECT DISTINCT peer_id FROM customer_tags WHERE bot_id = ? AND LOWER(tag) LIKE ? ESCAPE '!'", [
+/** 标签里有这些字的人，值是那个标签 */
+export async function peersByTagText(botId: string, words: string): Promise<Map<string, string>> {
+  const rows = await db.query<{ peer_id: string; tag: string }>("SELECT peer_id, tag FROM customer_tags WHERE bot_id = ? AND LOWER(tag) LIKE ? ESCAPE '!'", [
     botId,
     `%${words.toLowerCase().replaceAll(/[!%_]/g, '!$&')}%`,
   ]);
-  return new Set(rows.map((r) => r.peer_id));
+  return new Map(rows.map((r) => [r.peer_id, r.tag]));
 }
 
 /** 键是对方的编号。还没执行数据库迁移时没有这张表，按都没填处理 */

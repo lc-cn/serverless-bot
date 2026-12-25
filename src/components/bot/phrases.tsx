@@ -119,7 +119,7 @@ export function PhraseMenu({
   );
 }
 
-export type Editing = 'list' | { id?: string; phrase: PhraseInput };
+export type Editing = 'list' | { id?: string; phrase: PhraseInput; /** 不是从列表里打开的，存完就关掉 */ alone?: boolean };
 
 /** 管理话术：新建、修改、删除 */
 export function PhraseDialog({ phrases, editing, onEditing }: { phrases: Phrases; editing: Editing | null; onEditing: (next: Editing | null) => void }) {
@@ -133,9 +133,9 @@ export function PhraseDialog({ phrases, editing, onEditing }: { phrases: Phrases
           key={form.id ?? 'new'}
           start={form.phrase}
           groups={[...new Set(list.map((x) => x.group))].filter(Boolean)}
-          onCancel={() => onEditing('list')}
+          onCancel={() => onEditing(form.alone ? null : 'list')}
           onSave={async (phrase) => {
-            if (await (form.id ? phrases.update(form.id, phrase) : phrases.add([phrase]))) onEditing('list');
+            if (await (form.id ? phrases.update(form.id, phrase) : phrases.add([phrase]))) onEditing(form.alone ? null : 'list');
           }}
         />
       ) : (
@@ -155,7 +155,7 @@ export function PhraseDialog({ phrases, editing, onEditing }: { phrases: Phrases
                   </p>
                   <p className="line-clamp-2 break-words text-[13px] text-muted-foreground">{x.content}</p>
                 </div>
-                <Button type="button" variant="ghost" size="icon" className="size-9" aria-label={t('editOne', { title: x.title })} onClick={() => onEditing({ id: x.id, phrase: { group: x.group, title: x.title, content: x.content } })}>
+                <Button type="button" variant="ghost" size="icon" className="size-9 pointer-coarse:size-11" aria-label={t('editOne', { title: x.title })} onClick={() => onEditing({ id: x.id, phrase: { group: x.group, title: x.title, content: x.content } })}>
                   <Pencil className="size-4" aria-hidden />
                 </Button>
                 <RemoveButton title={x.title} onRemove={() => phrases.remove(x.id)} />
@@ -172,12 +172,17 @@ export function PhraseDialog({ phrases, editing, onEditing }: { phrases: Phrases
 function RemoveButton({ title, onRemove }: { title: string; onRemove: () => Promise<unknown> }) {
   const t = useTranslations('Phrases');
   const [sure, setSure] = useState(false);
+  /** 连点两下时，第二下不算确定 */
+  const at = useRef(0);
   return sure ? (
-    <Button type="button" variant="destructive" size="sm" autoFocus onBlur={() => setSure(false)} onClick={() => void onRemove()}>
+    <Button type="button" variant="destructive" size="sm" autoFocus onBlur={() => setSure(false)} onClick={() => Date.now() - at.current > 500 && void onRemove()}>
       {t('removeSure')}
     </Button>
   ) : (
-    <Button type="button" variant="ghost" size="icon" className="size-9" aria-label={t('remove', { title })} onClick={() => setSure(true)}>
+    <Button type="button" variant="ghost" size="icon" className="size-9 pointer-coarse:size-11" aria-label={t('remove', { title })} onClick={() => {
+        at.current = Date.now();
+        setSure(true);
+      }}>
       <Trash2 className="size-4" aria-hidden />
     </Button>
   );
@@ -209,7 +214,7 @@ function PhraseForm({ start, groups, onSave, onCancel }: { start: PhraseInput; g
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-content`}>{t('content')}</Label>
-        <Textarea ref={content} id={`${id}-content`} required maxLength={2000} rows={5} autoFocus value={value.content} placeholder={t.raw('contentExample')} onChange={(e) => setValue({ ...value, content: e.target.value })} />
+        <Textarea ref={content} id={`${id}-content`} required maxLength={2000} rows={4} autoFocus value={value.content} placeholder={t.raw('contentExample')} onChange={(e) => setValue({ ...value, content: e.target.value })} />
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => insert(t.raw('nameToken'))}>
             {t('insertName')}

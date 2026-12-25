@@ -2489,11 +2489,11 @@
     "byOwner": "Me",
     "delivery": {
       "waiting": "Saved. Goes out when they next write",
-      "sent": "Sent with the next reply",
+      "sent": "Went out with a later reply",
       "lost": "Not delivered. They didn't write for 7 days"
     },
     "byBot": "Bot",
-    "search": "Search names, tags or messages",
+    "search": "Search name, tag or text",
     "show": "Show",
     "all": "All",
     "waitingCount": "Waiting {count}",
@@ -2512,14 +2512,14 @@
       "human": "They asked for you.",
       "unsure": "The bot couldn’t answer one of their questions.",
       "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
-      "missed": "They wrote while the bot was stopped. Nobody has answered.",
+      "missed": "They wrote while the bot was stopped. It won’t go back to this, so please answer.",
       "new": "Nobody has answered the last message.",
       "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups."
     },
     "handled": "No reply needed",
     "unanswered": "Their last message is still unanswered",
     "unansweredHint": "The bot won’t go back to it, so it stays under Waiting. You can reply to {name} now.",
-    "handledResumed": "Done. The bot will answer from now on",
+    "handledResumed": "Off the list. The bot answers when they write again",
     "mineSaid": "Me: {text}",
     "botSaid": "Bot: {text}",
     "handledAndResume": "No reply needed, hand back",
@@ -2533,9 +2533,13 @@
     "sideBot": "How the bot answers",
     "waited": "{minutes} min",
     "upsetWhy": "Getting upset: {why}",
-    "nextUp": "Done. Next up: {name}",
+    "nextUp": "Next up: {name}",
     "goNext": "Reply",
-    "keepsHint": "This account can't send messages first. Your reply is saved and goes out when they next write."
+    "keepsHint": "This account can't send messages first. Your reply is saved and goes out when they next write.",
+    "undo": "Undo",
+    "unsent": "[Unsent]",
+    "handledDone": "{name} is off the list until they write again",
+    "resumeShort": "Hand back"
   },
   "Composer": {
     "placeholder": "Reply to {name}",
@@ -2546,12 +2550,13 @@
     "draftFailed": "Could not write a draft. Try again",
     "drafted": "Drafted by AI. Check before sending",
     "draftFrom": "Drafted by AI from “{name}”. Check before sending",
-    "draftUnsure": "Your documents don't cover this question. Check this draft carefully",
+    "draftUnsure": "The documents you gave the bot don't cover this. Check before sending",
     "shorter": "Shorter",
     "longer": "Longer",
     "undo": "Undo",
     "send": "Send",
-    "blankLeft": "“{name}” still needs filling in"
+    "blankLeft": "“{name}” still needs filling in",
+    "blankEmpty": "A 【】 is still empty"
   },
   "Phrases": {
     "title": "Saved replies",
@@ -2574,7 +2579,7 @@
     "blankToken": "【fill in】",
     "insertHint": "The name is replaced with what you call this customer. Anything in 【】 must be filled in before sending.",
     "name": "Name",
-    "nameExample": "Leave empty to use the first words",
+    "nameExample": "Optional",
     "group": "Group",
     "groupExample": "For example: Shipping",
     "cancel": "Cancel",
@@ -2618,7 +2623,7 @@
     "loadFailed": "Could not load this customer's details",
     "saveFailed": "Could not save. Try again",
     "remark": "Your name for them. Only you see it",
-    "remarkPlaceholder": "{name}. Click to rename",
+    "remarkPlaceholder": "Rename {name}",
     "visits": "{count} visits since {date}",
     "firstVisit": "First visit",
     "summary": "Summary",
@@ -2628,7 +2633,7 @@
     "tags": "Tags",
     "addTag": "Add a tag",
     "removeTag": "Remove “{tag}”",
-    "details": "Details",
+    "details": "Contact and more",
     "addField": "Add",
     "field": {
       "callName": "Call them",
@@ -2652,7 +2657,10 @@
     "notePlaceholder": "Only you see this",
     "before": "Earlier visits",
     "copyId": "Copy user ID",
-    "idCopied": "ID copied"
+    "idCopied": "ID copied",
+    "saved": "Saved",
+    "undo": "Undo",
+    "tagRemoved": "Removed “{tag}”"
   },
   "NotFoundPage": {
     "title": "Page not found",

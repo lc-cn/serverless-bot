@@ -18,7 +18,7 @@ import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { findContact } from '@/lib/customers/text';
 import { cn } from '@/lib/shared/utils';
-import { Composer } from './composer';
+import { Composer, unsentText } from './composer';
 import { CustomerPanel } from './customer-panel';
 import { PeerAvatar } from './peer-avatar';
 import { useCustomer, usePhrases, type Phrases } from './use-customer';
@@ -33,8 +33,11 @@ type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; time
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
 
-/** 着急的最前，等着处理的其次，其余按时间 */
+/** 着急的最前，等着处理的其次，等得久的先回；其余按时间 */
 const rank = (x: ChatThread) => (x.waiting === 'upset' ? 0 : x.waiting ? 1 : 2);
+const inOrder = (a: ChatThread, b: ChatThread) => rank(a) - rank(b) || (a.waitingSince && b.waitingSince ? a.waitingSince - b.waitingSince : 0);
+/** 刚打开的一会儿里不算点了“不用回了”：连点“去回复”时，第二下正好落在那里 */
+const JUST_OPENED_MS = 700;
 
 /** “今天”“昨天”，更早写日期 */
 function useDay() {
@@ -58,6 +61,7 @@ function Conversation({
   botPaused,
   canSend,
   find,
+  byHand,
   aside,
   onBack,
   onOpen,
@@ -75,6 +79,8 @@ function Conversation({
   canSend: boolean;
   /** 正在查的字，打开时停在说到它的那句 */
   find: string;
+  /** 自己点开的，直接能打字 */
+  byHand: boolean;
   /** 机器人现在会怎么答 */
   aside?: React.ReactNode;
   onBack: () => void;
@@ -94,6 +100,10 @@ function Conversation({
   const [side, setSide] = useState<'customer' | 'bot'>('customer');
   const [sheet, setSheet] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const openedAt = useRef(0);
+  useEffect(() => {
+    openedAt.current = Date.now();
+  }, []);
   const waiting = thread?.waiting ?? null;
   const theirs = messages?.filter((m) => m.role === 'user') ?? [];
   const customer = useCustomer(botId, peer.type === 'contact' ? peer.id : null, theirs.at(-1)?.timestamp ?? 0, onChanged);
@@ -164,10 +174,17 @@ function Conversation({
   };
 
   const markHandled = async () => {
+    if (Date.now() - openedAt.current < JUST_OPENED_MS) return;
+    const before = { reason: waiting ?? 'new', paused_until: pausedUntil };
     setPausing(true);
     const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type };
     if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) {
-      if (mine) toast.success(t('handledResumed'));
+      const undo = async () => {
+        if (!(await sendJson('/api/chat/handled', 'PUT', { ...body, undo: before }, t('pauseFailed')))) return;
+        setPausedUntil(before.paused_until);
+        onChanged();
+      };
+      toast.success(t(mine ? 'handledResumed' : 'handledDone', { name: peer.name }), { action: { label: t('undo'), onClick: () => void undo() } });
       setPausedUntil(null);
       setDone(true);
       onChanged();
@@ -203,18 +220,17 @@ function Conversation({
   const found = profile ? findContact(theirs.map((m) => m.text), { values: profile.fields.map((f) => f.value), ignored: profile.ignored }) : null;
   const callName = peer.type === 'contact' ? profile?.fields.find((f) => f.key === 'callName')?.value || peer.nick : '';
   const panel = <CustomerPanel peer={peer} customer={customer} found={found} canEdit={canSend} canAskAi={phrases.canAskAi} />;
-  // 发过存下来的回复，说明这个公众号不能主动发消息
-  const keeps = messages?.some((m) => m.delivery);
+  const keeps = phrases.cannotPush || messages?.some((m) => m.delivery);
   const clock = (at: number) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   return (
     <div className="flex h-full min-h-0">
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="shrink-0 short:flex short:items-center short:border-b short:border-border short:pr-3">
-      <div className="flex min-h-14 min-w-0 items-center gap-3 border-b border-border px-4 py-2 max-pad:gap-2 max-pad:px-3 short:min-h-11 short:flex-1 short:border-b-0 short:py-0.5">
+      <div className="shrink-0 flat:flex flat:items-center flat:border-b flat:border-border flat:pr-3">
+      <div className="flex min-h-14 min-w-0 items-center gap-3 border-b border-border px-4 py-2 max-pad:gap-2 max-pad:px-3 flat:min-h-11 flat:flex-1 flat:border-b-0 flat:py-0.5">
         <Button type="button" variant="ghost" size="icon" className="-ml-2 -mr-1 pad:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
-        <PeerAvatar peer={peer} className="size-9 short:size-7" />
+        <PeerAvatar peer={peer} className="size-9 max-pad:hidden flat:flex flat:size-7" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-0.5">
             <span className="truncate text-sm font-semibold">{peer.name}</span>
@@ -235,7 +251,7 @@ function Conversation({
               <Copy className="size-3.5" aria-hidden />
             </Button> : null}
           </p>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground short:hidden">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground flat:hidden">
             {mine || botPaused ? <Hand className="size-3.5 shrink-0 text-warning" aria-hidden /> : <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />}
             <span className="truncate">{botPaused
               ? t('botPaused')
@@ -248,8 +264,9 @@ function Conversation({
         </div>
         {/* 还在等回复时只留“不用回了”，它也会让机器人接着回 */}
         {canSend && !botPaused && !(mine && waiting) ? (
-          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void setPaused(!mine)}>
-            {t(mine ? 'resume' : 'takeOver')}
+          <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={t(mine ? 'resume' : 'takeOver')} disabled={pausing} onClick={() => void setPaused(!mine)}>
+            <span className="max-pad:hidden">{t(mine ? 'resume' : 'takeOver')}</span>
+            <span className="pad:hidden" aria-hidden>{t(mine ? 'resumeShort' : 'takeOver')}</span>
           </Button>
         ) : null}
         {peer.type === 'contact' ? (
@@ -261,15 +278,15 @@ function Conversation({
         ) : null}
       </div>
       {waiting && canSend ? (
-        <div className={cn('flex items-center justify-between gap-3 border-b border-border px-4 py-2 text-[13px] short:border-b-0 short:bg-transparent short:p-0', waiting === 'upset' ? 'bg-danger-soft text-destructive' : 'bg-warning-soft text-warning')}>
-          <span className="min-w-0 break-words short:line-clamp-2">{waiting === 'upset' && mood?.why ? t('upsetWhy', { why: mood.why }) : t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
+        <div className={cn('flex items-center justify-between gap-3 border-b border-border px-4 py-2 text-[13px] flat:border-b-0 flat:bg-transparent flat:p-0', waiting === 'upset' ? 'bg-danger-soft text-destructive' : 'bg-warning-soft text-warning')}>
+          <span className="min-w-0 break-words flat:line-clamp-2">{waiting === 'upset' && mood?.why ? t('upsetWhy', { why: mood.why }) : t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
             <Check aria-hidden />
             {t(mine ? 'handledAndResume' : 'handled')}
           </Button>
         </div>
       ) : done && next && canSend ? (
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-[13px] text-muted-foreground short:border-b-0 short:bg-transparent short:p-0">
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-[13px] text-muted-foreground flat:border-b-0 flat:bg-transparent flat:p-0">
           <span className="min-w-0 truncate">{t('nextUp', { name: next.name })}</span>
           <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => onOpen(keyOf(next))}>
             {t('goNext')}
@@ -296,7 +313,7 @@ function Conversation({
               {speaker ? <p className="text-xs font-medium text-muted-foreground">{speaker}</p> : null}
               <p
                 className={cn(
-                  'w-fit whitespace-pre-wrap break-words rounded-xl border px-3 py-2 text-sm',
+                  'w-fit max-w-full whitespace-pre-wrap wrap-anywhere rounded-xl border px-3 py-2 text-sm',
                   theirs ? 'border-border bg-card' : owner ? 'border-transparent bg-primary text-primary-foreground' : 'border-primary-line bg-primary-soft',
                   m.id === upsetBy && 'border-destructive',
                   m.id === hit && 'ring-2 ring-warning',
@@ -324,6 +341,7 @@ function Conversation({
             peer={peer}
             phrases={phrases}
             callName={callName}
+            autoFocus={byHand}
             hint={keeps ? t('keepsHint') : !mine && !botPaused && peer.type === 'contact' ? t('pauseHint') : null}
             onSend={send}
           />
@@ -349,7 +367,7 @@ function Conversation({
         <div className="min-h-0 flex-1 overflow-y-auto">{peer.type === 'contact' && side === 'customer' ? panel : aside}</div>
       </div>
       <Sheet open={sheet} onOpenChange={setSheet}>
-        <SheetContent side="right" className="wide:hidden" tabIndex={-1} aria-describedby={undefined} onOpenAutoFocus={(e) => {
+        <SheetContent side="right" className="overflow-hidden wide:hidden" tabIndex={-1} aria-describedby={undefined} onOpenAutoFocus={(e) => {
           // 不直接停在输入框，手机上会弹出键盘
           e.preventDefault();
           (e.currentTarget as HTMLElement).focus();
@@ -357,7 +375,7 @@ function Conversation({
           <SheetHeader>
             <SheetTitle>{t('customer')}</SheetTitle>
           </SheetHeader>
-          <SheetBody className="p-0">{panel}</SheetBody>
+          <SheetBody className="overflow-y-auto overscroll-contain p-0">{panel}</SheetBody>
         </SheetContent>
       </Sheet>
     </div>
@@ -406,7 +424,7 @@ export function ChatPanel({
         const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
         setThreads(data.threads);
         told.current(data.threads);
-        const top = data.threads.toSorted((a, b) => rank(a) - rank(b))[0];
+        const top = data.threads.toSorted(inOrder)[0];
         setFirst((now) => now ?? (top ? keyOf(top) : null));
         setError('');
       } catch (e) {
@@ -420,10 +438,24 @@ export function ChatPanel({
   }, [load]);
   usePoll(load, POLL_MS);
 
+  const [byHand, setByHand] = useState(false);
+  const open = (key: string) => {
+    setByHand(true);
+    onSelect(key);
+  };
   // 从记录点进来的会话可能已经不在列表里
   const opened = selected ?? first;
   const waiting = threads?.filter((x) => x.waiting).length ?? 0;
   const words = search.trim().toLowerCase();
+  // 在看别的网页时，从浏览器的标签上也看得到有几个人在等
+  useEffect(() => {
+    if (!waiting) return;
+    const title = document.title.replace(/^\(\d+\) /, '');
+    document.title = `(${waiting}) ${title}`;
+    return () => {
+      document.title = document.title.replace(/^\(\d+\) /, '');
+    };
+  }, [waiting]);
   useEffect(() => {
     if (!words) return;
     let stale = false;
@@ -439,8 +471,8 @@ export function ChatPanel({
   }, [words, botId]);
   const list = (words ? (found?.words === words ? found.threads : null) : threads)
     ?.filter((x) => show === 'all' || x.waiting)
-    .toSorted((a, b) => rank(a) - rank(b));
-  const next = threads?.filter((x) => x.waiting && keyOf(x) !== opened).toSorted((a, b) => rank(a) - rank(b))[0];
+    .toSorted((a, b) => Number(Boolean(b.tag)) - Number(Boolean(a.tag)) || inOrder(a, b));
+  const next = threads?.filter((x) => x.waiting && keyOf(x) !== opened).toSorted(inOrder)[0];
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
@@ -495,7 +527,7 @@ export function ChatPanel({
                       selected && active ? 'border-primary-line bg-primary-soft' : 'hover:bg-muted',
                       !selected && active && 'pad:border-primary-line pad:bg-primary-soft',
                     )}
-                    onClick={() => onSelect(key)}
+                    onClick={() => open(key)}
                   >
                     <PeerAvatar peer={x} />
                     <span className="min-w-0 flex-1">
@@ -509,8 +541,9 @@ export function ChatPanel({
                       </span>
                       <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate">
-                          {x.found ?? (x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from === 'owner' ? 'mineSaid' : 'botSaid', { text: x.last.text }))}
+                          {!active && unsentText(botId, x) ? <span className="text-warning">{t('unsent')} {unsentText(botId, x)}</span> : x.found ?? (x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from === 'owner' ? 'mineSaid' : 'botSaid', { text: x.last.text }))}
                         </span>
+                        {x.tag ? <span className="max-w-24 shrink-0 truncate rounded-full bg-primary-soft px-2 text-[11px] leading-5 text-brand">{x.tag}</span> : null}
                         {x.waiting ? (
                           <span className={cn('shrink-0 rounded-full px-2 text-[11px] font-medium leading-5', x.waiting === 'upset' ? 'bg-danger-soft text-destructive' : 'bg-warning-soft text-warning')}>{t(`waitingFor.${x.waiting}`)}</span>
                         ) : x.pausedUntil ? (
@@ -538,9 +571,10 @@ export function ChatPanel({
             botPaused={botPaused}
             canSend={canSend}
             find={found?.words === words ? words : ''}
+            byHand={byHand}
             aside={aside}
             onBack={() => onSelect(null)}
-            onOpen={onSelect}
+            onOpen={open}
             onChanged={() => void load(true)}
           />
         ) : null}

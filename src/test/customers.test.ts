@@ -199,6 +199,26 @@ it('平时回答时顺便看出对方着急：标出来并记下原因，标记�
   expect(thread.waitingSince).toBeGreaterThan(0);
 });
 
+it('点错“不用回了”能放回去，原来停着的机器人也接着停', async () => {
+  const { PUT } = await import('@/app/api/chat/handled/route');
+  const { markWaiting } = await import('@/lib/chat/waiting');
+  const { listThreads } = await import('@/lib/chat/threads');
+  const peer = { peerType: 'contact', peerId: 'u' } as const;
+  const put = (extra = {}) => call(PUT, 'PUT', { bot_id: 'b1', peer_id: 'u', peer_type: 'contact', ...extra });
+  const now = async () => (await listThreads({ id: 'b1', platform: 'telegram' }))[0];
+  await said('u', 'user', '有人吗', Date.now() - 60_000);
+  await markWaiting('b1', peer, 'human');
+  await put();
+  expect((await now()).waiting).toBeNull();
+  const until = Date.now() + 60_000;
+  await put({ undo: { reason: 'human', paused_until: until } });
+  expect(await now()).toMatchObject({ waiting: 'human', pausedUntil: until });
+  await put();
+  await put({ undo: { reason: 'new', paused_until: null } });
+  expect(await now()).toMatchObject({ waiting: 'new', pausedUntil: null });
+  expect((await put({ undo: { reason: 'done', paused_until: null } })).status).toBe(400);
+});
+
 it('只有标记没有内容时，也不会发出空的或带标记的话', () => {
   expect(takeMark('[[UPSET: 要投诉]]', 'UPSET')).toEqual({ content: '', text: '要投诉' });
   expect(takeMark('我们从 UPSET 店发货', 'UPSET').text).toBeNull();
@@ -209,6 +229,11 @@ it('换称呼：不知道叫什么时不留下多余的逗号', () => {
   expect(fillName('{称呼}，你好', '小雨')).toBe('小雨，你好');
   expect(fillName('{称呼}，你好', '')).toBe('你好');
   expect(fillName('{称呼}你好，请问', '')).toBe('你好，请问');
+  expect(fillName('您好{称呼}，您的货发出了', '')).toBe('您好，您的货发出了');
+  expect(fillName('发出了。{称呼}，记得收', '')).toBe('发出了。记得收');
+  expect(fillName('Hi {name}, this is Ann', '')).toBe('Hi, this is Ann');
+  // 去掉会不通顺的，留成要填的空
+  expect(fillName('谢谢{称呼}的支持！', '')).toBe('谢谢【称呼】的支持！');
   expect(fillName('{name}, one moment', '$&')).toBe('$&, one moment');
   expect(blanksIn('【单号】今天到【时间】【】')).toEqual(['【单号】', '【时间】']);
 });

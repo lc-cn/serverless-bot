@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Copy, Loader2, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import type { CustomerField } from '@/lib/customers/profile';
 import { cn } from '@/lib/shared/utils';
+import { AutoSaveField } from './auto-save-field';
 import { PeerAvatar } from './peer-avatar';
 import type { Customer } from './use-customer';
 
@@ -19,35 +20,7 @@ const OTHERS = ['email', 'address', 'birthday'] as const;
 type Known = (typeof ALWAYS)[number] | (typeof OTHERS)[number];
 const isKnown = (key: string): key is Known => [...ALWAYS, ...OTHERS].some((x) => x === key);
 
-const quiet =
-  'w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground hover:border-input focus:border-ring disabled:hover:border-transparent pointer-coarse:text-base';
-
-/** 点一下就能改，离开时存 */
-function Inline({ value, label, placeholder, maxLength, className, autoFocus, disabled, onSave }: { value: string; label: string; placeholder: string; maxLength: number; className?: string; autoFocus?: boolean; disabled: boolean; onSave: (value: string) => void }) {
-  return (
-    <input
-      // 别处改了就换成新的
-      key={value}
-      defaultValue={value}
-      aria-label={label}
-      placeholder={disabled ? '—' : placeholder}
-      maxLength={maxLength}
-      autoFocus={autoFocus}
-      disabled={disabled}
-      className={cn(quiet, className)}
-      onBlur={(e) => e.target.value.trim() !== value && onSave(e.target.value.trim())}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          e.currentTarget.value = value;
-          e.currentTarget.blur();
-        }
-      }}
-    />
-  );
-}
+const customInput = 'w-full min-w-0 rounded-lg border border-input bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus:border-ring pointer-coarse:text-base';
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -78,7 +51,6 @@ export function CustomerPanel({
 }) {
   const t = useTranslations('Customer');
   const locale = useLocale();
-  const id = useId();
   const [adding, setAdding] = useState<'choose' | Known | 'custom' | null>(null);
   const [customName, setCustomName] = useState('');
   const [summing, setSumming] = useState(false);
@@ -96,6 +68,9 @@ export function CustomerPanel({
   ];
   const tagIdeas = knownTags.filter((x) => !profile.tags.includes(x)).slice(0, 4);
   const before = visits.slice(0, -1).slice(-5).toReversed();
+  const removeTag = async (tag: string) => {
+    if (await save({ removeTag: tag })) toast(t('tagRemoved', { tag }), { action: { label: t('undo'), onClick: () => void save({ addTag: tag }) } });
+  };
   const addTag = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     e.preventDefault();
@@ -111,17 +86,17 @@ export function CustomerPanel({
       <div className="flex items-center gap-3 p-4">
         <PeerAvatar peer={peer} className="size-12 text-base" />
         <div className="min-w-0 flex-1">
-          <Inline
+          <AutoSaveField
             value={profile.remark}
             label={t('remark')}
             placeholder={t('remarkPlaceholder', { name: peer.nick || peer.name })}
             maxLength={40}
             disabled={!canEdit}
             className="-ml-2 text-base font-semibold"
-            onSave={(remark) => void save({ remark })}
+            onSave={(remark) => save({ remark })}
           />
           <p className="truncate text-xs text-muted-foreground">
-            {[profile.remark && peer.nick, visits.length > 1 ? t('visits', { count: visits.length, date: date(visits[0].at) }) : t('firstVisit')].filter(Boolean).join(' · ')}
+            {[profile.remark !== peer.nick && profile.remark && peer.nick, visits.length > 1 ? t('visits', { count: visits.length, date: date(visits[0].at) }) : t('firstVisit')].filter(Boolean).join(' · ')}
           </p>
         </div>
       </div>
@@ -176,10 +151,10 @@ export function CustomerPanel({
       <Section title={t('tags')}>
         <div className="flex flex-wrap items-center gap-1.5">
           {profile.tags.map((tag) => (
-            <span key={tag} className="inline-flex items-center rounded-full bg-primary-soft pl-2.5 text-[13px] leading-7 text-brand">
-              {tag}
+            <span key={tag} className="inline-flex max-w-full items-center rounded-full bg-primary-soft pl-2.5 text-[13px] leading-7 text-brand pointer-coarse:leading-9">
+              <span className="max-w-40 truncate">{tag}</span>
               {canEdit ? (
-                <button type="button" className="flex size-7 items-center justify-center rounded-full hover:bg-muted" aria-label={t('removeTag', { tag })} onClick={() => void save({ removeTag: tag })}>
+                <button type="button" className="flex size-7 items-center justify-center rounded-full hover:bg-muted pointer-coarse:size-9" aria-label={t('removeTag', { tag })} onClick={() => void removeTag(tag)}>
                   <X className="size-3" aria-hidden />
                 </button>
               ) : (
@@ -189,7 +164,7 @@ export function CustomerPanel({
           ))}
           {canEdit
             ? tagIdeas.map((tag) => (
-                <button key={tag} type="button" className="rounded-full border border-dashed border-input px-2.5 text-[13px] leading-7 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => void save({ addTag: tag })}>
+                <button key={tag} type="button" className="max-w-32 truncate rounded-full border border-dashed border-input px-2.5 text-[13px] leading-7 pointer-coarse:leading-9 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => void save({ addTag: tag })}>
                   + {tag}
                 </button>
               ))
@@ -252,22 +227,19 @@ export function CustomerPanel({
         ) : null}
         <dl>
           {rows.map((field) => (
-            <div key={field.key} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-1">
-              <dt className="truncate text-[13px] text-muted-foreground" title={labelOf(field)}>
+            <div key={field.key} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-1">
+              <dt className="truncate py-1.5 text-[13px] leading-[1.6] text-muted-foreground" title={labelOf(field)}>
                 {labelOf(field)}
               </dt>
               <dd>
-                <Inline
+                <AutoSaveField
                   value={field.value}
                   label={labelOf(field)}
                   placeholder={t(field.key === 'callName' ? 'callNamePlaceholder' : 'fieldPlaceholder')}
                   maxLength={300}
                   disabled={!canEdit}
                   autoFocus={adding === field.key}
-                  onSave={(value) => {
-                    setAdding(null);
-                    void saveField(field.key, field.label, value);
-                  }}
+                  onSave={(value) => saveField(field.key, field.label, value)}
                 />
               </dd>
             </div>
@@ -287,8 +259,8 @@ export function CustomerPanel({
               }
             }}
           >
-            <input autoFocus maxLength={20} value={customName} aria-label={t('customName')} placeholder={t('customName')} className={cn(quiet, 'w-24 shrink-0 border-input')} onChange={(e) => setCustomName(e.target.value)} />
-            <input name="value" maxLength={300} aria-label={t('customValue')} placeholder={t('customValue')} className={cn(quiet, 'min-w-0 border-input')} />
+            <input autoFocus maxLength={20} value={customName} aria-label={t('customName')} placeholder={t('customName')} className={cn(customInput, 'w-24 shrink-0')} onChange={(e) => setCustomName(e.target.value)} />
+            <input name="value" maxLength={300} aria-label={t('customValue')} placeholder={t('customValue')} className={customInput} />
             <Button type="submit" size="sm" variant="outline">
               {t('keep')}
             </Button>
@@ -297,18 +269,9 @@ export function CustomerPanel({
       </Section>
 
       <Section title={t('note')}>
-        <textarea
-          key={profile.note}
-          id={`${id}-note`}
-          defaultValue={profile.note}
-          rows={3}
-          maxLength={2000}
-          disabled={!canEdit}
-          aria-label={t('note')}
-          placeholder={t('notePlaceholder')}
-          className={cn(quiet, '-mx-2 w-[calc(100%+1rem)] resize-y')}
-          onBlur={(e) => e.target.value.trim() !== profile.note && void save({ note: e.target.value.trim() })}
-        />
+        <div className="-mx-2">
+          <AutoSaveField multiline value={profile.note} label={t('note')} placeholder={t('notePlaceholder')} maxLength={2000} disabled={!canEdit} className="min-h-20" onSave={(note) => save({ note })} />
+        </div>
       </Section>
 
       {before.length > 0 ? (

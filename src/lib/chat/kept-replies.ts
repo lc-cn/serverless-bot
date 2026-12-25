@@ -5,6 +5,7 @@ import { db } from '@/lib/data-layer';
 import { getChatStore } from '@/lib/persistence';
 import { deliveryData, KEEP_REPLY_MS, messageRowId } from '@/lib/persistence/chat-store';
 import { isWebhookFlowAsync } from '@/lib/webhook/webhook-env';
+import { canSendLater } from '@/lib/runtime/wechat-mp-late';
 import { MAX_PASSIVE_BYTES } from '@/lib/runtime/wechat-mp-passive-context';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
 import { OWNER_MESSAGE } from './owner-message';
@@ -16,6 +17,17 @@ import { OWNER_MESSAGE } from './owner-message';
 
 const WAITING = deliveryData('waiting');
 const SENT = deliveryData('sent');
+
+/** 这个公众号不能主动发消息：试过发不了，或存过回复 */
+export async function cannotPush(bot: { id: string; platform: string }): Promise<boolean> {
+  if (bot.platform !== 'wechat_mp') return false;
+  const can = await canSendLater(bot.id);
+  if (can) return can === 'no';
+  const row = await db
+    .queryOne("SELECT id FROM messages WHERE bot_id = ? AND platform = 'wechat_mp' AND raw_data IN (?, ?) LIMIT 1", [bot.id, WAITING, SENT])
+    .catch(() => null);
+  return Boolean(row);
+}
 
 export type KeptReply = { rowId: string; text: string };
 

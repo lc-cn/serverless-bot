@@ -3,7 +3,7 @@ import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
 /** upset 着急或不满；human 要找真人；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回 */
-const REASONS = ['upset', 'human', 'unsure', 'failed', 'missed'] as const;
+export const REASONS = ['upset', 'human', 'unsure', 'failed', 'missed'] as const;
 export type WaitingReason = (typeof REASONS)[number];
 /** done：主人看过，不用回了 */
 type Mark = { reason: WaitingReason | 'done'; at: number };
@@ -32,6 +32,12 @@ export async function markWaiting(botId: string, peer: ChatPeer, reason: Waiting
   } catch (e) {
     console.warn('[Chat] mark waiting failed', e);
   }
+}
+
+/** 点错了“不用回了”，放回去。reason 为 null 时原来没有标过，只是没人回 */
+export async function restoreWaiting(botId: string, peer: ChatPeer, reason: WaitingReason | null): Promise<void> {
+  await clearWaiting(botId, peer);
+  if (reason) await markWaiting(botId, peer, reason);
 }
 
 /** 主人说不用回了 */

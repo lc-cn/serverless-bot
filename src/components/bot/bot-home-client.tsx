@@ -88,6 +88,8 @@ export function BotHomeClient({
   /** 当前位置写在网址里：刷新还在这里，浏览器的后退也能回到上一个标签 */
   const go = (next: BotTab, extra: Record<string, string> = {}) => {
     const query = new URLSearchParams({ ...(next === 'reply' ? {} : { tab: next }), ...extra }).toString();
+    // 点标签时会来两次，只记一次，后退才不会落空
+    if (new URLSearchParams(window.location.search).toString() === query) return;
     window.history.pushState(null, '', query ? `?${query}` : window.location.pathname);
   };
   const openChat = (key: string | null) => go('chat', key ? { with: key } : {});

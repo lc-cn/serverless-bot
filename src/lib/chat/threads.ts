@@ -33,6 +33,8 @@ export type ChatThread = {
   mood?: { why: string; at: number };
   /** 对方最后说的那句 */
   asked?: string;
+  /** 按标签查到时，是哪个标签 */
+  tag?: string;
   /** 按内容查到的那句 */
   found?: string;
 };
@@ -128,6 +130,7 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   if (!said) return [...threads.values()];
   return [...threads.entries()].flatMap(([key, thread]) => {
     const found = said.get(key);
-    return found || (thread.type === 'contact' && tagged?.has(thread.id)) || [thread.name, thread.nick].some((x) => x.toLowerCase().includes(words.toLowerCase())) || thread.id.toLowerCase() === words.toLowerCase() ? [{ ...thread, found }] : [];
+    const tag = thread.type === 'contact' ? tagged?.get(thread.id) : undefined;
+    return found || tag || [thread.name, thread.nick].some((x) => x.toLowerCase().includes(words.toLowerCase())) || thread.id.toLowerCase() === words.toLowerCase() ? [{ ...thread, found, tag }] : [];
   });
 }

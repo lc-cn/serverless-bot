@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { CustomerChange, CustomerProfile } from '@/lib/customers/profile';
 import type { Phrase, PhraseInput } from '@/lib/customers/phrases';
@@ -34,8 +34,15 @@ export function useCustomer(botId: string, peerId: string | null, seen: number, 
     if (data) setInfo((now) => (now?.of === peerId ? { ...now, profile: data.profile } : now));
     return data !== null;
   };
-  const save = async (change: Partial<CustomerChange>) => {
-    const data = await sendJson<{ profile: CustomerProfile }>('/api/chat/customer', 'PATCH', { bot_id: botId, peer_id: peerId, ...change }, t('saveFailed'));
+  // 一个一个存，后改的才不会被先改的盖掉
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const save = (change: Partial<CustomerChange>): Promise<boolean> => {
+    const mine = queue.current.then(() => saveNow(change));
+    queue.current = mine;
+    return mine;
+  };
+  const saveNow = async (change: Partial<CustomerChange>) => {
+    const data = await sendJson<{ profile: CustomerProfile }>('/api/chat/customer', 'PATCH', { bot_id: botId, peer_id: peerId, ...change }, t('saveFailed'), { keepalive: true });
     if (data && change.remark !== undefined) onRemark();
     return keep(data);
   };
@@ -49,10 +56,10 @@ export type Customer = ReturnType<typeof useCustomer>;
 /** 这个机器人的话术，整个会话页共用一份 */
 export function usePhrases(botId: string) {
   const t = useTranslations('Phrases');
-  const [data, setData] = useState<{ phrases: Phrase[]; canAskAi: boolean } | null>(null);
+  const [data, setData] = useState<{ phrases: Phrase[]; canAskAi: boolean; cannotPush: boolean } | null>(null);
   const url = `/api/bots/${encodeURIComponent(botId)}/phrases`;
   const load = useCallback(async () => {
-    setData(await getJson<{ phrases: Phrase[]; canAskAi: boolean }>(url, '').catch(() => null));
+    setData(await getJson<{ phrases: Phrase[]; canAskAi: boolean; cannotPush: boolean }>(url, '').catch(() => null));
   }, [url]);
   useEffect(() => {
     void load();
@@ -60,12 +67,14 @@ export function usePhrases(botId: string) {
 
   const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown) => {
     const done = await sendJson<{ phrases: Phrase[] }>(url + path, method, body, t('saveFailed'));
-    if (done) setData((now) => ({ canAskAi: now?.canAskAi ?? false, phrases: done.phrases }));
+    if (done) setData((now) => ({ canAskAi: now?.canAskAi ?? false, cannotPush: now?.cannotPush ?? false, phrases: done.phrases }));
     return done !== null;
   };
   return {
     phrases: data?.phrases ?? null,
     canAskAi: data?.canAskAi ?? false,
+    /** 这个公众号不能主动发消息，回复要等对方下次说话时送达 */
+    cannotPush: data?.cannotPush ?? false,
     add: (phrases: PhraseInput[]) => send('', 'POST', { phrases }),
     update: (id: string, phrase: PhraseInput) => send(`/${id}`, 'PUT', phrase),
     remove: (id: string) => send(`/${id}`, 'DELETE', undefined),
