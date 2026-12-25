@@ -30,6 +30,7 @@
 
   .platform-mark[data-platform="telegram"] { background: #229ed9; }
   .platform-mark[data-platform="wechat_mp"] { background: #07b85a; }
+  .platform-mark[data-platform="line"] { background: #06c755; }
   .platform-mark[data-platform="qq"] { background: #12a5e8; }
   .platform-mark[data-platform="discord"] { background: #404650; }
 }

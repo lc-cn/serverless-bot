@@ -167,6 +167,9 @@ export abstract class Bot {
     );
   }
 
+  /** 事件里没带名字、头像或群名的平台，在记下会话和运行流程之前补上（直接写进 event） */
+  async completeEvent(_event: BotEvent): Promise<void> {}
+
   /** 收到事件、运行流程之前调用，供平台记下之后主动发消息时要用的信息 */
   async noteIncoming(_event: BotEvent): Promise<void> {}
 

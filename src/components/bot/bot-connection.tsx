@@ -14,7 +14,7 @@ import { usePoll } from './use-poll';
 import { useWebhookUrl } from './use-webhook-url';
 
 /** 需要在平台后台填写接收地址的平台，说明填在哪里 */
-const WHERE_KEYS = ['discord', 'qq', 'wechat_mp'] as const;
+const WHERE_KEYS = ['discord', 'qq', 'wechat_mp', 'line'] as const;
 
 function CopyRow({ label, copyLabel, value }: { label?: string; copyLabel: string; value: string }) {
   return (

@@ -12,7 +12,7 @@ export const MAX_PER_DAY = 10;
  * https://core.telegram.org/bots/faq
  * https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html
  */
-const GAP_MS: Record<string, number> = { telegram: 70, discord: 300, qq: 2100 };
+const GAP_MS: Record<string, number> = { telegram: 70, discord: 300, qq: 2100, line: 70 };
 export const gapOf = (platform: string) => GAP_MS[platform] ?? 2100;
 
 /** 发给个人的群发，末尾告诉对方怎么不再接收。语言跟着内容走 */

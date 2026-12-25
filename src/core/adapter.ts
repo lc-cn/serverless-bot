@@ -126,6 +126,9 @@ export abstract class Adapter {
    */
   readonly ackWithinMs?: number;
 
+  /** 一次推送里带着好几个事件的平台，在这里拆开，逐个交给 parseEvent */
+  splitWebhook?(rawData: unknown): unknown[];
+
   /**
    * 解析原始 Webhook 数据为统一事件格式
    * @param botId Bot ID
