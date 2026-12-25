@@ -9,6 +9,7 @@ import {
   BotEvent,
   MessageEvent,
 } from '@/types';
+import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
 
 /**
  * Bot 抽象基类
@@ -165,6 +166,12 @@ export abstract class Bot {
       event.type === 'message' && event.subType === 'private' && /^\/start(\s|@|$)/.test((event as MessageEvent).rawContent)
     );
   }
+
+  /** 读取聊天窗口底部的菜单；只有 menuRulesFor 里登记过的平台才有 */
+  readMenu?(): Promise<ChatMenu>;
+
+  /** 换成这份菜单，空的表示删掉；平台不接受时抛出错误 */
+  saveMenu?(items: MenuItem[]): Promise<void>;
 
   /** 收到事件、运行流程之前调用，供平台记下之后主动发消息时要用的信息 */
   async noteIncoming(_event: BotEvent): Promise<void> {}

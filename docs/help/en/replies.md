@@ -26,7 +26,7 @@ Platforms show them differently:
 | | Picture | Buttons |
 | --- | --- | --- |
 | Telegram, Discord | Shown directly | Real buttons |
-| WeChat | Shown directly with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap |
+| WeChat | Shown directly on its own or with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap. With a picture, a sentence or two and a single web page button, tapping the card opens the page |
 | QQ | Shown directly | Written as “可以回复：「…」” (“You can reply: …”). Web pages can’t be opened |
 
 Pictures are made smaller automatically, so photos from a phone are fine. Chat platforms have to fetch the picture, so anyone with its address can open it. Don’t use private pictures. Each bot holds up to 30, and unused ones are cleared first when it is full.
@@ -92,6 +92,12 @@ In “Settings”:
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.
+
+## The menu at the bottom of the chat
+
+WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” in “Settings”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.
+
+WeChat only lets verified accounts change the menu from here. If yours isn’t verified, set it under 自定义菜单 (Custom menu) on the WeChat platform. “What this account can do” lists what works for your account and why the rest doesn’t.
 
 ## When it takes several steps
 

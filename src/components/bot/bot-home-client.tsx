@@ -21,6 +21,7 @@ import { STATE_TONE } from './bot-card';
 import { AddressNotice, TelegramNotice, useTelegramConnection, WebhookAddress } from './bot-connection';
 import { BotSettingsForm } from './bot-settings-form';
 import { BotStats } from './bot-stats';
+import { ChatMenu } from './chat-menu';
 import { ChatPanel } from './chat-panel';
 import { ChatRules } from './chat-rules';
 import { DeleteBot } from './delete-bot';
@@ -31,6 +32,7 @@ import { RunLog } from './run-log';
 import type { BotFlow } from './special-cases';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
+import { WechatAbilities } from './wechat-abilities';
 import { usePoll } from './use-poll';
 
 const TABS = [
@@ -219,6 +221,12 @@ export function BotHomeClient({
             <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows}>
               {isTelegram || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
+            {canEdit && state !== 'address' ? (
+              <div className="grid items-start gap-6 empty:hidden xl:grid-cols-2">
+                <ChatMenu bot={bot} />
+                {bot.platform === 'wechat_mp' ? <WechatAbilities botId={bot.id} /> : null}
+              </div>
+            ) : null}
             {canDelete ? <DeleteBot bot={bot} /> : null}
           </div>
         </TabsContent>

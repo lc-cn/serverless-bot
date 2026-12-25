@@ -248,7 +248,7 @@ it('公众号凭证失效时重新获取，只重试一次', async () => {
   let tokens = 0;
   let stale = (url: string) => url.endsWith('=T1');
   respond = (url) =>
-    url.includes('cgi-bin/token')
+    url.includes('cgi-bin/stable_token')
       ? { access_token: `T${++tokens}`, expires_in: 7200 }
       : stale(url)
         ? { errcode: 40001, errmsg: 'invalid credential' }
