@@ -70,7 +70,13 @@
     "knowledge": {
       "invalid": "Enter a name and content. One document can hold up to 100,000 characters.",
       "full": "No room left: each bot holds up to 100 documents and 200,000 characters in total",
-      "missing": "This document does not exist. It may have been deleted."
+      "missing": "This document does not exist. It may have been deleted.",
+      "questionMissing": "This question does not exist. It may have been handled already.",
+      "answerInvalid": "Enter a question and an answer. An answer can hold up to 5,000 characters.",
+      "answersName": "Added answers",
+      "pageUrl": "Enter a full web address that starts with http:// or https://",
+      "pageFailed": "This page can't be opened. Check the address, or paste the text instead.",
+      "pageBusy": "Too many imports right now. Try again in a minute."
     },
     "account": {
       "wrongPassword": "Wrong password",

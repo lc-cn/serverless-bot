@@ -87,7 +87,7 @@ export function BotHomeClient({
             <Badge variant={state === 'on' ? 'success' : state === 'address' ? 'warning' : 'secondary'}>{t(`state.${state}`)}</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            {platformName}
+            {bot.name === platformName ? null : platformName}
             {telegram.connection?.username ? (
               <>
                 {' · '}

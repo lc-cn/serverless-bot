@@ -61,7 +61,7 @@ export default async function DashboardPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-semibold">{bot.name}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {bot.state === 'on' ? t('replied', { platform, count: bot.repliedToday }) : platform}
+                      {bot.state === 'on' ? t('replied', { platform, count: bot.repliedToday }) : bot.name === platform ? null : platform}
                     </span>
                   </span>
                   <Badge variant={VARIANT[bot.state]}>{t(`state.${bot.state}`)}</Badge>

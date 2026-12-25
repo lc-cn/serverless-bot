@@ -70,7 +70,13 @@
     "knowledge": {
       "invalid": "请填写名称和内容，单份内容不超过 10 万字",
       "full": "资料放不下了：每个机器人最多 100 份，总共 20 万字",
-      "missing": "这份资料不存在，可能已经删除"
+      "missing": "这份资料不存在，可能已经删除",
+      "questionMissing": "这个问题不存在，可能已经处理过",
+      "answerInvalid": "请填写问题和答案，答案不超过 5000 字",
+      "answersName": "补充问答",
+      "pageUrl": "请填写完整的网页地址，以 http:// 或 https:// 开头",
+      "pageFailed": "打不开这个网页，请检查地址，或复制内容粘贴进来",
+      "pageBusy": "现在导入的人太多或太频繁，请稍后再试"
     },
     "account": {
       "wrongPassword": "密码不对",
