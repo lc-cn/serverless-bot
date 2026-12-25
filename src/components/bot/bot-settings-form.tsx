@@ -22,7 +22,7 @@ import { answersButton } from '@/lib/bots/button-answers';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { downloadFile } from '@/lib/http/download-file';
 import { cleanExtras } from '@/lib/bots/reply-extras';
-import { canGreet } from '@/lib/bots/platform-abilities';
+import { canGreet, hearsWholeGroup } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
 import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
@@ -240,7 +240,7 @@ export function BotSettingsForm({
             ) : null}
             {area('failureReply', 500)}
             {/* 其他平台只会推送 @ 机器人的群消息 */}
-            {bot.platform === 'telegram' ? toggle('groupMentionOnly') : null}
+            {hearsWholeGroup(bot.platform) ? toggle('groupMentionOnly') : null}
           </Group>
           <Group icon={Gauge} title={t('group.limits')} hint={t('group.limitsHint')}>
             <div className="space-y-2">

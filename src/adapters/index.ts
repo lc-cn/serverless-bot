@@ -6,6 +6,8 @@ import { OneBot11Adapter } from './onebot11';
 import { SatoriAdapter } from './satori';
 import { MilkyAdapter } from './milky';
 import { WechatMpAdapter } from './wechat-mp';
+import { LineAdapter } from './line';
+
 /**
  * 默认只注册走平台官方接口的适配器。
  * 桥接协议（OneBot 11、Satori、Milky）需要自行部署时设置 ENABLE_BRIDGE_ADAPTERS=true。
@@ -15,6 +17,7 @@ export function registerAdapters(): void {
   adapterRegistry.register(new DiscordAdapter());
   adapterRegistry.register(new QQAdapter());
   adapterRegistry.register(new WechatMpAdapter());
+  adapterRegistry.register(new LineAdapter());
 
   if (process.env.ENABLE_BRIDGE_ADAPTERS === 'true') {
     adapterRegistry.register(new OneBot11Adapter());
@@ -34,3 +37,4 @@ export { OneBot11Adapter } from './onebot11';
 export { SatoriAdapter } from './satori';
 export { MilkyAdapter } from './milky';
 export { WechatMpAdapter } from './wechat-mp';
+export { LineAdapter } from './line';

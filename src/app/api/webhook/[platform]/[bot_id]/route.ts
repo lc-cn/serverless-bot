@@ -171,10 +171,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     }
     console.info(`[trace:${traceId}] [Webhook] Verification passed`);
-    await markWebhookSeen(botId);
+    const parts = adapter.splitWebhook?.(rawData);
+    // 空的推送只是检查地址，那边的开关不一定开了，等真的收到消息才算接通
+    if (parts?.length !== 0) await markWebhookSeen(botId);
     const webhookAsync = await isWebhookFlowAsync();
 
-    const continueWebhook = async (): Promise<NextResponse> => {
+    const continueWebhook = async (rawData: any): Promise<NextResponse> => {
     // 6.5 特殊处理 QQ 回调地址验证（op=13）
     if (platform === 'qq' && rawData?.op === 13) {
       const data = rawData.d;
@@ -278,6 +280,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       jobs: jobs.length,
       triggers: triggers.length,
     });
+
+    await bot.completeEvent(event).catch((e) => console.warn('[Webhook] complete event failed', errorForLog(e)));
 
     // 10. 预处理：缓存联系人/群组，便于聊天面板读取
     try {
@@ -423,11 +427,20 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           encrypted: !!aes && /<Encrypt>/.test(bodyText),
           open: !webhookAsync,
         },
-        continueWebhook
+        () => continueWebhook(rawData)
       );
     }
 
-    return await continueWebhook();
+    if (parts) {
+      let failed: NextResponse | null = null;
+      for (const part of parts) {
+        const response = await continueWebhook(part);
+        if (!response.ok) failed ??= response;
+      }
+      // 有一个没处理好就让平台重发，已经处理过的会按编号跳过
+      return failed ?? nextResponseFromWebhook(adapter.getWebhookResponse());
+    }
+    return await continueWebhook(rawData);
   } catch (error) {
     console.error(`[trace:${traceId}] [Webhook] error`, { platform, botId, error: errorForLog(error) });
     return NextResponse.json(
