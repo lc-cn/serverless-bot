@@ -241,6 +241,7 @@ export type StepType =
   | 'call_bot'         // 调用 Bot 方法
   | 'send_message'     // 发送消息
   | 'ask_human'        // 叫主人来回，机器人在这个会话里先停下
+  | 'ask_customer'     // 依次问几项资料，等对方回答，只在画布里用
   | 'hardcode'         // 硬编码内容
   | 'log'              // 记录日志
   | 'get_user_info'    // 获取用户信息

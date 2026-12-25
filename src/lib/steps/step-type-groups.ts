@@ -11,6 +11,7 @@ export const STEP_TYPE_GROUPS: { labelKey: string; types: readonly StepType[] }[
     types: [
       'send_message',
       'ask_human',
+      'ask_customer',
       'hardcode',
       'template_message',
       'forward_message',

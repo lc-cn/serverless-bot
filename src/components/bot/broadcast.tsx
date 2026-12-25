@@ -16,6 +16,7 @@ import { gapOf, MAX_BROADCAST_TEXT, withOptOut } from '@/lib/broadcast/rules';
 import type { Broadcast as Sent, Peer, Target } from '@/lib/broadcast/store';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
+import { cn } from '@/lib/shared/utils';
 import { generateId } from '@/lib/shared/utils';
 import { usePoll } from './use-poll';
 
@@ -28,6 +29,8 @@ const ARM_MS = 700;
 const NAMED = 5;
 
 type Audience = { peers: Peer[]; optedOut: number };
+/** 按哪些标签选的，和选标签以前选了谁 */
+type ByTag = { tags: string[]; before: Set<string> } | null;
 const keyOf = (peer: Peer) => `${peer.type}:${peer.id}`;
 const box = 'size-4 shrink-0 accent-primary';
 const row = 'flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm';
@@ -50,11 +53,15 @@ function useCountText(platform: string) {
 function ChooseAudience({
   audience,
   chosen,
+  byTag,
+  setByTag,
   onChange,
   platform,
 }: {
   audience: Audience;
   chosen: Set<string>;
+  byTag: ByTag;
+  setByTag: (byTag: ByTag) => void;
   onChange: (chosen: Set<string>) => void;
   platform: string;
 }) {
@@ -77,6 +84,20 @@ function ChooseAudience({
     onChange(next);
   };
 
+  /** 有哪些标签、各有几个人，人多的在前 */
+  const counts = new Map<string, number>();
+  for (const tag of audience.peers.flatMap((x) => x.tags ?? [])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const tags = [...counts].sort(([, a], [, b]) => b - a);
+  /** 只发给有这些标签的人；都不选就回到选标签以前。选好的群不变 */
+  const picked = byTag?.tags ?? [];
+  const pickTag = (tag: string) => {
+    const now = picked.includes(tag) ? picked.filter((x) => x !== tag) : [...picked, tag];
+    const before = byTag?.before ?? chosen;
+    setByTag(now.length ? { tags: now, before } : null);
+    const people = audience.peers.filter((x) => x.type === 'contact' && (now.length ? x.tags?.some((y) => now.includes(y)) : before.has(keyOf(x))));
+    onChange(new Set([...people.map(keyOf), ...audience.peers.filter((x) => x.type === 'group' && chosen.has(keyOf(x))).map(keyOf)]));
+  };
+
   return (
     <fieldset className="space-y-2">
       <legend className="mb-2 text-sm font-medium">{t('to')}</legend>
@@ -92,7 +113,10 @@ function ChooseAudience({
                 ref={(el) => {
                   if (el) el.indeterminate = count > 0 && count < peers.length;
                 }}
-                onChange={(e) => toggle(peers, e.target.checked)}
+                onChange={(e) => {
+                  if (type === 'contact') setByTag(null);
+                  toggle(peers, e.target.checked);
+                }}
               />
               <span className="min-w-0 flex-1">{type === 'contact' ? t('people') : groupsLabel}</span>
               <span className="tabular-nums text-muted-foreground">{count > 0 && count < peers.length ? `${count} / ${peers.length}` : peers.length}</span>
@@ -100,6 +124,28 @@ function ChooseAudience({
           );
         })}
       </div>
+      {tags.length ? (
+        <div className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">{t('byTag')}</p>
+          <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+            {tags.map(([tag, count]) => (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={picked.includes(tag)}
+                className={cn(
+                  'flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10',
+                  picked.includes(tag) ? 'border-primary-line bg-primary-soft text-brand' : 'border-border bg-card hover:border-primary',
+                )}
+                onClick={() => pickTag(tag)}
+              >
+                <span className="truncate">{tag}</span>
+                <span className="tabular-nums text-muted-foreground">{count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {listing ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -107,14 +153,21 @@ function ChooseAudience({
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input value={search} className="pl-9" aria-label={t('searchName')} placeholder={t('searchName')} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <Button type="button" variant="ghost" className="h-10 shrink-0 max-md:h-12" disabled={chosen.size === 0} onClick={() => onChange(new Set())}>
+            <Button type="button" variant="ghost" className="h-10 shrink-0 max-md:h-12" disabled={chosen.size === 0} onClick={() => {
+              setByTag(null);
+              onChange(new Set());
+            }}>
               {t('clear')}
             </Button>
           </div>
           <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-xl border border-border">
             {matches.slice(0, LISTED).map((x) => (
               <label key={keyOf(x)} className={row}>
-                <input type="checkbox" className={box} checked={chosen.has(keyOf(x))} onChange={(e) => toggle([x], e.target.checked)} />
+                <input type="checkbox" className={box} checked={chosen.has(keyOf(x))} onChange={(e) => {
+                  // 手动改过名单，就不再是按标签选的
+                  setByTag(null);
+                  toggle([x], e.target.checked);
+                }} />
                 <span className="min-w-0 flex-1 truncate">{x.name}</span>
                 {x.type === 'group' ? <span className="shrink-0 text-xs text-muted-foreground">{groupsLabel}</span> : null}
               </label>
@@ -265,6 +318,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [byTag, setByTag] = useState<ByTag>(null);
   /** 正在确认：发新的，或接着发上次剩下的 */
   const [confirming, setConfirming] = useState<'new' | Sent | null>(null);
   const [armed, setArmed] = useState(false);
@@ -297,6 +351,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const resetForm = (peers: Peer[]) => {
     setConfirming(null);
     setText('');
+    setByTag(null);
     setChosen(new Set(peers.filter((x) => x.type === 'contact').map(keyOf)));
     attempt.current = { key: '', id: '' };
   };
@@ -440,7 +495,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                   ) : null}
                 </div>
                 {platform === 'discord' ? <p className="text-xs text-muted-foreground">{t('whyChannels')}</p> : null}
-                <ChooseAudience audience={audience} chosen={chosen} onChange={setChosen} platform={platform} />
+                <ChooseAudience audience={audience} chosen={chosen} byTag={byTag} setByTag={setByTag} onChange={setChosen} platform={platform} />
                 <div className="flex justify-end">
                   <Button type="submit" disabled={!text.trim() || to.length === 0}>
                     {to.length ? t('next', { who: countText(to) }) : t('nextNobody')}

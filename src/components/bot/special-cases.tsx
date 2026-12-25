@@ -16,7 +16,7 @@ import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
 import { canGreet } from '@/lib/bots/platform-abilities';
 import type { ReplyExtras } from '@/lib/bots/reply-extras';
-import { asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
+import { asAskRule, asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useExtrasText } from './reply-extras-fields';
 import type { ReplyOptions, SimpleReply } from './reply-fields';
@@ -118,9 +118,10 @@ export function SpecialCases({
     if (template.id === 'daily') return router.push(`/schedule/new?example=morning&bot=${encodeURIComponent(bot.id)}`);
     if (!SIMPLE.includes(template.id)) return router.push(`${flowPage('new')}?use=${template.id}`);
     const reply = template.graph.nodes.find((n) => n.data.kind === 'reply')?.data;
+    const asks = template.graph.nodes.find((n) => n.data.kind === 'ask')?.data;
     setDialog({
       type: 'add',
-      initial: { use: template.id, words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: template.id === 'service' ? 'stop' : template.id === 'signup' ? 'stay' : undefined },
+      initial: { use: template.id, words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: template.id === 'service' ? 'stop' : undefined, asks: asks?.kind === 'ask' ? asks.items : undefined },
     });
   };
 
@@ -141,7 +142,10 @@ export function SpecialCases({
     const start = startOf(flow.graph).data;
     const { label, text } = describe(start);
     const human = asHumanRule(flow.graph);
-    const name = human ? r(human.start.words.length ? 'when' : 'whenAny', { words: list(human.start.words) }) : flow.name;
+    const ask = asAskRule(flow.graph);
+    /** 用简单的表单就能改 */
+    const simple = human ?? ask;
+    const name = simple ? r(simple.start.words.length ? 'when' : 'whenAny', { words: list(simple.start.words) }) : flow.name;
     const steps = stepsOf(flow.graph);
     const fork = steps.findIndex((data) => data.kind === 'check');
     // 分了岔就写到分岔为止，后面走哪边要看对方说什么
@@ -155,13 +159,13 @@ export function SpecialCases({
     return (
       <Row
         key={flow.id}
-        onOpen={canEdit ? () => (human ? setDialog({ type: 'editHuman', flow }) : router.push(flowPage(flow.id))) : undefined}
+        onOpen={canEdit ? () => (simple ? setDialog({ type: 'editHuman', flow }) : router.push(flowPage(flow.id))) : undefined}
         icon={lookOf(start).icon}
         actions={
           <>
             {canEdit ? (
               <>
-                {human ? (
+                {simple ? (
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'editHuman', flow })}>
                     <Pencil />
                   </Button>
@@ -194,6 +198,8 @@ export function SpecialCases({
           <p className="line-clamp-2 break-words text-muted-foreground">
             {human
               ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: said(human.texts[0], human.extras), name: human.to.name || human.to.id })
+              : ask
+                ? t(ask.to ? 'asksSends' : 'asks', { items: ask.items.map((x) => x.label.trim()).join(c('comma')), name: ask.to?.name || ask.to?.id || '' })
               : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
           </p>
         )}
@@ -304,7 +310,7 @@ export function SpecialCases({
       <Overlay
         isOpen={dialog !== null}
         onClose={() => setDialog(null)}
-        title={dialog ? t(dialog.type === 'add' && dialog.initial?.human === 'stop' ? 'dialog.addHuman' : dialog.type === 'editHuman' && !asHumanRule(dialog.flow.graph)?.stops ? 'dialog.edit' : `dialog.${dialog.type}`) : ''}
+        title={dialog ? t(dialog.type === 'add' && dialog.initial?.human === 'stop' ? 'dialog.addHuman' : dialog.type === 'add' && dialog.initial?.asks ? 'dialog.addAsk' : dialog.type === 'editHuman' && !asHumanRule(dialog.flow.graph)?.stops ? 'dialog.edit' : `dialog.${dialog.type}`) : ''}
         className={dialog?.type === 'pick' ? 'sm:max-w-4xl 2xl:max-w-6xl' : undefined}
       >
         {dialog?.type === 'pick' ? (

@@ -1,7 +1,7 @@
 import type { Flow } from '@/types';
 import type { FlowExecutionResult } from './types';
 
-const ACTIONS = ['send_message', 'random_reply', 'call_api', 'ask_human'];
+const ACTIONS = ['send_message', 'random_reply', 'call_api', 'ask_human', 'ask_customer'];
 
 /** 已经发出过消息、叫过主人或请求过外部网址 */
 export const hasActed = (r: FlowExecutionResult) =>
