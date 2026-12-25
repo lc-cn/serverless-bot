@@ -7,6 +7,7 @@
     --zc-sidebar-collapsed-width: 4rem;
     --zc-topbar-height: 3.5rem;
     background-color: hsl(var(--console-bg));
+    background-image: var(--zc-aurora-canvas);
   }
 
   /* ---------- Sidebar ---------- */
@@ -16,18 +17,18 @@
     flex-direction: column;
     flex-shrink: 0;
     width: var(--zc-sidebar-width);
-    border-right: var(--console-border-hairline) solid hsl(var(--console-line));
-    background: hsl(var(--console-surface));
+    border-right: var(--console-border-hairline) solid var(--zc-glass-border);
+    background: var(--zc-glass-bg-strong);
     transition: width var(--console-motion-base) var(--console-ease-out);
   }
 
   @media (width >= 48rem) {
     .console-sidebar:not(.is-mobile) {
       margin: var(--console-space-3) 0 var(--console-space-3) var(--console-space-3);
-      border: var(--console-border-hairline) solid hsl(var(--console-line));
+      border: var(--console-border-hairline) solid var(--zc-glass-border);
       border-radius: var(--console-radius-4);
-      background: hsl(var(--console-surface));
-      box-shadow: var(--console-elevation-2);
+      background: var(--zc-glass-bg-strong);
+      box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
     }
   }
 
@@ -164,16 +165,32 @@
   }
 
   .console-nav-item:hover {
-    background: hsl(var(--console-sunken));
+    background: hsl(var(--console-sunken) / 0.72);
     color: hsl(var(--console-ink));
   }
 
   .console-nav-item.is-active {
-    border-color: hsl(var(--console-primary-line) / 0.55);
-    background: hsl(var(--console-primary-soft));
+    border-color: hsl(var(--console-primary-line) / 0.65);
+    background: hsl(var(--console-primary-soft)) linear-gradient(135deg, color-mix(in srgb, var(--console-aurora-2) 32%, transparent), transparent);
     color: hsl(var(--console-brand-text));
     font-weight: var(--console-weight-strong);
-    box-shadow: none;
+    box-shadow: var(--console-elevation-1);
+  }
+
+  .console-nav-item.is-active::before {
+    position: absolute;
+    left: 0.25rem;
+    top: 50%;
+    width: 0.1875rem;
+    height: 1rem;
+    border-radius: var(--console-radius-full);
+    background: hsl(var(--console-brand-text));
+    transform: translateY(-50%);
+    content: "";
+  }
+
+  .console-sidebar.is-collapsed .console-nav-item.is-active::before {
+    display: none;
   }
 
   .console-nav-icon {
@@ -243,7 +260,7 @@
     position: relative;
     z-index: 20;
     flex-shrink: 0;
-    background: hsl(var(--console-surface));
+    background: transparent;
   }
 
   .console-topbar {
@@ -255,8 +272,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--console-space-3);
-    border-bottom: var(--console-border-hairline) solid hsl(var(--console-line));
-    background: hsl(var(--console-surface));
+    border-bottom: var(--console-border-hairline) solid var(--zc-glass-border);
+    background: var(--zc-glass-bg-strong);
     padding: 0 var(--console-space-5);
   }
 
@@ -268,10 +285,10 @@
 
     .console-topbar {
       margin: 0;
-      border: var(--console-border-hairline) solid hsl(var(--console-line));
+      border: var(--console-border-hairline) solid var(--zc-glass-border);
       border-radius: var(--console-radius-4);
-      background: hsl(var(--console-surface));
-      box-shadow: var(--console-elevation-2);
+      background: var(--zc-glass-bg-strong);
+      box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
     }
   }
 
@@ -418,10 +435,17 @@
   line-height: 1.4;
 }
 
-/* 登录、注册和首页，背景和控制台一样 */
+/* 登录、注册、首页和帮助文档，底色和控制台一样。页面会滚动，光斑固定在屏幕上 */
 .auth-shell {
-  background-image:
-    radial-gradient(60rem 26rem at 18% -4%, hsl(var(--console-primary) / 0.13), transparent 70%),
-    radial-gradient(52rem 24rem at 88% 0%, hsl(var(--console-ok) / 0.1), transparent 70%);
-  background-repeat: no-repeat;
+  position: relative;
+  isolation: isolate;
+}
+
+.auth-shell::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--zc-aurora-canvas);
+  pointer-events: none;
+  content: "";
 }

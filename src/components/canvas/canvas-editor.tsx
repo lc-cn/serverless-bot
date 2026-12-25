@@ -19,7 +19,7 @@ import { DRAG_TYPE, SideMenu, ViewTools } from './canvas-tools';
 import { EditorContext, type CardNodeType, type EditorState } from './editor-context';
 import { lookOf, newStep, useTags } from './kinds';
 import { Library } from './library';
-import { FLOAT, StepEdge, StepNode } from './step-card';
+import { StepEdge, StepNode } from './step-card';
 import { StepList, StepSheet } from './step-list';
 import { sampleOf, useTemplates, type Template } from './templates';
 import { TryPanel } from './try-panel';
@@ -542,11 +542,11 @@ function Editor({
 
   return (
     <EditorContext value={context}>
-      <div className="relative flex h-dvh flex-col overflow-hidden bg-background">
+      <div className="bot-canvas-page relative flex h-dvh flex-col overflow-hidden bg-background">
         <header
           className={cn(
-            'z-20 flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2',
-            'md:absolute md:top-3.5 md:left-3.5 md:right-3.5 md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
+            'glass-float z-20 flex flex-wrap items-center gap-2 border-b px-3 py-2',
+            'md:absolute md:top-3.5 md:left-3.5 md:right-3.5 md:flex-nowrap md:rounded-xl md:border',
           )}
         >
           <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (touched ? setLeaving(true) : leave())}>

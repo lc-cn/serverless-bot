@@ -44,7 +44,7 @@ export default async function DashboardPage() {
     <div className="flex flex-col gap-6">
       <AutoRefresh />
       <PageHeader
-        className="max-md:-order-2"
+        className="page-hero max-md:-order-2"
         title={t('title')}
         description={t('description')}
         actions={

@@ -24,6 +24,8 @@ import { EVENTS, KINDS, lookOf, TONE_CLASS, useDescribe, type Tone } from './kin
 import { StepFields } from './step-fields';
 
 export const FLOAT = 'rounded-xl border border-border bg-card shadow-surface-sm';
+/** 固定在画布四周的工具条；步骤会从后面经过，用毛玻璃 */
+export const BAR = 'glass-float rounded-xl border';
 export const TOOL =
   'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary-soft aria-pressed:font-medium aria-pressed:text-brand';
 

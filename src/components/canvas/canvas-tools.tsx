@@ -23,7 +23,7 @@ import type { StepKind } from '@/lib/canvas/graph';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
 import { GROUPS, KINDS } from './kinds';
-import { FLOAT, TOOL } from './step-card';
+import { BAR, TOOL } from './step-card';
 
 export const DRAG_TYPE = 'application/x-canvas-step';
 
@@ -36,7 +36,7 @@ export function SideMenu({ onAdd, onTidy, onLibrary }: { onAdd: (kind: StepKind)
     return (
       <button
         type="button"
-        className={cn(FLOAT, TOOL, 'absolute top-1/2 left-3.5 z-10 size-11 -translate-y-1/2 bg-card')}
+        className={cn(BAR, TOOL, 'absolute top-1/2 left-3.5 z-10 size-11 -translate-y-1/2')}
         aria-label={t('openMenu')}
         title={t('openMenu')}
         onClick={() => setOpen(true)}
@@ -47,7 +47,7 @@ export function SideMenu({ onAdd, onTidy, onLibrary }: { onAdd: (kind: StepKind)
   }
   const item = 'flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring';
   return (
-    <aside className={cn(FLOAT, 'absolute top-1/2 left-3.5 z-10 max-h-[calc(100%-11rem)] w-44 -translate-y-1/2 overflow-auto p-2')} aria-label={t('addStep')}>
+    <aside className={cn(BAR, 'absolute top-1/2 left-3.5 z-10 max-h-[calc(100%-11rem)] w-44 -translate-y-1/2 overflow-auto p-2')} aria-label={t('addStep')}>
       <div className="flex items-center justify-between pl-2">
         <span className="text-sm font-semibold">{t('addStep')}</span>
         <button type="button" className={TOOL} aria-label={t('closeMenu')} title={t('closeMenu')} onClick={() => setOpen(false)}>
@@ -119,7 +119,7 @@ export function ViewTools({
   );
   const line = <span className="mx-1 h-5 w-px bg-border" />;
   return (
-    <div className={cn(FLOAT, 'absolute bottom-3.5 left-3.5 z-10 flex items-center gap-0.5 p-1')} role="toolbar" aria-label={t('canvas')}>
+    <div className={cn(BAR, 'absolute bottom-3.5 left-3.5 z-10 flex items-center gap-0.5 p-1')} role="toolbar" aria-label={t('canvas')}>
       {tool(t('zoomOut'), Minus, () => void flow.zoomOut({ duration: 150 }))}
       <button type="button" className={cn(TOOL, 'min-w-14 tabular-nums')} title={t('zoomReset')} onClick={() => void flow.zoomTo(1, { duration: 200 })}>
         {Math.round(zoom * 100)}%
