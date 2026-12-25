@@ -49,7 +49,7 @@ const KEEP_UPLOADED_SEC = 2.5 * 24 * 60 * 60;
 /** 传不上去时（多半是服务器不在 IP 白名单里），过一会儿再试，免得每次回复都等 */
 const RETRY_UPLOAD_SEC = 10 * 60;
 /** 随响应回复时，时间要留给后面的内容 */
-const PASSIVE_UPLOAD_MS = 2_500;
+const PASSIVE_UPLOAD_MS = 1_500;
 
 /** 没有权限；菜单还没有设置过 */
 const NO_PERMISSION = 48001;
@@ -145,15 +145,24 @@ export class WechatMpBot extends Bot {
     try {
       const canEdit = await this.canUseMenu();
       const live = await this.api.get<{ is_menu_open?: number; selfmenu_info?: { button?: Parameters<typeof menuFromWechat>[0] } }>('get_current_selfmenu_info');
-      return { items: live.is_menu_open ? menuFromWechat(live.selfmenu_info?.button ?? []) : [], canEdit };
+      // 停用的菜单也给能改的人看，免得发布时不知不觉盖掉
+      const shown = live.is_menu_open || canEdit;
+      return { items: shown ? menuFromWechat(live.selfmenu_info?.button ?? []) : [], canEdit };
     } catch (e) {
+      if (e instanceof WechatMpError && e.code === NO_PERMISSION) return { items: [], canEdit: false };
       return { items: [], canEdit: false, error: e instanceof Error ? e.message : String(e) };
     }
   }
 
   async saveMenu(items: MenuItem[]): Promise<void> {
-    if (items.length) await this.api.post('menu/create', menuToWechat(items));
-    else await this.api.get('menu/delete');
+    try {
+      if (items.length) await this.api.post('menu/create', menuToWechat(items));
+      else await this.api.get('menu/delete');
+    } catch (e) {
+      // 通用的说明讲的是客服消息
+      if (e instanceof WechatMpError && e.code === NO_PERMISSION) throw new Error('微信只允许认证过的公众号从这里改菜单（48001）');
+      throw e;
+    }
   }
 
   private static segmentsToText(message: Message): string {

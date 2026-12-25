@@ -26,7 +26,9 @@ export function WechatAbilities({ botId }: { botId: string }) {
       setError(reason(e, t('loadFailed')));
     }
     setBusy(false);
-  }, [botId, t]);
+    // 页面刷新时 t 会变，不用再查一遍
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botId]);
   useEffect(() => void load(), [load]);
 
   const rows = abilities && [

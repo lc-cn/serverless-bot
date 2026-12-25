@@ -179,7 +179,9 @@ function MenuCard({ bot, rules }: { bot: { id: string; platform: string }; rules
     } catch (e) {
       setError(reason(e, t('loadFailed')));
     }
-  }, [url, t]);
+    // 页面刷新时 t 会变，不能跟着重新载入，免得盖掉正在改的内容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
   useEffect(() => void load(), [load]);
 
   const dirty = Boolean(menu) && JSON.stringify(items) !== JSON.stringify(menu!.items);
@@ -216,18 +218,24 @@ function MenuCard({ bot, rules }: { bot: { id: string; platform: string }; rules
     setBusy(false);
   };
 
+  const retry = (
+    <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => void load()}>
+      {t('retry')}
+    </Button>
+  );
   return (
     <SettingsGroup icon={PanelBottom} title={t('title')} hint={t('hint')}>
       {error ? (
-        <ErrorAlert error={error} />
+        <>
+          <ErrorAlert error={error} />
+          {retry}
+        </>
       ) : !menu ? (
         <LoadingBlock label={t('loading')} lines={3} />
       ) : menu.error ? (
         <>
           <FailureText error={menu.error} />
-          <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => void load()}>
-            {t('retry')}
-          </Button>
+          {retry}
         </>
       ) : !menu.canEdit ? (
         <>

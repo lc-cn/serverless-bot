@@ -222,7 +222,8 @@ export function BotHomeClient({
               {isTelegram || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
             {canEdit && state !== 'address' ? (
-              <div className="grid items-start gap-6 empty:hidden xl:grid-cols-2">
+              // 换了账号要重新读，不能把原来那个账号的菜单发布过去
+              <div key={String(bot.config.appId ?? '')} className="grid items-start gap-6 empty:hidden xl:grid-cols-2">
                 <ChatMenu bot={bot} />
                 {bot.platform === 'wechat_mp' ? <WechatAbilities botId={bot.id} /> : null}
               </div>

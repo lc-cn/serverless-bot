@@ -197,6 +197,11 @@ it('没有认证的公众号：看得到现在的菜单，不能改；还没有�
   expect(await readMenu()).toEqual({ canEdit: false, items: [{ name: '文章', do: 'say', text: '' }] });
   respond = (c) => (c.path === 'menu/get' ? { errcode: 46003, errmsg: 'menu no exist' } : { is_menu_open: 0 });
   expect(await readMenu()).toEqual({ canEdit: true, items: [] });
+  // 停用的菜单，能改的人也看得到
+  respond = (c) => (c.path === 'menu/get' ? { menu: {} } : { is_menu_open: 0, selfmenu_info: { button: [{ type: 'view', name: '官网', url: 'https://a.test' }] } });
+  expect(await readMenu()).toMatchObject({ canEdit: true, items: [{ name: '官网' }] });
+  respond = () => DENIED;
+  expect(await readMenu()).toEqual({ canEdit: false, items: [] });
   respond = () => ({ errcode: 40164, errmsg: 'invalid ip 1.2.3.4' });
   expect(await readMenu()).toMatchObject({ canEdit: false, error: expect.stringContaining('40164') });
 });
