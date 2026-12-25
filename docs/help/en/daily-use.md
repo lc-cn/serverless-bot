@@ -8,7 +8,7 @@
 - You can also choose “I’ll reply” first and take your time.
 - When you’re done, choose “Hand back to the bot”. If no answer is needed, choose “No reply needed” and the bot also resumes.
 - People who are clearly upset are marked “Upset” and listed first, with the reason. The AI notices this while answering, at no extra cost, and it can be wrong.
-- When you get a notification on Telegram, reply to that message (quote it) and your text goes straight to them. Without the quote they won’t see it.
+- When you get a notification on Telegram, reply to that message (quote it) and your text goes straight to them. Without the quote they won’t see it. On Discord, choose “Reply” under the notification instead.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.

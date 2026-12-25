@@ -112,13 +112,18 @@ export const stepConfigSchemas: Record<StepType, StepConfigSchema> = {
       type: 'text',
       label: 'Method name',
       required: true,
-      placeholder: 'sendMessage, getUserInfo, etc.',
+      placeholder: 'sendText, setMemberRole, muteMember, startThread, etc.',
     },
-    params: {
+    args: {
       type: 'json',
-      label: 'Parameters',
-      description: 'Arguments as JSON',
-      placeholder: '{"userId": "${userId}"}',
+      label: 'Arguments',
+      description: 'Arguments in order, as a JSON array; variables supported',
+      placeholder: '["${event.guildId}", "${event.sender.userId}", "ROLE_ID"]',
+    },
+    saveAs: {
+      type: 'text',
+      label: 'Save result as variable',
+      placeholder: 'result',
     },
   },
 

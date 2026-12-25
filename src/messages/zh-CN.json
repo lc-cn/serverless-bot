@@ -148,6 +148,15 @@
       "invalid": "图片太大或格式不对，请换一张",
       "full": "这个机器人的图片已经有 30 张，请先去掉不用的"
     },
+    "qqSecretInvalid": "QQ 不认可这组 AppID 和 AppSecret，请核对后重新复制",
+    "menu": {
+      "unsupported": "这个平台没有聊天菜单",
+      "invalid": "菜单还没有填好，请检查",
+      "refused": "平台没有接受这份菜单。{reason}"
+    },
+    "discordTokenInvalid": "Discord 不认可这个 Bot Token，请到开发者后台的 Bot 页点「Reset Token」重新复制",
+    "discordUnreachable": "现在连不上 Discord，请过一会儿再试",
+    "botNotFound": "找不到这个机器人",
     "lineTokenInvalid": "LINE 不认可这个 Channel access token，请到 Messaging API 页重新复制"
   },
   "Common": {
@@ -850,20 +859,16 @@
       "tip": "妥善保管你的 Bot Token，不要在公开场合分享。"
     },
     "discord": {
-      "getCredentialsTitle": "获取 Discord Bot Token 和 Public Key",
+      "getCredentialsTitle": "获取 Discord Bot Token",
       "step1Title": "访问 Discord Developer Portal",
       "step1Body": "打开 <portal>Discord Developer Portal</portal> 并登录你的 Discord 账号。",
       "step2Title": "创建新应用",
       "step2Body": "点击「New Application」按钮，输入应用名称，然后创建。",
       "step3Title": "获取 Bot Token",
-      "step3Body": "在左侧菜单选择「Bot」，点击「Add Bot」。然后在「TOKEN」部分点击「Copy」复制你的 Bot Token。",
-      "step4Title": "获取 Public Key",
-      "step4Body": "在「GENERAL INFORMATION」部分，复制「Public Key」。",
-      "step5Title": "填写地址",
-      "step6Title": "可选: 添加 Bot 到服务器",
-      "step6Body": "在「OAuth2」→「URL Generator」中选择 <code>bot</code> 和需要的权限，然后使用生成的链接邀请 Bot 加入你的服务器。",
-      "tip": "Bot Token 相当于机器人的密码，不要发给别人。",
-      "step5Body": "点「接入」后，机器人页面会给出一个地址。复制它，填到「General Information」里的「INTERACTIONS ENDPOINT URL」。"
+      "step3Body": "在左侧菜单选择「Bot」，点「Reset Token」，再点「Copy」。Token 只显示这一次。",
+      "step4Title": "粘贴并接入",
+      "step4Body": "把 Token 粘贴到这里，点「接入」。之后机器人页面会给出把它加进服务器的链接。",
+      "tip": "Bot Token 相当于机器人的密码，不要发给别人。"
     },
     "qq": {
       "getCredentialsTitle": "获取 QQ 机器人 AppID 和 AppSecret",
@@ -1066,7 +1071,7 @@
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord 命令",
-    "pageDescription": "Discord 只把斜杠命令发给机器人。创建一个命令后，别人在 Discord 里输入它，机器人就会回复。",
+    "pageDescription": "机器人收得到命令和右键菜单，收不到频道里的普通聊天。下面这些命令，别人在 Discord 里都能用。",
     "noBots": "还没有 Discord 机器人。",
     "addBot": "添加机器人",
     "bot": "机器人",
@@ -1076,17 +1081,35 @@
     "nameExample": "ask",
     "description": "说明",
     "descriptionPlaceholder": "例如：向客服提问",
-    "withText": "对方可以在命令后面写内容",
+    "withText": "对方可以在后面写内容、带图片",
     "withTextHint": "用 AI 回答时需要打开，AI 才知道对方问什么。",
-    "textLabel": "内容",
+    "textLabel": "想说什么",
     "more": "更多设置（可不填）",
     "guildId": "只在一个服务器里使用",
     "guildIdPlaceholder": "服务器编号",
     "guildIdHint": "留空则所有服务器都能用，可能要等几分钟才出现。",
     "submit": "创建命令",
-    "created": "已创建 /{name}。在 Discord 里输入它就可以试了。",
+    "created": "已创建「{name}」，可以到 Discord 里试了。",
     "failed": "没有创建成功，请重试",
-    "discordSays": "没有创建成功。Discord 返回：{detail}"
+    "discordSays": "没有创建成功。Discord 返回：{detail}",
+    "kindLabel": "怎么用",
+    "kind": {
+      "slash": "输入命令",
+      "message": "右键一条消息",
+      "user": "右键一个人"
+    },
+    "menuNameHint": "显示在右键菜单的「APP」里。回复规则里写 /{name} 就能对上它。",
+    "menuNamePlaceholder": "例如：翻译这条",
+    "listTitle": "现在有的命令",
+    "listEmpty": "还没有命令。",
+    "loadFailed": "没有查到现有的命令",
+    "retry": "重试",
+    "remove": "删除",
+    "confirmRemove": "删除「{name}」？别人就不能再用它了。",
+    "removed": "已删除「{name}」",
+    "removeFailed": "没有删除成功，请重试",
+    "cancel": "取消",
+    "newTitle": "新建命令"
   },
   "Dashboard": {
     "users": {
@@ -1605,7 +1628,7 @@
     "check": "重新检查",
     "reconnect": "重新接通",
     "checkFailed": "暂时查不到接通状态，请稍后再试",
-    "platformSays": "Telegram 返回：{detail}",
+    "platformSays": "{platform} 返回：{detail}",
     "pending": "还有 {count} 条消息等待送达",
     "state": {
       "not_connected": "现在收不到消息",
@@ -1613,14 +1636,17 @@
       "failing": "消息送达出错"
     },
     "hint": {
-      "not_connected": "Telegram 还没有把消息发到这里，点「重新接通」即可。",
+      "not_connected": "{platform} 还没有把消息发到这里，点「重新接通」即可。",
       "elsewhere": "这个机器人的消息正发往另一个地址。重新接通后，那边将不再收到消息。",
-      "failing": "Telegram 最近一次送达消息失败。可以重新接通，仍然失败时请联系管理员。"
+      "failing": "{platform} 最近一次送达消息失败。可以重新接通，仍然失败时请联系管理员。"
     },
     "copyToken": "复制 Token",
     "addressTitle": "还差一步：把地址填到{platform}后台",
     "addressAuto": "填好并保存后，这条提示会自动消失。",
-    "detail": "查看原因"
+    "detail": "查看原因",
+    "inviteTitle": "最后一步：把机器人加进你的服务器",
+    "inviteHint": "加进去以后，在频道里输入 /ask 就能提问，也可以右键一条消息，在「APP」里选「让机器人回答」。",
+    "invite": "加进服务器"
   },
   "BotHomeClient": {
     "noMessages": "收不到消息",
@@ -1631,7 +1657,8 @@
       "settings": "设置"
     },
     "failing": "有消息没有回成功",
-    "openChat": "去回复"
+    "openChat": "去回复",
+    "addToServer": "加到服务器"
   },
   "RunLog": {
     "empty": "还没有收到消息。",
@@ -1681,7 +1708,8 @@
       "wechatPermission": "这个公众号不能主动发消息，没有认证的订阅号都是这样。对方发来消息时仍然能自动回复；想主动发，需要先完成微信认证。",
       "wechatSecret": "微信不认这个 AppID 或 AppSecret。到公众平台核对，重置过 AppSecret 的话要在机器人的「设置」里换成新的。",
       "wechatWindow": "微信只允许发给 48 小时内联系过你的人，而且连续发的条数有限。等对方再发消息后就能发。",
-      "wechatQuota": "今天调用微信接口的次数用完了，明天会恢复。"
+      "wechatQuota": "今天调用微信接口的次数用完了，明天会恢复。",
+      "wechatLeft": "对方已经取消关注，发不到了。对方重新关注后会恢复。"
     },
     "raw": "查看原始信息",
     "fix": "去检查 AI 模型"
@@ -1992,7 +2020,7 @@
       "telegram": "给 @BotFather 发送 /newbot，按提示取名，它会回你一串 Token。已经有机器人的，发送 /token 可以再看一次。",
       "wechat_mp": "登录后打开「开发」里的「基本配置」，能看到 AppID 和 AppSecret。",
       "qq": "登录后打开你的机器人，在「开发设置」里能看到 AppID 和 AppSecret。",
-      "discord": "Public Key 在 General Information 页，Token 在 Bot 页。",
+      "discord": "打开应用的 Bot 页，点「Reset Token」就能复制到 Token。还没有应用的，先点右上角的「New Application」。",
       "other": "在平台后台找到下面几项，复制过来。",
       "line": "在 LINE Developers Console 打开你的 Channel。Channel secret 在 Basic settings 页，Channel access token 在 Messaging API 页最下面。"
     },
@@ -2026,9 +2054,24 @@
     "after": {
       "telegram": "名字会自动取 Telegram 上的。接入后马上可以收到消息。",
       "other": "接入后还差一步：把我们给的地址填回平台，页面上会一步步带你做。",
-      "line": "名字和地址会自动填好。接入后到 LINE 打开「Use webhook」，就能收到消息。"
+      "discord": "名字会自动取 Discord 上的，提问用的命令也会一起建好。",
+      "line": "名字和地址会自动填好。接入后到 LINE 打开「Use webhook」，就能收到消息。",
+      "qq": "接入后马上可以收到消息，不用再填地址。"
     },
-    "nameFromPlatform": "不填就用它在 {platform} 上的名字"
+    "nameFromPlatform": "不填就用它在 {platform} 上的名字",
+    "scan": {
+      "title": "用手机 QQ 扫码接入",
+      "how": "打开手机 QQ 的“扫一扫”扫这个码，按提示选一个机器人或新建一个，再点确认。",
+      "after": "确认后会自动接好，不用复制密钥，也不用填地址。",
+      "open": "就在这台手机上，直接打开 QQ",
+      "alt": "接入 QQ 机器人的二维码",
+      "loading": "正在取二维码",
+      "again": "换一个二维码",
+      "over": "二维码过期了，换一个再扫。",
+      "failed": "没有连上 QQ，请换一个二维码再试",
+      "manual": "手动填 AppID",
+      "back": "改用扫码"
+    }
   },
   "DeleteBot": {
     "title": "删除机器人",
@@ -2205,7 +2248,7 @@
       "text": "固定内容",
       "none": "不回复"
     },
-    "discordHint": "Discord 只把斜杠命令发给机器人，先<link>创建命令</link>。",
+    "discordHint": "别人在 Discord 里用命令提问，比如 /ask，或者右键一条消息选「让机器人回答」。有哪些命令可以在<link>这里</link>查看和添加。",
     "saved": "已保存",
     "saveFailed": "没有保存成功，请重试",
     "loadFailed": "加载失败，请刷新重试",
@@ -3210,5 +3253,83 @@
       "address": "地址是哪里？",
       "birthday": "生日是哪天？"
     }
+  },
+  "ChatMenu": {
+    "title": "聊天菜单",
+    "hint": "显示在聊天窗口底部，点一下就能问或打开网页。",
+    "loading": "正在读取现在的菜单",
+    "loadFailed": "没有读到菜单，请刷新重试",
+    "empty": "还没有菜单",
+    "add": "加一项",
+    "addSub": "加一个子项",
+    "name": "第 {n} 项的名字",
+    "namePlaceholder": "例如：营业时间",
+    "subName": "「{group}」里第 {n} 项的名字",
+    "does": "点「{name}」以后",
+    "nth": "第 {n} 项",
+    "do": {
+      "say": "机器人回答",
+      "open": "打开网页",
+      "mini": "打开小程序",
+      "group": "展开几个子项",
+      "keep": "平台上原有的功能"
+    },
+    "say": "等于对方说了这句话",
+    "sayPlaceholder": "例如：你们几点营业？",
+    "url": "网址",
+    "appId": "小程序的 AppID",
+    "path": "小程序页面路径",
+    "miniUrl": "旧版微信打开的网址",
+    "remove": "删除「{name}」",
+    "publish": "发布",
+    "publishing": "正在发布",
+    "undo": "放弃修改",
+    "published": "已发布。对方重新打开聊天后会看到，微信上最多要等 5 分钟",
+    "publishedNow": "已发布。对方重新打开聊天后会看到",
+    "removed": "菜单已删除",
+    "note": {
+      "qq": "群里也会出现同样的内容，放在机器人的指令面板里，最多 20 项；要说的话超过 7 个汉字时，群里改用这一项的名字。在 QQ 上点一下，话会先填进输入框，由对方发送。"
+    },
+    "publishFailed": "没有发布成功，请重试",
+    "problem": {
+      "name": "给每一项起个名字",
+      "nameLong": "「{name}」太长了，平台会截断。最多 {max} 个汉字",
+      "say": "写上点「{name}」等于说哪句话",
+      "sayLong": "「{name}」要说的话太长了",
+      "url": "「{name}」的网址要以 http:// 或 https:// 开头",
+      "mini": "「{name}」的小程序信息要填完整",
+      "empty": "给「{name}」至少加一个子项",
+      "tooMany": "「{name}」的子项太多了",
+      "kind": "「{name}」的动作这个平台做不到，换一种",
+      "urlHttps": "「{name}」的网址要以 https:// 开头"
+    },
+    "readOnly": {
+      "wechat_mp": "微信只允许认证过的公众号从这里改菜单。没有认证的，请到公众平台的「自定义菜单」里设置。菜单不见了的话，在公众平台的「新的功能」里把「自定义菜单」重新开启。"
+    },
+    "current": "现在的菜单",
+    "sayHint": "选了「机器人回答」的，点一下等于对方说了下面那句话，按平时的规则回答。",
+    "retry": "重新读取"
+  },
+  "WechatAbilities": {
+    "title": "这个公众号能用的功能",
+    "hint": "由微信按账号类型和认证情况决定。",
+    "loading": "正在向微信查询",
+    "loadFailed": "没有查到，请刷新重试",
+    "recheck": "重新查询",
+    "reply": "自动回复对方的消息",
+    "replyOn": "所有公众号都能用。",
+    "image": "直接发出图片",
+    "imageOn": "单独一张图片会直接显示。",
+    "imageOff": "先解决上面的问题。在那之前，图片会用卡片或链接发出。",
+    "push": "主动发消息",
+    "pushOn": "可以发给 48 小时内联系过你的人，慢的回答也会自动补发。",
+    "pushOff": "需要微信认证。现在你的回复会先存下，对方再说话时一起带给对方。",
+    "menu": "从这里改聊天菜单",
+    "menuOn": "在旁边的「聊天菜单」里改。",
+    "menuOff": "订阅号需要微信认证。现在可以到公众平台的「自定义菜单」里设置。",
+    "unknown": "这次没有查到。",
+    "yes": "能用",
+    "no": "不能用",
+    "maybe": "没查到"
   }
 }
