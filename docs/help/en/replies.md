@@ -103,7 +103,7 @@ In “Settings”:
 - **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
-- **Stay quiet in groups**: for Telegram and LINE groups, and QQ groups that let the bot receive all messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.
+- **Stay quiet in groups**: for Telegram and LINE groups, QQ groups that let the bot receive all messages, and Discord bots that listen to channel messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.
 
 ## The menu at the bottom of the chat
 
@@ -132,12 +132,12 @@ First choose when it starts. Platforms tell the bot about different things, and 
 | --- | --- | --- | --- | --- | --- |
 | A message arrives, someone’s first visit, someone unfollows | Yes | Yes | Yes | Yes | Yes |
 | At a set time | Yes | Yes | Yes | Yes | |
-| Someone joins or leaves a group | Yes | Yes | | Yes | |
+| Someone joins or leaves a group | Yes | Yes | Yes | Yes | |
 | The bot is added to a group | Yes | Yes | Yes | Yes | |
 | Someone asks to join | Yes | | | Yes | |
 | A menu item is tapped | | | | | Yes |
 
-On Telegram, the bot only receives requests to join if it is a group admin that can invite users. On QQ, tick the matching events under event subscriptions on the QQ Open Platform. Web chat only starts from messages.
+On Telegram, the bot only receives requests to join if it is a group admin that can invite users. On QQ, tick the matching events under event subscriptions on the QQ Open Platform. On Discord, first turn on “Listen to channel messages” in “Settings” to know who joins or leaves. The flow speaks in the server’s system messages channel and doesn’t start if there isn’t one. Web chat only starts from messages.
 
 Then add steps one after another. Besides replying, AI answers, asking for details and calling you, you can:
 

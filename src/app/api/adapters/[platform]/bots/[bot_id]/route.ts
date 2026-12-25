@@ -4,6 +4,7 @@ import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/pe
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
 import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
+import { syncDiscordSockets } from '@/lib/bots/discord-socket';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
 import { syncQQSockets } from '@/lib/bots/qq-socket';
 import { prepareQQ } from '@/lib/bots/prepare-qq';
@@ -127,6 +128,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
 
     if (existing.platform === 'qq') await syncQQSockets();
+    if (existing.platform === 'discord') await syncDiscordSockets();
 
     await writeAuditLog({
       actorUserId: session!.user.id,

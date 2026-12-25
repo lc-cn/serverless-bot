@@ -3,7 +3,8 @@ import { Bot } from '@/core/bot';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
-import { EPHEMERAL, isChinese, isConversation, isHidden, sayButton, type Interaction } from './interaction';
+import { isGatewayEvent, isGatewayMessage } from './gateway';
+import { EPHEMERAL, isChinese, isConversation, isHidden, isManager, sayButton, type Interaction } from './interaction';
 import type { BotEvent } from '@/types';
 import {
   Message,
@@ -19,6 +20,12 @@ import {
 /** Discord 单条消息的字符上限 */
 const MAX_CONTENT = 2000;
 
+/** 服务器和频道的资料记这么久 */
+const LOOK_MS = 5 * 60_000;
+const MAX_LOOKS = 200;
+/** “正在输入”显示 10 秒 */
+const TYPING_EVERY_MS = 8_000;
+const TYPING_MAX_MS = 2 * 60_000;
 /** 禁言最长 28 天 */
 const MAX_MUTE_SEC = 28 * 24 * 60 * 60;
 const ADMINISTRATOR = BigInt(1 << 3);
@@ -36,6 +43,8 @@ export type DiscordApp = {
   /** 装进了几个服务器，大约数 */
   approximate_guild_count?: number;
   bot?: { username?: string };
+  /** 开了哪些要申请的权限，见 discord-socket.ts */
+  flags?: number;
 };
 type Localized = Record<string, string> | null;
 export type DiscordCommand = {
@@ -46,6 +55,11 @@ export type DiscordCommand = {
   guild_id?: string;
   name_localizations?: Localized;
   description_localizations?: Localized;
+};
+type Guild = {
+  owner_id: string;
+  system_channel_id: string | null;
+  roles: { id: string; name: string; permissions: string; tags?: { bot_id?: string } }[];
 };
 export type DiscordRole = { id: string; name: string };
 
@@ -158,6 +172,7 @@ export class DiscordBot extends Bot {
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
     // 刚把机器人装进自己账号的人，发私信给他
     if (event.happening === 'follow') return this.sendMessage({ type: 'private', userId: event.sender.userId }, message);
+    if (event.type === 'message' && isGatewayMessage(event.raw)) return this.answerPosted(event, event.raw.d.channel_id, message);
     const it = event.raw as Interaction | undefined;
     if (event.type !== 'message' || !it?.token || !it.application_id || !it.id) {
       return super.reply(event, message);
@@ -179,6 +194,86 @@ export class DiscordBot extends Bot {
     } catch (error) {
       return { success: false, error: String(error) };
     }
+  }
+
+  /** 已经引用过的，一条消息只引用一次 */
+  private quoted = new WeakSet<BotEvent>();
+
+  /** 回普通消息：服务器里人多，第一条引用对方的话 */
+  private async answerPosted(event: BotEvent, channelId: string, message: Message): Promise<SendResult> {
+    const bodies = this.toBodies(message);
+    if (!bodies.length) return { success: false, error: '没有可发送的文字内容' };
+    if (event.subType === 'group' && !this.quoted.has(event)) {
+      this.quoted.add(event);
+      const { allowed_mentions, ...first } = bodies[0] as { allowed_mentions: object };
+      bodies[0] = { ...first, allowed_mentions: { ...allowed_mentions, replied_user: true }, message_reference: { message_id: (event as { messageId?: string }).messageId, fail_if_not_exists: false } };
+    }
+    return this.sendToChannel(channelId, bodies).catch((error) => ({ success: false, error: String(error) }));
+  }
+
+  /** 先查记下的；查不到时返回 null，过一会儿再查 */
+  private looks = new Map<string, { at: number; found: Promise<unknown> }>();
+  private look<T>(path: string): Promise<T | null> {
+    const known = this.looks.get(path);
+    if (known && Date.now() - known.at < LOOK_MS) return known.found as Promise<T | null>;
+    const found = this.callApi<T>('GET', path).catch(() => null);
+    this.looks.delete(path);
+    this.looks.set(path, { at: Date.now(), found });
+    if (this.looks.size > MAX_LOOKS) this.looks.delete(this.looks.keys().next().value!);
+    return found;
+  }
+  private lookGuild(id: string): Promise<Guild | null> {
+    return this.look(`/guilds/${id}`);
+  }
+
+  /** 普通消息里没有频道名，也没写对方是不是管理员；进出服务器的通知没说该在哪个频道说话 */
+  async completeEvent(event: BotEvent): Promise<void> {
+    const { raw } = event;
+    if (event.type === 'request' || !isGatewayEvent(raw) || !raw.d.guild_id) return;
+    const guild = await this.lookGuild(raw.d.guild_id);
+    if (event.type === 'notice') {
+      // 服务器没有设“系统消息频道”时，不知道往哪里说话，流程不处理
+      if (guild?.system_channel_id) event.groupId = guild.system_channel_id;
+      else event.happening = undefined;
+    }
+    if (event.groupId) event.groupName = (await this.look<{ name?: string }>(`/channels/${event.groupId}`))?.name;
+    if (!guild || event.type !== 'message' || !isGatewayMessage(raw)) return;
+    const mine = new Set([raw.d.guild_id, ...(raw.d.member?.roles ?? [])]);
+    if (event.sender.userId === guild.owner_id) event.sender.role = 'owner';
+    else if (guild.roles.some((r) => mine.has(r.id) && isManager(r.permissions))) event.sender.role = 'admin';
+    // 加机器人时 Discord 会建一个同名的身份组，很多人 @ 的是它
+    const nameRoles = (text: string) =>
+      text
+        .replace(/<@&(\d+)>/g, (all, id: string) => {
+          const role = guild.roles.find((r) => r.id === id);
+          return !role ? all : role.tags?.bot_id === raw.me ? '' : `@${role.name}`;
+        })
+        .trim();
+    event.rawContent = nameRoles(event.rawContent);
+    event.content = event.content
+      .map((seg) => (seg.type === 'text' ? { ...seg, data: { ...seg.data, text: nameRoles(String(seg.data.text)) } } : seg))
+      .filter((seg) => seg.type !== 'text' || seg.data.text);
+  }
+
+  async isAddressed(event: BotEvent): Promise<boolean> {
+    const { raw } = event;
+    if (event.subType !== 'group' || !isGatewayMessage(raw)) return true;
+    const { me, d } = raw;
+    if (d.mentions?.some((u) => u.id === me) || d.referenced_message?.author?.id === me) return true;
+    if (!d.mention_roles?.length || !d.guild_id) return false;
+    const own = (await this.lookGuild(d.guild_id))?.roles.find((r) => r.tags?.bot_id === me);
+    return Boolean(own && d.mention_roles.includes(own.id));
+  }
+
+  /** 命令和按钮有 Discord 自己的“正在思考” */
+  startTyping(event: BotEvent): () => void {
+    if (event.type !== 'message' || !isGatewayMessage(event.raw)) return () => undefined;
+    const path = `/channels/${event.raw.d.channel_id}/typing`;
+    const show = () => void this.callApi('POST', path).catch(() => undefined);
+    show();
+    const started = Date.now();
+    const timer = setInterval(() => (Date.now() - started > TYPING_MAX_MS ? clearInterval(timer) : show()), TYPING_EVERY_MS);
+    return () => clearInterval(timer);
   }
 
   /** 刚把机器人装进自己的账号，和第一次打开聊天一样 */
@@ -374,6 +469,11 @@ export class DiscordBot extends Bot {
     return this.callApi('GET', '/applications/@me');
   }
 
+  /** 长连接该连哪里，今天还能登录几次 */
+  getGateway(): Promise<{ url: string; session_start_limit: { remaining: number } }> {
+    return this.callApi('GET', '/gateway/bot');
+  }
+
   editApp(changes: Record<string, unknown>): Promise<DiscordApp> {
     return this.callApi('PATCH', '/applications/@me', changes);
   }
@@ -410,8 +510,11 @@ export class DiscordBot extends Bot {
     if (this.channelOfMessage.size > 1000) this.channelOfMessage.delete(this.channelOfMessage.keys().next().value!);
   }
 
-  /** 右键一条消息触发的，删的是那条消息；否则删机器人这次启动以后发的。别的用 deleteMessage，要写明频道 */
+  /** 普通消息或右键一条消息触发的，删的是那条消息；否则删机器人这次启动以后发的。别的用 deleteMessage，要写明频道 */
   async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
+    if (event?.type === 'message' && event.messageId === messageId && isGatewayMessage(event.raw)) {
+      return this.deleteMessage(event.raw.d.channel_id, messageId).then(() => true, () => false);
+    }
     const it = event?.type === 'message' && event.messageId === messageId ? (event.raw as Interaction | undefined) : undefined;
     const target = it?.type === 2 && it.data?.type === 3 ? it.data.target_id : undefined;
     if (target && it?.channel_id) return this.deleteMessage(it.channel_id, target).then(() => true, () => false);

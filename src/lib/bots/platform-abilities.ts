@@ -2,12 +2,12 @@ import type { Happening } from '@/types';
 
 /** 各平台能做到的事不一样，做不到的不在页面上出现，接口也不接受 */
 
-/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 的 follow 是把机器人装进自己的账号；普通聊天、进出服务器要长连接才收得到 */
+/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 的 follow 是把机器人装进自己的账号；别人进出服务器要主人打开“听频道里的消息”才收得到 */
 const HAPPENINGS: Record<Happening | 'request', string[]> = {
   follow: ['telegram', 'wechat_mp', 'qq', 'line', 'discord'],
   unfollow: ['telegram', 'wechat_mp', 'qq', 'line', 'discord'],
-  join: ['telegram', 'qq', 'line'],
-  leave: ['telegram', 'qq', 'line'],
+  join: ['telegram', 'qq', 'line', 'discord'],
+  leave: ['telegram', 'qq', 'line', 'discord'],
   request: ['telegram', 'qq'],
   added: ['telegram', 'qq', 'line', 'discord'],
   menu: ['wechat_mp'],
@@ -20,14 +20,14 @@ const BROADCAST_PEOPLE = ['telegram', 'qq', 'line'];
 const BROADCAST = [...BROADCAST_PEOPLE, 'discord'];
 /** 能把收到的消息原样转走，图片、语音、文件都带上 */
 const FORWARD = ['telegram', 'qq'];
-/** 是管理员时能删掉群里别人发的消息 */
-const RECALL = ['telegram', 'qq'];
-/** 消息里可能有图片、语音这些；Discord 目前只收得到命令和按钮 */
-const MEDIA = ['telegram', 'qq', 'wechat_mp', 'line'];
-/** 收得到群里没有 @ 机器人的消息，要由主人决定插不插话。QQ 要群主允许后才有 */
-const HEARS_GROUP = ['telegram', 'qq', 'line'];
+/** 是管理员时能删掉群里别人发的消息。Discord 的命令没有消息可删，普通消息和右键选中的才能 */
+const RECALL = ['telegram', 'qq', 'discord'];
+/** 消息里可能有图片、语音这些 */
+const MEDIA = ['telegram', 'qq', 'wechat_mp', 'line', 'discord'];
+/** 收得到群里没有 @ 机器人的消息，要由主人决定插不插话。QQ 要群主允许、Discord 要主人打开后才有 */
+const HEARS_GROUP = ['telegram', 'qq', 'line', 'discord'];
 /** 是管理员时能禁言、移出群里的人 */
-const MODERATE = ['qq', 'telegram'];
+const MODERATE = ['qq', 'telegram', 'discord'];
 /** 分得出群主和管理员 */
 const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
@@ -51,6 +51,6 @@ export const canGiveReason = (platform: string) => REFUSE_REASON.includes(platfo
 export const canPush = (platform: string) => PUSH.includes(platform);
 export const canBroadcast = (platform: string) => BROADCAST.includes(platform);
 export const canBroadcastToPeople = (platform: string) => BROADCAST_PEOPLE.includes(platform);
-export const hearsWholeGroup = (platform: string) => HEARS_GROUP.includes(platform);
+export const hearsWholeGroup = (bot: { platform: string; live?: boolean }) => HEARS_GROUP.includes(bot.platform) && (bot.platform !== 'discord' || Boolean(bot.live));
 export const canGreet = (platform: string) => tells(platform, 'follow');
 export const hasGroups = (platform: string) => !PRIVATE_ONLY.includes(platform);

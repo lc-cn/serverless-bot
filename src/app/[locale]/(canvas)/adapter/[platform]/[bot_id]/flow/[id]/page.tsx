@@ -1,3 +1,4 @@
+import { isLive } from '@/lib/bots/discord-socket';
 import { BotNotFound } from '@/components/bot/bot-not-found';
 import { CanvasEditor } from '@/components/canvas/canvas-editor';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
@@ -35,7 +36,7 @@ export default async function FlowPage({ params, searchParams }: FlowPageProps) 
   return (
     <CanvasEditor
       key={id}
-      bot={{ id: bot.id, platform, paused: !bot.enabled || (await isBotPaused(bot.id)) }}
+      bot={{ id: bot.id, platform, live: isLive(bot), paused: !bot.enabled || (await isBotPaused(bot.id)) }}
       saved={canvas ? { id: canvas.id, name: canvas.name, enabled: canvas.enabled, graph: canvas.graph } : undefined}
       use={(await searchParams).use}
       options={await getReplyOptions(user)}

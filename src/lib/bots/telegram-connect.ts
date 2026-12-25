@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { TelegramBot } from '@/adapters/telegram/bot';
 import { noteConnections, personalAccounts, type PersonalAccount } from '@/adapters/telegram/personal-accounts';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
+import type { DiscordLive } from './discord-socket';
 import type { BotConfig } from '@/types';
 
 export type BotConnection = {
@@ -17,6 +18,8 @@ export type BotConnection = {
   /** 把机器人加进服务器的网址，和已经加进了几个（Discord） */
   invite?: string;
   servers?: number;
+  /** 频道里的普通消息收不收（Discord） */
+  live?: DiscordLive;
 };
 
 /** Telegram 只接受这些字符，最长 256 位 */

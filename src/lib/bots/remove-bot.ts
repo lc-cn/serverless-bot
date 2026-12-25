@@ -6,6 +6,7 @@ import { SANDBOX_CHAT_BOT_ID } from '@/lib/sandbox/run-chat-pipeline';
 import type { BotConfig } from '@/types';
 import { failureKey } from './failure-alert';
 import { disconnectDiscord } from './discord-connect';
+import { discordSessionKey, syncDiscordSockets } from './discord-socket';
 import { qqSessionKey, syncQQSockets } from './qq-socket';
 import { disconnectTelegram } from './telegram-connect';
 
@@ -24,6 +25,7 @@ export async function removeBot(bot: BotConfig): Promise<void> {
     eventLogKey('sandbox', bot.id),
     failureKey(bot.id),
     qqSessionKey(bot.id),
+    discordSessionKey(bot.id),
   ];
   // 先清缓存：清理失败时机器人还在，可以再删一次
   await deleteCache(keys);
@@ -31,6 +33,7 @@ export async function removeBot(bot: BotConfig): Promise<void> {
   if (bot.platform === 'discord') await disconnectDiscord(bot);
   await storage.deleteBot(bot.id);
   if (bot.platform === 'qq') await syncQQSockets();
+  if (bot.platform === 'discord') await syncDiscordSockets();
   // 清理和删除之间可能又来了消息
   await deleteCache(keys).catch((e) => console.error('[removeBot] 再次清理缓存失败', { botId: bot.id }, e));
 }

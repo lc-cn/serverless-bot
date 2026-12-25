@@ -3,6 +3,7 @@ import { ASK_ABOUT_COMMAND, ASK_COMMAND, PRIVATE_OPTION, TEXT_OPTION } from '@/a
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig } from '@/types';
+import { liveState } from './discord-socket';
 import type { BotConnection } from './telegram-connect';
 
 /** 有了 Token，应用的其他设置都由我们填好：接收地址、提问用的命令、邀请网址 */
@@ -110,13 +111,13 @@ export async function discordConnection(bot: BotConfig): Promise<BotConnection> 
     const client = new DiscordBot(bot);
     const app = await client.getApp();
     const url = addressOf(bot.id);
-    const base = { username: app.bot?.username ?? app.name, invite: inviteUrl(app.id), servers: app.approximate_guild_count };
+    const base = { username: app.bot?.username ?? app.name, invite: inviteUrl(app.id), servers: app.approximate_guild_count, live: liveState(bot, app) };
     if (!app.interactions_endpoint_url) return { ...base, state: 'not_connected' };
     if (app.interactions_endpoint_url !== url) return { ...base, state: 'elsewhere' };
     // 以前自己填地址接入的，还收不到“被安装”这类通知，顺手补上
     await subscribeEvents(client, app, url).catch((e) => console.warn('[Discord] subscribe failed', { botId: bot.id, error: message(e) }));
     return { ...base, state: 'connected' };
   } catch (e) {
-    return { state: 'unknown', detail: message(e) };
+    return { state: 'unknown', detail: message(e), live: liveState(bot) };
   }
 }

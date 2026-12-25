@@ -156,6 +156,8 @@
       "refused": "The platform didn’t accept this menu. {reason}"
     },
     "discordTokenInvalid": "Discord rejected this bot token. Choose Reset Token on the Bot page and copy it again.",
+    "discordLiveTwice": "This Discord bot is already listening from another entry. With both on, every message would be answered twice",
+    "discordLiveUnavailable": "This installation can’t keep a connection to Discord",
     "discordUnreachable": "Can’t reach Discord right now. Try again in a moment.",
     "botNotFound": "Bot not found",
     "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab."
@@ -1649,6 +1651,24 @@
     "inviteHint": "Then type /ask in a channel to ask it something, or right-click a message and choose Apps > Ask the bot.",
     "invite": "Add to server"
   },
+  "DiscordLive": {
+    "title": "Listen to channel messages",
+    "hint": "Normally people need a command or a button to talk to the bot. With this on, they can message it directly or mention it in a channel, and it knows who joins or leaves.",
+    "label": "Stay connected to Discord",
+    "about": "It receives every message in the channels it can see and keeps them under Chats. By default it only answers when mentioned or when one of your words comes up. Change that under “Stay quiet in groups”. The connection drops briefly when we update the site, and missed messages are fetched afterwards where possible.",
+    "busy": "Working on it, just a few seconds",
+    "state": {
+      "connected": "Connected",
+      "connecting": "Connecting. Check again in a moment",
+      "refused": "Discord refused the connection. Check the bot token. Bots in more than about 2,000 servers aren’t supported yet."
+    },
+    "missing": {
+      "hears": "It can’t see messages that don’t mention it yet. Turn on Message Content Intent on the Bot page of the Discord developer portal.",
+      "members": "It can’t see who joins or leaves yet. Turn on Server Members Intent on the Bot page of the Discord developer portal."
+    },
+    "portal": "Open the Discord developer portal",
+    "recheck": "Check again"
+  },
   "BotHomeClient": {
     "noMessages": "Not receiving",
     "tab": {
@@ -2269,7 +2289,8 @@
       "text": "Fixed text",
       "none": "No reply"
     },
-    "discordHint": "On Discord, people ask with a command such as /ask, or right-click a message and choose “Ask the bot”. <link>See and add commands</link>.",
+    "discordHint": "On Discord, people ask with a command such as /ask, or right-click a message and choose “Ask the bot”. <link>See and add commands</link>. To let it hear ordinary messages, turn on “Listen to channel messages” in Settings.",
+    "discordLiveHint": "On Discord, people can message the bot directly or mention it in a channel. Commands still work. <link>See and add commands</link>.",
     "saved": "Saved",
     "saveFailed": "Couldn’t save. Try again.",
     "loadFailed": "Couldn’t load. Refresh and try again.",
@@ -2662,6 +2683,7 @@
       "unfollow": "Starts when someone unfollows, removes or blocks the bot. You can’t message them any more."
     },
     "needs": {
+      "discord": "To know who joins or leaves, first turn on “Listen to channel messages” in the bot’s Settings.",
       "telegram": "Make the bot a group admin with the “Invite users” permission first, or it won’t receive requests.",
       "qq": "Tick this kind of event under event subscriptions on the QQ Open Platform, or the bot won’t receive it.",
       "qqRequest": "Tick join requests under event subscriptions on the QQ Open Platform and make the bot a group admin."
@@ -2811,6 +2833,7 @@
     "forwardHint": "They can see who sent it, with pictures, voice and files.",
     "recallText": "Deletes the message that started this flow",
     "recallHint": "Deletes the group message that started this flow. Make the bot a group admin that can delete messages first.",
+    "recallHintDiscord": "Deletes the message that started this flow. Give the bot the Manage Messages permission on the server first. Questions asked with a command have no message to delete.",
     "recallHintQq": "Deletes the group message that started this flow, within two minutes. Make the bot a group admin first.",
     "approveLabel": "Decision",
     "approve": {
@@ -2856,6 +2879,7 @@
       "remove": "Remove them from the group"
     },
     "muteHint": "Make the bot a group admin first. It can’t mute the owner or other admins.",
+    "moderateHintDiscord": "Give the bot the Kick Members and Timeout Members permissions on the server first, and place its role higher up. It can’t act on the server owner.",
     "removeHint": "Make the bot a group admin that can remove members first. It can’t remove the owner or other admins.",
     "dayRange": "{from} to {to}",
     "strangeTags": "{tags} isn’t known and will be sent as is. Check the name.",

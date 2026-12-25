@@ -26,7 +26,7 @@ async function trigger({ path, header, env, overlap }) {
   }
 }
 
-// 进程一直在，可以和 QQ 保持长连接（src/lib/bots/qq-socket.ts）
+// 进程一直在，可以和 QQ、Discord 保持长连接（src/lib/bots/gateway-socket.ts）
 process.env.LONG_RUNNING = '1';
 
 await import('./server.js');

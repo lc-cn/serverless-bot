@@ -386,7 +386,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const respond = () => nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
     const logBackgroundError = (error: unknown) =>
       console.error(`[trace:${traceId}] [Webhook] background processing failed`, { platform, botId, error: errorForLog(error) });
-    const ackWithinMs = adapter.ackWithinMs;
+    const ackWithinMs = adapter.ackWithin(rawData);
     if (ackWithinMs === 0) {
       after(() => processEvent().catch(logBackgroundError));
       return respond();

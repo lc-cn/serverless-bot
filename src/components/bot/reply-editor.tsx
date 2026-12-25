@@ -42,7 +42,7 @@ export function ReplyEditor({
   options,
   canEdit,
 }: {
-  bot: { id: string; platform: string };
+  bot: { id: string; platform: string; live?: boolean };
   flows: BotFlow[];
   schedules: number;
   options: ReplyOptions;
@@ -257,7 +257,7 @@ export function ReplyEditor({
           )}
           {bot.platform === 'discord' ? (
             <p className="text-sm text-muted-foreground">
-              {t.rich('discordHint', {
+              {t.rich(bot.live ? 'discordLiveHint' : 'discordHint', {
                 link: (chunks) => (
                   <Link href="/discord/commands" className="text-brand underline underline-offset-4">
                     {chunks}

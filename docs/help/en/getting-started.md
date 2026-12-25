@@ -78,7 +78,9 @@ People can talk to it in three ways:
 - Right-click a message and choose “Ask the bot” under Apps.
 - Choose “Reply” under one of the bot’s answers to keep going.
 
-Discord doesn’t pass ordinary channel chat to the bot, or tell it when someone joins. To add your own commands or right-click actions, open “Discord commands”.
+Normally Discord only passes commands and buttons to the bot. To let people message it directly, mention it in a channel, or be greeted when they join, turn on “Listen to channel messages” in the bot’s “Settings”. The two permissions it needs are turned on for you. If the page says one is still off, turn it on in the developer portal as described there. The bot receives everything said in the channels it can see and keeps it under “Chats”. To keep it out of a channel, remove its access in Discord.
+
+To add your own commands or right-click actions, open “Discord commands”.
 
 ## Choose how it answers
 

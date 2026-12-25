@@ -4,12 +4,18 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { DiscordBot } from './bot';
 import type { BotConfig, BotEvent } from '@/types';
 import { EPHEMERAL, isAppEvent, isChinese, isHidden, opensForm, parseAppEvent, parseInteraction, sayForm, type Interaction } from './interaction';
+import { GATEWAY_SIGNATURE, isGatewayEvent, parseGatewayEvent, verifyGateway } from './gateway';
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { DiscordEd25519 } from '@/lib/crypto/ed25519';
 
 export class DiscordAdapter extends Adapter {
   /** Discord 要求 3 秒内响应：先回“正在思考”，再运行流程 */
   readonly ackWithinMs = 0;
+
+  /** 长连接收到的没有人在等，等流程跑完再收下一条，消息多时不会一起压过来 */
+  ackWithin(raw: unknown): number {
+    return isGatewayEvent(raw) ? 15_000 : this.ackWithinMs;
+  }
 
   constructor() {
     super('discord', 'Discord', 'Discord Bot API 适配器', '🎮');
@@ -70,6 +76,7 @@ export class DiscordAdapter extends Adapter {
   }
 
   async parseEvent(botId: string, rawData: unknown, _headers: Record<string, string>): Promise<BotEvent | null> {
+    if (isGatewayEvent(rawData)) return parseGatewayEvent(botId, rawData);
     return isAppEvent(rawData) ? parseAppEvent(botId, rawData) : parseInteraction(botId, rawData as Interaction);
   }
 
@@ -79,6 +86,7 @@ export class DiscordAdapter extends Adapter {
     config: Record<string, unknown>,
     _query?: Record<string, string>
   ): Promise<boolean> {
+    if (headers[GATEWAY_SIGNATURE]) return verifyGateway(String(config.token ?? ''), headers, typeof rawData === 'string' ? rawData : JSON.stringify(rawData));
     const publicKey = (config.publicKey as string | undefined)?.trim();
     if (!publicKey) return rejectMissingSecret('Discord', 'Public Key');
 
@@ -100,7 +108,7 @@ export class DiscordAdapter extends Adapter {
   /** 参考 https://docs.discord.com/developers/interactions/receiving-and-responding */
   getWebhookResponse(raw?: Interaction): WebhookResponse {
     // “被安装”这类通知只要一个不带内容的 204
-    if (isAppEvent(raw)) return { status: 204, body: null };
+    if (isAppEvent(raw) || isGatewayEvent(raw)) return { status: 204, body: null };
     return { status: 200, body: this.answerTo(raw), headers: { 'Content-Type': 'application/json' } };
   }
 
