@@ -4,9 +4,10 @@
 @layer components {
   .console-app-shell {
     --zc-sidebar-width: 15.25rem;
-    --zc-sidebar-collapsed-width: 4rem;
+    --zc-sidebar-collapsed-width: 5rem;
     --zc-topbar-height: 3.5rem;
     background-color: hsl(var(--console-bg));
+    background-image: var(--zc-aurora-canvas);
   }
 
   /* ---------- Sidebar ---------- */
@@ -16,23 +17,31 @@
     flex-direction: column;
     flex-shrink: 0;
     width: var(--zc-sidebar-width);
-    border-right: var(--console-border-hairline) solid hsl(var(--console-line));
-    background: hsl(var(--console-surface));
+    border-right: var(--console-border-hairline) solid var(--zc-glass-border);
+    background: var(--zc-glass-bg-strong);
     transition: width var(--console-motion-base) var(--console-ease-out);
   }
 
   @media (width >= 48rem) {
     .console-sidebar:not(.is-mobile) {
       margin: var(--console-space-3) 0 var(--console-space-3) var(--console-space-3);
-      border: var(--console-border-hairline) solid hsl(var(--console-line));
+      border: var(--console-border-hairline) solid var(--zc-glass-border);
       border-radius: var(--console-radius-4);
-      background: hsl(var(--console-surface));
-      box-shadow: var(--console-elevation-2);
+      background: var(--zc-glass-bg-strong);
+      box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
     }
   }
 
   .console-sidebar.is-collapsed {
     width: var(--zc-sidebar-collapsed-width);
+  }
+
+  /* 平板上默认只留图标，把宽度让给内容；页面刚打开、还不知道用户选过什么时先按这个宽度排 */
+  @media (width < 75rem) {
+    .console-sidebar[data-auto]:not(.is-mobile) {
+      width: var(--zc-sidebar-collapsed-width);
+      overflow: hidden;
+    }
   }
 
   .console-sidebar.is-mobile {
@@ -158,22 +167,47 @@
     transition: background-color var(--console-motion-fast) var(--console-ease-fast), color var(--console-motion-fast) var(--console-ease-fast), border-color var(--console-motion-fast) var(--console-ease-fast);
   }
 
+  /* 收起后图标下面还有小字，不用猜 */
   .console-sidebar.is-collapsed .console-nav-item {
+    flex-direction: column;
     justify-content: center;
-    padding: 0;
+    gap: 0.125rem;
+    padding: var(--console-space-1) 0;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+
+  .console-sidebar.is-collapsed .console-nav-item > :last-child {
+    max-width: 100%;
   }
 
   .console-nav-item:hover {
-    background: hsl(var(--console-sunken));
+    background: hsl(var(--console-sunken) / 0.72);
     color: hsl(var(--console-ink));
   }
 
   .console-nav-item.is-active {
-    border-color: hsl(var(--console-primary-line) / 0.55);
-    background: hsl(var(--console-primary-soft));
+    border-color: hsl(var(--console-primary-line) / 0.65);
+    background: hsl(var(--console-primary-soft)) linear-gradient(135deg, color-mix(in srgb, var(--console-aurora-2) 32%, transparent), transparent);
     color: hsl(var(--console-brand-text));
     font-weight: var(--console-weight-strong);
-    box-shadow: none;
+    box-shadow: var(--console-elevation-1);
+  }
+
+  .console-nav-item.is-active::before {
+    position: absolute;
+    left: 0.25rem;
+    top: 50%;
+    width: 0.1875rem;
+    height: 1rem;
+    border-radius: var(--console-radius-full);
+    background: hsl(var(--console-brand-text));
+    transform: translateY(-50%);
+    content: "";
+  }
+
+  .console-sidebar.is-collapsed .console-nav-item.is-active::before {
+    display: none;
   }
 
   .console-nav-icon {
@@ -243,7 +277,7 @@
     position: relative;
     z-index: 20;
     flex-shrink: 0;
-    background: hsl(var(--console-surface));
+    background: transparent;
   }
 
   .console-topbar {
@@ -255,8 +289,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--console-space-3);
-    border-bottom: var(--console-border-hairline) solid hsl(var(--console-line));
-    background: hsl(var(--console-surface));
+    border-bottom: var(--console-border-hairline) solid var(--zc-glass-border);
+    background: var(--zc-glass-bg-strong);
     padding: 0 var(--console-space-5);
   }
 
@@ -268,10 +302,10 @@
 
     .console-topbar {
       margin: 0;
-      border: var(--console-border-hairline) solid hsl(var(--console-line));
+      border: var(--console-border-hairline) solid var(--zc-glass-border);
       border-radius: var(--console-radius-4);
-      background: hsl(var(--console-surface));
-      box-shadow: var(--console-elevation-2);
+      background: var(--zc-glass-bg-strong);
+      box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
     }
   }
 
@@ -383,7 +417,7 @@
   }
 
   .console-main-inner {
-    max-width: 120rem;
+    max-width: 160rem;
     margin-inline: auto;
     padding: var(--console-space-4) var(--console-space-4) var(--console-space-6);
   }
@@ -411,6 +445,35 @@
   }
 }
 
+/* 手机横过来时高度很少，顶栏压低，边距也收小 */
+@media (height < 31.25rem) {
+  .console-app-shell {
+    --zc-topbar-height: 2.75rem;
+  }
+
+  .console-app-shell .console-topbar-chrome {
+    padding: var(--console-space-1) var(--console-space-2) 0;
+  }
+
+  .console-app-shell .console-sidebar:not(.is-mobile) {
+    margin: var(--console-space-1) 0 var(--console-space-1) var(--console-space-1);
+  }
+
+  .console-app-shell .console-sidebar.is-collapsed .console-nav-item {
+    gap: 0;
+    padding: 0;
+  }
+
+  .console-app-shell .console-nav-icon {
+    height: 2rem;
+    width: 2rem;
+  }
+
+  .console-app-shell .console-main-inner {
+    padding: var(--console-space-2);
+  }
+}
+
 /* 页面标题比组件库默认的小一号、粗一些，和 zhin 控制台一致 */
 .console-page-title {
   font-size: 1.375rem;
@@ -418,10 +481,31 @@
   line-height: 1.4;
 }
 
-/* 登录、注册和首页，背景和控制台一样 */
+/* 登录、注册、首页和帮助文档，底色和控制台一样。页面会滚动，光斑固定在屏幕上 */
 .auth-shell {
-  background-image:
-    radial-gradient(60rem 26rem at 18% -4%, hsl(var(--console-primary) / 0.13), transparent 70%),
-    radial-gradient(52rem 24rem at 88% 0%, hsl(var(--console-ok) / 0.1), transparent 70%);
-  background-repeat: no-repeat;
+  position: relative;
+  isolation: isolate;
+}
+
+.auth-shell::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--zc-aurora-canvas);
+  pointer-events: none;
+  content: "";
+}
+
+/* 手机横过来看对话时，顶栏先收起来，左上角有返回 */
+@media (height < 31.25rem) {
+  .console-app-shell:has([data-chat-open]) .console-topbar-chrome {
+    display: none;
+  }
+}
+
+/* 正好四个数字时要么一行四个，要么两行两个，不要剩一个单独占一行 */
+@container (min-width: 38rem) {
+  .console-app-shell .console-stat-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

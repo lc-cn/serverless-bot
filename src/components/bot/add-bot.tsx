@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/shared/utils';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Loader2 } from 'lucide-react';
@@ -135,19 +136,20 @@ export function AddBot({
   const extra = platform.fields.filter((f) => !f.required);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
+    <div className="mx-auto w-full max-w-3xl space-y-6 xl:max-w-5xl 2xl:max-w-[88rem]">
       <PageHeader title={t('title')} description={t('description')} />
 
+      <div className={cn('grid items-start gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]', platform.guide && '2xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]')}>
       <Card className="gap-3 p-5">
         <h2 className="text-sm font-semibold" id="add-bot-platform">
           {t('platform')}
         </h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" role="group" aria-labelledby="add-bot-platform">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 xl:grid-cols-1 xl:gap-2" role="group" aria-labelledby="add-bot-platform">
           {platforms.map((p) => (
             <button
               key={p.platform}
               type="button"
-              className="flex min-h-14 min-w-0 flex-col items-start gap-2 rounded-xl border border-border bg-card p-3 text-left text-sm font-medium transition-colors hover:border-primary-line focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 aria-pressed:border-primary-line aria-pressed:bg-primary-soft aria-pressed:text-brand"
+              className="flex min-h-14 min-w-0 flex-col items-start gap-2 xl:flex-row xl:items-center xl:gap-3 rounded-xl border border-border bg-card p-3 text-left text-sm font-medium transition-colors hover:border-primary-line focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 aria-pressed:border-primary-line aria-pressed:bg-primary-soft aria-pressed:text-brand"
               aria-pressed={p.platform === platformId}
               disabled={busy !== null}
               onClick={() => {
@@ -177,7 +179,7 @@ export function AddBot({
                     </a>
                   </Button>
                   {platform.guide ? (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setGuideOpen(true)}>
+                    <Button type="button" variant="ghost" size="sm" className="2xl:hidden" onClick={() => setGuideOpen(true)}>
                       {t('guide')}
                     </Button>
                   ) : null}
@@ -189,7 +191,7 @@ export function AddBot({
                 <p className="text-sm text-muted-foreground">
                   {t('how.other')}{' '}
                   {platform.guide ? (
-                    <button type="button" className="text-brand underline-offset-4 hover:underline" onClick={() => setGuideOpen(true)}>
+                    <button type="button" className="text-brand underline-offset-4 hover:underline 2xl:hidden" onClick={() => setGuideOpen(true)}>
                       {t('guide')}
                     </button>
                   ) : null}
@@ -226,6 +228,14 @@ export function AddBot({
           </ol>
         </form>
       </Card>
+      {/* 宽屏上不用点开，边看边做 */}
+      {platform.guide ? (
+        <Card className="gap-3 p-5 max-2xl:hidden">
+          <h2 className="text-sm font-semibold">{t('guideTitle', { platform: text.name(platform.platform, platform.name) })}</h2>
+          <AdapterSetupGuide guide={platform.guide} />
+        </Card>
+      ) : null}
+      </div>
 
       {platform.guide ? (
         <Overlay isOpen={guideOpen} onClose={() => setGuideOpen(false)} title={t('guideTitle', { platform: text.name(platform.platform, platform.name) })}>

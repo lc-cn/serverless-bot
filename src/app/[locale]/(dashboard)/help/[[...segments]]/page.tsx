@@ -9,6 +9,7 @@ import { requireAuth } from '@/lib/auth/permissions';
 import { HELP, loadDoc } from '@/lib/help-docs';
 import { cn } from '@/lib/shared/utils';
 import { DocsMarkdown } from '../../../docs/docs-markdown';
+import { headingId } from '../../../docs/heading-id';
 
 /** 控制台里的使用帮助，和公开的 /docs/help 是同一份内容 */
 export default async function HelpPage({ params }: { params: Promise<{ locale: string; segments?: string[] }> }) {
@@ -19,13 +20,14 @@ export default async function HelpPage({ params }: { params: Promise<{ locale: s
   const doc = topic && loadDoc(['help', topic], locale);
   if (!doc) notFound();
   const t = await getTranslations('Docs');
+  const headings = [...doc.matchAll(/^## (.+)$/gm)].map((m) => m[1]!.trim());
   const next = HELP[HELP.indexOf(topic) + 1];
 
   return (
     <div className="space-y-6">
       {segments.length > 0 ? <PageCrumb label={t(`help.${topic}.title`)} /> : null}
       <PageHeader title={t('title')} />
-      <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)_18rem]">
         <nav aria-label={t('title')} className="lg:sticky lg:top-4">
           <Card className="p-2">
             <ul className="grid gap-1 max-lg:grid-cols-2">
@@ -47,7 +49,7 @@ export default async function HelpPage({ params }: { params: Promise<{ locale: s
           </Card>
         </nav>
         <Card className="min-w-0 p-5 sm:p-8">
-          <article className="max-w-[46rem]">
+          <article className="mx-auto max-w-[46rem] 3xl:max-w-[54rem]">
             <DocsMarkdown content={doc.replaceAll('(/docs/help/', '(/help/')} />
           </article>
           {next ? (
@@ -57,6 +59,23 @@ export default async function HelpPage({ params }: { params: Promise<{ locale: s
             </Link>
           ) : null}
         </Card>
+        {/* 宽屏右边放这一页的目录 */}
+        {headings.length > 1 ? (
+          <nav aria-label={t('onThisPage')} className="sticky top-4 max-2xl:hidden">
+            <Card className="gap-1 p-4 text-sm">
+              <h2 className="pb-1 font-semibold">{t('onThisPage')}</h2>
+              <ul>
+                {headings.map((heading) => (
+                  <li key={heading}>
+                    <a href={`#${headingId(heading)}`} className="block rounded-lg py-1.5 text-muted-foreground hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
+                      {heading}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </nav>
+        ) : null}
       </div>
     </div>
   );

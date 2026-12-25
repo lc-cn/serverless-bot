@@ -133,7 +133,6 @@ export function SidebarNav({
                 <Link
                   key={href}
                   href={href}
-                  title={collapsed ? t(labelKey) : undefined}
                   aria-current={active ? 'page' : undefined}
                   onClick={onLinkClick}
                   className={cn('console-nav-item', active && 'is-active')}
@@ -141,7 +140,7 @@ export function SidebarNav({
                   <span className="console-nav-icon">
                     <Icon aria-hidden />
                   </span>
-                  <span className={cn('truncate', collapsed && 'sr-only')}>{t(labelKey)}</span>
+                  <span className="truncate">{t(labelKey)}</span>
                 </Link>
               );
             })}

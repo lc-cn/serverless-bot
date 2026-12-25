@@ -21,7 +21,7 @@ const DEVELOPER = [
 async function DocsHub() {
   const t = await getTranslations('Docs');
   return (
-    <main className="min-h-screen bg-background">
+    <main className="auth-shell min-h-screen bg-background">
       <div className="mx-auto max-w-3xl space-y-10 px-4 py-12">
         <header className="space-y-3">
           <Link href="/" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
@@ -80,7 +80,7 @@ export default async function DocsPage({ params }: Props) {
   const next = index >= 0 ? HELP[index + 1] : undefined;
 
   return (
-    <main className="min-h-screen bg-background">
+    <main className="auth-shell min-h-screen bg-background">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
         <Link href="/docs" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
           <ArrowLeft className="size-4" aria-hidden />

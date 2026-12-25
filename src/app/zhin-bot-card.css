@@ -9,19 +9,30 @@
     justify-content: space-between;
     gap: var(--console-space-3);
     padding: var(--console-space-4);
-    border: var(--console-border-hairline) solid hsl(var(--console-line));
+    border: var(--console-border-hairline) solid var(--zc-glass-border);
     border-radius: var(--console-card-radius);
-    background: var(--console-surface-raised);
+    background-color: var(--zc-glass-bg);
     color: hsl(var(--console-ink));
-    box-shadow: var(--console-card-elevation);
+    box-shadow: var(--zc-glass-highlight), var(--console-card-elevation);
     transition:
+      border-color var(--console-motion-fast) var(--console-ease-out),
       box-shadow var(--console-motion-fast) var(--console-ease-out),
       transform var(--console-motion-fast) var(--console-ease-out);
   }
 
+  .console-bot-card[data-state="on"] {
+    background-image: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--console-aurora-2) 18%, transparent) 0%,
+      transparent 44%,
+      color-mix(in srgb, var(--console-aurora-1) 14%, transparent) 100%
+    );
+  }
+
   .console-bot-card:hover {
-    box-shadow: var(--console-elevation-2);
-    transform: translateY(-1px);
+    border-color: var(--zc-glass-border-hover);
+    box-shadow: var(--zc-glass-highlight), var(--console-card-hover-elevation);
+    transform: translateY(-2px);
   }
 
   .console-bot-card[data-selected="true"] {
@@ -334,7 +345,7 @@
     padding: var(--console-space-2) var(--console-space-3);
     border: var(--console-border-hairline) solid var(--console-border-subtle);
     border-radius: var(--console-radius-3);
-    background: hsl(var(--console-sunken) / 0.72);
+    background: var(--zc-glass-bg-subtle);
     font-variant-numeric: tabular-nums;
   }
 

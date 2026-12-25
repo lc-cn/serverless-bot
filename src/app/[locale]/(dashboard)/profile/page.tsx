@@ -50,9 +50,10 @@ export default async function ProfilePage() {
   }));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('title')} description={t('description')} />
 
+      <div className="grid gap-6 xl:grid-cols-2">
       <ProfileClient user={userData} passkeys={passkeys} />
       {/* 购买页地址来自 AccessHub，不等它返回就先显示其他内容 */}
       <Suspense>
@@ -61,6 +62,7 @@ export default async function ProfilePage() {
       {hasPassword ? <ChangePassword /> : null}
       <DeveloperMode />
       <DeleteAccount name={user.name} hasPassword={hasPassword} />
+      </div>
     </div>
   );
 }

@@ -113,7 +113,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
           <Words label={t('startWordsLabel')} hint={t('startWordsHint')} value={data.words} onChange={(words) => set({ words })} />
           {hasGroups(bot.platform) ? (
             <div className="space-y-2">
-              <Label>{rules('whereLabel')}</Label>
+              <Label className="block">{rules('whereLabel')}</Label>
               <Segmented
                 label={rules('whereLabel')}
                 value={data.where}

@@ -15,7 +15,7 @@ export default async function NewSchedulePage({ searchParams }: { searchParams: 
   const { example: key, bot } = await searchParams;
   const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('newTask')} />
       {bots.length > 0 ? (
         <ScheduleForm

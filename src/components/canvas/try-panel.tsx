@@ -75,7 +75,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   return (
     <section
       aria-label={t('try')}
-      className="absolute inset-x-0 bottom-0 z-30 flex h-[min(26rem,72%)] flex-col gap-3 rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg md:inset-x-auto md:top-20 md:right-3.5 md:bottom-3.5 md:h-auto md:max-h-[35rem] md:w-82 md:rounded-2xl"
+      className="absolute inset-x-0 bottom-0 z-30 flex h-[min(26rem,72%)] flex-col gap-3 rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg max-stage:sm:inset-y-0 max-stage:sm:left-auto max-stage:sm:h-auto max-stage:sm:w-88 max-stage:lg:w-120 max-stage:sm:rounded-none stage:inset-x-auto stage:top-20 stage:right-3.5 stage:bottom-3.5 stage:h-auto stage:max-h-[35rem] stage:w-82 stage:rounded-2xl stage:3xl:w-94 stage:3xl:max-h-[48rem]"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">{t('try')}</h2>
@@ -98,7 +98,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
         {event === 'message' ? (
           <Input className="min-w-0 flex-1" aria-label={t('tryText')} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         ) : null}
-        <Button type="submit" variant="outline" className={event === 'message' ? undefined : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
+        <Button type="submit" variant="outline" className={event === 'message' ? 'h-auto self-stretch' : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
           {t(event === 'message' ? 'send' : 'begin')}
         </Button>
       </form>
