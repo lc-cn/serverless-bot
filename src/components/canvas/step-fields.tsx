@@ -209,7 +209,7 @@ function StartFields({ id, data }: { id: string; data: StartData }) {
   };
   return (
     <>
-      <EventPicker platform={bot.platform} value={event} onPick={(next) => set({ event: next, words: [], match: undefined, people: undefined })} />
+      <EventPicker platform={bot.platform} value={event} onPick={(next) => set({ event: next, where: 'all', words: [], match: undefined, people: undefined })} />
       <Fragment key={event}>{fields()}</Fragment>
     </>
   );

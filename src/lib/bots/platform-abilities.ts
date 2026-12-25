@@ -23,7 +23,7 @@ const FORWARD = ['telegram'];
 /** 是管理员时能删掉群里别人发的消息 */
 const RECALL = ['telegram', 'qq'];
 /** 消息里可能有图片、语音这些；Discord 目前只收得到命令和按钮 */
-const MEDIA = ['telegram', 'qq', 'wechat_mp'];
+const MEDIA = ['telegram', 'qq', 'wechat_mp', 'line'];
 /** 分得出群主和管理员 */
 const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
