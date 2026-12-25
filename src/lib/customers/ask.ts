@@ -76,7 +76,7 @@ const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|[吗呢?？][，,。
 const ASKS = /请问|有没有|能不能|可不可以|是不是|多少钱|怎么|几点|在哪|哪里|哪儿|为什么|什么时候|^(?:how|what|where|when|why|who|which|do you|does|is there|are you|are there|can i|can you)\b/i;
 const ANY_WILL_DO = /都行|都可以|都好|都ok|随便|不知道|无所谓|没问题|没定/i;
 /** 问的就是对方有什么问题、需求，怎么说都是回答 */
-const OPEN = /问题|咨询|需求|需要|要求|备注|留言|什么事|情况|原因|question|issue|problem|help|need|note|message|reason/i;
+const OPEN = /问题|咨询|备注|留言|(?:什么|哪些)(?:特别的?|其他)?(?:需求|需要|要求|事|情况|原因)|\b(?:question|issue|problem|how can we help|anything else|notes?)\b/i;
 const isQuestion = (item: AskItem, text: string) => {
   const open = item.key === 'custom' && OPEN.test(item.label + item.question);
   return !open && (QUESTION.test(text) || (ASKS.test(text) && !ANY_WILL_DO.test(text)));
@@ -94,7 +94,7 @@ const WANTS_MEDIA = /图|照片|文件|截屏|凭证|身份证|证件|简历|收
 /** 这一项问的也可能是号码 */
 const WANTS_NUMBER = /电话|手机|号|联系|微信|phone|mobile|number|contact|wechat|whatsapp/i;
 const WRONG = /错|应该是|改成|wrong|typo/i;
-const MOBILE = /^\D{0,40}(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
+const MOBILE = /^(\D{0,40})(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
 
 function isCancel(item: AskItem, text: string): boolean {
   if (CANCEL_EN.test(text.trim().replace(/[\s.!~]+$/, ''))) return true;
@@ -160,7 +160,9 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   const goOn = missed.misses < MAX_MISSES;
   // 刚才的号码发错了，补发一个对的
   const old = asking.got.find((x) => x.key === 'phone');
-  const fixed = item.key !== 'phone' && (WRONG.test(text) || !WANTS_NUMBER.test(item.label + item.question)) && text.match(MOBILE)?.[1];
+  const [, before = '', number] = text.match(MOBILE) ?? [];
+  // 只发来一个号码，或者说了刚才的不对。“请打我同事的手机 139…”是回答
+  const fixed = item.key !== 'phone' && (WRONG.test(text) || (before.length <= 3 && !WANTS_NUMBER.test(item.label + item.question))) && number;
   if (old && fixed && fixed !== old.value) {
     const saved = { ...old, value: fixed };
     return { do: 'ask', say: item.question, asking: { ...asking, got: asking.got.map((x) => (x === old ? saved : x)) }, saved };
