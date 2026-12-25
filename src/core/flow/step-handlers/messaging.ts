@@ -1,11 +1,17 @@
 import { howToAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
-import type { FlowAction, MessageEvent } from '@/types';
+import type { FlowAction, Message, MessageEvent } from '@/types';
 import type { JobContext } from '../types';
 import { buildMessage } from '../step-message-build';
 import { interpolate } from '../step-template';
 import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { addExtras } from '@/lib/bots/reply-images';
+
+/** 到点自动发的内容都是主人写的，里面的 @everyone 有效；别的可能带着客人说的话，不能让他借机器人提醒所有人 */
+function byOwner(message: Message, { event }: JobContext): Message {
+  const timed = event.sender?.userId === 'scheduled_task';
+  return timed ? message.map((seg) => (seg.type === 'text' ? { ...seg, data: { ...seg.data, mentionAll: true } } : seg)) : message;
+}
 
 /** 步骤里另外填的图片和按钮 */
 const extrasIn = (config: ReplyExtras): ReplyExtras => cleanExtras({ image: config.image, buttons: config.buttons }) ?? {};
@@ -32,7 +38,7 @@ export async function executeSendMessage(
     aboutSender?: boolean;
   } & ReplyExtras;
 
-  const message = addExtras(buildMessage(config, context), extrasIn(config));
+  const message = byOwner(addExtras(buildMessage(config, context), extrasIn(config)), context);
   const peer = config.aboutSender && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
   if (peer && config.target) {
     const said = messageTextFromMessageEvent(context.event as MessageEvent);
@@ -123,7 +129,7 @@ export async function executeRandomReply(
     return { type: 'random_reply_save', saved: config.saveAs };
   }
 
-  const message = addExtras(buildMessage(replyConfig, context), extrasIn(config));
+  const message = byOwner(addExtras(buildMessage(replyConfig, context), extrasIn(config)), context);
   const sendResult = await context.bot.reply(context.event, message);
   if (!sendResult.success) {
     throw new Error(sendResult.error || 'random_reply send failed');

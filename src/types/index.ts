@@ -133,6 +133,8 @@ export interface MessageEvent extends BaseEvent {
   groupId?: string;
   /** Discord 服务器编号；groupId 是频道编号 */
   guildId?: string;
+  /** 这条命令是对谁用的，例如 Discord 里右键选中的人 */
+  targetId?: string;
   messageId: string;
 }
 

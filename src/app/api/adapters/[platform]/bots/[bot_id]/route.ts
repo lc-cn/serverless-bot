@@ -3,6 +3,7 @@ import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
+import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -92,11 +93,18 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
 
+    const discordChanged = existing.platform === 'discord' && existing.config.token !== config.token && Boolean(config.token);
+    if (discordChanged) {
+      const invalid = await prepareDiscord(botConfig);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
+
     if (!(await storage.updateBot(botConfig))) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
     }
 
     let connection = null;
+    if (discordChanged && botConfig.enabled) connection = await connectDiscord(botConfig);
     if (isTelegram) {
       if (existing.enabled && (tokenChanged || !botConfig.enabled)) await disconnectTelegram(existing);
       const changed = tokenChanged || !existing.enabled || existing.config.secret !== botConfig.config.secret;

@@ -32,6 +32,8 @@ const PORTALS = {
   qq: 'https://q.qq.com',
   discord: 'https://discord.com/developers/applications',
 } as const;
+/** 只要一个 Token，其余的我们自己填好 */
+const ONLY_TOKEN = ['telegram', 'discord'];
 const isPortal = (platform: string): platform is keyof typeof PORTALS => platform in PORTALS;
 
 function ConfigField({ platform, field, value, onChange }: { platform: string; field: FormField; value: string; onChange: (value: string) => void }) {
@@ -186,7 +188,7 @@ export function AddBot({
                 </div>
               </Step>
             ) : null}
-            <Step n={portal ? 2 : 1} title={t(portal === 'telegram' ? 'pasteToken' : 'paste')}>
+            <Step n={portal ? 2 : 1} title={t(ONLY_TOKEN.includes(platformId) ? 'pasteToken' : 'paste')}>
               {portal ? null : (
                 <p className="text-sm text-muted-foreground">
                   {t('how.other')}{' '}
@@ -199,7 +201,7 @@ export function AddBot({
               )}
               {platform.fields.filter((f) => f.required).map(field)}
               {extra.map(field)}
-              {platformId === 'telegram' ? null : (
+              {ONLY_TOKEN.includes(platformId) ? null : (
                 <div className="space-y-2">
                   <Label htmlFor="bot-name">{t('name')}</Label>
                   <Input
@@ -223,7 +225,7 @@ export function AddBot({
                   </Button>
                 ) : null}
               </div>
-              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' ? 'after.telegram' : 'after.other')}</p>
+              <p className="text-xs text-muted-foreground">{t(portal === 'telegram' || portal === 'discord' ? `after.${portal}` : 'after.other')}</p>
             </Step>
           </ol>
         </form>

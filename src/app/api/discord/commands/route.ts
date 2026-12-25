@@ -1,137 +1,103 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getBot } from '@/lib/persistence';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { z } from 'zod';
+import { DiscordBot, type DiscordCommand } from '@/adapters/discord/bot';
+import { apiRequireBotAccess, type BotAccessLevel } from '@/lib/auth/permissions';
+import { askOptions } from '@/lib/bots/discord-connect';
+import { getServerApiLocale } from '@/lib/i18n/server-locale';
+import { apiMessage } from '@/lib/i18n/api-message';
+import { allowBotAction } from '@/lib/security/rate-limit';
 
-async function getApplicationId(token: string): Promise<string> {
-  const res = await fetch('https://discord.com/api/v10/oauth2/applications/@me', {
-    headers: {
-      Authorization: `Bot ${token}`,
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Failed to fetch application id: ${res.status} ${text}`);
-  }
-  const data = await res.json();
-  return data.id as string;
+/** 命令从哪里用：输入斜杠、右键一个人、右键一条消息 */
+const KINDS = { slash: 1, user: 2, message: 3 } as const;
+
+const CreateSchema = z.object({
+  botId: z.string().min(1),
+  /** 留空则所有服务器都能用 */
+  guildId: z.string().trim().regex(/^\d*$/).default(''),
+  kind: z.enum(['slash', 'user', 'message']).default('slash'),
+  name: z.string().trim().min(1).max(32),
+  description: z.string().trim().max(100).default(''),
+  /** 斜杠命令后面能不能写内容；填的是那一项的说明 */
+  textLabel: z.string().trim().max(100).optional(),
+});
+
+async function open(botId: string | null, level: BotAccessLevel) {
+  const fail = async (key: 'botNotFound' | 'tooManyRequests', status: number) => ({ error: NextResponse.json({ error: await apiMessage(key) }, { status }) });
+  if (!botId) return fail('botNotFound', 404);
+  const { error, bot } = await apiRequireBotAccess(botId, level);
+  if (error) return { error };
+  if (bot!.platform !== 'discord' || !bot!.config.token) return fail('botNotFound', 404);
+  if (!(await allowBotAction(bot!.ownerId || 'global'))) return fail('tooManyRequests', 429);
+  return { client: new DiscordBot(bot!) };
 }
 
-function buildCommandBody(body: any) {
-  const { name, description, options } = body;
-  if (!name || !description) {
-    throw new Error('name and description are required');
+/** Discord 返回的 {"message":"…","errors":{…}} 里能看懂的那句 */
+function reason(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  try {
+    const body = JSON.parse(text.slice(text.indexOf('{'))) as { message?: string; errors?: unknown };
+    const first = JSON.stringify(body.errors ?? {}).match(/"message":"((?:[^"\\]|\\.)*)"/)?.[1];
+    return [body.message, first].filter(Boolean).join('：');
+  } catch {
+    return '';
   }
-  return {
-    name,
-    description,
-    type: 1,
-    options: options || [],
-  };
+}
+const failed = (e: unknown) => {
+  console.error('[Discord] commands failed', e instanceof Error ? e.message : e);
+  return NextResponse.json({ error: reason(e) }, { status: 502 });
+};
+/** 按界面语言显示，和对方在 Discord 里看到的一样 */
+const toPublic = (locale: string) => (c: DiscordCommand) => ({
+  id: c.id,
+  type: c.type ?? 1,
+  name: c.name_localizations?.[locale] ?? c.name,
+  description: c.description_localizations?.[locale] ?? c.description ?? '',
+  guildId: c.guild_id ?? '',
+});
+
+/** 到处都能用的命令；写明服务器时，加上只在那里用的 */
+export async function GET(req: NextRequest) {
+  const { searchParams } = req.nextUrl;
+  const { error, client } = await open(searchParams.get('botId'), 'read');
+  if (error) return error;
+  try {
+    const app = await client.getApp();
+    const guildId = searchParams.get('guildId');
+    const lists = await Promise.all([client.listCommands(app.id), guildId ? client.listCommands(app.id, guildId) : []]);
+    return NextResponse.json({ commands: lists.flat().map(toPublic(await getServerApiLocale())) });
+  } catch (e) {
+    return failed(e);
+  }
 }
 
 export async function POST(req: NextRequest) {
-  try
-  {
-    const payload = await req.json();
-    const { botId, scope = 'guild', guildId, command } = payload;
-
-    if (!botId) {
-      return NextResponse.json({ error: 'botId is required' }, { status: 400 });
-    }
-
-    const gatePost = await apiRequireBotAccess(String(botId), 'write');
-    if (gatePost.error) return gatePost.error;
-
-    const bot = await getBot(botId);
-    if (!bot || bot.platform !== 'discord') {
-      return NextResponse.json({ error: 'Discord bot not found' }, { status: 404 });
-    }
-
-    const token = (bot.config as any)?.token as string | undefined;
-    if (!token) {
-      return NextResponse.json({ error: 'Bot token missing in config' }, { status: 400 });
-    }
-
-    const applicationId = await getApplicationId(token);
-    const body = buildCommandBody(command || payload.command || payload);
-
-    let url = `https://discord.com/api/v10/applications/${applicationId}/commands`;
-    if (scope === 'guild') {
-      if (!guildId) {
-        return NextResponse.json({ error: 'guildId is required for guild scope' }, { status: 400 });
-      }
-      url = `https://discord.com/api/v10/applications/${applicationId}/guilds/${guildId}/commands`;
-    }
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bot ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
-
-    const json = await res.json();
-    if (!res.ok) {
-      return NextResponse.json({ error: json, status: res.status }, { status: 502 });
-    }
-
-    return NextResponse.json({ command: json });
-  }
-  catch (error: any) {
-    console.error('Create command error:', error);
-    return NextResponse.json({ error: error?.message || 'Internal error' }, { status: 500 });
+  const parsed = CreateSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: '' }, { status: 400 });
+  const { botId, guildId, kind, name, description, textLabel } = parsed.data;
+  const { error, client } = await open(botId, 'write');
+  if (error) return error;
+  const command = {
+    type: KINDS[kind],
+    name,
+    ...(kind === 'slash' ? { description: description || name, options: textLabel ? askOptions(textLabel) : [] } : {}),
+  };
+  try {
+    const app = await client.getApp();
+    return NextResponse.json({ command: toPublic(await getServerApiLocale())(await client.saveCommand(app.id, command, guildId || undefined)) });
+  } catch (e) {
+    return failed(e);
   }
 }
 
-export async function GET(req: NextRequest) {
+export async function DELETE(req: NextRequest) {
+  const { searchParams } = req.nextUrl;
+  const { error, client } = await open(searchParams.get('botId'), 'write');
+  if (error) return error;
   try {
-    const { searchParams } = new URL(req.url);
-    const botId = searchParams.get('botId');
-    const scope = searchParams.get('scope') || 'guild';
-    const guildId = searchParams.get('guildId');
-
-    if (!botId) {
-      return NextResponse.json({ error: 'botId is required' }, { status: 400 });
-    }
-
-    const gateGet = await apiRequireBotAccess(botId, 'read');
-    if (gateGet.error) return gateGet.error;
-
-    const bot = await getBot(botId);
-    if (!bot || bot.platform !== 'discord') {
-      return NextResponse.json({ error: 'Discord bot not found' }, { status: 404 });
-    }
-
-    const token = (bot.config as any)?.token as string | undefined;
-    if (!token) {
-      return NextResponse.json({ error: 'Bot token missing in config' }, { status: 400 });
-    }
-
-    const applicationId = await getApplicationId(token);
-    let url = `https://discord.com/api/v10/applications/${applicationId}/commands`;
-    if (scope === 'guild') {
-      if (!guildId) {
-        return NextResponse.json({ error: 'guildId is required for guild scope' }, { status: 400 });
-      }
-      url = `https://discord.com/api/v10/applications/${applicationId}/guilds/${guildId}/commands`;
-    }
-
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bot ${token}`,
-      },
-    });
-
-    const json = await res.json();
-    if (!res.ok) {
-      return NextResponse.json({ error: json, status: res.status }, { status: 502 });
-    }
-
-    return NextResponse.json({ commands: json });
-  } catch (error: any) {
-    console.error('List commands error:', error);
-    return NextResponse.json({ error: error?.message || 'Internal error' }, { status: 500 });
+    const app = await client.getApp();
+    await client.deleteCommand(app.id, searchParams.get('id') ?? '', searchParams.get('guildId') || undefined);
+    return NextResponse.json({ success: true });
+  } catch (e) {
+    return failed(e);
   }
 }

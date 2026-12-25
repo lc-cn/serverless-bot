@@ -45,7 +45,7 @@ async function claim(id: string): Promise<number | null> {
 
 async function send(bot: Bot, target: Target, text: string): Promise<{ state: TargetState; error?: string }> {
   const group = target.peer_type === 'group';
-  const message: Message = [{ type: 'text', data: { text: group ? text : withOptOut(text) } }];
+  const message: Message = [{ type: 'text', data: { text: group ? text : withOptOut(text), ...(group ? { mentionAll: true } : {}) } }];
   const result = await bot
     .sendMessage(group ? { type: 'group', groupId: target.peer_id } : { type: 'private', userId: target.peer_id }, message)
     .catch((e) => ({ success: false, error: String(e) }));

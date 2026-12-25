@@ -19,7 +19,22 @@ const CALLABLE_BOT_METHODS = new Set([
   'getLoginInfo',
   'reply',
   'replyText',
+  // 只有部分平台有
+  'setMemberRole',
+  'muteMember',
+  'kickMember',
+  'startThread',
+  'addReaction',
+  'deleteMessage',
 ]);
+
+/** 参数里可以用 ${变量} */
+function fillArgs(value: unknown, context: JobContext): unknown {
+  if (typeof value === 'string') return interpolate(value, context);
+  if (Array.isArray(value)) return value.map((x) => fillArgs(x, context));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillArgs(v, context)]));
+  return value;
+}
 
 function resolveCallApiTimeoutMs(context: JobContext, configMs?: number): number {
   const defaultMs = context.platform?.callApiDefaultTimeoutMs ?? 60_000;
@@ -163,7 +178,7 @@ export async function executeCallBot(
     throw new Error(`Bot method '${config.method}' not found`);
   }
 
-  const args = config.args || [];
+  const args = (config.args || []).map((x) => fillArgs(x, context));
   const result = await methodFn.apply(context.bot, args);
 
   if (config.saveAs) {
