@@ -9,7 +9,7 @@ import type { BotCounts, BotStats as Stats } from '@/lib/bots/bot-stats';
 import { errorText } from '@/lib/http/api-wire-error';
 import { cn } from '@/lib/shared/utils';
 
-const RANGES = ['7', '30'] as const;
+const RANGES = ['1', '7', '30'] as const;
 
 /** 当地时间 n 天前的零点；用日期运算，夏令时切换那天也对 */
 function dayStart(daysAgo: number): number {
@@ -23,7 +23,7 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
   const locale = useLocale();
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(1, ...days.map((d) => d.received));
-  const date = (at: number) => new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' }).format(at);
+  const date = (at: number) => new Intl.DateTimeFormat(locale, { month: locale === 'en' ? 'short' : 'numeric', day: 'numeric' }).format(at);
   const shown = active === null ? null : days[active];
 
   return (
@@ -110,7 +110,7 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
 export function BotStats({ botId }: { botId: string }) {
   const t = useTranslations('BotStats');
   const format = useFormatter();
-  const [range, setRange] = useState<(typeof RANGES)[number]>('7');
+  const [range, setRange] = useState<(typeof RANGES)[number]>('1');
   const [loaded, setLoaded] = useState<{ days: number; stats: Stats } | null>(null);
   const [error, setError] = useState('');
 
@@ -137,13 +137,14 @@ export function BotStats({ botId }: { botId: string }) {
   const sum = (key: keyof BotCounts, from = 0, to = Infinity) =>
     stats?.slots.reduce((n, h) => (h.at >= from && h.at < to ? n + h[key] : n), 0) ?? 0;
   const received = sum('received');
+  const rangeName = (days: number) => (days === 1 ? t('today') : t('range', { days }));
   const replied = sum('replied');
   const share = (value: number) => (received ? t('share', { value: format.number(value / received, { style: 'percent' }) }) : '—');
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented label={t('rangeLabel')} value={range} onChange={setRange} options={RANGES.map((value) => ({ value, label: t('range', { days: Number(value) }) }))} />
+        <Segmented label={t('rangeLabel')} value={range} onChange={setRange} options={RANGES.map((value) => ({ value, label: rangeName(Number(value)) }))} />
         <p className="text-xs text-muted-foreground">{t('hint')}</p>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
@@ -154,12 +155,13 @@ export function BotStats({ botId }: { botId: string }) {
       ) : null}
       {stats && received > 0 ? (
         <>
-          <StatGrid label={t('range', { days: loaded.days })}>
+          <StatGrid label={rangeName(loaded.days)}>
             <StatCard label={t('received')} value={format.number(received)} sub={t('fromPeople', { count: format.number(stats.chatters.active) })} />
-            <StatCard label={t('replied')} value={format.number(replied)} sub={`${share(replied)} · ${t('ai', { count: format.number(sum('ai')) })}`} />
-            <StatCard label={t('unanswered')} value={format.number(Math.max(0, received - replied - sum('failed')))} sub={t('unansweredHint')} />
+            <StatCard label={t('replied')} value={format.number(replied)} sub={sum('ai') > 0 ? `${share(replied)} · ${t('ai', { count: format.number(sum('ai')) })}` : share(replied)} />
+            <StatCard label={t('unanswered')} value={format.number(Math.max(0, received - replied - sum('failed')))} sub={t(received - replied - sum('failed') > 0 ? 'unansweredHint' : 'noneMissed')} />
             <StatCard label={t('failed')} value={format.number(sum('failed'))} sub={t(sum('failed') ? 'failedHint' : 'noneFailed')} tone="danger" />
           </StatGrid>
+          {loaded.days > 1 ? (
           <Card className="p-5">
             <DailyChart
               days={Array.from({ length: loaded.days }, (_, i) => {
@@ -169,7 +171,10 @@ export function BotStats({ botId }: { botId: string }) {
               })}
             />
           </Card>
+          ) : null}
         </>
+      ) : stats ? (
+        <Card className="p-5 text-sm text-muted-foreground">{t(loaded.days === 1 ? 'nobodyToday' : 'nobody')}</Card>
       ) : null}
     </div>
   );

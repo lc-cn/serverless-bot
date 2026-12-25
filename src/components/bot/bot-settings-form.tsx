@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { BellRing, Gauge, KeyRound, MessageSquareQuote, UserCheck, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,6 +19,7 @@ import type { BotSettings } from '@/lib/bots/bot-settings';
 import { canGreet } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
+import { localTimeZone } from '@/lib/shared/time-zone';
 import { usePlatformText } from './platform-text';
 import { useRefresh } from './use-refresh';
 
@@ -60,7 +61,6 @@ export function BotSettingsForm({
 }) {
   const t = useTranslations('BotSettings');
   const a = useTranslations('Dashboard.botEdit');
-  const locale = useLocale();
   const text = usePlatformText();
   const refresh = useRefresh();
   const url = `/api/bots/${encodeURIComponent(bot.id)}/settings`;
@@ -97,8 +97,6 @@ export function BotSettingsForm({
     );
   }
 
-  /** 每天北京时间零点，按看的人所在的时区写 */
-  const resetTime = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date('2026-01-01T00:00:00+08:00'));
   const { settings, access } = form;
   const set = (patch: Partial<BotSettings>) => setForm({ ...form, settings: { ...settings, ...patch } });
   const setAccess = (patch: Partial<Access>) => setForm({ ...form, access: { ...access, ...patch } });
@@ -187,9 +185,14 @@ export function BotSettingsForm({
                 className="max-w-40"
                 value={settings.aiDailyLimit || ''}
                 placeholder={t('aiDailyLimit.placeholder')}
-                onChange={(e) => set({ aiDailyLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                onChange={(e) => {
+                  const aiDailyLimit = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                  // 第一次设上限时先写好一句，免得对方以为机器人坏了
+                  const first = aiDailyLimit > 0 && settings.aiDailyLimit === 0 && !settings.aiLimitReply;
+                  set({ aiDailyLimit, timezone: localTimeZone(), ...(first ? { aiLimitReply: t('aiLimitReply.default') } : {}) });
+                }}
               />
-              <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint', { time: resetTime })}</p>
+              <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint')}</p>
             </div>
             {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
           </Group>

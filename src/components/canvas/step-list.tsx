@@ -83,7 +83,7 @@ export function StepList() {
   return (
     <div className="flex h-full flex-col items-center overflow-auto px-4 pt-5 pb-32">
       {walk(nodes.find((n) => n.data.kind === 'start')?.id)}
-      {loose > 0 ? <p className="py-4 text-sm text-warning">{t('loose', { count: loose })}</p> : null}
+      {loose > 0 ? <p className="py-4 text-sm text-warning">{t('looseCount', { count: loose })}</p> : null}
     </div>
   );
 }

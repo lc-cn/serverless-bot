@@ -305,7 +305,8 @@ export async function runWebhookFlowPipeline(params: {
       await recordBotStats(botId, event.sender?.userId, {
         // 重试时不重复计数
         received: onlyFlowIds ? 0 : 1,
-        replied: answered && !params.replied ? 1 : 0,
+        // 先回了“稍等”、后来出错的只算出错
+        replied: !failed && !retrying && (answered || params.replied) ? 1 : 0,
         ai: results.some((r) => !(retrying && isFailedFlowResult(r)) && r.jobs.some((j) => j.steps.some(isAiAnswer))) ? 1 : 0,
         failed: failed && !retrying ? 1 : 0,
       });

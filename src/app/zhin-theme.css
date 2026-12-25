@@ -278,6 +278,10 @@
 }
 
 /* 数字卡片和其他面板一样有细边；出错只把图标和数字标红，不染整张卡片 */
+.console-stat-card .console-stat-sub {
+  white-space: normal;
+}
+
 .console-stat-card {
   border-color: hsl(var(--console-line));
 }

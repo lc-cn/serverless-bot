@@ -463,6 +463,15 @@ describe('叫我来回', () => {
     const { listThreads } = await import('@/lib/chat/threads');
     const thread = async () => (await listThreads({ id: 'alice-telegram', platform: 'telegram' })).find((x) => x.id === '80');
     expect(await thread()).toMatchObject({ asked: '有人吗', waiting: 'human' });
+    // 查得到以前说过的话，不只是最后一句；% 不当通配符
+    const search = async (words: string) => (await listThreads({ id: 'alice-telegram', platform: 'telegram' }, words)).map((x) => [x.id, x.found]);
+    expect(await search('查单')).toContainEqual(['80', '查单']);
+    expect(await search('%')).toEqual([]);
+    // 交还时对方最后一句还没人回，留在“等你回复”里
+    const { PUT } = await import('@/app/api/chat/pause/route');
+    const handBack = await PUT(request({ bot_id: 'alice-telegram', peer_id: '80', peer_type: 'contact', paused: false }));
+    expect(await handBack.json()).toMatchObject({ unanswered: true });
+    expect((await marks())['contact:80']).toBe('missed');
     await db.execute("UPDATE messages SET created_at = ? WHERE bot_id = 'alice-telegram' AND peer_id = '80'", [new Date(Date.now() - 8 * 86400_000).toISOString()]);
     expect(await thread()).toMatchObject({ waiting: null });
     await clearWaiting('alice-telegram', peer);

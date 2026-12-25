@@ -21,12 +21,36 @@ export type ChatThread = {
   waiting: WaitingReason | 'new' | null;
   /** 对方最后说的那句 */
   asked?: string;
+  /** 按内容查到的那句 */
+  found?: string;
 };
 
 type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string; name: string | null };
 
-/** 聊过的会话，最近的在前 */
-export async function listThreads(bot: { id: string; platform: string }): Promise<ChatThread[]> {
+/** 命中内容前后各留一点，长消息里也看得到查的词 */
+const around = (text: string, words: string) => {
+  const at = text.toLowerCase().indexOf(words.toLowerCase());
+  return at > 20 ? `…${text.slice(at - 12, at + 160)}` : text.slice(0, 200);
+};
+
+/** 说过这些字的会话，值是最近的那句 */
+async function findSaid(bot: { id: string; platform: string }, words: string): Promise<Map<string, string>> {
+  const rows = await db.query<{ peer_type: PeerType; peer_id: string; content: string }>(
+    `SELECT peer_type, peer_id, content FROM messages
+     WHERE platform = ? AND bot_id = ? AND LOWER(content) LIKE ? ESCAPE '!' ORDER BY created_at DESC LIMIT 1000`,
+    [bot.platform, bot.id, `%${words.toLowerCase().replaceAll(/[!%_]/g, '!$&')}%`],
+  );
+  const found = new Map<string, string>();
+  for (const x of rows) {
+    const key = `${x.peer_type}:${x.peer_id}`;
+    if (!found.has(key)) found.set(key, around(x.content, words));
+  }
+  return found;
+}
+
+/** 聊过的会话，最近的在前；words：只要名字里有、或说过这些字的 */
+export async function listThreads(bot: { id: string; platform: string }, words = ''): Promise<ChatThread[]> {
+  const said = words ? await findSaid(bot, words) : null;
   const [rows, asks, pauses, marks] = await Promise.all([
     db.query<Row>(
       `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at, COALESCE(g.name, c.name) AS name
@@ -77,5 +101,9 @@ export async function listThreads(bot: { id: string; platform: string }): Promis
       waiting: at < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null,
     });
   }
-  return [...threads.values()];
+  if (!said) return [...threads.values()];
+  return [...threads.entries()].flatMap(([key, thread]) => {
+    const found = said.get(key);
+    return found || thread.name.toLowerCase().includes(words.toLowerCase()) ? [{ ...thread, found }] : [];
+  });
 }

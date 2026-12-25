@@ -13,7 +13,8 @@ export function LocalTime({ value, seconds = false, zone }: { value: number; sec
   return (
     <time dateTime={new Date(value).toISOString()}>
       {new Intl.DateTimeFormat(locale, {
-        dateStyle: 'short',
+        // 12/25/26 和 25/12/26 容易看错，英文写月份
+        dateStyle: locale === 'en' ? 'medium' : 'short',
         timeStyle: seconds ? 'medium' : 'short',
         hourCycle: 'h23',
         timeZone: zone || timeZone,

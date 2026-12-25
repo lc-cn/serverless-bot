@@ -50,7 +50,7 @@ export function TimeZoneSelect({ value, onChange }: { value: string; onChange: (
       <SelectTrigger className="w-fit max-w-full gap-2" aria-label={t('timezone')}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="max-h-72">
+      <SelectContent className="max-h-72 w-auto min-w-(--radix-select-trigger-width)">
         {zones.map((zone) => (
           <SelectItem key={zone} value={zone}>
             {zoneName(zone)}

@@ -18,6 +18,8 @@ export type EditorState = {
   addModel: (model: ReplyModel) => void;
   /** 试一试走过的节点，按顺序 */
   run: string[] | null;
+  /** 拖着一步经过的那条线，松手就插进去 */
+  over: string | null;
   selected: string | null;
   /** 正在选“加一步”的出口，写成 “节点 出口” */
   menu: string | null;

@@ -21,7 +21,7 @@ export function ShortTime({ value, className }: { value: number; className?: str
       ? format({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       : day(value) === day(now - DAY_MS)
         ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day')
-        : format({ month: 'numeric', day: 'numeric' });
+        : format({ month: locale === 'en' ? 'short' : 'numeric', day: 'numeric' });
   return (
     <time dateTime={new Date(value).toISOString()} className={className} suppressHydrationWarning>
       {text}

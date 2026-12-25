@@ -6,6 +6,8 @@ export const BotSettingsSchema = z.object({
   /** 对方第一次打开聊天或关注公众号时发送；空表示不发 */
   welcome: z.string().trim().max(2000).default(''),
   /** 自动回复出错时发给对方；空表示不发 */
+  /** 每日次数按这个时区的零点重新计算 */
+  timezone: z.string().max(64).default('Asia/Shanghai'),
   failureReply: z.string().trim().max(500).default(''),
   /** 每个人每天最多问几次 AI；0 表示不限 */
   aiDailyLimit: z.number().int().min(0).max(10_000).default(0),

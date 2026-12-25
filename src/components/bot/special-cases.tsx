@@ -102,7 +102,7 @@ export function SpecialCases({
     const reply = template.graph.nodes.find((n) => n.data.kind === 'reply')?.data;
     setDialog({
       type: 'add',
-      initial: { words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: template.id === 'service' ? 'stop' : template.id === 'signup' ? 'stay' : undefined },
+      initial: { use: template.id, words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: template.id === 'service' ? 'stop' : template.id === 'signup' ? 'stay' : undefined },
     });
   };
 
@@ -139,6 +139,8 @@ export function SpecialCases({
         </ul>
         </div>
       ) : (
+        <>
+        {replies.length + flows.length > 1 ? <p className="px-5 pb-2 text-[13px] text-muted-foreground">{t('order')}</p> : null}
         <ul className="space-y-1 px-2 pb-3">
           {replies.map((reply) => {
             const url = `${base}/replies/${encodeURIComponent(reply.id)}`;
@@ -206,6 +208,8 @@ export function SpecialCases({
               shown
                 .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : describe(data).text || describe(data).label))
                 .join(t('next')) + (fork < 0 && steps.length > shown.length ? t('more', { count: steps.length }) : '');
+            // 分岔后面会通知谁，也写出来
+            const told = fork < 0 ? undefined : flow.graph.nodes.map((n) => n.data).find((d) => d.kind === 'notify');
             return (
               <Row
                 key={flow.id}
@@ -247,7 +251,7 @@ export function SpecialCases({
                   <p className="line-clamp-2 break-words text-muted-foreground">
                     {human
                       ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
-                      : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}：${does}`}
+                      : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
                   </p>
                 )}
               </Row>
@@ -266,6 +270,7 @@ export function SpecialCases({
             </Row>
           ) : null}
         </ul>
+        </>
       )}
 
       <Overlay

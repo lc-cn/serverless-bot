@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, X } from 'lucide-react';
+import { FailureText } from '@/components/bot/failure-notice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { startOf, type Graph } from '@/lib/canvas/graph';
@@ -87,9 +88,9 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
           <p className="m-auto text-center text-xs text-muted-foreground">{t(unfinished ? 'finishFirst' : event === 'message' ? 'tryHint' : 'tryStartHint')}</p>
         ) : null}
         {lines.map((line, i) => (
-          <p key={i} className={cn('max-w-[88%] rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', LINE_CLASS[line.from])}>
-            {line.text}
-          </p>
+          <div key={i} className={cn('max-w-[88%] rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', LINE_CLASS[line.from])}>
+            {line.from === 'error' ? <FailureText error={line.text} /> : line.text}
+          </div>
         ))}
         {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('running')} /> : null}
       </div>

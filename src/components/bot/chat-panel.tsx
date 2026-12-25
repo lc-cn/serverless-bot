@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { ArrowLeft, Check, Hand, Loader2, Search, SendHorizontal, Sparkles, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -108,9 +109,10 @@ function Conversation({
   const setPaused = async (paused: boolean) => {
     setPausing(true);
     const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type, paused };
-    const data = await sendJson<{ pausedUntil: number | null }>('/api/chat/pause', 'PUT', body, t('pauseFailed'));
+    const data = await sendJson<{ pausedUntil: number | null; unanswered: boolean }>('/api/chat/pause', 'PUT', body, t('pauseFailed'));
     if (data) {
       setPausedUntil(data.pausedUntil);
+      if (data.unanswered) toast.warning(t('unanswered'), { description: t('unansweredHint', { name: peer.name }) });
       onChanged();
     }
     setPausing(false);
@@ -175,13 +177,10 @@ function Conversation({
       {waiting && canSend ? (
         <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning">
           <span>{t(`waitingWhy.${waiting}`)}</span>
-          {/* 停着的时候，交还给机器人就等于处理好了 */}
-          {mine && !botPaused ? null : (
-            <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
-              <Check aria-hidden />
-              {t('handled')}
-            </Button>
-          )}
+          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
+            <Check aria-hidden />
+            {t('handled')}
+          </Button>
         </div>
       ) : null}
       <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted p-4">
@@ -247,6 +246,7 @@ export function ChatPanel({
   canSend,
   selected,
   onSelect,
+  onThreads,
 }: {
   platform: string;
   botId: string;
@@ -255,21 +255,29 @@ export function ChatPanel({
   /** 打开的会话，写成 contact:编号 */
   selected: string | null;
   onSelect: (key: string | null) => void;
+  /** 列表更新了，标签上的数字跟着变 */
+  onThreads: (threads: ChatThread[]) => void;
 }) {
   const t = useTranslations('ChatPanel');
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  /** 电脑上没有选会话时打开最近的一个，之后来了新消息也不换走 */
+  /** 电脑上没有选会话时打开在等的人，没有就打开最近的，之后来了新消息也不换走 */
   const [first, setFirst] = useState<string | null>(null);
   const [show, setShow] = useState<'all' | 'waiting'>('all');
+  /** 按内容查到的，words 是查的字 */
+  const [found, setFound] = useState<{ words: string; threads: ChatThread[] } | null>(null);
+  const told = useRef(onThreads);
+  told.current = onThreads;
 
   const load = useCallback(
     async (quiet = false) => {
       try {
         const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
         setThreads(data.threads);
-        setFirst((now) => now ?? (data.threads[0] ? keyOf(data.threads[0]) : null));
+        told.current(data.threads);
+        const top = data.threads.find((x) => x.waiting) ?? data.threads[0];
+        setFirst((now) => now ?? (top ? keyOf(top) : null));
         setError('');
       } catch (e) {
         if (!quiet) setError(reason(e, t('loadFailed')));
@@ -286,9 +294,20 @@ export function ChatPanel({
   const opened = selected ?? first;
   const waiting = threads?.filter((x) => x.waiting).length ?? 0;
   const words = search.trim().toLowerCase();
-  const list = threads?.filter(
-    (x) => (show === 'all' || x.waiting || keyOf(x) === opened) && (!words || `${x.name}\n${x.last.text}`.toLowerCase().includes(words)),
-  );
+  useEffect(() => {
+    if (!words) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      const query = new URLSearchParams({ bot_id: botId, q: words });
+      const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?${query}`, '').catch(() => null);
+      if (!stale) setFound({ words, threads: data?.threads ?? [] });
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [words, botId]);
+  const list = (words ? (found?.words === words ? found.threads : null) : threads)?.filter((x) => show === 'all' || x.waiting || keyOf(x) === opened);
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
@@ -352,7 +371,7 @@ export function ChatPanel({
                       </span>
                       <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate">
-                {x.asked ?? x.last.text}
+                          {x.found ?? x.asked ?? x.last.text}
                         </span>
                         {x.waiting ? (
                           <span className="shrink-0 rounded-full bg-warning-soft px-2 text-[11px] font-medium leading-5 text-warning">{t(`waitingFor.${x.waiting}`)}</span>

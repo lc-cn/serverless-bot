@@ -92,11 +92,12 @@ export function BotHomeClient({
 
   /** 谁在等：停在别的标签上也会更新，新来的提醒一下 */
   const [waiting, setWaiting] = useState(() => item.waiting.map(keyOf));
-  const known = useRef(new Set(waiting));
+  const known = useRef(new Set(item.waiting.filter((x) => x.waiting !== 'new').map(keyOf)));
   const onThreads = (threads: ChatThread[]) => {
     const now = threads.filter((x) => x.waiting);
-    const fresh = now.find((x) => !known.current.has(keyOf(x)));
-    known.current = new Set(now.map(keyOf));
+    // 只是没人回的不弹出来：平时选了“不回复”的，每句话都会这样
+    const fresh = now.find((x) => x.waiting !== 'new' && !known.current.has(keyOf(x)));
+    known.current = new Set(now.filter((x) => x.waiting !== 'new').map(keyOf));
     setWaiting(now.map(keyOf));
     if (!fresh || tab === 'chat') return;
     const say = c(fresh.waiting === 'human' ? 'wantsYou' : 'needsReply', { name: fresh.name });
@@ -167,7 +168,7 @@ export function BotHomeClient({
       <Tabs value={tab} onValueChange={(next) => go(next as BotTab)}>
         <TabsList className={cn('max-w-full overflow-x-auto', aside)}>
           {TABS.map(({ key, icon: Icon }) => (
-            <TabsTrigger key={key} value={key} className="gap-1.5">
+            <TabsTrigger key={key} value={key} className="gap-1.5 max-[359px]:px-2">
               <Icon className="size-4 max-sm:hidden" aria-hidden />
               {t(`tab.${key}`)}
               {key === 'chat' && waiting.length > 0 ? (
@@ -191,6 +192,7 @@ export function BotHomeClient({
               canSend={canEdit}
               selected={chatWith}
               onSelect={openChat}
+              onThreads={onThreads}
             />
           ) : null}
         </TabsContent>

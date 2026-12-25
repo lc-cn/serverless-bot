@@ -55,7 +55,7 @@ export function RuleForm({
   /** 改“叫我来回”的那一条 */
   human?: HumanRule;
   /** 新建时先填好的例子 */
-  initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay' };
+  initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay'; /** 能力库里的哪一个，想加步骤时在画布里打开 */ use?: string };
   options: ReplyOptions;
   onDone: () => Promise<void>;
   onCancel: () => void;
@@ -156,6 +156,7 @@ export function RuleForm({
             onChange={setWhere}
             options={(['all', 'private', 'group'] as const).map((value) => ({ value, label: t(`where.${value}`) }))}
           />
+          {where === 'private' ? null : <p className="text-xs text-muted-foreground">{t('groupHint')}</p>}
         </div>
       )}
       <div className="space-y-4">
@@ -201,9 +202,9 @@ export function RuleForm({
         ) : null}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        {human ? (
+        {human || initial?.use ? (
           <Button asChild variant="ghost" className="mr-auto">
-            <Link href={`/adapter/${bot.platform}/${bot.id}/flow/${human.id}`}>{t('openCanvas')}</Link>
+            <Link href={`/adapter/${bot.platform}/${bot.id}/flow/${human ? human.id : `new?use=${initial!.use}`}`}>{t('openCanvas')}</Link>
           </Button>
         ) : null}
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>

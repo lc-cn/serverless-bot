@@ -26,7 +26,8 @@
 .bot-canvas .react-flow__edge-path {
   transition: stroke 0.2s;
 }
-.bot-canvas .react-flow__edge-path[data-on='true'] {
+.bot-canvas .react-flow__edge-path[data-on='true'],
+.bot-canvas .react-flow__edge-path[data-over='true'] {
   stroke: hsl(var(--console-primary));
   stroke-width: 3;
 }

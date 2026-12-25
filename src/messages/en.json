@@ -369,7 +369,7 @@
     "received": "Messages received",
     "share": "{value} of received",
     "waiting": "Waiting for you",
-    "waitingHint": "People waiting for you",
+    "waitingHint": "Called you in, or unanswered",
     "failed": "Failed replies",
     "waitingTitle": "Waiting for you",
     "waitingMore": "{count} more in each bot's chats",
@@ -467,7 +467,8 @@
     "moreFaq": "See all help",
     "ctaBandTitle": "Connect your first bot",
     "ctaBandSecondary": "Have an account? Sign in",
-    "footerTagline": "Serverless Bot: automatic replies for chat platforms"
+    "footerTagline": "Serverless Bot: automatic replies for chat platforms",
+    "haveAccount": "Already have an account?"
   },
   "InstallWizard": {
     "title": "Install Serverless Bot",
@@ -1363,7 +1364,7 @@
       "emptyHint": "You can change the time and the text.",
       "examples": {
         "report": {
-          "title": "Workdays 17:30: daily report",
+          "title": "Weekdays 17:30: daily report",
           "text": "Please send in your daily report before you leave."
         },
         "activity": {
@@ -1522,7 +1523,7 @@
     "reconnect": "Reconnect",
     "checkFailed": "Could not check the connection. Try again later",
     "platformSays": "Telegram says: {detail}",
-    "pending": "{count} messages waiting to be delivered",
+    "pending": "{count, plural, one {# message} other {# messages}} waiting to be delivered",
     "state": {
       "not_connected": "Not receiving messages",
       "elsewhere": "Messages go elsewhere",
@@ -1552,13 +1553,13 @@
   "RunLog": {
     "empty": "No messages received yet.",
     "welcomeName": "Welcome message",
-    "limited": "This person has used up today’s AI questions",
+    "limited": "No AI answer. This person has used up today’s questions",
     "title": "Recent messages",
     "hint": "Open one to see the whole chat.",
     "show": "Show",
     "shows": {
       "all": "All",
-      "unanswered": "Not answered",
+      "unanswered": "No reply",
       "failed": "Failed"
     },
     "loadFailed": "Could not load. Try again",
@@ -1570,7 +1571,7 @@
     "notice": "Notice",
     "someone": "Someone",
     "usual": "Usual answer",
-    "repliedBy": "Replied by “{name}”",
+    "repliedBy": "Replied with “{name}”",
     "openChat": "Open chat",
     "outcome": {
       "replied": "Replied",
@@ -1619,12 +1620,13 @@
     "aiDailyLimit": {
       "label": "AI questions per person per day",
       "placeholder": "No limit",
-      "hint": "Stops one person from running up your model bill. Resets daily at {time}. Leave empty for no limit."
+      "hint": "Stops one person from running up your model bill. Resets at midnight. Leave empty for no limit."
     },
     "aiLimitReply": {
       "label": "Reply when the limit is reached",
       "placeholder": "For example: You’ve used today’s questions. Come back tomorrow.",
-      "hint": "Leave empty to send nothing."
+      "hint": "Leave empty to send nothing.",
+      "default": "You’ve used today’s questions. Come back tomorrow."
     },
     "loading": "Loading",
     "group": {
@@ -1672,7 +1674,7 @@
       "empty": "No readable text found. Scans and images can’t be read."
     },
     "unanswered": "{count, plural, one {# question} other {# questions}} left unanswered",
-    "times": "Asked {count} times",
+    "times": "Asked {count, plural, one {once} other {# times}}",
     "answer": "Add answer",
     "ignore": "Ignore",
     "showAll": "Show all",
@@ -1681,7 +1683,7 @@
     "answered": "Added. The AI will use it next time."
   },
   "BotStats": {
-    "hint": "Only messages people send. Group chat that doesn’t mention the bot isn’t counted.",
+    "hint": "Group chat that isn’t aimed at the bot is left out.",
     "range": "Last {days} days",
     "loadFailed": "Couldn’t load stats. Refresh and try again.",
     "received": "Messages received",
@@ -1695,11 +1697,15 @@
     "date": "Date",
     "rangeLabel": "Period",
     "loading": "Loading",
-    "fromPeople": "from {count} people",
-    "unanswered": "Not auto-replied",
-    "unansweredHint": "No reply set up, or the bot was stopped",
+    "fromPeople": "from {count, plural, one {# person} other {# people}}",
+    "unanswered": "Bot didn’t reply",
+    "unansweredHint": "No reply set up, stopped or over the limit",
     "failedHint": "See why below",
-    "noneFailed": "All good"
+    "noneFailed": "All good",
+    "today": "Today",
+    "nobodyToday": "Nobody has written today.",
+    "nobody": "Nobody wrote in this period.",
+    "noneMissed": "None"
   },
   "DeleteAccount": {
     "title": "Delete account",
@@ -1893,7 +1899,7 @@
     "skip": "Skip for now",
     "skipFailed": "Couldn’t save. Try again.",
     "readOnly": "Your account is read-only, so you can’t add bots. Ask an administrator.",
-    "description": "Choose a platform, paste its credentials, then set up the answers.",
+    "description": "Choose a platform, connect your bot, then set up the answers.",
     "get": {
       "telegram": "Create a bot in Telegram and get its token",
       "wechat_mp": "Find the developer details",
@@ -1909,9 +1915,9 @@
   },
   "DeleteBot": {
     "title": "Delete bot",
-    "hint": "Its chats, knowledge and stats are deleted too.",
+    "hint": "Its chats, documents, stats and scheduled messages are deleted too.",
     "confirmTitle": "Delete “{name}”",
-    "confirm": "Its chats, knowledge, stats and settings will be deleted. This can’t be undone.",
+    "confirm": "Its chats, documents, stats, replies and scheduled messages will be deleted. This can’t be undone.",
     "cancel": "Cancel",
     "submit": "Delete",
     "failed": "Couldn’t delete. Try again."
@@ -2031,7 +2037,8 @@
     "callHint": {
       "stop": "The chat is marked “Needs you”. The bot resumes when you hand it back, or after a day.",
       "stay": "You just get notified. The bot keeps answering follow-up questions."
-    }
+    },
+    "groupHint": "In groups it replies to these words without being mentioned."
   },
   "ReplyEditor": {
     "title": "How it usually answers",
@@ -2062,7 +2069,7 @@
     "loading": "Loading",
     "choose": "Choose a person or group",
     "groupName": "{name} (group)",
-    "manual": "Not listed? Enter an ID",
+    "manual": "Not listed? Enter the account ID",
     "manualHint": "The user or group ID on the platform. You rarely need this.",
     "emptyHint": "Nobody has messaged this bot yet. Send it a message from your account, or add it to a group and say something, then refresh.",
     "type": "Type",
@@ -2071,7 +2078,7 @@
     "id": "ID",
     "refresh": "Refresh",
     "none": "Nobody, I’ll check Chats",
-    "missing": "Not listed? Message the bot from your account first. For a group, mention the bot there."
+    "missing": "Don’t see yourself? Message the bot from your own account, then refresh. For a group, mention the bot there."
   },
   "Canvas": {
     "tag": {
@@ -2085,7 +2092,7 @@
     },
     "startWords": "They mention {words}",
     "startAny": "Whatever they say",
-    "startJoin": "Starts for each new member",
+    "startJoin": "For each new member",
     "startHourly": "Minute {minute} of every hour",
     "event": {
       "message": "When a message arrives",
@@ -2234,7 +2241,7 @@
     "nothingSent": "Finished with nothing to send.",
     "goTo": "Continues at “{name}” above",
     "then": "Then",
-    "loose": "{count, plural, one {# step is} other {# steps are}} not connected and will not run. Switch to the canvas to connect.",
+    "loose": "Not linked",
     "whenToStart": "When to start",
     "libraryTitle": "What should your bot do?",
     "libraryHint": "Pick one to use right away. You can change every step.",
@@ -2313,20 +2320,22 @@
     "humanTo": "The bot stops and sends the message to “{name}”",
     "humanHere": "The bot stops and flags it in Chats",
     "asUsual": "No next step: usual answer",
-    "notLinked": "Not connected, so it won’t run",
     "noLinkLoop": "That would make a loop. Remove the line going the other way first.",
     "noLinkStart": "Nothing can come before the start",
     "moveBack": "Move back",
     "moveOn": "Move on",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "comma": ", "
+    "comma": ", ",
+    "looseCount": "{count, plural, one {# step isn’t} other {# steps aren’t}} linked and won’t run",
+    "takesAll": "It’s on, and now answers every message",
+    "takesAllHint": "Your usual answer is no longer used. To keep it, add words to the first step or leave “Not mentioned” empty."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
     "named": "Auto reply for {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused. Messages still come in for you to answer",
+    "paused": "Paused. People get no answer, and their messages wait for you",
     "resumed": "Auto reply is back on",
     "stillWaiting": "{count, plural, one {# person} other {# people}} wrote while it was paused. The bot won’t answer those.",
     "see": "View"
@@ -2336,7 +2345,7 @@
       "on": "Replying",
       "off": "Paused",
       "address": "One step left",
-      "silent": "No replies yet",
+      "silent": "Not replying",
       "stopped": "Replies are off"
     },
     "said": "{name}: {text}",
@@ -2394,7 +2403,10 @@
     "humanStays": "Replies “{text}” and forwards the message to {name}",
     "schedules": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
     "fork": "splits on whether they mention {words}",
-    "more": " ({count} steps in total)"
+    "more": " ({count} steps in total)",
+    "then": " → ",
+    "tells": ", and notifies {name}",
+    "order": "If a message fits several, the one on top is used."
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",
@@ -2413,8 +2425,8 @@
     "empty": "When someone messages the bot, the chat appears here and you can take over at any time.",
     "pauseFailed": "That did not work. Try again",
     "autoOn": "Auto reply is on",
-    "autoOff": "You’re replying, the bot is stopped",
-    "autoOffUntil": "You’re replying. The bot is stopped until {time}",
+    "autoOff": "You’ve taken over, the bot is stopped",
+    "autoOffUntil": "You’ve taken over. The bot is stopped until {time}",
     "botPaused": "Auto reply is paused for this bot",
     "resume": "Hand back",
     "takeOver": "I’ll reply",
@@ -2435,13 +2447,15 @@
       "new": "No answer"
     },
     "waitingWhy": {
-      "human": "They want a person. Hand back to the bot when you’re done.",
+      "human": "The bot called you in. Hand back when you’re done.",
       "unsure": "The bot couldn’t answer one of their questions.",
-      "failed": "The bot failed to reply, so they got no answer.",
+      "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
       "missed": "They wrote while the bot was stopped. Nobody has answered.",
       "new": "Nobody has answered the last message."
     },
-    "handled": "No reply needed"
+    "handled": "No reply needed",
+    "unanswered": "Their last message is still unanswered",
+    "unansweredHint": "The bot won’t go back to it, so it stays under Waiting. You can reply to {name} now."
   },
   "NotFoundPage": {
     "title": "Page not found",

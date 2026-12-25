@@ -40,8 +40,9 @@ export default async function DashboardPage() {
   const replied = week('replied');
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <PageHeader
+        className="max-md:-order-2"
         title={t('title')}
         description={t('description')}
         actions={
@@ -70,19 +71,8 @@ export default async function DashboardPage() {
         </StatGrid>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        {items.map((bot) => (
-          <BotCard
-            key={bot.id}
-            bot={bot}
-            platformName={adapterRegistry.get(bot.platform)?.getInfo().name ?? bot.platform}
-            canEdit={can('bots:update', 'bots:manage')}
-          />
-        ))}
-      </div>
-
       {waiting.length > 0 ? (
-        <Card className="gap-0 p-2">
+        <Card className="gap-0 p-2 max-md:-order-1">
           <h2 className="px-3 pb-1 pt-2 text-base font-semibold">{t('waitingTitle')}</h2>
           <ul>
             {waiting.slice(0, SHOWN_WAITING).map(({ bot, thread }) => (
@@ -91,11 +81,17 @@ export default async function DashboardPage() {
                   href={`/adapter/${bot.platform}/${bot.id}?tab=chat&with=${thread.type}:${encodeURIComponent(thread.id)}`}
                   className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="w-28 shrink-0 truncate font-medium sm:w-40">{thread.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{thread.asked ?? thread.last.text}</span>
-                  <Badge variant={thread.waiting === 'failed' ? 'destructive' : 'warning'} className="shrink-0">{t(`reason.${thread.waiting ?? 'new'}`)}</Badge>
-                  {items.length > 1 ? <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">{bot.name}</span> : null}
-                  <ShortTime value={thread.last.at} className="shrink-0 text-xs tabular-nums text-muted-foreground" />
+                  <span className="min-w-0 flex-1 md:flex md:items-center md:gap-3">
+                    <span className="flex min-w-0 items-baseline gap-2 md:w-60 md:shrink-0">
+                      <span className="truncate font-medium">{thread.name}</span>
+                      {items.length > 1 ? <span className="truncate text-xs text-muted-foreground">{bot.name}</span> : null}
+                    </span>
+                    <span className="block min-w-0 flex-1 truncate text-muted-foreground">{thread.asked ?? thread.last.text}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3 max-md:flex-col max-md:items-end max-md:gap-1">
+                    <Badge variant={thread.waiting === 'failed' ? 'destructive' : 'warning'}>{t(`reason.${thread.waiting ?? 'new'}`)}</Badge>
+                    <ShortTime value={thread.last.at} className="text-xs tabular-nums text-muted-foreground" />
+                  </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
@@ -106,6 +102,17 @@ export default async function DashboardPage() {
           ) : null}
         </Card>
       ) : null}
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {items.map((bot) => (
+          <BotCard
+            key={bot.id}
+            bot={bot}
+            platformName={adapterRegistry.get(bot.platform)?.getInfo().name ?? bot.platform}
+            canEdit={can('bots:update', 'bots:manage')}
+          />
+        ))}
+      </div>
     </div>
   );
 }

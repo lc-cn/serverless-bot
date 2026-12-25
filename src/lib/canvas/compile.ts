@@ -24,6 +24,10 @@ const SAID = '${event.rawContent || ""}';
 /** 页面上写的 {名字}、{原话}，两种语言都认 */
 const fill = (text: string) => text.replaceAll(/\{(名字|name)\}/g, () => NAME).replaceAll(/\{(原话|message)\}/g, () => SAID);
 
+/** 发给别人看时写上是哪个群说的 */
+const WHO = `${NAME}\${event.groupName ? "（" + event.groupName + "）" : ""}`;
+const fillNote = (text: string) => fill(text.replaceAll(/\{(名字|name)\}/g, () => WHO));
+
 /** 写进表达式里的文字：$ 换成转义，免得 ${ 被当成变量 */
 const literal = (value: unknown) => JSON.stringify(value).replaceAll('$', '\\u0024');
 
@@ -56,12 +60,12 @@ function stepsOf({ data: d }: CanvasNode, index: number, event: 'message' | 'joi
         ...sendVariable(saved),
       ];
     case 'notify':
-      return [{ type: 'send_message', config: { content: fill(d.text), target: { type: d.to.type, id: d.to.id.trim() } } }];
+      return [{ type: 'send_message', config: { content: fillNote(d.text), target: { type: d.to.type, id: d.to.id.trim() } } }];
     case 'human':
       return [
         {
           type: 'ask_human',
-          config: d.to.id.trim() ? { content: `🔔 ${NAME}: ${SAID}`, target: { type: d.to.type, id: d.to.id.trim() } } : {},
+          config: d.to.id.trim() ? { content: `🔔 ${WHO}: ${SAID}`, target: { type: d.to.type, id: d.to.id.trim() } } : {},
         },
       ];
     case 'fetch': {

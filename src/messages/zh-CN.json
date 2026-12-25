@@ -369,7 +369,7 @@
     "received": "收到消息",
     "share": "占收到的 {value}",
     "waiting": "等你回复",
-    "waitingHint": "要找你或没人回",
+    "waitingHint": "叫你来的，或还没人回的",
     "failed": "回复出错",
     "waitingTitle": "等你回复",
     "waitingMore": "还有 {count} 个，在各个机器人的会话里",
@@ -467,7 +467,8 @@
     "moreFaq": "查看全部帮助",
     "ctaBandTitle": "现在就接入第一个机器人",
     "ctaBandSecondary": "已有账号？登录",
-    "footerTagline": "Serverless Bot：聊天平台自动回复"
+    "footerTagline": "Serverless Bot：聊天平台自动回复",
+    "haveAccount": "已有账号？"
   },
   "InstallWizard": {
     "title": "安装 Serverless Bot",
@@ -1552,13 +1553,13 @@
   "RunLog": {
     "empty": "还没有收到消息。",
     "welcomeName": "欢迎语",
-    "limited": "对方今天的 AI 次数已用完",
+    "limited": "没有用 AI 回答，对方今天的次数用完了",
     "title": "最近的消息",
     "hint": "点开可以看完整对话。",
     "show": "显示",
     "shows": {
       "all": "全部",
-      "unanswered": "没有回复",
+      "unanswered": "没回",
       "failed": "出错"
     },
     "loadFailed": "加载失败，请重试",
@@ -1570,7 +1571,7 @@
     "notice": "通知",
     "someone": "有人",
     "usual": "平时怎么回答",
-    "repliedBy": "已回复，来自「{name}」",
+    "repliedBy": "已按「{name}」回复",
     "openChat": "看完整对话",
     "outcome": {
       "replied": "已回复",
@@ -1619,12 +1620,13 @@
     "aiDailyLimit": {
       "label": "每个人每天最多问几次 AI",
       "placeholder": "不限",
-      "hint": "防止有人刷消息，花掉你的模型费用。每天 {time} 重新计算，留空表示不限。"
+      "hint": "防止有人刷消息，花掉你的模型费用。每天零点重新计算，留空表示不限。"
     },
     "aiLimitReply": {
       "label": "次数用完时的回复",
       "placeholder": "例如：今天的提问次数用完了，明天再来吧。",
-      "hint": "留空则不回复。"
+      "hint": "留空则不回复。",
+      "default": "今天的提问次数用完了，明天再来吧。"
     },
     "loading": "加载中",
     "group": {
@@ -1681,7 +1683,7 @@
     "answered": "已写进资料，下次就会答"
   },
   "BotStats": {
-    "hint": "只算对方发来的消息，群里没提到机器人的闲聊不算。",
+    "hint": "群里没找机器人的闲聊不算在内。",
     "range": "近 {days} 天",
     "loadFailed": "统计加载失败，请刷新重试",
     "received": "收到的消息",
@@ -1696,10 +1698,14 @@
     "rangeLabel": "时间范围",
     "loading": "加载中",
     "fromPeople": "来自 {count} 个人",
-    "unanswered": "没有自动回复",
-    "unansweredHint": "没设置怎么答，或机器人停着",
+    "unanswered": "机器人没回",
+    "unansweredHint": "没设置、停着，或次数用完",
     "failedHint": "原因见下面",
-    "noneFailed": "一切正常"
+    "noneFailed": "一切正常",
+    "today": "今天",
+    "nobodyToday": "今天还没有人来问。",
+    "nobody": "这段时间没有人来问。",
+    "noneMissed": "都回了"
   },
   "DeleteAccount": {
     "title": "注销账号",
@@ -1893,7 +1899,7 @@
     "skip": "先不接入，进去看看",
     "skipFailed": "没有保存成功，请再试一次",
     "readOnly": "你的账号只能查看，不能添加机器人。需要的话请联系管理员。",
-    "description": "选平台，粘贴凭据，接入后就能设置它怎么回答。",
+    "description": "选平台，照着步骤把机器人接上，就能设置它怎么回答。",
     "get": {
       "telegram": "在 Telegram 里创建机器人，拿到 Token",
       "wechat_mp": "在公众平台找到开发者信息",
@@ -1909,9 +1915,9 @@
   },
   "DeleteBot": {
     "title": "删除机器人",
-    "hint": "会话、资料和统计会一起删除。",
+    "hint": "会话、资料、统计和定时消息会一起删除。",
     "confirmTitle": "删除「{name}」",
-    "confirm": "会话、资料、统计和它的自动回复都会删除，不能恢复。确定删除吗？",
+    "confirm": "会话、资料、统计、自动回复和定时消息都会删除，不能恢复。确定删除吗？",
     "cancel": "取消",
     "submit": "删除",
     "failed": "没有删除成功，请重试"
@@ -2031,7 +2037,8 @@
     "callHint": {
       "stop": "会话会标成「要找你」。你交还，或过一天，机器人再接着回。",
       "stay": "只通知，不打断。对方接着问，机器人照样回答。"
-    }
+    },
+    "groupHint": "在群里不用 @ 机器人，说到这些词就会回。"
   },
   "ReplyEditor": {
     "title": "平时怎么回答",
@@ -2062,7 +2069,7 @@
     "loading": "正在加载",
     "choose": "选择人或群",
     "groupName": "{name}（群）",
-    "manual": "不在列表里，填编号",
+    "manual": "列表里没有，直接填账号编号",
     "manualHint": "填平台上的用户编号或群编号，一般用不到。",
     "emptyHint": "还没有人和这个机器人说过话。用你的账号给它发一句话，或者把它拉进群里说一句，再点刷新。",
     "type": "类型",
@@ -2071,7 +2078,7 @@
     "id": "编号",
     "refresh": "刷新",
     "none": "不用发，在「会话」里看就行",
-    "missing": "没看到？先用你的账号给机器人发一句话；要选群，就在群里 @ 它一下。"
+    "missing": "列表里没有你？用你自己的账号给机器人发一句话，再点刷新。要发到群，先在群里 @ 它一下。"
   },
   "Canvas": {
     "tag": {
@@ -2085,7 +2092,7 @@
     },
     "startWords": "对方说到{words}",
     "startAny": "不管对方说什么",
-    "startJoin": "每来一个人就开始一次",
+    "startJoin": "每来一个新人",
     "startHourly": "每小时的第 {minute} 分钟",
     "event": {
       "message": "收到消息时",
@@ -2234,7 +2241,7 @@
     "nothingSent": "走完了，没有要发的内容。",
     "goTo": "接到上面的「{name}」",
     "then": "然后",
-    "loose": "还有 {count} 步没连上，不会执行。切到画布可以把它连起来。",
+    "loose": "没连上",
     "whenToStart": "什么时候开始",
     "libraryTitle": "想让机器人做什么？",
     "libraryHint": "挑一个直接用，打开后每一步都能改。",
@@ -2313,20 +2320,22 @@
     "humanTo": "机器人先停下，把原话发给「{name}」",
     "humanHere": "机器人先停下，在「会话」里提醒你",
     "asUsual": "没有下一步，按平时回答",
-    "notLinked": "还没连上，不会执行",
     "noLinkLoop": "这样会绕成一圈。先断开反方向的那条线，再连。",
     "noLinkStart": "开头前面不能再接步骤",
     "moveBack": "往前",
     "moveOn": "往后",
     "moveUp": "上移",
     "moveDown": "下移",
-    "comma": "，"
+    "comma": "，",
+    "looseCount": "有 {count} 步没连上，不会执行",
+    "takesAll": "已开启。以后所有消息都由它来回",
+    "takesAllHint": "「平时怎么回答」不再用到。想让平时的回答继续工作，在开头写上要说到的词，或把「没说到」那边空着。"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
     "named": "{name}的自动回复",
     "failed": "没有设置成功，请重试",
-    "paused": "已暂停。消息照样收下，由你来回复",
+    "paused": "已暂停。对方发来的话不会有回音，会列在「等你回复」里",
     "resumed": "自动回复已恢复",
     "stillWaiting": "停着的时候有 {count} 个人还没人回，机器人不会补答。",
     "see": "去看看"
@@ -2336,7 +2345,7 @@
       "on": "自动回复中",
       "off": "已暂停",
       "address": "还差一步",
-      "silent": "还没设置回复",
+      "silent": "现在不会回复",
       "stopped": "回复都停用了"
     },
     "said": "{name}：{text}",
@@ -2394,7 +2403,10 @@
     "humanStays": "回「{text}」，并把原话发给「{name}」",
     "schedules": "{count} 条定时消息",
     "fork": "看有没有说到{words}，分两路",
-    "more": "，共 {count} 步"
+    "more": "，共 {count} 步",
+    "then": "，就",
+    "tells": "，并通知「{name}」",
+    "order": "一句话符合好几条时，用排在上面的那条。"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",
@@ -2413,8 +2425,8 @@
     "empty": "有人给机器人发消息后，会话会出现在这里，你可以随时自己接手回复。",
     "pauseFailed": "没有设置成功，请重试",
     "autoOn": "自动回复开着",
-    "autoOff": "你在回复，机器人停着",
-    "autoOffUntil": "你在回复，机器人停到{time}",
+    "autoOff": "你已接手，机器人停着",
+    "autoOffUntil": "你已接手，机器人停到{time}",
     "botPaused": "自动回复已整体暂停",
     "resume": "交还给机器人",
     "takeOver": "我来回复",
@@ -2435,13 +2447,15 @@
       "new": "还没人回"
     },
     "waitingWhy": {
-      "human": "对方要找真人。处理完再交还给机器人。",
+      "human": "机器人叫你来回。处理完再交还给它。",
       "unsure": "有个问题机器人没答上来。",
-      "failed": "刚才机器人回复时出错了，对方没收到回答。",
+      "failed": "刚才机器人回答时出错了，这个问题还没答上。原因在「记录」里。",
       "missed": "机器人停着时对方说了话，还没人回。",
       "new": "最后一句还没有人回。"
     },
-    "handled": "不用回了"
+    "handled": "不用回了",
+    "unanswered": "对方最后一句还没人回",
+    "unansweredHint": "机器人不会补答，会留在「等你回复」里。可以现在回{name}一句。"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

@@ -11,7 +11,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { useRouter } from '@/i18n/navigation';
-import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
@@ -32,7 +32,7 @@ const nodeTypes = { card: StepNode };
 const edgeTypes = { step: StepEdge };
 
 /** 再小字就看不清了 */
-const READABLE = 0.75;
+const READABLE = 0.65;
 /** 试一试时要看到走了哪条路，可以再小一点 */
 const OVERVIEW = 0.5;
 /** 步骤多了才需要小地图 */
@@ -111,6 +111,7 @@ function Editor({
   const [menu, showMenu] = useState<string | null>(null);
   const [hand, setHand] = useState(true);
   const [locked, setLocked] = useState(false);
+  const [over, setOver] = useState<string | null>(null);
   const [trying, setTrying] = useState(false);
   const [run, setRun] = useState<string[] | null>(null);
   const [asCanvas, setAsCanvas] = useState(false);
@@ -128,6 +129,8 @@ function Editor({
   );
   const problems = useMemo(() => new Map(findProblems(graph, bot.platform).map((p) => [p.id, p.code])), [graph, bot.platform]);
   const connected = useMemo(() => reach(links, start.id), [links, start.id]);
+  /** 还没连上、不会执行的第一步 */
+  const loose = nodes.find((n) => !connected.has(n.id));
   const dirty = !library && (!saved || saved.name !== name.trim() || JSON.stringify(saved.graph) !== JSON.stringify(graph));
 
   /** 只打开了一个例子、什么都没改时，离开不用问 */
@@ -164,7 +167,7 @@ function Editor({
   }, [touched]);
 
   /** 四周留出悬浮菜单和小地图的位置 */
-  const fit = (right = 64, smallest = READABLE) =>
+  const fit = (right = 64, smallest = OVERVIEW) =>
     setTimeout(() => {
       if (window.matchMedia(phoneQuery).matches) return void flow.fitView({ duration: 350, padding: '24px', maxZoom: 1, minZoom: 0.15 });
       const box = canvas.current?.getBoundingClientRect();
@@ -304,8 +307,9 @@ function Editor({
       links = links.filter((l) => l.from !== id).flatMap((l) => (l.to !== id ? [l] : after ? [{ ...l, to: after }] : []));
       nodes = nodes.filter((n) => n.id !== id);
     }
-    change({ nodes, links });
+    change(arrange({ nodes, links }));
     setSelected(null);
+    settle();
   };
   /** 只断开连线，步骤留着 */
   const unlink = (from: string, out: Out) => {
@@ -337,15 +341,23 @@ function Editor({
     change(arrange({ nodes, links: next }));
     settle();
   };
-  /** 把画布上已有的一步拖到一条线上：从原来的地方取出来，插进这条线 */
-  const dropNode = (id: string, x: number, y: number) => {
+  /** 拖着的这一步盖住了哪条线 */
+  const under = (id: string): CanvasLink | undefined => {
     const { nodes, links } = latest.current;
     const node = nodes.find((n) => n.id === id);
-    if (!node || node.data.kind === 'start' || node.data.kind === 'check') return;
+    const box = canvas.current?.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect();
+    if (!box || !node || node.data.kind === 'start' || node.data.kind === 'check') return;
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
     // 不用对得很准，卡片大致盖住那条线就行
     const others = links.filter((l) => l.from !== id && l.to !== id);
-    const hit = [0, -20, 20, -36, 36].flatMap((dy) => [0, -50, 50].map((dx) => [dx, dy])).reduce<CanvasLink | undefined>((found, [dx, dy]) => found ?? edgeAt(x + dx, y + dy, others), undefined);
+    return [0, -20, 20, -36, 36].flatMap((dy) => [0, -50, 50].map((dx) => [dx, dy])).reduce<CanvasLink | undefined>((found, [dx, dy]) => found ?? edgeAt(x + dx, y + dy, others), undefined);
+  };
+  /** 把画布上已有的一步拖到一条线上：从原来的地方取出来，插进这条线 */
+  const dropNode = (id: string) => {
+    const hit = under(id);
+    setOver(null);
     if (!hit) return;
+    const { nodes, links } = latest.current;
     const after = nextOf(links, id, 'out');
     const rest = links.filter((l) => l.from !== id && l !== hit).flatMap((l) => (l.to !== id ? [l] : after ? [{ ...l, to: after }] : []));
     // 拖动前的样子已经记下，这里不再记一次
@@ -459,7 +471,10 @@ function Editor({
     }
     const enabled = turnOn ?? saved?.enabled ?? ready;
     setSaving(true);
-    const body = { name: name.trim() || blank.name, enabled, graph };
+    // 没起名字的，用说到的词当名字，多几个也分得清
+    const { event, words } = start.data;
+    const title = name.trim() || blank.name;
+    const body = { name: title === blank.name && event === 'message' && words.length ? words.slice(0, 3).join(t('comma')) : title, enabled, graph };
     const result = await sendJson<{ canvas: SavedCanvas }>(saved ? `${base}/${saved.id}` : base, saved ? 'PATCH' : 'POST', body, t('saveFailed'));
     setSaving(false);
     if (!result) return false;
@@ -469,7 +484,9 @@ function Editor({
     setName((now) => (now === name ? body.name : now));
     // 地址换成这个流程自己的，刷新后还在这里
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
-    toast.success(t(enabled ? (saved?.enabled ? 'saved' : bot.paused ? 'savedOnPaused' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
+    if (loose) toast.warning(t('looseCount', { count: nodes.length - connected.size }), BELOW);
+    else if (enabled && !saved?.enabled && event === 'message' && start.data.where === 'all' && takesAll(graph)) toast.warning(t('takesAll'), { ...BELOW, duration: 10_000, description: t('takesAllHint') });
+    else toast.success(t(enabled ? (saved?.enabled ? 'saved' : bot.paused ? 'savedOnPaused' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
     return true;
   };
   const leave = () => {
@@ -484,7 +501,7 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const context: EditorState = {
-    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, selected, menu, setMenu, phone, asList: view === 'list', locked,
+    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, over, selected, menu, setMenu, phone, asList: view === 'list', locked,
     addModel: (model) => setModels((list) => [...list, model]),
     select, insert, remove, pickLink, swap, neighbor, move, unlink, convert, edit,
   };
@@ -497,7 +514,7 @@ function Editor({
       onClick={() => {
         select(null);
         setTrying(true);
-        if (view === 'canvas') fit(phone ? 64 : 390, OVERVIEW);
+        if (view === 'canvas') fit(phone ? 64 : 390);
       }}
     >
       <Play aria-hidden /> {t('try')}
@@ -556,6 +573,10 @@ function Editor({
             <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={showProblem}>
               {t('left', { count: problems.size })}
             </button>
+          ) : loose ? (
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={() => select(loose.id)}>
+              {t('looseCount', { count: nodes.length - connected.size })}
+            </button>
           ) : saved?.enabled && dirty ? (
             <span className="px-1 text-[13px] whitespace-nowrap text-muted-foreground max-lg:hidden">{t('afterSaving')}</span>
           ) : null}
@@ -586,10 +607,11 @@ function Editor({
                   return false;
                 }}
                 onNodeDragStart={remember}
-                onNodeDragStop={(_, node) => {
-                  const box = canvas.current?.querySelector(`.react-flow__node[data-id="${node.id}"]`)?.getBoundingClientRect();
-                  if (box) dropNode(node.id, box.left + box.width / 2, box.top + box.height / 2);
+                onNodeDrag={(_, node) => {
+                  const hit = under(node.id);
+                  setOver(hit ? edgeIdOf(hit) : null);
                 }}
+                onNodeDragStop={(_, node) => dropNode(node.id)}
                 onNodeClick={(_, node) => select(node.id)}
                 onEdgeClick={(_, edge) => {
                   select(null);
@@ -625,7 +647,7 @@ function Editor({
                       onAdd={append}
                       onTidy={() => {
                         change(arrange(latest.current));
-                        fit(64, OVERVIEW);
+                        fit();
                       }}
                       onLibrary={() => setLibrary(true)}
                     />
@@ -638,7 +660,7 @@ function Editor({
                       setLocked(on);
                     }}
                     history={{ undo, redo, canUndo: past.length > 0 && !locked, canRedo: future.length > 0 && !locked }}
-                    fit={() => fit()}
+                    fit={() => fit(64, 0.2)}
                   />
                 </>
               )}

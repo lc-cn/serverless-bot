@@ -76,6 +76,14 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
                 <Link href="/docs">{t('ctaDocs')}</Link>
               </Button>
             </div>
+            {registrationEnabled ? (
+              <p className="text-sm sm:hidden">
+                {t('haveAccount')}{' '}
+                <Link href="/sign-in" className="font-medium text-brand underline underline-offset-4">
+                  {t('ctaSignIn')}
+                </Link>
+              </p>
+            ) : null}
             <p className="text-sm text-muted-foreground">{t(registrationEnabled ? 'heroNote' : 'closed')}</p>
           </div>
           <Card className="mx-auto w-full max-w-md" role="group" aria-label={t('demo.label')}>

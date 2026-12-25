@@ -20,7 +20,7 @@ export type RunLogShow = (typeof SHOWS)[number];
 
 const outcomeOf = ({ runs, handledBy }: RunLogEntry): Outcome => {
   if (runs.some((r) => r.error)) return 'failed';
-  if (handledBy === 'limited') return 'replied';
+  if (handledBy === 'limited') return 'unanswered';
   if (handledBy === 'off' || handledBy === 'paused') return 'manual';
   return runs.length > 0 || handledBy === 'welcome' ? 'replied' : 'unanswered';
 };

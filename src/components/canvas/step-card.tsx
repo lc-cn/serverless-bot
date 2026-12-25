@@ -46,9 +46,12 @@ export function StepSummary({ id, data }: { id: string; data: NodeData }) {
     <>
       <StepIcon {...lookOf(data)} />
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-sm font-semibold">{label}</span>
-        <span className={cn('line-clamp-2 text-[13px] leading-snug break-words', problem || loose ? 'text-warning' : 'text-muted-foreground')}>
-          {loose ? t('notLinked') : problem ? t(problem === 'step' && asList ? 'problem.stepBelow' : `problem.${problem}`) : text}
+        <span className="flex items-center gap-1.5 text-sm font-semibold">
+          <span className="truncate">{label}</span>
+          {loose ? <span className="shrink-0 rounded bg-warning-soft px-1.5 text-[11px] leading-5 font-medium text-warning">{t('loose')}</span> : null}
+        </span>
+        <span className={cn('line-clamp-2 text-[13px] leading-snug break-words', problem ? 'text-warning' : 'text-muted-foreground')}>
+          {problem ? t(problem === 'step' && asList ? 'problem.stepBelow' : `problem.${problem}`) : text}
         </span>
       </span>
     </>
@@ -260,14 +263,14 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
 
 export function StepEdge({ id, source, target, selected, sourceHandleId, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   const t = useTranslations('Canvas');
-  const { run, locked, pickLink, unlink } = useEditor();
+  const { run, over, locked, pickLink, unlink } = useEditor();
   const [path, x, y] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition: Position.Right, targetPosition: Position.Left });
   const at = run?.indexOf(source) ?? -1;
   const out = (sourceHandleId ?? 'out') as Out;
   const place = (px: number, py: number, shift = '-50%') => ({ transform: `translate(${shift},-50%) translate(${px}px,${py}px)` });
   return (
     <>
-      <BaseEdge id={id} path={path} interactionWidth={24} data-on={at >= 0 && run![at + 1] === target} />
+      <BaseEdge id={id} path={path} interactionWidth={24} data-on={at >= 0 && run![at + 1] === target} data-over={over === id || undefined} />
       <EdgeLabelRenderer>
         {/* 分支的说明靠近出口，加号靠近入口 */}
         {out === 'out' ? null : (
