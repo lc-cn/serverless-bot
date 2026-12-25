@@ -72,7 +72,8 @@ export interface AtSegment extends MessageSegment {
 
 export interface ReplySegment extends MessageSegment {
   type: 'reply';
-  data: { messageId: string };
+  /** text 是被引用的内容，平台给了才有 */
+  data: { messageId: string; text?: string };
 }
 
 export type Message = MessageSegment[];

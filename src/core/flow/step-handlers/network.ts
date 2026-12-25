@@ -16,6 +16,8 @@ const CALLABLE_BOT_METHODS = new Set([
   'handleFriendRequest',
   'handleGroupRequest',
   'recallMessage',
+  'muteMember',
+  'removeMember',
   'getLoginInfo',
   'reply',
   'replyText',
