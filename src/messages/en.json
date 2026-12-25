@@ -1074,7 +1074,7 @@
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord commands",
-    "pageDescription": "Bots receive commands and right-click actions, not ordinary channel chat. People can use everything listed here in Discord.",
+    "pageDescription": "People can use the commands and right-click actions listed here in Discord.",
     "noBots": "You have no Discord bots yet.",
     "addBot": "Add a bot",
     "bot": "Bot",
@@ -2670,7 +2670,6 @@
     "moreEvents": "More ({count})",
     "limited": {
       "wechat_mp": "Official Accounts have no groups and can’t message people first, so group and timed starts aren’t available.",
-      "discord": "Discord only sends commands and buttons to this bot, so ordinary chat and members joining or leaving aren’t available.",
       "web": "Web chat is one to one and the visitor speaks first, so group and timed starts aren’t available."
     },
     "eventHint": {

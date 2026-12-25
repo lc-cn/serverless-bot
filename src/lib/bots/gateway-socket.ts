@@ -62,6 +62,10 @@ export abstract class GatewaySocket {
   protected canKeep(_payload: Payload): boolean {
     return false;
   }
+  /** 重启后从哪里接着收。收到了但还没处理完的，重启后要再收一遍 */
+  protected handledUpTo(session: Session): number {
+    return session.seq;
+  }
   protected firstBeat(interval: number): number {
     return interval;
   }
@@ -223,12 +227,13 @@ export abstract class GatewaySocket {
   private async saveSession(): Promise<void> {
     const { session } = this;
     if (!session) return;
-    const now = `${session.id}:${session.seq}`;
+    const seq = this.handledUpTo(session);
+    const now = `${session.id}:${seq}`;
     if (now === this.saved && Date.now() - this.savedAt < RENEW_MS) return;
     this.saved = now;
     this.savedAt = Date.now();
     // 重启后接着收断开期间的消息
-    await getKvRedis().set(this.sessionKey, session, { ex: SESSION_SEC }).catch(() => {});
+    await getKvRedis().set(this.sessionKey, { ...session, seq }, { ex: SESSION_SEC }).catch(() => {});
   }
 }
 

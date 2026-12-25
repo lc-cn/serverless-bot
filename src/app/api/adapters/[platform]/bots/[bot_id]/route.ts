@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { DiscordBot } from '@/adapters/discord/bot';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
 import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
-import { syncDiscordSockets } from '@/lib/bots/discord-socket';
+import { isLive, liveElsewhere, openIntents, syncDiscordSockets } from '@/lib/bots/discord-socket';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
 import { syncQQSockets } from '@/lib/bots/qq-socket';
 import { prepareQQ } from '@/lib/bots/prepare-qq';
@@ -102,6 +103,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       const invalid = await prepareDiscord(botConfig);
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
+    const live = isLive(botConfig);
+    if (live && botConfig.enabled && (discordChanged || !existing.enabled) && (await liveElsewhere(botConfig))) {
+      return NextResponse.json({ error: await apiMessage('discordLiveTwice') }, { status: 400 });
+    }
+    if (live && discordChanged) await openIntents(new DiscordBot(botConfig));
     const isLine = existing.platform === 'line';
     if (isLine && config.accessToken) {
       const invalid = await prepareLine(botConfig, tokenChanged);
@@ -113,6 +119,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       const invalid = await prepareQQ(botConfig, changed);
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
+
+    // 上面要等平台，期间可能刚打开或关掉长连接
+    if (existing.platform === 'discord') config.receive = (await storage.getBot(botId))?.config.receive;
 
     if (!(await storage.updateBot(botConfig))) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });

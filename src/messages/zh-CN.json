@@ -1074,7 +1074,7 @@
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord 命令",
-    "pageDescription": "机器人收得到命令和右键菜单，收不到频道里的普通聊天。下面这些命令，别人在 Discord 里都能用。",
+    "pageDescription": "下面这些命令和右键菜单，别人在 Discord 里都能用。",
     "noBots": "还没有 Discord 机器人。",
     "addBot": "添加机器人",
     "bot": "机器人",
@@ -2670,7 +2670,6 @@
     "moreEvents": "更多（{count} 种）",
     "limited": {
       "wechat_mp": "公众号没有群，也不能主动给人发消息，所以没有进群、定时这几种。",
-      "discord": "Discord 只把命令和按钮发给机器人，所以收不到普通聊天、进出服务器这些事。",
       "web": "网页聊天只有一对一的对话，由访客先开口，所以没有进群、定时这几种。"
     },
     "eventHint": {

@@ -158,7 +158,13 @@ export class DiscordBot extends Bot {
   private async sendToChannel(channelId: string, bodies: Record<string, unknown>[]): Promise<SendResult> {
     let messageId: string | undefined;
     for (const body of bodies) {
-      const result = await this.withoutBadImage(body, (b) => this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, b));
+      const send = (x: Record<string, unknown>) => this.withoutBadImage(x, (b) => this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, b));
+      const result = await send(body).catch((error) => {
+        // 频道里不让它看以前的消息时不能引用，直接发
+        const { message_reference, ...rest } = body;
+        if (!message_reference || !String(error).includes('Discord API error: 400')) throw error;
+        return send(rest);
+      });
       messageId = result.id;
       this.remember(messageId, channelId);
     }
@@ -218,7 +224,10 @@ export class DiscordBot extends Bot {
     if (known && Date.now() - known.at < LOOK_MS) return known.found as Promise<T | null>;
     const found = this.callApi<T>('GET', path).catch(() => null);
     this.looks.delete(path);
-    this.looks.set(path, { at: Date.now(), found });
+    const entry = { at: Date.now(), found };
+    this.looks.set(path, entry);
+    // 没查到的只记几秒，免得一次网络问题影响太久
+    void found.then((x) => x === null && (entry.at = Date.now() - LOOK_MS + 5_000));
     if (this.looks.size > MAX_LOOKS) this.looks.delete(this.looks.keys().next().value!);
     return found;
   }

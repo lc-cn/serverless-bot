@@ -88,7 +88,7 @@ export async function connectDiscord(bot: BotConfig): Promise<BotConnection> {
     }
     return { state: 'connected' };
   } catch (e) {
-    return { state: 'not_connected', detail: message(e) };
+    return { state: 'not_connected', detail: message(e), live: liveState(bot) };
   }
 }
 

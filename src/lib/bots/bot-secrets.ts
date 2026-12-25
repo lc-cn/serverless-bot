@@ -39,6 +39,8 @@ export function mergeBotConfig(
   );
   const out = { ...existing };
   for (const [key, value] of Object.entries(incoming)) {
+    // 怎么接收由我们决定，不从表单里改
+    if (key === 'receive') continue;
     if (value === null) delete out[key];
     else if (value === undefined || (secrets.has(key) && value === '')) continue;
     else out[key] = value;

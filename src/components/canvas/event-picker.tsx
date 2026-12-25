@@ -9,7 +9,7 @@ import { EVENT_ICONS } from './kinds';
 
 const COMMON: readonly CanvasEvent[] = EVENTS.slice(0, COMMON_EVENTS);
 /** 做不到的事比较多，要说明原因的平台 */
-const LIMITED = ['wechat_mp', 'discord', 'web'] as const;
+const LIMITED = ['wechat_mp', 'web'] as const;
 
 /** 什么时候开始：常用的直接列出来，其他的收在“更多”里 */
 export function EventPicker({ platform, value, wide = false, onPick }: { platform: string; value?: CanvasEvent; /** 地方宽，全部列出来 */ wide?: boolean; onPick: (event: CanvasEvent) => void }) {

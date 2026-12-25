@@ -25,6 +25,7 @@ let allowFlags = true;
 let remaining = 900;
 let delivering = 0;
 let most = 0;
+let noQuote = false;
 let hold: Promise<void> | null = null;
 const guild = {
   owner_id: '1',
@@ -40,6 +41,7 @@ class FakeSocket {
   static OPEN = 1;
   static all: FakeSocket[] = [];
   static refuse: number[] = [];
+  static dead = '';
   readyState = 1;
   got: any[] = [];
   closed?: number;
@@ -47,7 +49,8 @@ class FakeSocket {
   onclose?: (e: { code: number }) => void;
   constructor(readonly url: string) {
     FakeSocket.all.push(this);
-    setTimeout(() => this.push({ op: 10, d: { heartbeat_interval: 60_000 } }));
+    if (FakeSocket.dead && url.includes(FakeSocket.dead)) setTimeout(() => this.drop(1006));
+    else setTimeout(() => this.push({ op: 10, d: { heartbeat_interval: 60_000 } }));
   }
   push = (payload: object) => this.onmessage?.({ data: JSON.stringify(payload) });
   send(data: string) {
@@ -121,6 +124,7 @@ beforeAll(async () => {
     if (path === '/gateway/bot') return Response.json({ url: 'wss://gateway.test', session_start_limit: { remaining } });
     if (path === '/guilds/100') return Response.json(guild);
     if (path === '/channels/200' || path === '/channels/300') return Response.json({ name: path.endsWith('200') ? '售前' : '大厅', guild_id: '100' });
+    if (noQuote && call.body?.message_reference) return Response.json({ message: 'Cannot reply without permission to read message history' }, { status: 400 });
     if (path.endsWith('/typing') || call.method === 'DELETE') return new Response(null, { status: 204 });
     return Response.json({ id: String(9000 + calls.length) });
   });
@@ -192,6 +196,27 @@ it('@ 同名身份组、回复它的话也算；私信直接回', async () => {
   expect(posted('/channels/400/messages')[0].message_reference).toBeUndefined();
 });
 
+it('停用的再启用、换 Token 时，也不能让同一个机器人连两次；表单改不了怎么接收', async () => {
+  const { PUT } = await import('@/app/api/adapters/[platform]/bots/[bot_id]/route');
+  const put = async (id: string, body: object) => (await PUT(new NextRequest('http://x', { method: 'PUT', body: JSON.stringify(body) }), params(id))).status;
+  const saved = async () => (await data.getBot('d2'))!;
+  await put('d2', { config: { receive: 'socket' } });
+  expect((await saved()).config.receive).toBeUndefined();
+  await data.updateBot({ ...(await saved()), enabled: false, config: { ...(await saved()).config, receive: 'socket' } });
+  expect(await put('d2', { enabled: true })).toBe(400);
+  expect((await saved()).enabled).toBe(false);
+  expect(FakeSocket.all).toHaveLength(1);
+});
+
+it('不能引用时直接回', async () => {
+  noQuote = true;
+  says('<@999> 在吗', { mentions: [me] });
+  await vi.waitFor(() => expect(posted()).toHaveLength(2), 5_000);
+  noQuote = false;
+  expect(posted()[1]).toMatchObject({ content: '九点开门' });
+  expect(posted()[1].message_reference).toBeUndefined();
+});
+
 it('变成统一的事件：谁说的、是不是管理员、提到谁、引用和附件', async () => {
   const { DiscordAdapter } = await import('@/adapters/discord');
   const adapter = new DiscordAdapter();
@@ -253,15 +278,35 @@ it('断线后到 Discord 给的地址接着收；会话作废时重新登录', a
   await vi.waitFor(async () => expect((await status()).state).toBe('connected'));
 }, 20_000);
 
+it('接着收的地址一直连不上时，换回总地址', async () => {
+  // 上一个测试里已经断过两次，这是第三次
+  FakeSocket.dead = 'resume.test';
+  const before = FakeSocket.all.length;
+  last().drop(1006);
+  await vi.waitFor(() => {
+    expect(FakeSocket.all.length).toBeGreaterThan(before);
+    expect(last().url).toContain('gateway.test');
+  }, 25_000);
+  await vi.waitFor(() => expect(last().got[0]?.op).toBe(6));
+  FakeSocket.dead = '';
+  await vi.waitFor(async () => expect((await status()).state).toBe('connected'));
+}, 30_000);
+
 it('消息多时排队：最多同时处理四条，同一个频道一条一条来，太多时先丢闲聊', async () => {
   let go = () => {};
   hold = new Promise((r) => (go = r));
   most = 0;
+  const first = seq;
   says('<@999> 先问的', { mentions: [me], channel_id: '200' });
   for (let i = 0; i < 260; i++) says(`闲聊${i}`, { channel_id: String(600 + (i % 8)) });
   says('<@999> 后问的', { mentions: [me], channel_id: '200' });
   await new Promise((r) => setTimeout(r, 50));
   expect(delivering).toBe(4);
+  // 还没处理完时重启，要从没处理的那条接着收
+  const { getKvRedis } = await import('@/lib/data-layer');
+  const { discordSessionKey } = await import('@/lib/bots/discord-socket');
+  last().push({ op: 0, t: 'RESUMED', s: seq, d: {} });
+  await vi.waitFor(async () => expect((await getKvRedis().get<{ seq: number }>(discordSessionKey('d1')))?.seq).toBe(first), 2_000);
   hold = null;
   go();
   await vi.waitFor(() => expect(posted()).toHaveLength(2), 15_000);
@@ -290,7 +335,8 @@ it('没能开好的权限说出来；主人开好后重新登录', async () => {
 it('Discord 说权限不够时少要一些；Token 不对时不再重试；登录次数快用完时等一等', async () => {
   await turn(false);
   FakeSocket.refuse = [4014];
-  await turn(true);
+  // 标记开着也没用，以真正拿到的为准
+  expect((await turn(true)).connection.live).toMatchObject({ state: 'connected', hears: false, members: false });
   expect(last().got[0].d.intents).toBe((1 << 9) | (1 << 12));
   await turn(false);
   FakeSocket.refuse = [4004];

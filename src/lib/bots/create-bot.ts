@@ -34,7 +34,7 @@ export async function createBot(
     platform,
     name: String(input.name ?? '').trim(),
     enabled: input.enabled ?? true,
-    config: { ...input.config },
+    config: { ...input.config, receive: undefined },
     ownerId: user.id,
     createdAt: now,
     updatedAt: now,
