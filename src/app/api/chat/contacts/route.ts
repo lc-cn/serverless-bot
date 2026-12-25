@@ -4,6 +4,7 @@ import { getBot } from '@/lib/persistence';
 import { storage } from '@/lib/persistence';
 import { type NoticeEvent } from '@/types';
 import { getChatStore, type ContactRecord } from '@/lib/persistence';
+import { splitPeer } from '@/adapters/telegram/personal-accounts';
 import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { privatePeers } from '@/lib/persistence/chat-store';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
@@ -59,7 +60,12 @@ export async function GET(req: NextRequest) {
     const all = await store.listContacts({ platform, botId, groupId: groupId || undefined });
     // QQ 群里的人和私聊的人编号不同，没私聊过就发不到
     const reachable = platform === 'qq' && !groupId ? await privatePeers(botId) : null;
-    const contacts = reachable ? all.filter((c) => reachable.has(c.id)) : all;
+    const contacts = all.filter((c) =>
+      reachable
+        ? reachable.has(c.id)
+        : // 这里选的是提醒谁、发给谁；客人在主人个人账号里的聊天不能选，会把别人的消息发给他
+          platform !== 'telegram' || !splitPeer(c.id).accountId,
+    );
 
     return NextResponse.json({ contacts: await named(contacts) });
   } catch (error) {

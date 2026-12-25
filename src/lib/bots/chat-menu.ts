@@ -33,6 +33,8 @@ export type MenuRules = {
 const RULES: Record<string, MenuRules> = {
   // 名字超过时微信会截断，EventKey 最多 128 字节，前面还要加标记
   wechat_mp: { top: 3, sub: 5, topName: 8, subName: 16, sayBytes: 120, kinds: ['say', 'open', 'mini', 'group'] },
+  // 点了会发出一条命令，换不了网页
+  telegram: { top: 10, sub: 0, topName: 40, subName: 0, sayBytes: 0, kinds: ['say'], saysName: true },
   qq: { top: 10, sub: 5, topName: 10, subName: 14, sayBytes: 300, kinds: ['say', 'open', 'group'], httpsOnly: true },
 };
 

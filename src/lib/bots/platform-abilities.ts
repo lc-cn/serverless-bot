@@ -25,7 +25,7 @@ const RECALL = ['telegram', 'qq'];
 /** 收得到群里没有 @ 机器人的消息，要由主人决定插不插话。QQ 要群主允许后才有 */
 const HEARS_GROUP = ['telegram', 'qq', 'line'];
 /** 是管理员时能禁言、移出群里的人 */
-const MODERATE = ['qq'];
+const MODERATE = ['qq', 'telegram'];
 /** 分得出群主和管理员 */
 const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */

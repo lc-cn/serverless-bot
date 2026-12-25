@@ -109,6 +109,19 @@ export async function allowBotAction(ownerId: string): Promise<boolean> {
   return limit === 0 || allowFlowRequest('bot', ownerId, limit);
 }
 
+/** 收到不认识的个人账号的消息时，向 Telegram 查是谁的。陌生人也能触发 */
+export async function allowAccountLookup(botId: string, link: string): Promise<boolean> {
+  return hit([
+    { name: 'account-lookup-link', subject: `${botId}:${link}`, limit: 3, windowSec: 3600 },
+    { name: 'account-lookup', subject: botId, limit: 60, windowSec: 60 },
+  ]);
+}
+
+/** 用个人账号替主人回同一个人。真人聊天一小时很少超过这么多句 */
+export async function allowPersonalReply(chat: string): Promise<boolean> {
+  return hit([{ name: 'personal-reply', subject: chat, limit: 40, windowSec: 3600 }]);
+}
+
 /** 控制台代用户调用大模型时，与流程里的大模型请求共用次数 */
 export async function allowAiRequest(ownerId: string): Promise<boolean> {
   const limits = (await getPaidLimits(ownerId)) ?? (await getPlatformSettings());

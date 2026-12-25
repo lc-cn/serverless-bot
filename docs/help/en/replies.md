@@ -109,6 +109,8 @@ In “Settings”:
 
 WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” in “Settings”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.
 
+Telegram bots have one too, next to the message box, with up to 10 items. A tap is the same as saying the item’s name, and it can’t open web pages. In the chat it shows up as something like `/menu1`, but the bot reads the name. Commands you added in BotFather stay as they are.
+
 QQ bots have one too. Private chats show it as a menu at the bottom, and groups show the same items in the bot’s command panel, so you fill it in once. On QQ, a tap fills in the message and the person sends it.
 
 WeChat only lets verified accounts change the menu from here. If yours isn’t verified, set it under 自定义菜单 (Custom menu) on the WeChat platform. “What this account can do” lists what works for your account and why the rest doesn’t.
@@ -143,6 +145,8 @@ The bot sends the message to your URL with POST, then replies with the text it r
 ```json
 { "text": "order 1024", "name": "Sam", "userId": "123", "groupId": "" }
 ```
+
+When a Telegram customer messages your personal account, `userId` is the customer’s ID, then `@` and your ID, such as `123@456`.
 
 Whatever text you return is sent as the reply. Return nothing to stay silent. The URL must be reachable from the internet and answer within 15 seconds.
 

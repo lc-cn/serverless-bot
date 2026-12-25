@@ -232,7 +232,7 @@ export function BotHomeClient({
         </TabsContent>
         <TabsContent value="settings" {...keep('settings')}>
           <div className="max-w-3xl space-y-6 xl:max-w-none">
-            <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows}>
+            <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
               {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
             {canEdit && state !== 'address' ? (

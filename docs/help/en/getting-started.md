@@ -13,6 +13,17 @@ Choose a platform, paste what it gave you, and choose “Connect”.
 
 The bot’s name is filled in for you, and you don’t need to enter an address anywhere.
 
+#### Let the bot answer from your own account
+
+If customers message you personally, connect the bot to your account. Telegram Premium isn’t needed:
+
+1. In `@BotFather`, pick the bot and turn on “Business Mode” in its settings (it may be called “Secretary Mode”).
+2. In your own Telegram settings, find “Chat Automation” or “Chatbots” and enter the bot’s username.
+3. Choose which chats it can see. We suggest leaving out your contacts. Then allow it to reply to messages.
+4. Go back to the bot’s “Settings”, refresh the page and choose “Allow”. If someone else connects your bot to their account, they show up here too. The bot does nothing for them unless you allow it.
+
+Once connected, the bot’s “Settings” show whose account it is on, and those chats appear under “Chats”. When you answer someone yourself, the bot stays quiet in that chat for an hour. It answers the same person at most 40 times an hour. It can’t message people who have been silent for 24 hours, and broadcasts skip them.
+
 ### WeChat Official Account
 
 1. Sign in to the WeChat Official Accounts platform. Copy the AppID and AppSecret from Development > Basic configuration, paste them here and choose “Connect”.

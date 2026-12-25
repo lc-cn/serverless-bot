@@ -299,7 +299,7 @@ it('真实消息：欢迎语、出错回复和提醒、人工接手、群里只�
     sent.push(message.map((m) => m.data.text).join(''));
     return { success: true };
   });
-  vi.spyOn(tg, 'getMe').mockResolvedValue({ name: 'Demo', username: 'Demo_Bot' });
+  vi.spyOn(tg, 'getMe').mockResolvedValue({ name: 'Demo', username: 'Demo_Bot', canConnect: false });
   let n = 0;
   const receive = async (message: object, willRetry = false, replied = false) => {
     sent.length = 0;

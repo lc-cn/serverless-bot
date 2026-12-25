@@ -26,14 +26,17 @@ export class PermissionChecker {
       return false;
     }
 
+    // Telegram 客人在主人个人账号里的编号是“客人@账号”，名单里填的是客人自己的编号
+    const { userId } = event.sender;
+    const userIds = event.platform === 'telegram' && userId.includes('@') ? [userId, userId.split('@')[0]] : [userId];
     // 检查用户黑名单
-    if (permission.denyUsers?.includes(event.sender.userId)) {
+    if (userIds.some((id) => permission.denyUsers?.includes(id))) {
       return false;
     }
 
     // 检查用户白名单
     if (permission.allowUsers && permission.allowUsers.length > 0) {
-      if (!permission.allowUsers.includes(event.sender.userId)) {
+      if (!userIds.some((id) => permission.allowUsers!.includes(id))) {
         return false;
       }
     }
