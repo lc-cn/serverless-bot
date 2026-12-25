@@ -100,7 +100,8 @@
         "telegram": "Telegram 用户 · {tail}",
         "discord": "Discord 用户 · {tail}",
         "other": "用户 · {tail}",
-        "line": "LINE 用户 · {tail}"
+        "line": "LINE 用户 · {tail}",
+        "web": "访客 · {tail}"
       },
       "group": {
         "wechat_mp": "群 · {tail}",
@@ -456,7 +457,7 @@
     "ctaDashboard": "进入控制台",
     "ctaDocs": "使用帮助",
     "heroTitle": "客户发来消息，机器人马上回复",
-    "heroSubtitle": "把 Telegram、微信公众号、QQ、LINE 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
+    "heroSubtitle": "把 Telegram、微信公众号、QQ、LINE 和 Discord 机器人接进来，或者在自己的网站放一个聊天窗口，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
     "heroNote": "不用写代码，三步就能用上。",
     "closed": "目前不开放自助注册，已有账号可以直接登录。",
     "demo": {
@@ -1654,7 +1655,8 @@
       "reply": "回复",
       "chat": "会话",
       "log": "记录",
-      "settings": "设置"
+      "settings": "设置",
+      "window": "窗口"
     },
     "failing": "有消息没有回成功",
     "openChat": "去回复",
@@ -1866,7 +1868,7 @@
     "help": {
       "getting-started": {
         "title": "开始使用",
-        "desc": "接入 Telegram、微信公众号、QQ、LINE、Discord，设置第一条回复"
+        "desc": "接入 Telegram、微信公众号、网页聊天、QQ、LINE、Discord，设置第一条回复"
       },
       "replies": {
         "title": "设置自动回复",
@@ -2056,9 +2058,12 @@
       "other": "接入后还差一步：把我们给的地址填回平台，页面上会一步步带你做。",
       "discord": "名字会自动取 Discord 上的，提问用的命令也会一起建好。",
       "line": "名字和地址会自动填好。接入后到 LINE 打开「Use webhook」，就能收到消息。",
-      "qq": "接入后马上可以收到消息，不用再填地址。"
+      "qq": "接入后马上可以收到消息，不用再填地址。",
+      "web": "接入后就能改窗口的样子，拿到放进网站的代码和聊天链接。"
     },
     "nameFromPlatform": "不填就用它在 {platform} 上的名字",
+    "webTitle": "放一个聊天窗口到你的网站",
+    "webHow": "不用注册别的平台，也不用填密钥。没有网站也行，会给你一个能直接发给客人的聊天链接。",
     "scan": {
       "title": "用手机 QQ 扫码接入",
       "how": "打开手机 QQ 的“扫一扫”扫这个码，按提示选一个机器人或新建一个，再点确认。",
@@ -3156,7 +3161,8 @@
   },
   "PlatformText": {
     "name": {
-      "wechat_mp": "微信公众号"
+      "wechat_mp": "微信公众号",
+      "web": "网页聊天"
     },
     "field": {
       "telegram": {
@@ -3281,6 +3287,147 @@
       "email": "邮箱是多少？",
       "address": "地址是哪里？",
       "birthday": "生日是哪天？"
+    }
+  },
+  "WebChat": {
+    "notFound": "这个客服窗口已经关闭，或者链接不对。",
+    "about": "商家信息",
+    "back": "回到对话",
+    "close": "关闭",
+    "log": "对话",
+    "hours": "营业时间",
+    "phone": "电话",
+    "email": "邮箱",
+    "address": "地址",
+    "website": "网站",
+    "open": "营业中",
+    "closed": "休息中",
+    "allDay": "全天",
+    "everyDay": "每天",
+    "to": "至",
+    "comma": "、",
+    "days": {
+      "0": "周日",
+      "1": "周一",
+      "2": "周二",
+      "3": "周三",
+      "4": "周四",
+      "5": "周五",
+      "6": "周六"
+    },
+    "person": "人工客服",
+    "sending": "正在发送",
+    "retry": "没发出去，点这里重发",
+    "typing": "正在输入",
+    "image": "图片",
+    "imageGone": "图片已过期",
+    "addImage": "发图片",
+    "placeholder": "说点什么",
+    "send": "发送",
+    "problem": {
+      "busy": "发得太快了，请过一会儿再试。",
+      "closed": "这个客服窗口已经关闭。",
+      "failed": "网络不太好，消息没有发出去。",
+      "image": "这张图片发不了，请换一张。"
+    }
+  },
+  "WebChatTab": {
+    "loading": "正在读取窗口设置",
+    "loadFailed": "没有读到窗口设置，请刷新重试",
+    "saveFailed": "没有保存成功，请重试",
+    "saved": "已保存，打开网页就能看到",
+    "needDay": "营业时间至少选一天",
+    "show": "显示",
+    "edit": "设置",
+    "preview": "看效果",
+    "install": "放到你的网站，或者直接发链接",
+    "embed": "放到网站上",
+    "embedHint": "粘贴到网页的 '</body>' 前面，保存后右下角就会出现聊天按钮。",
+    "copyCode": "复制代码",
+    "link": "聊天链接",
+    "linkHint": "发给客人、放进菜单或做成二维码都行。放在装了上面代码的网页里，点了会直接打开窗口。",
+    "copyLink": "复制链接",
+    "openLink": "打开看看",
+    "addPicture": "传图片",
+    "changePicture": "换一张",
+    "removePicture": "去掉{what}",
+    "group": {
+      "shop": "商家信息",
+      "shopHint": "客人在窗口里点一下就能看到，没填的不显示。",
+      "bot": "机器人",
+      "look": "外观"
+    },
+    "field": {
+      "logo": "商家标志",
+      "title": "商家名称",
+      "subtitle": "一句话介绍",
+      "about": "详细介绍",
+      "hours": "营业时间",
+      "phone": "电话",
+      "email": "邮箱",
+      "address": "地址",
+      "website": "网站",
+      "avatar": "机器人头像",
+      "botName": "机器人名字",
+      "welcome": "欢迎语",
+      "questions": "常见问题",
+      "placeholder": "输入框里的提示",
+      "allowImages": "客人可以发图片",
+      "color": "主色",
+      "theme": "明暗",
+      "corners": "边角",
+      "size": "窗口大小",
+      "position": "按钮位置",
+      "icon": "按钮图标",
+      "launcherText": "按钮上的字",
+      "teaser": "按钮旁边的招呼",
+      "offsetX": "离左右边（像素）",
+      "offsetY": "离底边（像素）"
+    },
+    "example": {
+      "subtitle": "例如：一般几分钟内回复",
+      "about": "例如：开了八年的面包店，每天早上现烤。",
+      "botName": "例如：小麦",
+      "welcome": "例如：你好，想了解什么？直接问我就行。",
+      "question": "例如：几点关门？",
+      "launcherText": "可不填，例如：问问客服",
+      "teaser": "可不填，例如：有问题可以问我"
+    },
+    "from": "开始时间",
+    "until": "结束时间",
+    "questionN": "第 {n} 个常见问题",
+    "removeQuestion": "去掉第 {n} 个常见问题",
+    "addQuestion": "加一个问题",
+    "questionsHint": "客人点一下，就等于问了这句话。",
+    "teaserHint": "客人第一次来时弹出，关掉后不再出现。",
+    "otherColor": "其他颜色",
+    "theme": {
+      "light": "浅色",
+      "dark": "深色",
+      "auto": "跟随客人的设备"
+    },
+    "corners": {
+      "soft": "微圆",
+      "round": "很圆",
+      "square": "方正"
+    },
+    "size": {
+      "small": "小",
+      "medium": "中",
+      "large": "大"
+    },
+    "position": {
+      "left": "左下角",
+      "right": "右下角"
+    },
+    "icon": {
+      "chat": "对话气泡",
+      "headset": "耳机",
+      "question": "问号"
+    },
+    "sample": {
+      "ask": "你们几点关门？",
+      "answer": "今天晚上 6 点关门，来之前也可以先打个电话。"
     }
   },
   "ChatMenu": {

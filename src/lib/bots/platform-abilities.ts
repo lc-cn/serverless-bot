@@ -33,10 +33,10 @@ const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
 const REFUSE_REASON = ['qq'];
 /** 没有群聊 */
-const PRIVATE_ONLY = ['wechat_mp'];
+const PRIVATE_ONLY = ['wechat_mp', 'web'];
 
 /** 回复里能带图片和按钮。公众号的按钮写成能点的文字 */
-const EXTRAS = ['telegram', 'discord', 'qq', 'wechat_mp', 'line'];
+const EXTRAS = ['telegram', 'discord', 'qq', 'wechat_mp', 'line', 'web'];
 
 export const canSendExtras = (platform: string) => EXTRAS.includes(platform);
 export const tells = (platform: string, what: Happening | 'request') => HAPPENINGS[what].includes(platform);

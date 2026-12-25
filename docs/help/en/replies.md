@@ -25,7 +25,7 @@ Platforms show them differently:
 
 | | Picture | Buttons |
 | --- | --- | --- |
-| Telegram, LINE, Discord | Shown directly | Real buttons |
+| Website chat, Telegram, LINE, Discord | Shown directly | Real buttons |
 | WeChat | Shown directly on its own or with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap. With a picture, a sentence or two and a single web page button, tapping the card opens the page |
 | QQ | Shown directly | Real buttons in private and group chats, showing up to 10 characters. In channels, written as “可以回复：「…」” (“You can reply: …”) |
 
@@ -74,7 +74,7 @@ Changes apply right away. Check them in “Try it”.
 
 ## When customers send pictures
 
-With “AI answers” selected, pictures sent on Telegram, QQ, LINE, WeChat and Discord go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
+With “AI answers” selected, pictures sent on your website chat, Telegram, QQ, LINE, WeChat and Discord go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
 
 - Use a model that can read images. Other models ask the person to describe the picture in words.
 - Up to 3 pictures and 4 MB per answer. Pictures use more of your model quota.

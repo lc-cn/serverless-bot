@@ -46,6 +46,7 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/auth',
     '/api/webauthn',
     '/api/webhook',
+    '/api/webchat',
     '/api/accesshub',
     '/api/internal/flow-queue',
     '/api/internal/cron',
@@ -88,6 +89,9 @@ export default function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/')) {
     return proxyApi(request, pathname);
   }
+
+  // 访客打开的聊天页，地址里不带语言
+  if (/^\/chat\/[^/]+$/.test(pathname)) return NextResponse.next();
 
   const intlResponse = handleI18nRouting(request);
   if (intlResponse.headers.get('location')) {

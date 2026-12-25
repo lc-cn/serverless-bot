@@ -7,6 +7,7 @@ import type { Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
 import { peerOfTarget, recordBotMessage, withHistory } from './record-history';
 import { canKeep, keepReply } from './kept-replies';
+import { saveWebReply } from '@/lib/webchat/messages';
 import { clearWaiting } from './waiting';
 
 /** 在聊天软件里引用一条提醒回复，就发给提醒里说话的那个人；记这么久 */
@@ -58,7 +59,8 @@ export async function howToAnswer(bot: Bot, to: SendTarget['type'], peer: ChatPe
 export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promise<SendResult & { pausedUntil: number | null; kept?: boolean }> {
   const target: SendTarget = peer.peerType === 'group' ? { type: 'group', groupId: peer.peerId } : { type: 'private', userId: peer.peerId };
   const content: Message = [{ type: 'text', data: { text } }];
-  const result = await bot.sendMessage(target, content);
+  // 网页聊天的访客直接从聊天记录里取，写的时候要标明是人回的
+  const result = bot.platform === 'web' ? await saveWebReply(bot.id, peer.peerId, content, 'person') : await bot.sendMessage(target, content);
   const kept = !result.success && (await canKeep(bot, peer, result.error));
   if (!result.success && !kept) return { ...result, pausedUntil: null };
   if (kept) {

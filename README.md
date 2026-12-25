@@ -5,7 +5,7 @@
 ## 特性
 
 - 🚀 **多形态部署** - Vercel Serverless、Docker（standalone）、`pnpm start` 自建
-- 🔌 **多平台支持** - 可扩展的适配器架构，支持 Telegram、Discord、QQ、LINE、微信公众号
+- 🔌 **多平台支持** - 可扩展的适配器架构，支持 Telegram、Discord、QQ、LINE、微信公众号，以及放在自己网站上的聊天窗口
 - 🔄 **事件路由** - 将消息/请求/通知事件交给 Agent 或步骤流水线处理
 - 💾 **可插拔缓存** - Redis REST / 内存 KV；主库 Turso
 - 🎨 **可视化管理** - 内置 Web 管理界面

@@ -20,6 +20,18 @@ The bot’s name is filled in for you, and you don’t need to enter an address 
 
 AI answers work on unverified accounts too. Answers ready within 14 seconds go straight to the person. For slower or very long ones, they are asked to reply “1” to see the answer or the rest. Verified accounts can add this server’s IP to the account’s IP allowlist, and slow answers are then sent automatically.
 
+### Website chat
+
+A chat window on your own website. No other account or keys needed.
+
+1. Choose “Website chat”, give it a name and connect.
+2. On the “Window” tab, copy the code and paste it before `</body>` on your page. A chat button appears in the corner.
+3. No website? Copy the “Chat link” and send it to customers, or put it in a menu or a QR code.
+
+The same tab sets the colour, icon, position and welcome message, and your business details, opening hours and contacts, with a live preview. Links on your page that point to the chat link open the window.
+
+Visitors don’t sign in. The same browser shows the earlier conversation on the next visit. Another device, or cleared browser data, counts as a new visitor. Pictures from visitors are kept for 3 days. The bot can’t message or broadcast to visitors who haven’t written.
+
 ### QQ
 
 Choose QQ to see a QR code. Scan it with QQ on your phone, choose a bot or create one, and confirm. That’s all: there are no keys to copy and no address to fill in. Scanning the same bot again updates its key and doesn’t add a second one.
