@@ -16,6 +16,9 @@ import { rejectMissingSecret, secretEquals } from '@/lib/webhook/verify-secret';
  * Telegram 适配器
  */
 export class TelegramAdapter extends Adapter {
+  /** 同一个聊天的下一条消息要等这条响应后才会送来，早点响应才能把连发的几条一起回答 */
+  readonly ackWithinMs = 500;
+
   constructor() {
     super(
       'telegram',

@@ -62,8 +62,8 @@ function replyAddress(event: BotEvent): ReplyAddress | null {
 
 /** 官方没有写单条长度上限，按较保守的长度拆分 */
 const MAX_CONTENT = 2000;
-/** 单聊里一条消息最多回复 4 次 */
-const MAX_PARTS = 4;
+/** 单聊里一条消息最多回复 4 次，留一次给其他回复 */
+const MAX_PARTS = 3;
 
 /** 太长时每段放长一些，段数不超过平台允许的回复次数 */
 function splitContent(content: string): string[] {

@@ -109,6 +109,12 @@ function publicError(cause: unknown): Error {
   );
 }
 
+/** managedChat 抛出的错误是否没有占用额度，可以放心再试 */
+export function isManagedCallNotBilled(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause != null && notBilled(cause);
+}
+
 /** 读不到额度时不发请求 */
 function unavailable(error: unknown): never {
   console.error('[managed-llm] 读取额度失败', error);

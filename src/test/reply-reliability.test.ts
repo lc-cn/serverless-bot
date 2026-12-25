@@ -17,6 +17,12 @@ vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: 'alice
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
+// 路由先响应、在后台继续处理的部分
+const background = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: (work: Promise<unknown> | (() => Promise<unknown>)) => background.push(typeof work === 'function' ? work() : work),
+}));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
 
 type Call = { url: string; body: any; signal: boolean };
@@ -40,20 +46,28 @@ const ok = { ok: true, result: { message_id: 1 } };
 
 let id = 1000;
 let chat = 1;
-const say = async (message: object) => {
-  id++;
+/** 送达一条消息，平台收到响应就返回 */
+const deliver = async (message: object, updateId = ++id, chatType = 'private') => {
   const res = await webhook(
     new NextRequest('http://x/api/webhook/telegram/telegram', {
       method: 'POST',
       headers: { 'x-telegram-bot-api-secret-token': 's' },
       body: JSON.stringify({
-        update_id: id,
-        message: { message_id: id, date: 1, chat: { id: chat, type: 'private' }, from: { id: chat, first_name: 'C' }, ...message },
+        update_id: updateId,
+        message: { message_id: updateId, date: 1, chat: { id: chat, type: chatType }, from: { id: chat, first_name: 'C' }, ...message },
       }),
     }),
     { params: Promise.resolve({ platform: 'telegram', bot_id: 'telegram' }) },
   );
   expect(res.status).toBe(200);
+};
+const settled = async () => {
+  while (background.length) await background.shift();
+};
+/** 送达并等它处理完 */
+const say = async (...args: Parameters<typeof deliver>) => {
+  await deliver(...args);
+  await settled();
 };
 const setReply = async (body: object) => {
   const res = await addReply(new NextRequest('http://t/api', { method: 'POST', body: JSON.stringify(body) }), {
@@ -207,7 +221,7 @@ it('先发图、紧接着问一句时，也知道有图', async () => {
   expect(asked[0].some((m) => m.role === 'system' && m.content.includes('你看不到里面的内容'))).toBe(true);
 });
 
-it('QQ 长回答拆开发，不超过 4 段', async () => {
+it('QQ 长回答拆开发，不超过 3 段', async () => {
   respond = (url) => (url.includes('getAppAccessToken') ? { access_token: 'a', expires_in: 7200 } : { id: 'x' });
   const bot = new QQBot(config('qq', { appId: '1', appSecret: 's' }));
   const event = {
@@ -219,7 +233,7 @@ it('QQ 长回答拆开发，不超过 4 段', async () => {
   expect(lengths()).toEqual([2000, 2000, 500]);
   calls = [];
   await bot.reply(event, text('字'.repeat(20_000)));
-  expect(lengths().length).toBeLessThanOrEqual(4);
+  expect(lengths().length).toBeLessThanOrEqual(3);
   expect(lengths().reduce((a, b) => a + b)).toBe(20_000);
   expect(calls.every((c) => c.signal)).toBe(true);
 });
@@ -252,4 +266,43 @@ it('公众号随响应回复时不等后面的消息，模型出错也不再试'
   );
   expect(Date.now() - started).toBeLessThan(900);
   expect(safeFetch).toHaveBeenCalledTimes(1);
+});
+
+it('Telegram 等上一条响应后才送下一条，连发的几条仍合成一次回答', async () => {
+  for (const t of ['我想订房', '两个人', '明天']) await deliver({ text: t });
+  await settled();
+  expect(sent()).toEqual(['答:明天']);
+});
+
+it('旧消息迟到或重发时，不会顶掉新消息', async () => {
+  const [old, fresh] = [++id, ++id];
+  await Promise.all([say({ text: '新问题' }, fresh), pause(300).then(() => say({ text: '旧问题' }, old))]);
+  expect(sent().sort()).toEqual(['答:新问题', '答:旧问题'].sort());
+});
+
+it('群里别人发的图，不算在提问的人头上', async () => {
+  const { hasUnseenMedia } = await import('@/core/flow/step-handlers/llm-agent');
+  const event = (subType: string) =>
+    ({ type: 'message', subType, content: [{ type: 'text', data: { text: '几点开门' } }], rawContent: '几点开门' }) as any;
+  const history = [{ role: 'user' as const, content: '[图片]' }];
+  expect(hasUnseenMedia(event('group'), history)).toBe(false);
+  expect(hasUnseenMedia(event('private'), history)).toBe(true);
+});
+
+it('连接断开时再试；内置模型可能已计费时不试', async () => {
+  const { executeLlmWithFallback } = await import('@/llm/executor');
+  const { isManagedCallNotBilled } = await import('@/lib/billing/managed-chat');
+  const dropped = new TypeError('fetch failed', { cause: new Error('other side closed') });
+  const attempts = async (error: Error, notBilled?: (e: unknown) => boolean) => {
+    const chat = vi.fn(async () => Promise.reject(error));
+    await executeLlmWithFallback([{ label: 'm', vendorKind: 'x', request: {} as any, chat, notBilled }], {
+      retries: 1, retryDelayMs: 1, onlyRefused: true,
+    }).catch(() => undefined);
+    return chat.mock.calls.length;
+  };
+  const refused = new TypeError('fetch failed', { cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }) });
+  const wrap = (cause: Error) => new Error('内置 AI 暂时不可用', { cause });
+  expect(await attempts(dropped)).toBe(2);
+  expect(await attempts(wrap(dropped), isManagedCallNotBilled)).toBe(1);
+  expect(await attempts(wrap(refused), isManagedCallNotBilled)).toBe(2);
 });

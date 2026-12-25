@@ -16,7 +16,7 @@ import { parseVendorProfileExtraJson } from '@/llm/vendor-http-options';
 import { executeLlmWithFallback, type LlmExecutionTarget } from '@/llm/executor';
 import type { ChatMessage, LlmChatRequest, LlmToolCall } from '@/llm/types';
 import { recordLlmUsage } from '@/lib/billing/credits';
-import { managedChat } from '@/lib/billing/managed-chat';
+import { isManagedCallNotBilled, managedChat } from '@/lib/billing/managed-chat';
 import { isManagedModelRef } from '@/lib/billing/managed-llm-settings';
 import type { JobContext } from '../types';
 import { FlowRateError, takeFlowRequest } from '../flow-rate';
@@ -40,8 +40,10 @@ const UNSEEN_MEDIA_PROMPT =
 const MEDIA_PLACEHOLDER = /\[(?:图片|语音|音频|视频|视频消息|附件|文件|(?:文件|附件):[^\]]*)\]/;
 
 /** 这条消息，或前面还没回答的消息里，有模型看不到的内容。平台已经把语音转成文字的不算 */
-function hasUnseenMedia(event: MessageEvent, history: ChatMessage[]): boolean {
+export function hasUnseenMedia(event: MessageEvent, history: ChatMessage[]): boolean {
   if (event.content.some((seg) => ['image', 'video', 'file'].includes(seg.type))) return true;
+  // 群里前面的消息多半是别人发的
+  if (event.subType === 'group') return MEDIA_PLACEHOLDER.test(messageTextFromMessageEvent(event));
   const answered = history.findLastIndex((m) => m.role === 'assistant');
   const waiting = history.slice(answered + 1).filter((m) => m.role === 'user').map((m) => m.content);
   return [messageTextFromMessageEvent(event), ...waiting].some((text) => typeof text === 'string' && MEDIA_PLACEHOLDER.test(text));
@@ -170,8 +172,9 @@ export async function executeLlmAgent(
   }
 
   const varName = (config.saveAs && String(config.saveAs).trim()) || 'llmReply';
-  // 后一条要靠聊天记录才知道前面说了什么，没有记忆时不合并
-  if (config.mergeQuick && runtime.memoryMode === 'sliding_window' && (await isAnsweredWithLater(context.event, agentId))) {
+  // 后一条要靠聊天记录才知道前面说了什么，没有记忆或记得太少时不合并
+  const remembers = runtime.memoryMode === 'sliding_window' && runtime.memoryWindowTurns >= 3;
+  if (config.mergeQuick && remembers && (await isAnsweredWithLater(context.event, agentId))) {
     context.variables[varName] = '';
     return { type: 'llm_agent', saveAs: varName, contentLength: 0, hasRaw: false, merged: true };
   }
@@ -298,6 +301,7 @@ export async function executeLlmAgent(
           label: ref,
           vendorKind: 'managed',
           request: { ...request, apiKey: '', baseUrl: '', model: ref },
+          notBilled: isManagedCallNotBilled,
           chat: () => managedChat(ownerId, ref, request, { agentId, botId: context.bot.id }),
         });
       } else {

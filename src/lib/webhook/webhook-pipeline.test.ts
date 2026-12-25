@@ -12,6 +12,12 @@ vi.mock('@/lib/platform-settings', async (orig) => {
     getPlatformSettings: async () => ({ ...m.DEFAULT_PLATFORM_SETTINGS, ...h.settings }) as PlatformSettings,
   };
 });
+// 路由先响应、在后台继续处理的部分
+const background = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock('next/server', async (orig) => ({
+  ...(await orig<typeof import('next/server')>()),
+  after: (work: Promise<unknown>) => void background.push(work),
+}));
 vi.mock('@/lib/persistence', () => ({
   storage: {
     getBot: async () => ({
@@ -53,8 +59,8 @@ function useBackend(backend: string) {
 }
 
 let updateId = 0;
-const deliver = (id: number) =>
-  webhook(
+const deliver = async (id: number) => {
+  const response = await webhook(
     new NextRequest('http://x/api/webhook/telegram/b', {
       method: 'POST',
       headers: { 'x-telegram-bot-api-secret-token': 's' },
@@ -65,6 +71,9 @@ const deliver = (id: number) =>
     }),
     { params: Promise.resolve({ platform: 'telegram', bot_id: 'b' }) },
   );
+  await Promise.all(background.splice(0));
+  return response;
+};
 const runWorker = async () =>
   (await worker(new NextRequest('http://x/api/internal/flow-queue/worker', { method: 'POST' }))).json();
 
