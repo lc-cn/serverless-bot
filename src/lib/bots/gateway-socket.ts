@@ -201,11 +201,14 @@ export abstract class GatewaySocket {
     this.receive(payload);
   }
 
-  /** 交给本机的接收地址，签名由平台那边的规则决定 */
-  protected async deliver(platform: string, body: string, headers: (timestamp: string) => Record<string, string>): Promise<void> {
-    // 数据库短时间不可用时多等一会儿，前后约五分钟
-    for (let tries = 0; tries < 8; tries++) {
-      if (tries) await wait(10_000 * tries);
+  /** 交给本机的接收地址，签名由平台那边的规则决定。onWait：这次没成，要等一会儿再试 */
+  protected async deliver(platform: string, body: string, headers: (timestamp: string) => Record<string, string>, onWait?: () => void): Promise<void> {
+    // 数据库短时间不可用时多等一会儿。前后约六分钟，比处理到一半就重启时留下的占用（webhook-flow-queue.ts）久
+    for (let tries = 0; tries < 9; tries++) {
+      if (tries) {
+        onWait?.();
+        await wait(10_000 * tries);
+      }
       try {
         const timestamp = String(Math.floor(Date.now() / 1000));
         const res = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/webhook/${platform}/${encodeURIComponent(this.botId)}`, {

@@ -26,6 +26,7 @@ let remaining = 900;
 let delivering = 0;
 let most = 0;
 let noQuote = false;
+let failing = '';
 let hold: Promise<void> | null = null;
 const guild = {
   owner_id: '1',
@@ -104,6 +105,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const { hostname, pathname } = new URL(url);
     if (hostname === '127.0.0.1') {
+      if (failing && String(init.body).includes(failing)) return new Response(null, { status: 503 });
       most = Math.max(most, ++delivering);
       await hold;
       const res = await webhook(new NextRequest(url, { method: 'POST', headers: init.headers, body: init.body as string }), params(pathname.split('/').pop()!));
@@ -313,6 +315,14 @@ it('消息多时排队：最多同时处理四条，同一个频道一条一条�
   await quiet();
   expect(most).toBe(4);
 }, 25_000);
+
+it('有一条暂时处理不了时，不挡住同一个频道后面的', async () => {
+  failing = '卡住的';
+  says('<@999> 卡住的', { mentions: [me] });
+  says('<@999> 后面的', { mentions: [me] });
+  await vi.waitFor(() => expect(posted()).toHaveLength(1), 5_000);
+  failing = '';
+});
 
 it('没能开好的权限说出来；主人开好后重新登录', async () => {
   await turn(false);

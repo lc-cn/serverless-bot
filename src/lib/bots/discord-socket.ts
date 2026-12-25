@@ -47,10 +47,12 @@ const HOPELESS = [4004, 4010, 4011, 4012, 4013];
 /** 同时处理几条；多的排队，太多时先丢没有 @ 机器人的闲聊 */
 const AT_ONCE = 4;
 const MAX_QUEUE = 200;
+/** 最多让几条在一旁等着重试，不占着位置 */
+const MAX_ASIDE = 20;
 
-/** 连着几次接不上，先换回总地址，再不行就重新登录 */
+/** 连着几次接不上就换回总地址；连上了却一直接不回原来的会话，才重新登录 */
 const GIVE_UP_URL = 3;
-const GIVE_UP_SESSION = 6;
+const GIVE_UP_SESSION = 4;
 /** 权限被拒绝后隔多久才再试 */
 const RETRY_INTENTS_MS = 5 * 60_000;
 
@@ -69,6 +71,9 @@ class DiscordSocket extends GatewaySocket {
   /** 还没处理完的，以及是哪次会话收到的 */
   private pending = new Map<Payload, string | undefined>();
   private busy = new Set<string>();
+  private aside = 0;
+  /** 连上以后试着接回会话的次数 */
+  private resumes = 0;
 
   constructor(bot: BotConfig) {
     super(bot.id);
@@ -103,6 +108,7 @@ class DiscordSocket extends GatewaySocket {
 
   /** 错开第一次心跳，免得重启后所有机器人一起发 */
   protected firstBeat(interval: number) {
+    if (this.session) this.resumes += 1;
     return interval * Math.random();
   }
 
@@ -124,7 +130,8 @@ class DiscordSocket extends GatewaySocket {
 
   /** Discord 会停用旧的地址，不能一直连它 */
   protected onFailed() {
-    if (this.failures >= GIVE_UP_SESSION) this.session = null;
+    // 只是网络不通时留着会话，恢复后还能补上这段时间的消息
+    if (this.resumes >= GIVE_UP_SESSION) this.session = null;
     else if (this.failures >= GIVE_UP_URL && this.session) this.session.url = undefined;
   }
 
@@ -134,6 +141,7 @@ class DiscordSocket extends GatewaySocket {
   }
 
   protected onReady({ t, d }: Payload) {
+    this.resumes = 0;
     if (t !== 'READY' || !this.session) return;
     this.me = String(d?.user?.id ?? '');
     this.session.me = this.me;
@@ -185,8 +193,19 @@ class DiscordSocket extends GatewaySocket {
       // 链接的预览又长又用不上
       const { embeds: _, components: __, ...d } = payload.d;
       const body = JSON.stringify({ op: 0, t: payload.t, s: payload.s, me: this.me, d });
-      void this.deliver('discord', body, (timestamp) => ({ [GATEWAY_TIMESTAMP]: timestamp, [GATEWAY_SIGNATURE]: signGateway(this.token, timestamp, body) })).finally(() => {
+      let waiting = false;
+      const headers = (timestamp: string) => ({ [GATEWAY_TIMESTAMP]: timestamp, [GATEWAY_SIGNATURE]: signGateway(this.token, timestamp, body) });
+      // 要等一会儿再试的先让开，不挡住后面的
+      const stepAside = () => {
+        if (waiting || this.aside >= MAX_ASIDE) return;
+        waiting = true;
+        this.aside += 1;
         this.busy.delete(place);
+        this.pump();
+      };
+      void this.deliver('discord', body, headers, stepAside).finally(() => {
+        if (waiting) this.aside -= 1;
+        else this.busy.delete(place);
         this.pending.delete(payload);
         this.pump();
       });
