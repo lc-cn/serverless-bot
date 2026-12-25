@@ -63,6 +63,10 @@ function kvMessageKey(platform: string, botId: string, peerType?: PeerType | nul
   return `chat:messages:${platform}:${botId}`;
 }
 
+/** 一个会话在缓存里的键 */
+export const chatCacheKey = (platform: string, botId: string, peerType: PeerType, peerId: string) =>
+  kvMessageKey(platform, botId, peerType, peerId);
+
 function kvContactsKey(platform: string, botId: string, groupId?: string) {
   return groupId
     ? `chat:contacts:${platform}:${botId}:group:${groupId}`
@@ -488,6 +492,9 @@ class HybridChatStore implements ChatStore {
     }
   }
 }
+
+/** 只从数据库读，读不到就报错。导出时不能悄悄用缓存里不完整的内容 */
+export const listSavedMessages: ChatStore['listMessages'] = (params) => new SqlChatStore().listMessages(params);
 
 let _store: ChatStore | null = null;
 export function getChatStore(): ChatStore {

@@ -38,6 +38,15 @@ Under “Scheduled messages”, choose “New scheduled message”, then pick th
 
 WeChat only delivers to people who contacted you in the last 48 hours. QQ limits how often a bot can message first, and messages over the limit aren’t delivered.
 
+## Export and delete chats
+
+Look for “Chat history” in the bot’s “Settings”:
+
+- **Export chats** downloads a spreadsheet file for Excel or similar. Each row is one message with the time, the chat, who wrote it and the text.
+- **Keep for** is set to keep everything. If you choose a number of days, older chats and activity are deleted automatically and can’t be recovered, so export a copy first if you need one.
+
+The latest 500 messages are kept for each person, and 1,000 for each group.
+
 ## Failure notices
 
 If a message wasn’t handled in the last 24 hours, “My bots” and the bot page show it, with the reason and what to do. Once the problem is fixed, the notice goes away when the reply that failed works again, or after 24 hours.
