@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventPicker } from '@/components/canvas/event-picker';
 import { lookOf, useDescribe } from '@/components/canvas/kinds';
@@ -16,8 +16,9 @@ import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
 import { canGreet } from '@/lib/bots/platform-abilities';
+import { inOrder } from '@/lib/bots/reply-order';
 import type { ReplyExtras } from '@/lib/bots/reply-extras';
-import { asAskRule, asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
+import { asAskRule, asHumanRule, findProblems, startOf, stepsOf, takesAll, type Graph } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useExtrasText } from './reply-extras-fields';
 import type { ReplyOptions, SimpleReply } from './reply-fields';
@@ -68,6 +69,7 @@ export function SpecialCases({
   replies,
   usual,
   flows,
+  order,
   schedules,
   options,
   canEdit,
@@ -78,6 +80,8 @@ export function SpecialCases({
   /** 平时由 AI 回答时，它什么都能接 */
   usual?: AutoReply;
   flows: BotFlow[];
+  /** 主人排过的先后 */
+  order: string[];
   /** 用这个机器人的定时消息有几条，在“定时消息”里改 */
   schedules: number;
   options: ReplyOptions;
@@ -99,6 +103,8 @@ export function SpecialCases({
   const { templates } = useTemplates(bot.platform, { modelId: '', canUseAi: options.canUseAi });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
+  /** 正在调先后时排成的样子 */
+  const [moved, setMoved] = useState<string[] | null>(null);
 
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   const flowPage = (id: string) => `/adapter/${bot.platform}/${bot.id}/flow/${id}`;
@@ -137,6 +143,67 @@ export function SpecialCases({
     const { event, words } = startOf(graph).data;
     return event !== 'message' || words.length === 0;
   };
+  const isEvent = ({ graph }: BotFlow) => startOf(graph).data.event !== 'message';
+  type Item = { id: string; early: boolean; name: string; takesAll: boolean; row: () => React.ReactNode };
+  const fromFlow = (flow: BotFlow): Item => ({ id: flow.id, early: !isLast(flow), name: flow.name, takesAll: flow.enabled && takesAll(flow.graph), row: () => flowRow(flow) });
+  const fromReply = (reply: AutoReply): Item => ({ id: reply.id, early: reply.early, name: reply.name, takesAll: false, row: () => replyRow(reply) });
+  const isMessage = (reply: AutoReply) => reply.kind !== 'advanced' || reply.eventType === 'message';
+  const messageFlows = flows.filter((flow) => !isEvent(flow));
+  const rules = replies.filter(isMessage).map(fromReply);
+  /** 只管一部分人或一种聊天的，在全都管的前面 */
+  const isWide = ({ graph }: BotFlow) => {
+    const { where, people } = startOf(graph).data;
+    return where === 'all' && !people?.length;
+  };
+  const late = messageFlows.filter(isLast);
+  /** 没排过时的先后 */
+  const usualOrder = [
+    ...messageFlows.filter((flow) => !isLast(flow)).map(fromFlow),
+    ...rules.filter((x) => x.early),
+    ...late.filter((flow) => !isWide(flow)).map(fromFlow),
+    ...late.filter(isWide).map(fromFlow),
+    ...rules.filter((x) => !x.early),
+  ];
+  const items = inOrder(usualOrder, moved ?? order, (x) => x);
+  /** 排在它后面的都轮不到 */
+  const taker = items.findIndex((x) => x.takesAll);
+  const shift = (at: number, by: -1 | 1) => {
+    const ids = items.map((x) => x.id);
+    [ids[at], ids[at + by]] = [ids[at + by], ids[at]];
+    setMoved(ids);
+  };
+  const saveOrder = async () => {
+    setBusy(true);
+    const done = !moved || (await sendJson(`${base}/order`, 'PUT', { ids: moved }, r('saveFailed')));
+    if (done) {
+      await onChanged();
+      setMoved(null);
+    }
+    setBusy(false);
+  };
+  /** 调先后时，右边换成上移和下移 */
+  const actionsOf = (id: string, name: string, usually: React.ReactNode) => {
+    const at = items.findIndex((x) => x.id === id);
+    if (!moved || at < 0) return usually;
+    const moves = [
+      { by: -1, Icon: ArrowUp, key: 'moveUp' },
+      { by: 1, Icon: ArrowDown, key: 'moveDown' },
+    ] as const;
+    return moves.map(({ by, Icon, key }) => (
+      <Button
+        key={key}
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        disabled={busy || !items[at + by]}
+        aria-label={t(key, { name })}
+        title={t(key, { name })}
+        onClick={() => shift(at, by)}
+      >
+        <Icon />
+      </Button>
+    ));
+  };
   const flowRow = (flow: BotFlow) => {
     const url = `${base}/canvases/${flow.id}`;
     const unfinished = findProblems(flow.graph, bot.platform).length;
@@ -160,9 +227,11 @@ export function SpecialCases({
     return (
       <Row
         key={flow.id}
-        onOpen={canEdit ? () => (simple ? setDialog({ type: 'editHuman', flow }) : router.push(flowPage(flow.id))) : undefined}
+        onOpen={canEdit && !moved ? () => (simple ? setDialog({ type: 'editHuman', flow }) : router.push(flowPage(flow.id))) : undefined}
         icon={lookOf(start).icon}
-        actions={
+        actions={actionsOf(
+          flow.id,
+          name,
           <>
             {canEdit ? (
               <>
@@ -186,8 +255,8 @@ export function SpecialCases({
               aria-label={t('toggle', { name })}
               onCheckedChange={(on) => toggle(url, on)}
             />
-          </>
-        }
+          </>,
+        )}
       >
         <p className="flex flex-wrap items-center gap-x-2 font-medium">
           <span className="min-w-0 break-words">{name}</span>
@@ -203,6 +272,61 @@ export function SpecialCases({
                 ? t(ask.to ? 'asksSends' : 'asks', { items: ask.items.map((x) => x.label.trim()).join(c('comma')), name: ask.to?.name || ask.to?.id || '' })
               : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
           </p>
+        )}
+      </Row>
+    );
+  };
+
+  const replyRow = (reply: AutoReply) => {
+    const url = `${base}/replies/${encodeURIComponent(reply.id)}`;
+    const advanced = reply.kind === 'advanced';
+    const name = advanced ? reply.name : reply.words.length ? r('when', { words: list(reply.words) }) : r('whenAny');
+    return (
+      <Row
+        key={reply.id}
+        onOpen={canEdit && !advanced && !moved ? () => setDialog({ type: 'edit', reply }) : undefined}
+        icon={advanced ? Settings2 : reply.kind === 'ai' ? Sparkles : MessageSquareText}
+        actions={actionsOf(
+          reply.id,
+          name,
+          <>
+            {advanced ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href={`/flow/${reply.eventType}`}>{r('open')}</Link>
+              </Button>
+            ) : canEdit ? (
+              <>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'edit', reply })}>
+                  <Pencil />
+                </Button>
+                {deleteButton(name, url)}
+              </>
+            ) : null}
+            <Switch
+              checked={reply.enabled}
+              disabled={busy || !canEdit || (advanced && !reply.own)}
+              aria-label={t('toggle', { name })}
+              onCheckedChange={(on) => toggle(url, on)}
+            />
+          </>,
+        )}
+      >
+        {advanced ? (
+          <AdvancedText reply={reply} />
+        ) : (
+          <>
+            <p className="flex flex-wrap items-center gap-x-2 font-medium">
+              <span className="min-w-0 break-words">{name}</span>
+              {reply.where !== 'all' ? <Badge variant="secondary">{r(`where.${reply.where}`)}</Badge> : null}
+            </p>
+            <p className="line-clamp-2 break-words text-muted-foreground">
+              {reply.kind === 'ai'
+                ? r('replyAi', { prompt: reply.prompt || r('noPrompt') })
+                : reply.texts.length > 1
+                  ? r('replyRandom', { count: reply.texts.length, text: said(reply.texts[0], reply.extras) })
+                  : r('replyText', { text: said(reply.texts[0], reply.extras) })}
+            </p>
+          </>
         )}
       </Row>
     );
@@ -236,63 +360,39 @@ export function SpecialCases({
         </div>
       ) : (
         <>
-        {replies.length + flows.length > 1 ? <p className="px-5 pb-2 text-[13px] text-muted-foreground">{t('order')}</p> : null}
+        {items.length > 1 ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 pb-2">
+            <p className="text-[13px] text-muted-foreground">{t('order')}</p>
+            {!canEdit ? null : moved ? (
+              <span className="flex gap-2">
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setMoved(null)}>
+                  {r('cancel')}
+                </Button>
+                <Button type="button" size="sm" disabled={busy} onClick={() => void saveOrder()}>
+                  {t('orderDone')}
+                </Button>
+              </span>
+            ) : (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setMoved(items.map((x) => x.id))}>
+                <ArrowUpDown aria-hidden /> {t('reorder')}
+              </Button>
+            )}
+          </div>
+        ) : null}
         <ul className="space-y-1 px-2 pb-3">
-          {flows.filter((flow) => !isLast(flow)).map(flowRow)}
-          {replies.map((reply) => {
-            const url = `${base}/replies/${encodeURIComponent(reply.id)}`;
-            const advanced = reply.kind === 'advanced';
-            const name = advanced ? reply.name : reply.words.length ? r('when', { words: list(reply.words) }) : r('whenAny');
-            return (
-              <Row
-                key={reply.id}
-                onOpen={canEdit && !advanced ? () => setDialog({ type: 'edit', reply }) : undefined}
-                icon={advanced ? Settings2 : reply.kind === 'ai' ? Sparkles : MessageSquareText}
-                actions={
-                  <>
-                    {advanced ? (
-                      <Button asChild variant="ghost" size="sm">
-                        <Link href={`/flow/${reply.eventType}`}>{r('open')}</Link>
-                      </Button>
-                    ) : canEdit ? (
-                      <>
-                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'edit', reply })}>
-                          <Pencil />
-                        </Button>
-                        {deleteButton(name, url)}
-                      </>
-                    ) : null}
-                    <Switch
-                      checked={reply.enabled}
-                      disabled={busy || !canEdit || (advanced && !reply.own)}
-                      aria-label={t('toggle', { name })}
-                      onCheckedChange={(on) => toggle(url, on)}
-                    />
-                  </>
-                }
-              >
-                {advanced ? (
-                  <AdvancedText reply={reply} />
-                ) : (
-                  <>
-                    <p className="flex flex-wrap items-center gap-x-2 font-medium">
-                      <span className="min-w-0 break-words">{name}</span>
-                      {reply.where !== 'all' ? <Badge variant="secondary">{r(`where.${reply.where}`)}</Badge> : null}
-                    </p>
-                    <p className="line-clamp-2 break-words text-muted-foreground">
-                      {reply.kind === 'ai'
-                        ? r('replyAi', { prompt: reply.prompt || r('noPrompt') })
-                        : reply.texts.length > 1
-                          ? r('replyRandom', { count: reply.texts.length, text: said(reply.texts[0], reply.extras) })
-                          : r('replyText', { text: said(reply.texts[0], reply.extras) })}
-                    </p>
-                  </>
-                )}
-              </Row>
-            );
-          })}
-          {flows.filter(isLast).map(flowRow)}
-          {schedules > 0 ? (
+          {items.map((item, i) => (
+            <Fragment key={item.id}>
+              {item.row()}
+              {i === taker && i < items.length - 1 ? <li className="px-3 py-1 text-[13px] text-warning">{t('takenHere', { name: item.name })}</li> : null}
+            </Fragment>
+          ))}
+          {moved ? null : (
+            <>
+              {replies.filter((reply) => !isMessage(reply)).map(replyRow)}
+              {flows.filter(isEvent).map(flowRow)}
+            </>
+          )}
+          {schedules > 0 && !moved ? (
             <Row
               icon={CalendarClock}
               actions={

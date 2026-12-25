@@ -27,7 +27,7 @@ export async function PUT(request: NextRequest, { params }: Route) {
     // 暂停和恢复走 auto-reply 接口，这张表单里不改
     // 网页聊天的欢迎语和窗口走 web-chat 接口，个人账号走 connection 接口
     const elsewhere = bot!.platform === 'web' ? { welcome: old.welcome } : {};
-    return { ...parsed.data, ...elsewhere, webChat: old.webChat, personalAccounts: old.personalAccounts, paused: old.paused, keepDays, ...('welcomeExtras' in body ? {} : { welcomeExtras: old.welcomeExtras }) };
+    return { ...parsed.data, ...elsewhere, webChat: old.webChat, personalAccounts: old.personalAccounts, replyOrder: old.replyOrder, paused: old.paused, keepDays, ...('welcomeExtras' in body ? {} : { welcomeExtras: old.welcomeExtras }) };
   });
   if (!result) return NextResponse.json({ error: await apiMessage('botSettingsChanged') }, { status: 409 });
   const { old, settings } = result;

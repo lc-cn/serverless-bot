@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { listReplyModels } from '@/lib/bots/reply-options';
 import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
-import { DEFAULT_BOT_SETTINGS, hasBotSettings, saveBotSettings } from '@/lib/bots/bot-settings';
+import { DEFAULT_BOT_SETTINGS, getBotSettings, hasBotSettings, saveBotSettings, updateBotSettings } from '@/lib/bots/bot-settings';
 import { apiMessage } from '@/lib/i18n/api-message';
 import {
   autoReplyName,
@@ -31,7 +31,8 @@ type Route = { params: Promise<{ bot_id: string }> };
 export async function GET(_request: NextRequest, { params }: Route) {
   const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'read');
   if (error) return error;
-  return NextResponse.json({ replies: bot!.ownerId ? await listAutoReplies(bot!) : [] });
+  const [replies, { replyOrder }] = await Promise.all([bot!.ownerId ? listAutoReplies(bot!) : [], getBotSettings(bot!.id).catch(() => DEFAULT_BOT_SETTINGS)]);
+  return NextResponse.json({ replies, order: replyOrder });
 }
 
 /** 一次建好一条自动回复。中途失败时撤销已建的部分 */
@@ -134,6 +135,10 @@ export async function POST(request: NextRequest, { params }: Route) {
       undo.push(step.undo);
     }
     if (old?.parts) {
+      // 新的接着排在原来的位置
+      await updateBotSettings(bot.id, (now) =>
+        now.replyOrder.includes(old.flow.id) ? { ...now, replyOrder: now.replyOrder.map((id) => (id === old.flow.id ? flow.id : id)) } : null,
+      ).catch((e) => console.warn('[quick-start] place in order not kept', e));
       await storage.deleteFlow(old.flow.id, user.id);
       // 换好了；背后没人用的部分删不掉也不影响回复，不撤销
       const keepAgent = old.shared || !hasPermission(user.permissions || [], ['agents:manage']);

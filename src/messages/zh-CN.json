@@ -2965,7 +2965,12 @@
     "greet": "欢迎第一次来的人",
     "asks": "依次问{items}，记进客户资料",
     "asksSends": "依次问{items}，记进客户资料，并发给「{name}」",
-    "forkOn": "看{question}，分两路"
+    "forkOn": "看{question}，分两路",
+    "reorder": "调整先后",
+    "orderDone": "排好了",
+    "moveUp": "上移「{name}」",
+    "moveDown": "下移「{name}」",
+    "takenHere": "「{name}」会处理所有消息，下面这些一般轮不到"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",

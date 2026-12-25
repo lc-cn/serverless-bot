@@ -1,6 +1,7 @@
 import { flowProcessor } from '@/core';
 import { Matcher } from '@/core/flow/matcher';
 import { isWhole, toWords } from '@/lib/bots/match-words';
+import { withOrder } from '@/lib/bots/reply-order';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
 import { noteOwnerSaid, passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
@@ -329,7 +330,7 @@ export async function runWebhookFlowPipeline(params: {
         // QQ 的群主可以打开“接收全部消息”，这时也只插关键词的话
         event.type === 'message' && event.subType === 'group' && (settings.groupMentionOnly || platform === 'qq') && !(await bot.isAddressed(event));
       const snapshot = {
-        flows: [...saved.flows, ...canvases.flows],
+        flows: withOrder([...saved.flows, ...canvases.flows], settings.replyOrder),
         jobs: [...saved.jobs, ...canvases.jobs],
         triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
