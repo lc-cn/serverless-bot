@@ -20,7 +20,7 @@ import { cn } from '@/lib/shared/utils';
 import { carriedDraft, dropDraft } from './carried-draft';
 import { DRAG_TYPE, SideMenu, ViewTools } from './canvas-tools';
 import { EditorContext, type CardNodeType, type EditorState } from './editor-context';
-import { lookOf, newStep, useTags, type StepDefaults } from './kinds';
+import { lookOf, newStep, useDescribe, useTags, type StepDefaults } from './kinds';
 import { Library } from './library';
 import { StepEdge, StepNode } from './step-card';
 import { StepList, StepSheet } from './step-list';
@@ -96,6 +96,7 @@ function Editor({
   const phone = usePhone();
   const tags = useTags();
   const askItem = useAskItem();
+  const describe = useDescribe();
   const f = useTranslations('ReplyFields');
   const defaultPrompt = usualPrompt || f('defaultPrompt');
   const home = `/adapter/${bot.platform}/${bot.id}`;
@@ -269,6 +270,7 @@ function Editor({
     };
     // 资料只能在私聊里问，删消息只在群里有用，加上这一步时把开头也改好
     const where = !hasGroups(bot.platform) ? undefined : more('ask') ? 'private' : more('recall') || more('moderate') ? 'group' : undefined;
+    if (where && where !== start.data.where && start.data.event === 'message') toast.info(t(`whereChanged.${where}`), BELOW);
     remember();
     setRun(null);
     setPicture(where ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where } } : n)) } : next);
@@ -310,7 +312,7 @@ function Editor({
   const stepDefaults = (): StepDefaults => ({
     modelId: models[0]?.id ?? '',
     prompt: defaultPrompt,
-    tags,
+    tags: { ...tags, note: start.data.event === 'message' ? tags.note : t(`noteFor.${start.data.event}`, tags) },
     asks: [askItem('callName'), askItem('phone')],
     by: checksFor(bot.platform, start.data.event)[0],
     pickName: t('defaultName.pick'),
@@ -543,7 +545,9 @@ function Editor({
     // 没起名字的，用说到的词当名字，多几个也分得清
     const { event, words, match } = start.data;
     const title = name.trim() || blank.name;
-    const body = { name: title !== blank.name ? title : event === 'message' && words.length && match !== 'regex' ? words.slice(0, 3).join(t('comma')) : event === 'message' ? title : t(`event.${event}`), enabled, graph };
+    const check = nodes.find((n) => n.data.kind === 'check' && connected.has(n.id));
+    const firstCheck = (check && describe(check.data).text.slice(0, 60)) || title;
+    const body = { name: title !== blank.name ? title : event === 'message' && words.length && match !== 'regex' ? words.slice(0, 3).join(t('comma')) : event === 'message' ? firstCheck : t(`event.${event}`), enabled, graph };
     const result = await sendJson<{ canvas: SavedCanvas }>(saved ? `${base}/${saved.id}` : base, saved ? 'PATCH' : 'POST', body, t('saveFailed'));
     setSaving(false);
     if (!result) return false;
@@ -707,7 +711,7 @@ function Editor({
                 maxZoom={1.6}
               >
                 <Background gap={22} size={1.6} />
-                {phone || trying || nodes.length <= MANY ? null : (
+                {phone || trying || selected || nodes.length <= MANY ? null : (
                   <MiniMap position="bottom-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
                 )}
               </ReactFlow>

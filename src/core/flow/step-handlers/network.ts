@@ -72,10 +72,19 @@ async function readBodyText(response: Response): Promise<string> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-export async function executeCallApi(
-  action: FlowAction,
-  context: JobContext
-): Promise<unknown> {
+export async function executeCallApi(action: FlowAction, context: JobContext): Promise<unknown> {
+  const { optional, saveAs } = action.config as { optional?: boolean; saveAs?: string };
+  if (!optional) return callApi(action, context);
+  try {
+    return await callApi(action, context);
+  } catch (e) {
+    // 失败了当作没有结果，由后面的步骤决定怎么办
+    if (saveAs) context.variables[saveAs] = '';
+    return { ok: false, type: 'call_api', error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function callApi(action: FlowAction, context: JobContext): Promise<unknown> {
   const config = action.config as {
     url: string;
     method?: string;

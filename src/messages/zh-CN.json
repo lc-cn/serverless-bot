@@ -2324,7 +2324,7 @@
       },
       "notify": {
         "label": "通知某个人",
-        "hint": "把对方的话转给你或同事"
+        "hint": "发一条消息给你或同事"
       },
       "fetch": {
         "label": "查自己的系统",
@@ -2377,7 +2377,7 @@
     "or": "或",
     "randomOf": "{count} 句里随机发一句：{text}",
     "noPrompt": "没有写要求",
-    "notifyTo": "把这句话转给「{name}」",
+    "notifyTo": "发消息给「{name}」",
     "waitFor": "等 {seconds} 秒再继续",
     "problem": {
       "text": "点开写要说的话",
@@ -2391,7 +2391,7 @@
       "button": "按钮还没填好",
       "ask": "点开写要问什么",
       "private": "只能在私聊里问：点开第一步，选「只在私聊」",
-      "pattern": "规则写得不对，点开改一下",
+      "pattern": "规则写得不对，或用了不支持的写法，点开改一下",
       "media": "点开选是哪几种",
       "days": "点开选哪几天",
       "people": "点开选人或群",
@@ -2399,7 +2399,8 @@
       "name": "点开起个名称",
       "value": "点开选要看哪一项",
       "group": "只能在群里用：点开第一步，选「只在群里」",
-      "body": "请求头的名称不对，点开改一下"
+      "body": "请求头的名称不对，点开改一下",
+      "json": "发过去的内容不是正确的 JSON，点开改一下"
     },
     "addStep": "加一步",
     "addHere": "在这里加一步",
@@ -2584,12 +2585,12 @@
     "waited": "这里会等 {seconds} 秒",
     "change": "换成别的",
     "swap": "把两边对调",
-    "humanText": "机器人在这个会话里先停下，会话标成「要找你」。你交还，或过一天，它再接着回。",
+    "humanText": "机器人在这个会话里先停下，会话标成「要找你」。你交还，或过一天，它再接着回。对方看不到提示，想告诉他就在前面加一步「回复一句话」。",
     "asked": "会话会标成「要找你」，机器人先停下",
     "passed": "这边没有下一步，会接着按平时的方式回答",
     "humanTo": "机器人先停下，把原话发给「{name}」",
     "humanHere": "机器人先停下，在「会话」里提醒你",
-    "asUsual": "没有下一步，按平时回答",
+    "asUsual": "没有下一步，和平时一样处理",
     "noLinkLoop": "这样会绕成一圈。先断开反方向的那条线，再连。",
     "noLinkStart": "开头前面不能再接步骤",
     "moveBack": "往前",
@@ -2615,7 +2616,7 @@
     },
     "startMenu": "点了菜单{words}",
     "startText": {
-      "follow": "每个人只有一次",
+      "follow": "打开聊天、加好友或关注时",
       "join": "每来一个新人",
       "request": "每收到一个申请",
       "menu": "点了哪个都算",
@@ -2658,7 +2659,7 @@
       "regex": "自己写规则（正则表达式）"
     },
     "patternPlaceholder": "例如：订单\\s*\\d+",
-    "patternHint": "不分大小写。不会写正则的话，用上面几种就够了。",
+    "patternHint": "不分大小写，不支持 (?=…) (?!…) 这类前后查找。不会写正则的话，用上面几种就够了。",
     "checkReasonHint": "看他申请进群时写的理由。几个词用逗号隔开，说到任何一个就走「说到了」那边。",
     "moreSteps": "更多：{names}",
     "byLabel": "看什么",
@@ -2694,7 +2695,6 @@
       "less": "「{name}」是不是小于 {to}"
     },
     "everyDay": "每天",
-    "workdays": "周一到周五",
     "media": {
       "image": "图片",
       "audio": "语音",
@@ -2833,7 +2833,35 @@
       "remove": "把这个人移出群"
     },
     "muteHint": "先把机器人设成群管理员。管不了群主和别的管理员。",
-    "removeHint": "先把机器人设成群管理员，并允许它移除成员。管不了群主和别的管理员。"
+    "removeHint": "先把机器人设成群管理员，并允许它移除成员。管不了群主和别的管理员。",
+    "dayRange": "{from}到{to}",
+    "strangeTags": "{tags} 认不出来，会原样发出去。检查名称写对没有。",
+    "endsHere": "没有下一步，到这里结束",
+    "whereChanged": {
+      "private": "开头改成「只在私聊」了，资料不在群里问",
+      "group": "开头改成「只在群里」了，这一步在私聊里用不上"
+    },
+    "noteFor": {
+      "follow": "{name}第一次来找你",
+      "join": "{name}进了{group}",
+      "request": "{name}申请进{group}，理由：{message}",
+      "leave": "{name}退出了{group}",
+      "added": "机器人进了{group}",
+      "menu": "{name}点了菜单",
+      "unfollow": "{name}不再关注了",
+      "time": "到了 {time}，记得看一下"
+    },
+    "moreFields": "同时再取几项",
+    "addField": "再取一项",
+    "failLabel": "访问失败时",
+    "fail": {
+      "stop": "停在这里，并提醒我",
+      "goOn": "当作没有结果，接着走"
+    },
+    "failHint": "后面可以加一步「看情况分两路」，看结果有没有内容。",
+    "startPatternLabel": "对方的话符合这个规则才开始",
+    "pretend": "假装是这样",
+    "now": "按现在"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -2913,7 +2941,8 @@
     "saved": "已保存，可以在“试一试”里看效果",
     "greet": "欢迎第一次来的人",
     "asks": "依次问{items}，记进客户资料",
-    "asksSends": "依次问{items}，记进客户资料，并发给「{name}」"
+    "asksSends": "依次问{items}，记进客户资料，并发给「{name}」",
+    "forkOn": "看{question}，分两路"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",

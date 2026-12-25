@@ -13,6 +13,7 @@ const TrySchema = z.object({
   name: z.string().trim().max(50).default(''),
   group: z.string().trim().max(50).default(''),
   waiting: TryWaitingSchema.optional(),
+  pretend: z.record(z.string(), z.boolean()).optional(),
 });
 
 /** 不用先保存，直接看这张图会怎么走。不会发到聊天平台，但会真的调用 AI 和填写的网址 */
@@ -21,8 +22,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (error) return error;
   const parsed = TrySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'canvas.invalid');
-  const { graph, text, name, group, waiting } = parsed.data;
+  const { graph, text, name, group, waiting, pretend } = parsed.data;
   const refused = await checkGraph(graph, bot.platform, user.id, true);
   if (refused) return refused;
-  return NextResponse.json(await tryCanvas({ graph, bot: { id: bot.id, name: bot.name, platform: bot.platform, ownerId: user.id }, text, name, group, waiting }));
+  return NextResponse.json(await tryCanvas({ graph, bot: { id: bot.id, name: bot.name, platform: bot.platform, ownerId: user.id }, text, name, group, waiting, pretend }));
 }

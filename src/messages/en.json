@@ -2324,7 +2324,7 @@
       },
       "notify": {
         "label": "Notify someone",
-        "hint": "Pass their message on to you or a colleague"
+        "hint": "Send you or a colleague a message"
       },
       "fetch": {
         "label": "Ask my system",
@@ -2377,7 +2377,7 @@
     "or": " or ",
     "randomOf": "One of {count} at random: {text}",
     "noPrompt": "No instructions yet",
-    "notifyTo": "Pass it on to {name}",
+    "notifyTo": "Message {name}",
     "waitFor": "Wait {seconds} s, then continue",
     "problem": {
       "text": "Open to write the text",
@@ -2391,7 +2391,7 @@
       "button": "Finish the buttons",
       "ask": "Open to write what to ask",
       "private": "Works in private chats only: open the first step and choose “Private chats”",
-      "pattern": "The pattern isn’t valid. Open to fix it",
+      "pattern": "The pattern isn’t valid or isn’t supported. Open to fix it",
       "media": "Open to choose the kinds",
       "days": "Open to choose the days",
       "people": "Open to choose people or groups",
@@ -2399,7 +2399,8 @@
       "name": "Open to give it a name",
       "value": "Open to choose what to compare",
       "group": "Works in groups only: open the first step and choose “Groups”",
-      "body": "A header name isn’t valid. Open to fix it"
+      "body": "A header name isn’t valid. Open to fix it",
+      "json": "The body isn’t valid JSON. Open to fix it"
     },
     "addStep": "Add a step",
     "addHere": "Add a step here",
@@ -2584,12 +2585,12 @@
     "waited": "Waits {seconds} s here",
     "change": "Change",
     "swap": "Swap the two sides",
-    "humanText": "The bot stops in this chat and marks it “Needs you”. It resumes when you hand it back, or after a day.",
+    "humanText": "The bot stops in this chat and marks it for you. It resumes when you hand it back, or after a day. They aren’t told, so add “Send a reply” before this to let them know.",
     "asked": "The chat is marked “Needs you” and the bot stops",
     "passed": "No next step here, so the bot answers as usual",
     "humanTo": "The bot stops and sends the message to “{name}”",
     "humanHere": "The bot stops and flags it in Chats",
-    "asUsual": "No next step: usual answer",
+    "asUsual": "Nothing next, handled as usual",
     "noLinkLoop": "That would make a loop. Remove the line going the other way first.",
     "noLinkStart": "Nothing can come before the start",
     "moveBack": "Move earlier",
@@ -2615,7 +2616,7 @@
     },
     "startMenu": "They tap {words}",
     "startText": {
-      "follow": "Once per person",
+      "follow": "When they open the chat, add the bot or follow",
       "join": "For each new member",
       "request": "For each request",
       "menu": "Any menu item",
@@ -2658,7 +2659,7 @@
       "regex": "My own pattern (regular expression)"
     },
     "patternPlaceholder": "For example: order\\s*\\d+",
-    "patternHint": "Not case-sensitive. If you don’t know regular expressions, the other choices are enough.",
+    "patternHint": "Not case-sensitive. Look-arounds such as (?=…) aren’t supported. If you don’t know regular expressions, the other choices are enough.",
     "checkReasonHint": "Looks at the reason they wrote. Separate words with commas. Any one of them takes the “Mentioned” path.",
     "moreSteps": "More: {names}",
     "byLabel": "Look at",
@@ -2694,7 +2695,6 @@
       "less": "Is “{name}” less than {to}?"
     },
     "everyDay": "every day",
-    "workdays": "Monday to Friday",
     "media": {
       "image": "a picture",
       "audio": "voice",
@@ -2833,7 +2833,35 @@
       "remove": "Remove them from the group"
     },
     "muteHint": "Make the bot a group admin first. It can’t mute the owner or other admins.",
-    "removeHint": "Make the bot a group admin that can remove members first. It can’t remove the owner or other admins."
+    "removeHint": "Make the bot a group admin that can remove members first. It can’t remove the owner or other admins.",
+    "dayRange": "{from} to {to}",
+    "strangeTags": "{tags} isn’t known and will be sent as is. Check the name.",
+    "endsHere": "Nothing next, ends here",
+    "whereChanged": {
+      "private": "Now starts in private chats only, so details aren’t asked in groups",
+      "group": "Now starts in groups only, as this step doesn’t work in private chats"
+    },
+    "noteFor": {
+      "follow": "{name} opened the chat for the first time",
+      "join": "{name} joined {group}",
+      "request": "{name} asks to join {group}. Reason: {message}",
+      "leave": "{name} left {group}",
+      "added": "The bot was added to {group}",
+      "menu": "{name} tapped the menu",
+      "unfollow": "{name} unfollowed",
+      "time": "It’s {time}, time to check"
+    },
+    "moreFields": "Also pick out",
+    "addField": "Pick out another",
+    "failLabel": "If the call fails",
+    "fail": {
+      "stop": "Stop here and alert me",
+      "goOn": "Go on without a result"
+    },
+    "failHint": "Add “Choose a path” afterwards to check for a result.",
+    "startPatternLabel": "Starts when their message matches",
+    "pretend": "Pretend that",
+    "now": "Now"
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
@@ -2913,7 +2941,8 @@
     "saved": "Saved. See how it looks in “Try it”",
     "greet": "Greet first-time visitors",
     "asks": "Ask for {items} and save them",
-    "asksSends": "Ask for {items}, save them and send them to “{name}”"
+    "asksSends": "Ask for {items}, save them and send them to “{name}”",
+    "forkOn": "check “{question}” and choose a path"
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",

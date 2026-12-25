@@ -16,7 +16,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { ArrowLeft, ArrowRight, ChevronDown, Plus, Replace, Trash2, X } from 'lucide-react';
-import { nextOf, outsOf, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { nextOf, outsOf, reach, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH } from '@/lib/canvas/layout';
 import { cn } from '@/lib/shared/utils';
 import { useEditor, type CardNodeType } from './editor-context';
@@ -75,7 +75,10 @@ function StepMenu({ label, without, onPick, onClose }: { label: string; without?
     return () => window.removeEventListener('pointerdown', away, true);
   }, [onClose]);
   const move = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') onClose();
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      onClose();
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const items = [...box.current!.querySelectorAll('button')];
@@ -173,10 +176,12 @@ export function BranchLabel({ from, out }: { from: string; out: 'yes' | 'no' }) 
 /** 分支后面没有步骤：写明会怎么样 */
 export function EmptyOut({ from, out }: { from: string; out: Out }) {
   const t = useTranslations('Canvas');
-  const { nodes, connected } = useEditor();
+  const { nodes, links, connected } = useEditor();
   const start = nodes.find((n) => n.data.kind === 'start')?.data;
   if (out === 'out' || !connected.has(from) || start?.kind !== 'start' || start.event !== 'message') return null;
-  return <span className="text-xs whitespace-nowrap text-muted-foreground">{t('asUsual')}</span>;
+  // 前面已经回过话、办过事的，走到这里就结束，不会再按平时的方式回答
+  const acted = nodes.some((n) => !['start', 'check', 'pick', 'wait'].includes(n.data.kind) && n.id !== from && reach(links, n.id).has(from));
+  return <span className="text-xs whitespace-nowrap text-muted-foreground">{t(acted ? 'endsHere' : 'asUsual')}</span>;
 }
 
 /** 选中后浮在节点上方：删除，或者换成别的做法 */
@@ -191,7 +196,10 @@ function StepToolbar({ id, data }: { id: string; data: NodeData }) {
             <button type="button" className={TOOL} aria-haspopup="menu" aria-expanded={changing} onClick={() => setChanging(!changing)}>
               <Replace className="size-4" aria-hidden /> {t('change')}
             </button>
-            {changing ? <StepMenu label={t('change')} without={data.kind === 'start' ? undefined : data.kind} onClose={close} onPick={(kind) => convert(id, kind)} /> : null}
+            {changing ? <StepMenu label={t('change')} without={data.kind === 'start' ? undefined : data.kind} onClose={close} onPick={(kind) => {
+              close();
+              convert(id, kind);
+            }} /> : null}
           </span>
           {([[-1, ArrowLeft, 'moveBack'], [1, ArrowRight, 'moveOn']] as const).map(([by, Icon, key]) =>
             neighbor(id, by) ? (

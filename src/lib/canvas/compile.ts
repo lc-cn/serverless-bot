@@ -65,7 +65,7 @@ const inJson = (expr: string) => `JSON.stringify(String(${expr})).slice(1, -1)`;
 
 /** 发给别人看时写上是哪个群说的 */
 const WHO = `${NAME}\${event.groupName ? " (" + event.groupName + ")" : ""}`;
-const fillNote = (text: string, names: string[]) => fillWith(names.includes('名字') || names.includes('name') ? text : text.replaceAll(/\{(名字|name)\}/g, () => WHO), names);
+const fillNote = (text: string, names: string[]) => fillWith(names.includes('名字') || names.includes('name') || /\{(群名|group)\}/.test(text) ? text : text.replaceAll(/\{(名字|name)\}/g, () => WHO), names);
 
 /** 没有人说话时，告诉 AI 发生了什么 */
 const ASK: Record<CanvasEvent, string> = {
@@ -97,6 +97,8 @@ type CompileOptions = {
   canvasId?: string;
   /** 从这一步的后面开始：客人答完资料以后接着走 */
   after?: string;
+  /** 试一试时假装这几个判断的结果 */
+  pretend?: Record<string, boolean>;
 };
 type Context = CompileOptions & { start: StartData; names: string[] };
 
@@ -128,14 +130,19 @@ function pickFrom({ what, pattern }: Extract<NodeData, { kind: 'pick' }>): strin
 
 function fetchStep(d: Extract<NodeData, { kind: 'fetch' }>, saved: string, names: string[]): Draft[] {
   const url = fillWith(d.url.trim(), names, inUrl);
-  const base = { url, saveAs: saved, timeoutMs: 15_000 };
+  const base = { url, saveAs: saved, timeoutMs: 15_000, ...(d.goesOn ? { optional: true } : {}) };
   if (!d.custom) {
     const value = (expr: string) => `\${JSON.stringify(${expr} || "")}`;
     const body = `{"text":${value(TEXT)},"name":${value('event.sender.nickname')},"userId":${value('event.sender.userId')},"groupId":${value('event.groupId')}}`;
     return [{ type: 'call_api', config: { ...base, method: 'POST', body, responseKind: 'text' } }, ...keepOrSend(saved, d.save, names)];
   }
-  const { method, headers, body, path } = d.custom;
-  const inside = path.trim().split(/[.[\]]+/).filter(Boolean);
+  const { method, headers, body, path, more = [] } = d.custom;
+  /** 取返回内容里的一项；整个对象写成文字 */
+  const partOf = (at: string) => {
+    const part = `${saved}${at.trim().split(/[.[\]]+/).filter(Boolean).map((key) => `?.[${literal(key)}]`).join('')}`;
+    return `(typeof ${part} === "object" && ${part} ? JSON.stringify(${part}) : (${part} ?? ""))`;
+  };
+  const picks = Boolean(path.trim()) || more.length > 0;
   const isJson = /^\s*[{[]/.test(body);
   return [
     {
@@ -145,10 +152,11 @@ function fetchStep(d: Extract<NodeData, { kind: 'fetch' }>, saved: string, names
         method,
         headers: Object.fromEntries(headers.filter((h) => h.name.trim()).map((h) => [h.name.trim(), fillWith(h.value.trim(), names)])),
         ...(method !== 'GET' && body.trim() ? { body: fillWith(body, names, isJson ? inJson : undefined) } : {}),
-        responseKind: inside.length ? 'auto' : 'text',
+        responseKind: picks ? 'auto' : 'text',
       },
     },
-    ...(inside.length ? [{ type: 'set_variable', config: { name: saved, expression: `(${saved}${inside.map((key) => `?.[${literal(key)}]`).join('')} ?? "")` } } as Draft] : []),
+    ...more.map((x): Draft => ({ type: 'set_variable', config: { name: varOf(names, x.name), expression: `String(${partOf(x.path)})` } })),
+    ...(picks ? [{ type: 'set_variable', config: { name: saved, expression: partOf(path) } } as Draft] : []),
     ...keepOrSend(saved, d.save, names),
   ];
 }
@@ -321,7 +329,8 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
     const following = order[i + 1]?.id ?? (passes ? PASS : undefined);
     const { data } = node;
     if (data.kind === 'check') {
-      const { before, condition } = conditionOf(data, i, context, platform);
+      const pretend = options.pretend?.[node.id];
+      const { before, condition } = pretend === undefined ? conditionOf(data, i, context, platform) : { before: [], condition: String(pretend) };
       for (const step of before) items.push({ node: node.id, ...step });
       const [yes, no] = (['yes', 'no'] as const).map((out) => nextOf(graph.links, node.id, out) ?? (passes ? PASS : null));
       items.push({ node: node.id, type: 'conditional', config: { condition }, goto: no });

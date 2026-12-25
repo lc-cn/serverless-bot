@@ -141,8 +141,11 @@ export function useDescribe() {
         return t('checkText.media', { kinds: (d.media ?? []).map((x) => t(`media.${x}`)).join(t('or')) });
       case 'hours': {
         const { from, to, days } = d.hours ?? WORK_HOURS;
-        const workdays = days.length === 5 && !days.includes(0) && !days.includes(6);
-        const which = days.length === 7 ? t('everyDay') : workdays ? t('workdays') : [...days].sort().map((x) => s(`weekday.${x as 0}`)).join(t('comma'));
+        // 连着三天以上写成“周一到周六”，周日排在最后
+        const order = days.map((x) => x || 7).sort((a, b) => a - b);
+        const name = (x: number) => s(`weekday.${(x % 7) as 0}`);
+        const isRun = order.length > 2 && order.at(-1)! - order[0] === order.length - 1;
+        const which = days.length === 7 ? t('everyDay') : isRun ? t('dayRange', { from: name(order[0]), to: name(order.at(-1)!) }) : order.map(name).join(t('comma'));
         return t('checkText.hours', { days: which, from, to });
       }
       case 'people':

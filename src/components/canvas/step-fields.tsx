@@ -15,9 +15,10 @@ import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { Textarea } from '@/components/ui/textarea';
 import { canGiveReason, canPush, hasGroups } from '@/lib/bots/platform-abilities';
-import { checksFor, MEDIA, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
+import { checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
+import { cn } from '@/lib/shared/utils';
 import { EventPicker } from './event-picker';
 import { Choice, KeepOrSend, More, NameField, People, TagBar, useNames, Words } from './field-parts';
 import { newCheck, useJoinWords, WORK_HOURS } from './kinds';
@@ -65,7 +66,7 @@ function ModelField({ modelId, onChange }: { modelId: string; onChange: (id: str
 function CheckFields({ id, data }: { id: string; data: CheckData }) {
   const t = useTranslations('Canvas');
   const schedule = useTranslations('Dashboard.schedule');
-  const { bot, nodes, edit, swap } = useEditor();
+  const { bot, nodes, links, edit, swap } = useEditor();
   const names = useNames(id);
   const start = nodes.find((n) => n.data.kind === 'start')!.data as StartData;
   const by = data.by ?? 'words';
@@ -130,7 +131,12 @@ function CheckFields({ id, data }: { id: string; data: CheckData }) {
   };
   return (
     <>
-      <Choice id="step-by" label={t('byLabel')} value={by} options={checksFor(bot.platform, start.event).map((x) => ({ value: x, label: t(`by.${x}`) }))} onChange={(next) => set({ ...newCheck(next), ...(next === 'value' ? { value: { name: names[0] ?? '', op: 'filled', to: '' } } : {}) })} />
+      <Choice id="step-by" label={t('byLabel')} value={by} options={checksFor(bot.platform, start.event).map((x) => ({ value: x, label: t(`by.${x}`) }))} onChange={(next) => {
+        set({ ...newCheck(next), ...(next === 'value' ? { value: { name: names[0] ?? '', op: 'filled', to: '' } } : {}) });
+        // 看是不是管理员，多半是为了不删管理员的话、不禁言管理员
+        const yes = nodes.find((n) => n.id === nextOf(links, id, 'yes'))?.data.kind;
+        if (next === 'role' && (yes === 'recall' || yes === 'moderate') && !nextOf(links, id, 'no')) swap(id);
+      }} />
       <Fragment key={by}>{fields()}</Fragment>
       <Button type="button" variant="outline" size="sm" onClick={() => swap(id)}>
         <ArrowLeftRight aria-hidden /> {t('swap')}
@@ -179,7 +185,7 @@ function StartFields({ id, data }: { id: string; data: StartData }) {
     if (event === 'message') {
       return (
         <>
-          <Words label={t('startWordsLabel')} hint={t('startWordsHint')} value={data.words} match={data.match} onChange={set} />
+          <Words label={t(data.match === 'regex' ? 'startPatternLabel' : 'startWordsLabel')} hint={t('startWordsHint')} value={data.words} match={data.match} onChange={set} />
           {hasGroups(bot.platform) ? (
             <div className="space-y-2">
               <Label className="block">{rules('whereLabel')}</Label>
@@ -262,13 +268,13 @@ function FetchFields({ id, data, canSend }: { id: string; data: FetchData; canSe
       />
       {custom ? (
         <>
-          <Segmented label={t('methodLabel')} value={custom.method} onChange={(method) => change({ method })} options={(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((x) => ({ value: x, label: x }))} />
+          <Choice id="step-method" label={t('methodLabel')} value={custom.method} onChange={(method) => change({ method })} options={(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((x) => ({ value: x, label: x }))} />
           <div className="space-y-2">
             <p className="text-sm font-medium">{t('headersLabel')}</p>
             {custom.headers.map((h, i) => (
               <div key={i} className="flex items-center gap-2">
                 <Input className="min-w-0 flex-1" aria-label={t('headerName')} placeholder="Authorization" maxLength={100} value={h.name} onChange={(e) => change({ headers: custom.headers.with(i, { ...h, name: e.target.value }) })} />
-                <Input className="min-w-0 flex-[2]" data-tags aria-label={t('headerValue')} placeholder={t('headerValue')} maxLength={2000} value={h.value} onChange={(e) => change({ headers: custom.headers.with(i, { ...h, value: e.target.value }) })} />
+                <Input className={cn('min-w-0 flex-[2]', /auth|key|token|secret/i.test(h.name) && 'not-focus:[-webkit-text-security:disc]')} data-tags aria-label={t('headerValue')} placeholder={t('headerValue')} maxLength={2000} value={h.value} onChange={(e) => change({ headers: custom.headers.with(i, { ...h, value: e.target.value }) })} />
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={t('removeHeader')} onClick={() => change({ headers: custom.headers.toSpliced(i, 1) })}>
                   <X />
                 </Button>
@@ -295,6 +301,33 @@ function FetchFields({ id, data, canSend }: { id: string; data: FetchData; canSe
         </>
       ) : null}
       <KeepOrSend value={data.save} canSend={canSend} defaultName={t('defaultName.result')} onChange={(save) => set({ save })} />
+      {custom ? (
+        <div className="space-y-2">
+          {custom.more?.length ? <p className="text-sm font-medium">{t('moreFields')}</p> : null}
+          {(custom.more ?? []).map((x, i, all) => (
+            <div key={i} className="flex items-center gap-2">
+              <Input className="min-w-0 flex-[3]" aria-label={t('pathLabel')} placeholder="data.count" maxLength={200} value={x.path} onChange={(e) => change({ more: all.with(i, { ...x, path: e.target.value }) })} />
+              <Input className="min-w-0 flex-[2]" aria-label={t('nameLabel')} placeholder={t('nameLabel')} maxLength={20} value={x.name} onChange={(e) => change({ more: all.with(i, { ...x, name: e.target.value.replace(/[{}]/g, '') }) })} />
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('removeHeader')} onClick={() => change({ more: all.toSpliced(i, 1) })}>
+                <X />
+              </Button>
+            </div>
+          ))}
+          {(custom.more?.length ?? 0) < 8 ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => change({ more: [...(custom.more ?? []), { path: '', name: '' }] })}>
+              <Plus aria-hidden /> {t('addField')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <Choice
+        id="step-fail"
+        label={t('failLabel')}
+        value={data.goesOn ? 'goOn' : 'stop'}
+        options={(['stop', 'goOn'] as const).map((x) => ({ value: x, label: t(`fail.${x}`) }))}
+        hint={data.goesOn ? t('failHint') : undefined}
+        onChange={(x) => set({ goesOn: x === 'goOn' || undefined })}
+      />
     </>
   );
 }

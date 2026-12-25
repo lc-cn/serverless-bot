@@ -127,8 +127,10 @@ export async function tryCanvas(input: {
   /** 假装在哪个群 */
   group?: string;
   waiting?: TryWaiting;
+  /** 假装这几个判断是“是”或“否” */
+  pretend?: Record<string, boolean>;
 }): Promise<TryResult> {
-  const { graph, bot: config, text, name, waiting } = input;
+  const { graph, bot: config, text, name, waiting, pretend } = input;
   const { event: when, words, match, where, to } = startOf(graph).data;
   const base = { id: `try:${randomUUID()}`, platform: 'sandbox', botId: config.id, timestamp: Date.now(), raw: {} };
   // web 不对应任何会话：每次试都从头开始，也不写进聊天记录
@@ -174,7 +176,7 @@ export async function tryCanvas(input: {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const result: JobResult = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform, { quick: true, after }), bot, event, { traceId: base.id, variables });
+  const result: JobResult = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform, { quick: true, after, pretend }), bot, event, { traceId: base.id, variables });
   return {
     matched: true,
     path: pathOf(result.steps),

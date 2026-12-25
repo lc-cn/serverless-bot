@@ -6,6 +6,7 @@ import { Loader2, X } from 'lucide-react';
 import { FailureText } from '@/components/bot/failure-notice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Segmented } from '@/components/ui/segmented';
 import { SentExtras } from '@/components/bot/reply-extras-fields';
 import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { startOf, type Graph } from '@/lib/canvas/graph';
@@ -13,6 +14,10 @@ import type { TryResult } from '@/lib/canvas/run';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
+import { useDescribe } from './kinds';
+
+/** 这几种判断要真的聊天才知道 */
+const PRETEND: string[] = ['media', 'hours', 'people', 'place', 'role', 'tag'];
 
 type Line = { from: 'me' | 'bot' | 'note' | 'error'; text: string; image?: string; buttons?: ReplyButton[] };
 const LINE_CLASS: Record<Line['from'], string> = {
@@ -25,7 +30,7 @@ const LINE_CLASS: Record<Line['from'], string> = {
 /** 不用保存，直接看它走哪条路、回什么 */
 export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sample: string; setRun: (path: string[] | null) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
-  const { bot, problems } = useEditor();
+  const { bot, problems, connected } = useEditor();
   const start = startOf(graph);
   const { event, at } = start.data;
   const [text, setText] = useState(event === 'request' ? '' : sample);
@@ -35,6 +40,13 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   /** 从第一句话起走过的 */
   const trail = useRef<string[]>([]);
   const [busy, setBusy] = useState(false);
+  /** 时间、身份、标签这些在这里没有真的，由自己假装 */
+  const [pretend, setPretend] = useState<Record<string, boolean | undefined>>({});
+  const describe = useDescribe();
+  const asks = graph.nodes.flatMap(({ id, data: d }) => {
+    const by = d.kind === 'check' ? (d.by ?? 'words') : 'words';
+    return connected.has(id) && PRETEND.includes(by) ? [{ id, text: describe(d).text, real: by === 'hours' }] : [];
+  });
   const list = useRef<HTMLDivElement>(null);
   const name = t('sampleName');
   const group = t('sampleGroup');
@@ -54,7 +66,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     setText('');
     setRun(null);
     setBusy(true);
-    const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name, group, waiting }, t('tryFailed'));
+    const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name, group, waiting, pretend: Object.fromEntries(asks.flatMap((x) => (pretend[x.id] === undefined ? [] : [[x.id, pretend[x.id]]]))) }, t('tryFailed'));
     setBusy(false);
     if (!result) return;
     setWaiting(result.waiting);
@@ -125,6 +137,22 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
         ))}
         {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('running')} /> : null}
       </div>
+      {asks.length ? (
+        <fieldset className="max-h-32 shrink-0 space-y-1.5 overflow-y-auto">
+          <legend className="mb-1 text-xs text-muted-foreground">{t('pretend')}</legend>
+          {asks.map(({ id, text, real }) => (
+            <div key={id} className="flex items-center justify-between gap-2 text-[13px]">
+              <span className="min-w-0 break-words">{text}</span>
+              <Segmented
+                label={text}
+                value={pretend[id] === undefined ? (real ? 'real' : 'no') : pretend[id] ? 'yes' : 'no'}
+                onChange={(x) => setPretend((now) => ({ ...now, [id]: x === 'real' ? undefined : x === 'yes' }))}
+                options={(['real', 'yes', 'no'] as const).filter((x) => real || x !== 'real').map((x) => ({ value: x, label: x === 'real' ? t('now') : t(`outPlain.${x}`) }))}
+              />
+            </div>
+          ))}
+        </fieldset>
+      ) : null}
       <form onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void go(text.trim());

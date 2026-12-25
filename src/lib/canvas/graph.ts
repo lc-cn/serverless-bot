@@ -76,8 +76,12 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
         body: text(8000),
         /** 只要返回内容里的这一项，例如 data.status */
         path: text(200),
+        /** 同一次返回里再取几项，各自起名 */
+        more: z.array(z.object({ path: text(200), name: NameSchema })).max(8).optional(),
       })
       .optional(),
+    /** 访问失败时当作没有结果接着走；不写就停在这一步 */
+    goesOn: z.boolean().optional(),
     save: NameSchema.optional(),
   }),
   // 从对方的话里取出一段，起个名称后面用
@@ -273,7 +277,8 @@ export const namesOf = (nodes: Pick<CanvasNode, 'data'>[]): string[] => [
     nodes
       .flatMap(({ data: d }) => {
         if (d.kind === 'pick') return [d.name];
-        if (d.kind === 'fetch' || d.kind === 'ai') return [d.save ?? ''];
+        if (d.kind === 'fetch') return [d.save ?? '', ...(d.custom?.more ?? []).map((x) => x.name)];
+        if (d.kind === 'ai') return [d.save ?? ''];
         return d.kind === 'ask' ? d.items.map((x) => x.label) : [];
       })
       .map((x) => x.trim())
@@ -281,15 +286,36 @@ export const namesOf = (nodes: Pick<CanvasNode, 'data'>[]): string[] => [
   ),
 ];
 
+/** 不用前面记下就能写的 */
+const TAGS = ['名字', 'name', '原话', 'message', '群名', 'group', '日期', 'date', '时间', 'time'];
+const isTag = (tag: string, names: string[]) => TAGS.includes(tag.trim()) || names.includes(tag.trim());
+/** 写了却认不出来的 {名称}，会原样发出去 */
+export function strangeTags(d: NodeData, names: string[]): string[] {
+  const texts =
+    d.kind === 'reply' ? d.texts : d.kind === 'notify' ? [d.text] : d.kind === 'approve' ? [d.reason] : d.kind === 'fetch' ? [d.url, d.custom?.body ?? '', ...(d.custom?.headers ?? []).map((h) => h.value)] : [];
+  return [...new Set(texts.flatMap((x) => [...x.matchAll(/\{([^{}$"'\n:]{1,20})\}/g)].map((m) => m[1])))].filter((x) => x.trim() && !isTag(x, names));
+}
+/** 看着像 JSON 的，换掉 {名称} 以后要读得出来 */
+const isBody = (body: string, names: string[]) => {
+  if (!/^\s*[{[]/.test(body)) return true;
+  try {
+    JSON.parse(body.replaceAll(/\{([^{}$]{1,40})\}/g, (whole, tag: string) => (isTag(tag, names) ? '0' : whole)));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export type ProblemCode =
   | 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'ask' | 'private' | 'step' | 'unsupported'
-  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body';
+  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body' | 'json';
 export type Problem = { id: string; code: ProblemCode };
 
 export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
 
-/** 自己写的规则能不能用 */
+/** 自己写的规则能不能用；引擎不支持前后查找和引用前面的分组 */
 const isPattern = (pattern: string) => {
+  if (/\(\?<?[=!]|(?<!\\)(?:\\\\)*\\[1-9]/.test(pattern)) return false;
   try {
     return Boolean(new RegExp(pattern));
   } catch {
@@ -346,6 +372,8 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
     case 'fetch':
       if (!isWebUrl(d.url)) return 'url';
       if (d.custom?.headers.some((h) => !/^[\w!#$%&'*+.^`|~-]+$/.test(h.name.trim()))) return 'body';
+      if (d.custom && d.custom.method !== 'GET' && !isBody(d.custom.body, namesOf(graph.nodes))) return 'json';
+      if (d.custom?.more?.some((x) => !x.name.trim() || !x.path.trim())) return 'name';
       return repliesTo(platform, event) || d.save?.trim() || d.custom ? null : 'name';
     case 'pick':
       if (d.what === 'after' && !d.pattern.trim()) return 'words';

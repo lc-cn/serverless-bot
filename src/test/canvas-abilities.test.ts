@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checksFor, eventsFor, findProblems, kindsFor, type CanvasLink, type CheckData, type Graph, type NodeData, type StartData } from '@/lib/canvas/graph';
+import { checksFor, eventsFor, findProblems, kindsFor, strangeTags, type CanvasLink, type CheckData, type Graph, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { SYSTEM_ROLES } from '@/types/auth';
 
 /** 画布里的各种开头、判断和步骤 */
@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   user: { id: 'alice', permissions: [] as string[] },
   chats: [] as { messages: { role: string; content: string }[] }[],
   calls: [] as { url: string; method?: string; headers?: Record<string, string>; body?: string }[],
+  down: false,
   sent: [] as { target: object; text: string }[],
 }));
 
@@ -28,6 +29,7 @@ vi.mock('@/lib/net/safe-fetch', async (original) => ({
       return Response.json({ choices: [{ message: { role: 'assistant', content: 'AI 的回答' } }] });
     }
     state.calls.push({ url, method: init.method, headers: init.headers, body: init.body });
+    if (state.down) return new Response('坏了', { status: 500 });
     return Response.json({ data: { status: '已发货', count: '1,024' } });
   },
 }));
@@ -177,6 +179,17 @@ describe('判断', () => {
     }
   });
 
+  it('试一试能假装时间、身份和标签', async () => {
+    const { POST } = await import('@/app/api/bots/[bot_id]/canvases/try/route');
+    for (const by of ['tag', 'role', 'hours'] as const) {
+      const g = fork(start(), check(by, { tag: 'x', hours: { from: '09:00', to: '18:00', days: [1] } }));
+      for (const yes of [true, false]) {
+        const { body } = await read(await POST(request({ graph: g, text: '你好', name: '小李', pretend: { n1: yes } }), on('alice-telegram')));
+        expect(body.sent.map((x: { text: string }) => x.text)).toEqual([yes ? '是' : '否']);
+      }
+    }
+  });
+
   it('在哪里、是谁、是不是管理员', async () => {
     expect(await texts(fork(start(), check('place')))).toEqual(['否']);
     expect(await texts(fork(start({ where: 'group' }), check('place')))).toEqual(['是']);
@@ -225,6 +238,25 @@ describe('步骤', () => {
     expect(state.calls).toHaveLength(1);
     expect(state.calls[0]).toMatchObject({ url: 'https://shop.test/o?q=a%22%26b', method: 'POST', headers: { 'X-Key': 'k' } });
     expect(JSON.parse(state.calls[0].body!)).toEqual({ said: 'a"&b' });
+  });
+
+  it('一次返回里取几项；访问失败时可以接着走；写错的当场指出来', async () => {
+    const fetch = (custom: object, more: object = {}): NodeData => ({ kind: 'fetch', url: 'https://shop.test/a', save: '状态', custom: { method: 'GET', headers: [], body: '', path: 'data.status', ...custom }, ...more });
+    const g = (d: NodeData) => graph([start(), d, reply('{状态}|{数量}|{没有}')], 'n0 n1', 'n1 n2');
+    expect(await texts(g(fetch({ more: [{ path: 'data.count', name: '数量' }, { path: 'data.x.y', name: '没有' }] })))).toEqual(['已发货|1,024|']);
+    // 不写取哪一项时整个留着，对象写成文字
+    expect(await texts(g(fetch({ path: '', more: [{ path: 'data', name: '数量' }] })))).toEqual(['{"data":{"status":"已发货","count":"1,024"}}|{"status":"已发货","count":"1,024"}|{没有}']);
+    state.down = true;
+    expect(await texts(g(fetch({ more: [{ path: 'data.count', name: '数量' }, { path: 'x', name: '没有' }] }, { goesOn: true })))).toEqual(['||']);
+    expect((await run(g(fetch({ more: [{ path: 'data.count', name: '数量' }] })))).body).toMatchObject({ sent: [], error: expect.stringContaining('500') });
+    state.down = false;
+
+    const code = (custom: object) => findProblems(g(fetch(custom)), 'telegram').map((p) => p.code);
+    expect(code({ method: 'POST', body: '{"a": "{原话}", "n": {状态}, "o": {"b": 1}}' })).toEqual([]);
+    expect(code({ method: 'POST', body: '{"a": "{原话}"' })).toEqual(['json']);
+    expect(code({ more: [{ path: 'a', name: '' }] })).toEqual(['name']);
+    expect(findProblems(graph([start({ words: ['a(?!b)'], match: 'regex' }), reply('a')], 'n0 n1'), 'telegram')).toEqual([{ id: 'n0', code: 'pattern' }]);
+    expect(strangeTags(reply('{名字} {状态} {写错了}'), ['状态'])).toEqual(['写错了']);
   });
 
   it('AI 写的先记下来，不直接发出去', async () => {

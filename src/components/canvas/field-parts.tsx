@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Match } from '@/lib/bots/match-words';
-import { namesOf, reach, type Recipient } from '@/lib/canvas/graph';
+import { namesOf, reach, strangeTags, type Recipient } from '@/lib/canvas/graph';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
 import { NOBODY, useJoinWords, useTags } from './kinds';
@@ -99,7 +99,13 @@ export function People({ label, hint, value, onChange }: { label: string; hint: 
     setDraft(NOBODY);
   };
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2"
+      // 手动填了编号，没点“加上”就去做别的，也算加上
+      onBlur={(e) => {
+        if (draft.id.trim() && !e.currentTarget.contains(e.relatedTarget)) add(draft);
+      }}
+    >
       {value.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5" aria-label={label}>
           {value.map((p) => (
@@ -140,6 +146,8 @@ export function TagBar({ id }: { id: string }) {
   /** 点按钮前光标在哪一格 */
   const field = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
   const start = nodes.find((n) => n.data.kind === 'start')?.data;
+  const here = nodes.find((n) => n.id === id)?.data;
+  const strange = here ? strangeTags(here, names) : [];
   const event = start?.kind === 'start' ? start.event : 'message';
   const own = [
     ...(event === 'time' || event === 'added' ? [] : [tags.name]),
@@ -155,7 +163,10 @@ export function TagBar({ id }: { id: string }) {
     if (!to) return;
     to.focus();
     to.setRangeText(tag, to.selectionStart ?? to.value.length, to.selectionEnd ?? to.value.length, 'end');
+    const caret = to.selectionStart ?? to.value.length;
     to.dispatchEvent(new Event('input', { bubbles: true }));
+    // 重新渲染会把光标移到最后，放回刚写进去的地方
+    requestAnimationFrame(() => to.setSelectionRange(caret, caret));
   };
   return (
     <div ref={box} className="space-y-1.5">
@@ -175,6 +186,7 @@ export function TagBar({ id }: { id: string }) {
           </button>
         ))}
       </div>
+      {strange.length ? <p role="status" className="text-xs text-warning">{t('strangeTags', { tags: strange.map((x) => `{${x}}`).join(' ') })}</p> : null}
     </div>
   );
 }
