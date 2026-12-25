@@ -4,7 +4,7 @@ import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { entitiesOf, formatText, type TelegramEntity } from './format';
 import { splitText } from '@/lib/shared/split-text';
-import type { BotEvent } from '@/types';
+import type { BotEvent, MessageEvent } from '@/types';
 import {
   Message,
   SendResult,
@@ -35,6 +35,8 @@ const TYPING_EVERY_MS = 4_500;
 const TYPING_MAX_MS = 2 * 60_000;
 
 const MAX_CAPTION = 1024;
+/** 申请进群、被拉进群、被停用，Telegram 默认不全发，要写明 */
+const ALLOWED_UPDATES = ['message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member'];
 const usernames = new Map<string, string>();
 
 /** 这条消息在哪个话题里。普通的引用也带 message_thread_id，那个不能用来发消息 */
@@ -264,7 +266,12 @@ export class TelegramBot extends Bot {
     if (event.type === 'message' && event.subType === 'private') {
       return this.sendMessage({ type: 'private', userId: event.sender.userId, threadId, answering: true }, message);
     }
-    if (event.type === 'request' || !event.groupId) return super.reply(event, message);
+    if (event.type === 'request') {
+      // 申请进群的人还没和机器人说过话，处理申请之前可以用申请里带的地址找他
+      const { user_chat_id } = (event.raw ?? {}) as { user_chat_id?: number };
+      return this.sendMessage({ type: 'private', userId: String(user_chat_id ?? event.sender.userId), answering: true }, message);
+    }
+    if (!event.groupId) return super.reply(event, message);
     // 按钮是机器人自己发的，频道里是主人自己发的，都不引用
     const quotes = event.type === 'message' && raw && !raw.callback_query && raw.chat?.type !== 'channel' && !this.quoted.has(event);
     if (quotes) this.quoted.add(event);
@@ -340,20 +347,22 @@ export class TelegramBot extends Bot {
     await this.callApi('setWebhook', {
       url,
       secret_token: secret,
-      allowed_updates: ['message', 'channel_post', 'callback_query'],
+      allowed_updates: ALLOWED_UPDATES,
     });
   }
 
-  async getWebhook(): Promise<{ url: string; pending: number; lastError?: string; lastErrorAt?: number }> {
+  async getWebhook(): Promise<{ url: string; pending: number; complete: boolean; lastError?: string; lastErrorAt?: number }> {
     const info = await this.callApi<{
       url: string;
       pending_update_count?: number;
+      allowed_updates?: string[];
       last_error_message?: string;
       last_error_date?: number;
     }>('getWebhookInfo');
     return {
       url: info.url,
       pending: info.pending_update_count ?? 0,
+      complete: ALLOWED_UPDATES.every((x) => info.allowed_updates?.includes(x)),
       lastError: info.last_error_message,
       lastErrorAt: info.last_error_date ? info.last_error_date * 1000 : undefined,
     };
@@ -464,20 +473,36 @@ export class TelegramBot extends Bot {
     return true;
   }
 
-  async handleGroupRequest(
-    flag: string,
-    approve: boolean,
-    reason?: string
-  ): Promise<boolean> {
-    // Telegram 通过 Bot API 不能处理加群请求
-    return true;
+  /** flag 是“群编号:申请人编号”；Telegram 不能写拒绝的理由 */
+  async handleGroupRequest(flag: string, approve: boolean, _reason?: string): Promise<boolean> {
+    const [chat_id, user_id] = flag.split(':');
+    return this.succeeds(approve ? 'approveChatJoinRequest' : 'declineChatJoinRequest', { chat_id, user_id: Number(user_id) });
   }
 
   // ==================== 其他操作 ====================
 
-  async recallMessage(messageId: string): Promise<boolean> {
-    // 需要 chat_id，这里简化处理
-    return false;
+  async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
+    if (event?.type !== 'message' || !/^\d+$/.test(messageId)) return false;
+    return this.succeeds('deleteMessage', { chat_id: event.groupId ?? event.sender.userId, message_id: Number(messageId) });
+  }
+
+  /** 图片、语音、文件都原样带上，看得到是谁发的 */
+  async forward(target: SendTarget, event: MessageEvent): Promise<SendResult> {
+    if (!/^\d+$/.test(event.messageId)) return super.forward(target, event);
+    try {
+      const { message_id } = await this.callApi<{ message_id: number }>('forwardMessage', {
+        chat_id: target.type === 'group' ? target.groupId : target.userId,
+        from_chat_id: event.groupId ?? event.sender.userId,
+        message_id: Number(event.messageId),
+      });
+      return { success: true, messageId: String(message_id) };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private succeeds(method: string, params: Record<string, unknown>): Promise<boolean> {
+    return this.callApi<boolean>(method, params).then(Boolean, () => false);
   }
 
   async getLoginInfo(): Promise<{ userId: string; nickname: string }> {

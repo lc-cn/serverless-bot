@@ -180,12 +180,11 @@ export async function executeForwardMessage(
   const msgEvent = context.event as MessageEvent;
   const targetId = interpolate(config.targetId, context);
 
-  const sendResult = await context.bot.sendMessage(
+  const sendResult = await context.bot.forward(
     config.targetType === 'group'
       ? { type: 'group', groupId: targetId }
       : { type: 'private', userId: targetId },
-    // 引用的是这个聊天里的消息，发到别处没有意义
-    msgEvent.content.filter((seg) => seg.type !== 'reply' && !seg.data.quoted)
+    msgEvent
   );
 
   if (!sendResult.success) {

@@ -1,4 +1,4 @@
-import type { BotEvent, TriggerScope } from '@/types';
+import type { BotEvent, NoticeEvent, TriggerScope } from '@/types';
 import type { Bot } from '../bot';
 
 /**
@@ -51,6 +51,11 @@ export class TriggerScopeChecker {
     }
     if (ev.allowSubTypes?.length && !ev.allowSubTypes.includes(sub)) {
       return false;
+    }
+    if (ev.allowHappenings?.length && !(event.happening && ev.allowHappenings.includes(event.happening))) return false;
+    if (ev.allowKeys?.length) {
+      const key = String((event as NoticeEvent).extra?.event_key ?? '').toLowerCase();
+      if (!ev.allowKeys.some((k) => k.toLowerCase() === key)) return false;
     }
     return true;
   }

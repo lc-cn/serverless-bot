@@ -1,7 +1,7 @@
 import type { Bot } from '@/core/bot';
 import { getChatStore } from '@/lib/persistence';
 import type { PeerType } from '@/lib/persistence/chat-store';
-import type { BotEvent, Message, SendResult, SendTarget } from '@/types';
+import type { BotEvent, Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { withoutMarks } from '@/lib/shared/plain-marks';
 import { OWNER_MESSAGE } from './owner-message';
@@ -71,6 +71,14 @@ export function withHistory(bot: Bot): Bot {
           const result = await target.sendMessage(to, message);
           const peer = peerOfTarget(to);
           if (result.success && peer) await recordBotMessage(target, peer, message);
+          return result;
+        };
+      }
+      if (prop === 'forward') {
+        return async (to: SendTarget, from: MessageEvent): Promise<SendResult> => {
+          const result = await target.forward(to, from);
+          const peer = peerOfTarget(to);
+          if (result.success && peer) await recordBotMessage(target, peer, from.content);
           return result;
         };
       }
