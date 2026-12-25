@@ -58,9 +58,9 @@ export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promi
   if (kept) {
     // 长回复发到一半才失败：前面的对方已经收到，只存剩下的
     const { sent, unsent } = result.partial ?? { sent: '', unsent: text };
-    if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], true);
+    if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], 'owner');
     await keepReply(bot, peer, unsent);
-  } else await recordBotMessage(bot, peer, content, true);
+  } else await recordBotMessage(bot, peer, content, 'owner');
   await clearWaiting(bot.id, peer);
   return { success: true, messageId: result.messageId, kept, pausedUntil: await holdAutoReply(bot.id, peer) };
 }

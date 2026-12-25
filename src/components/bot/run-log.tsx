@@ -22,7 +22,7 @@ const outcomeOf = ({ runs, handledBy }: RunLogEntry): Outcome => {
   if (runs.some((r) => r.error)) return 'failed';
   if (handledBy === 'limited') return 'unanswered';
   if (handledBy === 'off' || handledBy === 'paused') return 'manual';
-  return runs.length > 0 || handledBy === 'welcome' || handledBy === 'passed' ? 'replied' : 'unanswered';
+  return runs.length > 0 || handledBy === 'welcome' || handledBy === 'passed' || handledBy === 'optout' ? 'replied' : 'unanswered';
 };
 const LOOK = {
   replied: { icon: CircleCheck, className: 'text-success' },
@@ -97,7 +97,7 @@ export function RunLog({
           {list?.map((entry) => {
             const outcome = outcomeOf(entry);
             const { icon: Icon, className } = LOOK[outcome];
-            const by = entry.handledBy === 'welcome' ? t('welcomeName') : entry.runs.map((run) => run.name).find(Boolean);
+            const by = entry.handledBy === 'welcome' ? t('welcomeName') : entry.handledBy === 'optout' ? t('optOutName') : entry.runs.map((run) => run.name).find(Boolean);
             const { peer } = entry;
             const said = (
               <>

@@ -1,4 +1,5 @@
 import { flowProcessor } from '@/core';
+import { handleOptOut } from '@/lib/broadcast/opt-out';
 import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
 import { allowBotAction } from '@/lib/security/rate-limit';
@@ -240,11 +241,15 @@ export async function runWebhookFlowPipeline(params: {
   let answered = false;
   /** 群里的闲聊，不是对机器人说的 */
   let chatter = false;
-  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | undefined;
+  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout' | undefined;
   try {
     // 主人引用提醒回话，转给对方；暂停时也可以
     if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent))) {
       handledBy = 'passed';
+      answered = true;
+    } else if (event.type === 'message' && platform !== 'sandbox' && !onlyFlowIds && (await handleOptOut(bot, event as MessageEvent))) {
+      // 暂停或由主人接手时也要能退订
+      handledBy = 'optout';
       answered = true;
     } else if (settings.paused && platform !== 'sandbox') {
       // “试一试”不受暂停影响
