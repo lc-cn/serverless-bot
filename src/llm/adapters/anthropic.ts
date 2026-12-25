@@ -60,6 +60,7 @@ function buildAuthHeaders(apiKey: string, http?: LlmVendorHttpOptions): Record<s
 
 type AnthropicBlock =
   | { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool_result'; tool_use_id: string; content: string };
 
@@ -142,7 +143,15 @@ function convertMessages(
     const text = m.content ?? '';
     // 这个接口不接受空消息
     if (!text.trim()) continue;
-    const prev = out[out.length - 1];
+    let prev = out[out.length - 1];
+    if (m.role === 'user' && m.images?.length) {
+      const images = m.images.map((i): AnthropicBlock => ({
+        type: 'image',
+        source: { type: 'base64', media_type: i.mediaType, data: i.data },
+      }));
+      if (prev?.role !== 'user') out.push((prev = { role: 'user', content: images }));
+      else prev.content = [...(typeof prev.content === 'string' ? [{ type: 'text' as const, text: prev.content }] : prev.content), ...images];
+    }
     // Anthropic 要求 user/assistant 交替；同角色连续时合并
     if (prev && prev.role === m.role) {
       if (typeof prev.content === 'string') {

@@ -56,6 +56,15 @@ export class OpenAiCompatibleAdapter implements LlmVendorAdapter {
         if (m.role === 'assistant' && 'tool_calls' in m && m.tool_calls != null) {
           return { role: m.role, content: m.content, tool_calls: m.tool_calls };
         }
+        if (m.role === 'user' && m.images?.length) {
+          return {
+            role: m.role,
+            content: [
+              ...m.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mediaType};base64,${i.data}` } })),
+              { type: 'text', text: m.content },
+            ],
+          };
+        }
         return { role: m.role, content: m.content };
       }),
     };

@@ -1,7 +1,14 @@
 import type { LlmVendorHttpOptions } from './vendor-http-options';
 
+export interface LlmImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+  /** base64 */
+  data: string;
+}
+
 export type ChatMessage =
-  | { role: 'system' | 'user' | 'assistant'; content: string }
+  | { role: 'system' | 'assistant'; content: string }
+  | { role: 'user'; content: string; images?: LlmImage[] }
   | { role: 'assistant'; content: string | null; tool_calls?: unknown }
   | { role: 'tool'; tool_call_id: string; content: string; name?: string };
 
