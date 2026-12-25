@@ -78,7 +78,15 @@ export class TelegramBot extends Bot {
 
   async openImage(data: Record<string, unknown>, signal: AbortSignal): Promise<Response | null> {
     const fileId = data.preview ?? data.file;
-    if (!fileId) return null;
+    return fileId ? this.openFile(fileId, signal) : null;
+  }
+
+  async openAvatar(peerId: string, signal: AbortSignal): Promise<Response | null> {
+    const chat = await this.callApi<{ photo?: { small_file_id: string } }>('getChat', { chat_id: peerId });
+    return chat.photo ? this.openFile(chat.photo.small_file_id, signal) : null;
+  }
+
+  private async openFile(fileId: unknown, signal: AbortSignal): Promise<Response> {
     const { file_path } = await this.callApi<{ file_path?: string }>('getFile', { file_id: fileId });
     if (!file_path) throw new Error('Telegram 没有返回图片位置');
     // 地址里有机器人的密钥，不能写进错误或日志

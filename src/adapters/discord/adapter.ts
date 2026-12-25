@@ -139,18 +139,26 @@ export class DiscordAdapter extends Adapter {
       platform: 'discord',
       botId,
       timestamp: new Date().getTime(),
-      sender: {
-        userId: interaction.member?.user.id || interaction.user?.id || '',
-        nickname: interaction.member?.user.username || interaction.user?.username || '',
-        role: 'normal' as UserRole,
-      },
+      sender: this.senderOf(interaction),
       content: [{ type: 'text', data: { text: rawContent } }],
       rawContent,
       // 发消息用的是频道编号，不是服务器编号
       groupId: isGroup ? interaction.channel_id : undefined,
+      groupName: (isGroup && interaction.channel?.name) || undefined,
       guildId: interaction.guild_id,
       messageId: interaction.id,
       raw: interaction,
+    };
+  }
+
+  private senderOf(interaction: any): MessageEvent['sender'] {
+    const user = interaction.member?.user ?? interaction.user;
+    return {
+      userId: user?.id || '',
+      nickname: user?.username || '',
+      fullName: user?.global_name || undefined,
+      avatar: user?.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
+      role: 'normal' as UserRole,
     };
   }
 
@@ -170,15 +178,12 @@ export class DiscordAdapter extends Adapter {
       platform: 'discord',
       botId,
       timestamp: new Date().getTime(),
-      sender: {
-        userId: interaction.member?.user.id || interaction.user?.id || '',
-        nickname: interaction.member?.user.username || interaction.user?.username || '',
-        role: 'normal' as UserRole,
-      },
+      sender: this.senderOf(interaction),
       content: [{ type: 'text', data: { text: rawContent } }],
       rawContent,
       // 发消息用的是频道编号，不是服务器编号
       groupId: isGroup ? interaction.channel_id : undefined,
+      groupName: (isGroup && interaction.channel?.name) || undefined,
       guildId: interaction.guild_id,
       messageId: interaction.id,
       raw: interaction,
@@ -195,15 +200,12 @@ export class DiscordAdapter extends Adapter {
       platform: 'discord',
       botId,
       timestamp: new Date().getTime(),
-      sender: {
-        userId: interaction.member?.user.id || interaction.user?.id || '',
-        nickname: interaction.member?.user.username || interaction.user?.username || '',
-        role: 'normal' as UserRole,
-      },
+      sender: this.senderOf(interaction),
       content: [{ type: 'text', data: { text: interaction.data?.custom_id || '' } }],
       rawContent: interaction.data?.custom_id || '',
       // 发消息用的是频道编号，不是服务器编号
       groupId: isGroup ? interaction.channel_id : undefined,
+      groupName: (isGroup && interaction.channel?.name) || undefined,
       guildId: interaction.guild_id,
       messageId: interaction.id,
       raw: interaction,

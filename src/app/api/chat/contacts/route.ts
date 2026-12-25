@@ -4,6 +4,7 @@ import { getBot } from '@/lib/persistence';
 import { storage } from '@/lib/persistence';
 import { type NoticeEvent } from '@/types';
 import { getChatStore, type ContactRecord } from '@/lib/persistence';
+import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
@@ -23,6 +24,10 @@ export async function GET(req: NextRequest) {
     if (gate.error) return gate.error;
 
     const store = getChatStore();
+    const named = async (contacts: ContactRecord[]) => {
+      const looks = await lookOfPeers({ id: botId, platform }, contacts.map((c) => ({ type: 'contact', id: c.id })));
+      return contacts.map((c) => ({ ...c, name: looks.get(keyOfPeer({ type: 'contact', id: c.id }))!.name }));
+    };
 
     // 优先调用适配器获取实时联系人（如果提供 group_id 则取群成员）
     try {
@@ -42,7 +47,7 @@ export async function GET(req: NextRequest) {
           for (const c of contacts) {
             await store.upsertContact({ platform, botId, contact: c, groupId });
           }
-          return NextResponse.json({ contacts });
+          return NextResponse.json({ contacts: await named(contacts) });
         }
       }
     } catch (err) {
@@ -52,7 +57,7 @@ export async function GET(req: NextRequest) {
     // 回退到存储（PG 优先，KV 兜底）
     const contacts = await store.listContacts({ platform, botId, groupId: groupId || undefined });
 
-    return NextResponse.json({ contacts });
+    return NextResponse.json({ contacts: await named(contacts) });
   } catch (error) {
     console.error('Failed to get contacts', error);
     return NextResponse.json({ error: 'Failed to get contacts' }, { status: 500 });

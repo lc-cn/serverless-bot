@@ -18,8 +18,10 @@ export interface ChatMessage {
 
 export interface ContactRecord {
   id: string;
+  /** 平台没给名字时和 id 一样，不会盖掉以前存下的名字 */
   name: string;
   role?: string;
+  avatar?: string;
 }
 
 export interface GroupRecord {
@@ -98,7 +100,9 @@ class KvChatStore implements ChatStore {
     const key = kvContactsKey(platform, botId, groupId);
     const kv = this.kv();
     const list = (await kv.get<ContactRecord[]>(key)) || [];
-    const next = list.filter((c) => c.id !== contact.id).concat(contact);
+    const before = list.find((c) => c.id === contact.id);
+    const known = before && contact.name === contact.id ? { ...contact, name: before.name } : contact;
+    const next = list.filter((c) => c.id !== contact.id).concat({ ...known, avatar: contact.avatar ?? before?.avatar });
     await kv.set(key, next, { ex: 60 * 30 });
   }
 
@@ -228,18 +232,20 @@ class SqlChatStore implements ChatStore {
     const now = new Date().toISOString();
     if (getSqlDialect() === 'mysql') {
       await db.execute(
-        `INSERT INTO contacts (peer_id, platform, bot_id, name, role, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), updated_at = VALUES(updated_at)`,
-        [contact.id, platform, botId, contact.name, contact.role || null, now]
+        `INSERT INTO contacts (peer_id, platform, bot_id, name, avatar, role, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE name = IF(VALUES(name) = peer_id, COALESCE(name, peer_id), VALUES(name)),
+           avatar = COALESCE(VALUES(avatar), avatar), role = VALUES(role), updated_at = VALUES(updated_at)`,
+        [contact.id, platform, botId, contact.name, contact.avatar ?? null, contact.role || null, now]
       );
     } else {
       await db.execute(
-        `INSERT INTO contacts (peer_id, platform, bot_id, name, role, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO contacts (peer_id, platform, bot_id, name, avatar, role, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(peer_id, platform, bot_id)
-         DO UPDATE SET name = excluded.name, role = excluded.role, updated_at = excluded.updated_at`,
-        [contact.id, platform, botId, contact.name, contact.role || null, now]
+         DO UPDATE SET name = CASE WHEN excluded.name = contacts.peer_id THEN COALESCE(contacts.name, contacts.peer_id) ELSE excluded.name END,
+           avatar = COALESCE(excluded.avatar, contacts.avatar), role = excluded.role, updated_at = excluded.updated_at`,
+        [contact.id, platform, botId, contact.name, contact.avatar ?? null, contact.role || null, now]
       );
     }
   }
@@ -268,7 +274,7 @@ class SqlChatStore implements ChatStore {
       await db.execute(
         `INSERT INTO \`groups\` (group_id, platform, bot_id, name, updated_at)
          VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE name = VALUES(name), updated_at = VALUES(updated_at)`,
+         ON DUPLICATE KEY UPDATE name = IF(VALUES(name) = group_id, name, VALUES(name)), updated_at = VALUES(updated_at)`,
         [group.id, platform, botId, group.name, now]
       );
     } else {
@@ -276,7 +282,7 @@ class SqlChatStore implements ChatStore {
         `INSERT INTO groups (group_id, platform, bot_id, name, updated_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(group_id, platform, bot_id)
-         DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
+         DO UPDATE SET name = CASE WHEN excluded.name = groups.group_id THEN groups.name ELSE excluded.name END, updated_at = excluded.updated_at`,
         [group.id, platform, botId, group.name, now]
       );
     }

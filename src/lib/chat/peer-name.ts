@@ -1,0 +1,59 @@
+import { db } from '@/lib/data-layer';
+import { apiMessage } from '@/lib/i18n/api-message';
+import type { PeerType } from '@/lib/persistence/chat-store';
+
+export type Peer = { type: PeerType; id: string };
+export type PeerLook = {
+  /** 页面上显示的名字。只给主人看，不放进发给对方的话里 */
+  name: string;
+  /** 平台没给名字，name 是“微信用户 · 末四位”这样的 */
+  unnamed: boolean;
+  /** 平台给的头像地址；页面不直接用，经 /api/chat/avatar 取 */
+  avatar: string | null;
+};
+
+const NAMED = ['telegram', 'discord', 'qq', 'wechat_mp'];
+const MAX_IDS = 200;
+export const keyOfPeer = (peer: Peer) => `${peer.type}:${peer.id}`;
+
+type Row = { id: string; name: string | null; avatar: string | null };
+
+/** 取会话里的人和群怎么显示：平台给的名字，没有时用“微信用户 · 末四位” */
+export async function lookOfPeers(bot: { id: string; platform: string }, peers: Peer[]): Promise<Map<string, PeerLook>> {
+  const saved = new Map<string, Row>();
+  const load = async (type: PeerType, table: string, column: string) => {
+    const ids = [...new Set(peers.filter((p) => p.type === type).map((p) => p.id))];
+    for (let i = 0; i < ids.length; i += MAX_IDS) {
+      const some = ids.slice(i, i + MAX_IDS);
+      const rows = await db.query<Row>(
+        `SELECT ${column} AS id, name, avatar FROM ${table} WHERE platform = ? AND bot_id = ? AND ${column} IN (${some.map(() => '?').join(', ')})`,
+        [bot.platform, bot.id, ...some],
+      );
+      for (const row of rows) saved.set(keyOfPeer({ type, id: row.id }), row);
+    }
+  };
+  await Promise.all([load('contact', 'contacts', 'peer_id'), load('group', '`groups`', 'group_id')]).catch((e) =>
+    console.warn('[Chat] load names failed', e),
+  );
+  const platform = NAMED.includes(bot.platform) ? bot.platform : 'other';
+  const looks = new Map<string, PeerLook>();
+  for (const peer of peers) {
+    const row = saved.get(keyOfPeer(peer));
+    const name = row?.name && row.name !== peer.id ? row.name : null;
+    looks.set(keyOfPeer(peer), {
+      name: name ?? (await apiMessage(`unnamed.${peer.type}.${platform}`, { tail: peer.id.slice(-4) })),
+      unnamed: !name,
+      avatar: row?.avatar || null,
+    });
+  }
+  return looks;
+}
+
+/** 页面取头像用的地址；知道没有头像时返回 null。Telegram 的消息里不带头像，要问了才知道 */
+export function avatarUrl(bot: { id: string; platform: string }, peer: Peer, saved: string | null): string | null {
+  if (!saved && bot.platform !== 'telegram') return null;
+  const query = new URLSearchParams({ bot_id: bot.id, peer_type: peer.type, peer_id: peer.id });
+  // 换了头像就换地址，不用旧的缓存
+  if (saved) query.set('v', saved.slice(-24));
+  return `/api/chat/avatar?${query}`;
+}

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { ArrowLeft, Check, Hand, Loader2, Search, SendHorizontal, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Hand, Loader2, Search, SendHorizontal, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -16,13 +16,14 @@ import { errorText } from '@/lib/http/api-wire-error';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
+import { PeerAvatar } from './peer-avatar';
 import { usePoll } from './use-poll';
 
 /** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
 const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
-type Peer = Pick<ChatThread, 'type' | 'id' | 'name'>;
+type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'avatar'>;
 type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
@@ -37,14 +38,6 @@ function useDay() {
       ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
       : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' }).format(at);
   };
-}
-
-function PeerAvatar({ peer }: { peer: Peer }) {
-  return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground" aria-hidden>
-      {peer.type === 'group' ? <Users className="size-4" /> : Array.from(peer.name.trim())[0]?.toUpperCase()}
-    </span>
-  );
 }
 
 function Conversation({
@@ -185,12 +178,31 @@ function Conversation({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 short:flex short:items-center short:border-b short:border-border short:pr-3">
-      <div className="flex min-h-14 min-w-0 items-center gap-3 border-b border-border px-4 py-2 short:min-h-11 short:flex-1 short:border-b-0 short:py-0.5">
-        <Button type="button" variant="ghost" size="icon" className="-ml-2 pad:hidden" aria-label={t('backToList')} onClick={onBack}>
+      <div className="flex min-h-14 min-w-0 items-center gap-3 border-b border-border px-4 py-2 max-pad:gap-2 max-pad:px-3 short:min-h-11 short:flex-1 short:border-b-0 short:py-0.5">
+        <Button type="button" variant="ghost" size="icon" className="-ml-2 -mr-1 pad:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
+        <PeerAvatar peer={peer} className="size-9 short:size-7" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{peer.name}</p>
+          <p className="flex items-center gap-0.5">
+            <span className="truncate text-sm font-semibold">{peer.name}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="-my-2 size-8 shrink-0 text-muted-foreground max-pad:-mr-2"
+              title={t(peer.type === 'group' ? 'copyGroupId' : 'copyId', { id: peer.id })}
+              aria-label={t(peer.type === 'group' ? 'copyGroupId' : 'copyId', { id: peer.id })}
+              onClick={() =>
+                void navigator.clipboard.writeText(peer.id).then(
+                  () => toast.success(t('idCopied'), { description: peer.id }),
+                  () => toast.info(peer.id),
+                )
+              }
+            >
+              <Copy className="size-3.5" aria-hidden />
+            </Button>
+          </p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {mine || botPaused ? <Hand className="size-3.5 shrink-0 text-warning" aria-hidden /> : <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />}
             {botPaused
@@ -335,7 +347,7 @@ export function ChatPanel({
   }, [load]);
   usePoll(load, POLL_MS);
 
-  // 从记录点进来的会话可能已经不在列表里，用编号当名字
+  // 从记录点进来的会话可能已经不在列表里
   const opened = selected ?? first;
   const waiting = threads?.filter((x) => x.waiting).length ?? 0;
   const words = search.trim().toLowerCase();
@@ -362,8 +374,9 @@ export function ChatPanel({
     if (thread) return thread;
     const at = opened.indexOf(':');
     const type = opened.slice(0, at);
-    return type === 'group' || type === 'contact' ? { type, id: opened.slice(at + 1), name: opened.slice(at + 1) } : null;
-  }, [opened, thread]);
+    const id = opened.slice(at + 1);
+    return type === 'group' || type === 'contact' ? { type, id, name: t(type === 'group' ? 'someGroup' : 'someone', { tail: id.slice(-4) }), unnamed: true, avatar: null } : null;
+  }, [opened, thread, t]);
 
   if (error && !threads) return <ErrorAlert error={error} onRetry={() => void load()} />;
   if (threads?.length === 0 && !peer) {

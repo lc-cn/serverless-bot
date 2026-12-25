@@ -89,6 +89,22 @@
       "failed": "没有注销成功，请重试",
       "passwordTooShort": "新密码至少 8 位",
       "noPassword": "这个账号没有密码，用关联的方式登录就好"
+    },
+    "unnamed": {
+      "contact": {
+        "wechat_mp": "微信用户 · {tail}",
+        "qq": "QQ 用户 · {tail}",
+        "telegram": "Telegram 用户 · {tail}",
+        "discord": "Discord 用户 · {tail}",
+        "other": "用户 · {tail}"
+      },
+      "group": {
+        "wechat_mp": "群 · {tail}",
+        "qq": "QQ 群 · {tail}",
+        "telegram": "Telegram 群 · {tail}",
+        "discord": "Discord 频道 · {tail}",
+        "other": "群 · {tail}"
+      }
     }
   },
   "Common": {
@@ -2489,7 +2505,12 @@
     "handledResumed": "已处理，机器人会接着回",
     "mineSaid": "我：{text}",
     "botSaid": "机器人：{text}",
-    "handledAndResume": "不用回了，交还给机器人"
+    "handledAndResume": "不用回了，交还给机器人",
+    "copyId": "复制用户编号：{id}",
+    "copyGroupId": "复制群编号：{id}",
+    "idCopied": "已复制编号",
+    "someone": "用户 · {tail}",
+    "someGroup": "群 · {tail}"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

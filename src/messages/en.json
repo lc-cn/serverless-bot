@@ -89,6 +89,22 @@
       "failed": "Couldn’t delete the account. Try again.",
       "passwordTooShort": "Use at least 8 characters for the new password",
       "noPassword": "This account has no password. Sign in with a linked account"
+    },
+    "unnamed": {
+      "contact": {
+        "wechat_mp": "WeChat user · {tail}",
+        "qq": "QQ user · {tail}",
+        "telegram": "Telegram user · {tail}",
+        "discord": "Discord user · {tail}",
+        "other": "User · {tail}"
+      },
+      "group": {
+        "wechat_mp": "Group · {tail}",
+        "qq": "QQ group · {tail}",
+        "telegram": "Telegram group · {tail}",
+        "discord": "Discord channel · {tail}",
+        "other": "Group · {tail}"
+      }
     }
   },
   "Common": {
@@ -2489,7 +2505,12 @@
     "handledResumed": "Done. The bot will answer from now on",
     "mineSaid": "Me: {text}",
     "botSaid": "Bot: {text}",
-    "handledAndResume": "No reply needed, hand back"
+    "handledAndResume": "No reply needed, hand back",
+    "copyId": "Copy user ID: {id}",
+    "copyGroupId": "Copy group ID: {id}",
+    "idCopied": "ID copied",
+    "someone": "User · {tail}",
+    "someGroup": "Group · {tail}"
   },
   "NotFoundPage": {
     "title": "Page not found",
