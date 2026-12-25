@@ -92,7 +92,7 @@ export function QQSettingsClient({ bots }: Props) {
           <p>{t('limitDm')}</p>
           <p>{t('limitGroup')}</p>
           <p>{t('limitGuild')}</p>
-          <p className="text-xs">{t('limitDeprecated')}</p>
+          <p className="text-xs">{t('limitSpeed')}</p>
         </div>
       </div>
 

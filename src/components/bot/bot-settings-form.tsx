@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Archive, BellRing, Download, Gauge, Loader2, KeyRound, MessageSquareQuote, UserCheck, UserRound, type LucideIcon } from 'lucide-react';
+import { Archive, BellRing, Download, Gauge, Loader2, KeyRound, MessageSquareQuote, UserCheck, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { usePlatformText } from './platform-text';
 import { ReplyExtrasFields } from './reply-extras-fields';
+import { SettingsGroup } from './settings-group';
 import type { BotFlow } from './special-cases';
 import { useRefresh } from './use-refresh';
 
@@ -38,23 +39,6 @@ const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
 
 type Access = { name: string; config: Record<string, unknown> };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-function Group({ icon: Icon, title, hint, children }: { icon: LucideIcon; title: string; hint?: string; children: ReactNode }) {
-  return (
-    <Card className="gap-5 p-5">
-      <div className="flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-brand" aria-hidden>
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">{title}</h2>
-          {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
-        </div>
-      </div>
-      {children}
-    </Card>
-  );
-}
 
 /** 机器人的设置和接入信息，改完一起保存 */
 export function BotSettingsForm({
@@ -230,15 +214,15 @@ export function BotSettingsForm({
   return (
     <form onSubmit={submit} className="space-y-6">
       {canEdit && !bot.ownerId ? (
-        <Group icon={UserCheck} title={a('unownedTitle')} hint={a('unownedHint')}>
+        <SettingsGroup icon={UserCheck} title={a('unownedTitle')} hint={a('unownedHint')}>
           <Button type="button" variant="outline" className="w-fit" onClick={() => void claim()} disabled={busy}>
             {a('claim')}
           </Button>
-        </Group>
+        </SettingsGroup>
       ) : null}
       <fieldset disabled={!canEdit || busy} className="grid items-start gap-6 xl:grid-cols-2 min-[140rem]:grid-cols-3">
         <div className="grid min-w-0 gap-6 min-[140rem]:contents">
-          <Group icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
+          <SettingsGroup icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
             {canGreet(bot.platform) ? (
               <div className="space-y-2">
                 {area('welcome', 2000)}
@@ -248,8 +232,8 @@ export function BotSettingsForm({
             {area('failureReply', 500)}
             {/* 其他平台只会推送 @ 机器人的群消息 */}
             {hearsWholeGroup(bot.platform) ? toggle('groupMentionOnly') : null}
-          </Group>
-          <Group icon={Gauge} title={t('group.limits')} hint={t('group.limitsHint')}>
+          </SettingsGroup>
+          <SettingsGroup icon={Gauge} title={t('group.limits')} hint={t('group.limitsHint')}>
             <div className="space-y-2">
               <Label htmlFor="set-aiDailyLimit">{t('aiDailyLimit.label')}</Label>
               <Input
@@ -271,9 +255,9 @@ export function BotSettingsForm({
               <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint')}</p>
             </div>
             {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
-          </Group>
+          </SettingsGroup>
           {business ? (
-            <Group icon={UserRound} title={t('business.title')} hint={t('business.hint')}>
+            <SettingsGroup icon={UserRound} title={t('business.title')} hint={t('business.hint')}>
               {business.accounts.some((x) => x.allowed && x.connected) ? null : (
                 <ol className="list-decimal space-y-2 pl-5 text-sm">
                   {business.canConnect ? null : <li>{t('business.step1')}</li>}
@@ -299,12 +283,12 @@ export function BotSettingsForm({
                 </ul>
               ) : null}
               <p className="text-xs text-muted-foreground">{t('business.note')}</p>
-            </Group>
+            </SettingsGroup>
           ) : null}
         </div>
         <div className="grid min-w-0 gap-6 min-[140rem]:contents">
           {canEdit ? (
-            <Group icon={KeyRound} title={a('configTitle')}>
+            <SettingsGroup icon={KeyRound} title={a('configTitle')}>
               {bot.configUnreadable ? (
                 <Alert variant="destructive">
                   <AlertDescription>{a('configUnreadable')}</AlertDescription>
@@ -343,10 +327,10 @@ export function BotSettingsForm({
                   </div>
                 );
               })}
-            </Group>
+            </SettingsGroup>
           ) : null}
           {canEdit ? (
-            <Group icon={Archive} title={t('group.records')}>
+            <SettingsGroup icon={Archive} title={t('group.records')}>
               <div className="space-y-2">
                 <Label htmlFor="set-keepDays">{t('keepDays.label')}</Label>
                 <Select value={String(settings.keepDays)} onValueChange={(x) => set({ keepDays: Number(x) as BotSettings['keepDays'] })}>
@@ -370,13 +354,13 @@ export function BotSettingsForm({
                 </Button>
                 <p className="text-xs text-muted-foreground">{t('records.exportHint')}</p>
               </div>
-            </Group>
+            </SettingsGroup>
           ) : null}
           {/* 管理员没配置发信邮箱时用不了，不显示 */}
           {mailReady ? (
-            <Group icon={BellRing} title={t('group.alerts')}>
+            <SettingsGroup icon={BellRing} title={t('group.alerts')}>
               {toggle('alertEmail')}
-            </Group>
+            </SettingsGroup>
           ) : null}
         </div>
       </fieldset>

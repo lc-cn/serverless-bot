@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess, type BotAccessLevel } from '@/lib/auth/permissions';
 import { allowAccount } from '@/adapters/telegram/personal-accounts';
 import { writeAuditLog } from '@/lib/audit';
+import { connectDiscord, discordConnection } from '@/lib/bots/discord-connect';
 import { connectTelegram, telegramConnection } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { allowBotAction } from '@/lib/security/rate-limit';
+import type { BotConfig } from '@/types';
 
 interface RouteParams {
   params: Promise<{ platform: string; bot_id: string }>;
@@ -15,7 +17,7 @@ async function gate({ params }: RouteParams, level: BotAccessLevel) {
   const { error, bot, session } = await apiRequireBotAccess(botId, level);
   if (error) return { error, bot: null, session: null };
   // 其他平台没有查询接口，只能在平台后台填写地址
-  if (bot!.platform !== 'telegram') {
+  if (!['telegram', 'discord'].includes(bot!.platform)) {
     return { error: NextResponse.json({ connection: null }), bot: null, session: null };
   }
   if (!(await allowBotAction(bot!.ownerId || 'global'))) {
@@ -24,11 +26,13 @@ async function gate({ params }: RouteParams, level: BotAccessLevel) {
   return { error: null, bot: bot!, session: session! };
 }
 
-/** 查询 Telegram 是否在往本站发消息 */
+const stateOf = (bot: BotConfig) => (bot.platform === 'discord' ? discordConnection(bot) : telegramConnection(bot));
+
+/** 查询平台是否在往本站发消息 */
 export async function GET(_request: NextRequest, route: RouteParams) {
   const { error, bot } = await gate(route, 'read');
   if (error) return error;
-  return NextResponse.json({ connection: await telegramConnection(bot) });
+  return NextResponse.json({ connection: await stateOf(bot) });
 }
 
 /** 重新接通 */
@@ -38,9 +42,9 @@ export async function POST(_request: NextRequest, route: RouteParams) {
   if (!bot.enabled) {
     return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
   }
-  const result = await connectTelegram(bot);
+  const result = await (bot.platform === 'discord' ? connectDiscord(bot) : connectTelegram(bot));
   return NextResponse.json({
-    connection: result.state === 'connected' ? await telegramConnection(bot) : result,
+    connection: result.state === 'connected' ? await stateOf(bot) : result,
   });
 }
 
@@ -49,7 +53,7 @@ export async function PATCH(request: NextRequest, route: RouteParams) {
   const { error, bot, session } = await gate(route, 'write');
   if (error) return error;
   const body = await request.json().catch(() => null);
-  if (typeof body?.account !== 'string' || typeof body.allowed !== 'boolean' || !(await allowAccount(bot.id, body.account, body.allowed))) {
+  if (bot.platform !== 'telegram' || typeof body?.account !== 'string' || typeof body.allowed !== 'boolean' || !(await allowAccount(bot.id, body.account, body.allowed))) {
     return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
   }
   await writeAuditLog({

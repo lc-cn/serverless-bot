@@ -8,13 +8,13 @@
 - You can also choose “I’ll reply” first and take your time.
 - When you’re done, choose “Hand back to the bot”. If no answer is needed, choose “No reply needed” and the bot also resumes.
 - People who are clearly upset are marked “Upset” and listed first, with the reason. The AI notices this while answering, at no extra cost, and it can be wrong.
-- When you get a notification on Telegram, reply to that message (quote it) and your text goes straight to them. Without the quote they won’t see it.
+- When you get a notification on Telegram, reply to that message (quote it) and your text goes straight to them. Without the quote they won’t see it. On Discord, choose “Reply” under the notification instead.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.
 
 - **WeChat**: a reply goes out right away if your account has access to the customer service message API, this site’s server IP is on its allowlist, and the person contacted you in the last 48 hours. Otherwise your reply is saved and goes out with the next response when they write again within 7 days. The status shows under the message.
-- **QQ**: you can reply a few times within 60 minutes of the person’s message (5 minutes in channels). After that it counts as a message from the bot, which the platform limits.
+- **QQ**: within 60 minutes of the person’s message (5 minutes in channels) it counts as a reply. After that it counts as a message from the bot, with up to 1,000 a day for each person or group, fewer in channels. It isn’t delivered if the person or group owner turned these off.
 - **Discord**: the bot needs permission to post in that channel.
 
 Pausing affects only that conversation. Everyone else still gets auto replies.
@@ -53,7 +53,7 @@ Under “Scheduled messages”, choose “New scheduled message”, then pick th
 
 “Send to” lists the people and groups that have talked to the bot. If you don’t see yourself, send the bot a message from your account. Times use your local time zone, and you can change it.
 
-WeChat only delivers to people who contacted you in the last 48 hours. QQ limits how often a bot can message first, and messages over the limit aren’t delivered.
+WeChat only delivers to people who contacted you in the last 48 hours. QQ allows up to 1,000 a day for each person or group, and people and group owners can turn them off.
 
 ## Export and delete chats
 

@@ -70,7 +70,8 @@ const sayQQ = async (value: string, { at = 1000, image = false } = {}) => {
   await cacheDirectory({ platform: 'qq', botId: 'qq', event });
   await pipeline({ platform: 'qq', botId: 'qq', event, bot: new QQBot(config('qq', { appId: '1', appSecret: 's' })), traceId: 't' });
 };
-const sentQQ = () => calls.filter((c) => c.url.endsWith('/messages')).map((c) => c.body.content);
+/** msg_type 6 是“正在输入” */
+const sentQQ = () => calls.filter((c) => c.url.endsWith('/messages') && c.body.msg_type !== 6).map((c) => c.body.content);
 const setReply = async (botId: string, body: object) => {
   const res = await addReply(new NextRequest('http://t/api', { method: 'POST', body: JSON.stringify(body) }), {
     params: Promise.resolve({ bot_id: botId }),
@@ -248,7 +249,7 @@ it('公众号凭证失效时重新获取，只重试一次', async () => {
   let tokens = 0;
   let stale = (url: string) => url.endsWith('=T1');
   respond = (url) =>
-    url.includes('cgi-bin/token')
+    url.includes('cgi-bin/stable_token')
       ? { access_token: `T${++tokens}`, expires_in: 7200 }
       : stale(url)
         ? { errcode: 40001, errmsg: 'invalid credential' }

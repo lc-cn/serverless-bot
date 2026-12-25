@@ -9,6 +9,7 @@ import {
   BotEvent,
   MessageEvent,
 } from '@/types';
+import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
 
 /**
  * Bot 抽象基类
@@ -148,6 +149,16 @@ export abstract class Bot {
     return this.sendMessage(target, event.content.filter((seg) => seg.type !== 'reply' && !seg.data.quoted));
   }
 
+  /** 在群里禁言一个人多少秒，0 是解除；办不到返回 false */
+  async muteMember(_groupId: string, _userId: string, _seconds: number): Promise<boolean> {
+    return false;
+  }
+
+  /** 把一个人移出群；办不到返回 false */
+  async removeMember(_groupId: string, _userId: string): Promise<boolean> {
+    return false;
+  }
+
   /**
    * 获取登录信息
    */
@@ -166,6 +177,12 @@ export abstract class Bot {
       event.type === 'message' && event.subType === 'private' && /^\/start(\s|@|$)/.test((event as MessageEvent).rawContent)
     );
   }
+
+  /** 读取聊天窗口底部的菜单；只有 menuRulesFor 里登记过的平台才有 */
+  readMenu?(): Promise<ChatMenu>;
+
+  /** 换成这份菜单，空的表示删掉；平台不接受时抛出错误 */
+  saveMenu?(items: MenuItem[]): Promise<void>;
 
   /** 事件里没带名字、头像或群名的平台，在记下会话和运行流程之前补上（直接写进 event） */
   async completeEvent(_event: BotEvent): Promise<void> {}

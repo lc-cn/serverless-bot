@@ -2,14 +2,14 @@ import type { Happening } from '@/types';
 
 /** 各平台能做到的事不一样，做不到的不在页面上出现，接口也不接受 */
 
-/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 目前的接入方式只收得到命令和按钮 */
+/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 的 follow 是把机器人装进自己的账号；普通聊天、进出服务器要长连接才收得到 */
 const HAPPENINGS: Record<Happening | 'request', string[]> = {
-  follow: ['telegram', 'wechat_mp', 'qq', 'line'],
-  unfollow: ['telegram', 'wechat_mp', 'qq', 'line'],
+  follow: ['telegram', 'wechat_mp', 'qq', 'line', 'discord'],
+  unfollow: ['telegram', 'wechat_mp', 'qq', 'line', 'discord'],
   join: ['telegram', 'qq', 'line'],
   leave: ['telegram', 'qq', 'line'],
   request: ['telegram', 'qq'],
-  added: ['telegram', 'qq', 'line'],
+  added: ['telegram', 'qq', 'line', 'discord'],
   menu: ['wechat_mp'],
 };
 /** 能随时主动发消息；QQ 每个人、每个群一天最多 1000 条，公众号只能发给 48 小时内联系过的人；LINE 每月有免费条数 */
@@ -19,9 +19,13 @@ const BROADCAST_PEOPLE = ['telegram', 'qq', 'line'];
 /** 能群发；公众号只能回复，发不了 */
 const BROADCAST = [...BROADCAST_PEOPLE, 'discord'];
 /** 能把收到的消息原样转走，图片、语音、文件都带上 */
-const FORWARD = ['telegram'];
+const FORWARD = ['telegram', 'qq'];
 /** 是管理员时能删掉群里别人发的消息 */
 const RECALL = ['telegram', 'qq'];
+/** 收得到群里没有 @ 机器人的消息，要由主人决定插不插话。QQ 要群主允许后才有 */
+const HEARS_GROUP = ['telegram', 'qq', 'line'];
+/** 是管理员时能禁言、移出群里的人 */
+const MODERATE = ['qq'];
 /** 分得出群主和管理员 */
 const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
@@ -29,17 +33,14 @@ const REFUSE_REASON = ['qq'];
 /** 没有群聊 */
 const PRIVATE_ONLY = ['wechat_mp'];
 
-/** 回复里能带图片和按钮。QQ 的按钮要单独申请，写成文字；公众号的写成能点的文字 */
+/** 回复里能带图片和按钮。公众号的按钮写成能点的文字 */
 const EXTRAS = ['telegram', 'discord', 'qq', 'wechat_mp', 'line'];
-/** 群里没有 @ 机器人的消息也会发过来 */
-const HEARS_GROUP = ['telegram', 'line'];
 
 export const canSendExtras = (platform: string) => EXTRAS.includes(platform);
-/** QQ 会拒绝带有没登记过的网址的消息 */
-export const canLinkButtons = (platform: string) => platform !== 'qq';
 export const tells = (platform: string, what: Happening | 'request') => HAPPENINGS[what].includes(platform);
 export const canForward = (platform: string) => FORWARD.includes(platform);
 export const canRecall = (platform: string) => RECALL.includes(platform);
+export const canModerate = (platform: string) => MODERATE.includes(platform);
 export const knowsRoles = (platform: string) => ROLES.includes(platform);
 export const canGiveReason = (platform: string) => REFUSE_REASON.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);

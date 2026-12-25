@@ -14,6 +14,9 @@ export type BotConnection = {
   username?: string;
   /** 接到个人账号：canConnect 在 BotFather 里打开了没有，accounts 已经接到谁的账号 */
   business?: { canConnect: boolean; accounts: PersonalAccount[] };
+  /** 把机器人加进服务器的网址，和已经加进了几个（Discord） */
+  invite?: string;
+  servers?: number;
 };
 
 /** Telegram 只接受这些字符，最长 256 位 */

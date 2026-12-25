@@ -72,7 +72,8 @@ export interface AtSegment extends MessageSegment {
 
 export interface ReplySegment extends MessageSegment {
   type: 'reply';
-  data: { messageId: string };
+  /** text 是被引用的内容，平台给了才有 */
+  data: { messageId: string; text?: string };
 }
 
 export type Message = MessageSegment[];
@@ -142,6 +143,8 @@ export interface MessageEvent extends BaseEvent {
   groupId?: string;
   /** Discord 服务器编号；groupId 是频道编号 */
   guildId?: string;
+  /** 这条命令是对谁用的，例如 Discord 里右键选中的人 */
+  targetId?: string;
   messageId: string;
   /** 是发到主人个人账号的。没有回复权限时只收下，等主人看 */
   inPersonalAccount?: { canReply: boolean };

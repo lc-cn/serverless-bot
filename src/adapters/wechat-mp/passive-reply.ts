@@ -24,16 +24,19 @@ const tag = (name: string, value: string) => `<${name}><![CDATA[${cdataEscape(va
 export const buildWechatMpPassiveTextXml = (inbound: Record<string, string>, text: string) =>
   buildPassiveXml(inbound, 'text', tag('Content', text.trim()));
 
-/** 一张图片加标题，点开看大图 */
+export const buildWechatMpPassiveImageXml = (inbound: Record<string, string>, mediaId: string) =>
+  buildPassiveXml(inbound, 'image', `<Image>${tag('MediaId', mediaId)}</Image>`);
+
+/** 一张图片加标题，点开看大图或打开网页 */
 export const buildWechatMpPassiveCardXml = (
   inbound: Record<string, string>,
-  { title, description, image }: { title: string; description: string; image: string },
+  { title, description, image, url }: { title: string; description: string; image: string; url: string },
 ) =>
   buildPassiveXml(
     inbound,
     'news',
     `<ArticleCount>1</ArticleCount>
-<Articles><item>${tag('Title', title)}${tag('Description', description)}${tag('PicUrl', image)}${tag('Url', image)}</item></Articles>`,
+<Articles><item>${tag('Title', title)}${tag('Description', description)}${tag('PicUrl', image)}${tag('Url', url)}</item></Articles>`,
   );
 
 /** 被动回复外层：Encrypt + MsgSignature + TimeStamp + Nonce */
