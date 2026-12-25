@@ -1,97 +1,86 @@
 import { useTranslations } from 'next-intl';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, CircleAlert, MessageSquareText } from 'lucide-react';
+import { ChevronRight, CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/page';
-import { ShortTime } from '@/components/ui/short-time';
 import { Link } from '@/i18n/navigation';
 import type { BotListItem } from '@/lib/bots/bot-list';
 import { AutoReplySwitch } from './auto-reply-switch';
-import { BotAvatar } from './bot-avatar';
+import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
 
 export const STATE_TONE = { on: 'ok', off: 'neutral', address: 'warn', silent: 'warn', stopped: 'warn' } as const;
+const TONE_TEXT = { ok: 'text-success', neutral: '', warn: 'text-warning' } as const;
 
-/** 我的机器人里的一张卡片：在不在回、最近说了什么、今天的数字 */
+/** 我的机器人里的一张卡片：哪个平台的谁，在不在回，近 24 小时的数字；还不能用时只说下一步 */
 export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListItem; platformName: string; canEdit: boolean }) {
   const t = useTranslations('BotCard');
   const platformName = usePlatformText().name(bot.platform, ownName);
   const home = `/adapter/${bot.platform}/${bot.id}`;
-  const { latest, day } = bot;
-  // 还不能用的时候，只告诉他下一步做什么
+  const { day } = bot;
   const todo = bot.state === 'on' || bot.state === 'off' ? null : bot.state;
 
   return (
-    <article data-state={bot.state} className="console-bot-card">
-      <div className="console-bot-card-main">
-        <BotAvatar name={bot.name} platform={bot.platform} state={bot.state} />
-        <div className="console-bot-card-info">
-          <div className="console-bot-card-head">
-            <div className="console-bot-card-title-group">
-              {/* 整张卡片都能点 */}
-              <Link href={home} className="console-bot-card-name after:absolute after:inset-0 after:rounded-[inherit]" title={bot.name}>
-                {bot.name}
-              </Link>
-            </div>
-            <div className="console-bot-card-head-actions relative z-[1] gap-3">
-              <StatusBadge status={STATE_TONE[bot.state]}>{t(`state.${bot.state}`)}</StatusBadge>
-              {canEdit && !todo ? <AutoReplySwitch bot={bot} on={bot.state === 'on'} waiting={bot.waiting.length} /> : null}
-            </div>
-          </div>
-          {latest ? (
-            <Link
-              href={`${home}?tab=chat&with=${latest.type}:${encodeURIComponent(latest.id)}`}
-              className="relative z-[1] flex min-w-0 items-center gap-2 rounded-md pt-2 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <MessageSquareText className="size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{t(latest.last.from === 'them' || latest.type === 'group' ? 'said' : 'replyTo', { name: latest.name, text: latest.last.text })}</span>
-              <ShortTime value={latest.last.at} className="shrink-0 text-xs tabular-nums" />
+    <article className="bot-card relative flex min-w-0 flex-col gap-3 rounded-2xl p-4 text-sm">
+      <header className="flex items-center gap-3">
+        <PlatformMark platform={bot.platform} className={bot.state === 'off' ? 'opacity-60 grayscale' : undefined} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold" title={bot.name}>
+            {/* 整张卡片都能点 */}
+            <Link href={home} className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+              {bot.name}
             </Link>
-          ) : (
-            <p className="pt-2 text-sm text-muted-foreground">{t('noChats', { platform: platformName })}</p>
-          )}
+          </h2>
+          <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+            <span>{platformName}</span>
+            <span className="size-[3px] rounded-full max-[22rem]:hidden bg-current opacity-60" aria-hidden />
+            <span className={TONE_TEXT[STATE_TONE[bot.state]]}>{t(`state.${bot.state}`)}</span>
+          </p>
         </div>
-      </div>
+        {canEdit && !todo ? (
+          <span className="relative z-[1] flex">
+            <AutoReplySwitch bot={bot} on={bot.state === 'on'} waiting={bot.waiting.length} />
+          </span>
+        ) : null}
+      </header>
 
       {todo ? (
-        <div className="console-bot-card-callout" data-tone="warn">
-          <div className="console-bot-card-callout-body">
-            <CircleAlert className="console-bot-card-callout-icon" aria-hidden />
-            <span className="min-w-0">{t(`todo.${todo}`, { platform: platformName })}</span>
-          </div>
-          <Button asChild size="sm" variant="secondary" className="relative z-[1]">
-            <Link href={home}>{t(`fix.${todo}`)}</Link>
-          </Button>
-        </div>
+        <Next text={t(`todo.${todo}`, { platform: platformName })} warn>
+          <Link href={home}>{t(`fix.${todo}`)}</Link>
+        </Next>
+      ) : bot.quiet && bot.state === 'on' ? (
+        <Next text={t('noChats')}>
+          <Link href={home}>{t('try')}</Link>
+        </Next>
       ) : (
-        <div className="console-bot-card-stats grid-cols-3">
-          <div className="console-bot-card-stat-cell">
-            <ArrowDownLeft className="console-bot-card-stat-icon" data-dir="received" aria-hidden />
-            <span className="console-bot-card-stat-value">{day.received}</span>
-            <span className="console-bot-card-stat-label">{t('received')}</span>
-          </div>
-          <div className="console-bot-card-stat-cell">
-            <ArrowUpRight className="console-bot-card-stat-icon" data-dir="sent" aria-hidden />
-            <span className="console-bot-card-stat-value">{day.replied}</span>
-            <span className="console-bot-card-stat-label">{t('replied')}</span>
-          </div>
+        <p className="flex flex-wrap gap-x-3 tabular-nums text-muted-foreground">
+          <span>{day.received > 0 || day.replied > 0 ? t.rich('day', { received: day.received, replied: day.replied, b: (x) => <b className="font-semibold text-foreground">{x}</b> }) : t('dayNone')}</span>
           {day.failed > 0 ? (
-            <Link href={`${home}?tab=log&show=failed`} className="console-bot-card-stat-cell relative z-[1] rounded-md text-destructive hover:underline">
-              <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-              <span className="text-xs font-medium">{t('failed', { count: day.failed })}</span>
-              <ChevronRight className="size-3 shrink-0" aria-hidden />
+            <Link href={`${home}?tab=log&show=failed`} className="relative z-[1] inline-flex items-center text-destructive hover:underline">
+              {t('failed', { count: day.failed })}
+              <ChevronRight className="size-3.5" aria-hidden />
             </Link>
-          ) : bot.waiting.length > 0 ? (
-            <Link href={`${home}?tab=chat`} className="console-bot-card-stat-cell relative z-[1] rounded-md text-warning hover:underline">
-              <span className="text-xs font-medium">{t('waiting', { count: bot.waiting.length })}</span>
-              <ChevronRight className="size-3 shrink-0" aria-hidden />
+          ) : null}
+          {bot.waiting.length > 0 ? (
+            <Link href={`${home}?tab=chat`} className="relative z-[1] inline-flex items-center text-warning hover:underline">
+              {t('waiting', { count: bot.waiting.length })}
+              <ChevronRight className="size-3.5" aria-hidden />
             </Link>
-          ) : (
-            <div className="console-bot-card-stat-cell">
-              <span className="console-bot-card-stat-label">{t('day')}</span>
-            </div>
-          )}
-        </div>
+          ) : null}
+        </p>
       )}
     </article>
+  );
+}
+
+function Next({ text, warn, children }: { text: string; warn?: boolean; children: React.ReactElement }) {
+  return (
+    <div className="flex flex-1 flex-col items-start justify-between gap-3">
+      <p className={warn ? 'flex gap-2 text-warning' : 'text-muted-foreground'}>
+        {warn ? <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
+        {text}
+      </p>
+      <Button asChild size="sm" variant={warn ? undefined : 'secondary'} className="relative z-[1]">
+        {children}
+      </Button>
+    </div>
   );
 }

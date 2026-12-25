@@ -1,0 +1,35 @@
+/* 我的机器人：卡片、会话列表和平台标志 */
+@layer components {
+  .bot-card,
+  .thread-panel {
+    border: var(--console-border-hairline) solid var(--zc-glass-border);
+    background: var(--zc-glass-bg-strong);
+    box-shadow: var(--zc-glass-highlight), var(--console-elevation-1);
+  }
+
+  .bot-card {
+    transition:
+      border-color var(--console-motion-fast) var(--console-ease-out),
+      box-shadow var(--console-motion-fast) var(--console-ease-out);
+  }
+
+  .bot-card:hover {
+    border-color: var(--zc-glass-border-hover);
+    box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
+  }
+
+  /* 平台自己的颜色，深浅两种界面都一样；Discord 用它的深灰，不用蓝紫 */
+  .platform-mark {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background: #5b6875;
+    color: #fff;
+  }
+
+  .platform-mark[data-platform="telegram"] { background: #229ed9; }
+  .platform-mark[data-platform="wechat_mp"] { background: #07b85a; }
+  .platform-mark[data-platform="qq"] { background: #12a5e8; }
+  .platform-mark[data-platform="discord"] { background: #404650; }
+}

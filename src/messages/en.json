@@ -417,14 +417,7 @@
     "title": "My bots",
     "add": "Add a bot",
     "emptyReadOnly": "No bots yet. Your account is read-only. Ask an administrator to add one.",
-    "replied": "Auto replies",
     "description": "See how each bot is doing and who is waiting for you.",
-    "week": "Last 7 days",
-    "received": "Messages received",
-    "share": "{value} of received",
-    "waiting": "Waiting for you",
-    "waitingHint": "Need your reply",
-    "failed": "Failed replies",
     "waitingTitle": "Waiting for you",
     "waitingMore": "{count} more. Open a bot’s chats to see them",
     "byBot": "Bot: {text}",
@@ -436,7 +429,11 @@
       "failed": "Failed",
       "missed": "No answer",
       "new": "No answer"
-    }
+    },
+    "summary": "Last 7 days: {received, number} received, {replied, number} answered{failed, plural, =0 {} other {, # failed}}",
+    "recentTitle": "Recent chats",
+    "recentEmpty": "No chats yet. When someone messages a bot, it shows up here.",
+    "recentNone": "No other chats"
   },
   "HomePage": {
     "title": "Serverless Bot",
@@ -2477,8 +2474,7 @@
       "silent": "No replies set up yet",
       "stopped": "Replies are off"
     },
-    "said": "{name}: {text}",
-    "noChats": "Send it a message on {platform} and it shows up here",
+    "noChats": "Nobody has messaged it lately. Send it something and see how it answers.",
     "todo": {
       "address": "Add the address in {platform} so it can receive messages",
       "silent": "It can receive messages. Now tell it how to answer",
@@ -2489,14 +2485,13 @@
       "silent": "Set up replies",
       "stopped": "Turn on"
     },
-    "received": "received",
-    "replied": "replied",
     "failed": "{count} failed",
-    "waiting": "{count} waiting for you",
-    "day": "Last 24 hours",
-    "replyTo": "To {name}: {text}",
+    "day": "Last 24 hours: <b>{received}</b> received, <b>{replied}</b> answered",
     "wantsYou": "{name} is asking for you",
-    "needsReply": "{name} is waiting for a reply"
+    "needsReply": "{name} is waiting for a reply",
+    "try": "Try it",
+    "dayNone": "No messages in the last 24 hours",
+    "waiting": "{count} waiting for you"
   },
   "SpecialCases": {
     "title": "Special cases",

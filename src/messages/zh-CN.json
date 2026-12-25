@@ -417,14 +417,7 @@
     "title": "我的机器人",
     "add": "添加机器人",
     "emptyReadOnly": "还没有机器人。你的账号只能查看，需要添加的话请联系管理员。",
-    "replied": "自动回复",
     "description": "看看每个机器人有没有在好好回答，谁还在等你。",
-    "week": "近 7 天",
-    "received": "收到消息",
-    "share": "占收到的 {value}",
-    "waiting": "等你回复",
-    "waitingHint": "需要你处理",
-    "failed": "回复出错",
     "waitingTitle": "等你回复",
     "waitingMore": "还有 {count} 个，在各个机器人的会话里",
     "byBot": "机器人：{text}",
@@ -436,7 +429,11 @@
       "failed": "回复出错",
       "missed": "还没人回",
       "new": "还没人回"
-    }
+    },
+    "summary": "近 7 天收到 {received, number} 条，自动回了 {replied, number} 条{failed, plural, =0 {} other {，# 次出错}}",
+    "recentTitle": "最近的会话",
+    "recentEmpty": "还没有人来过。有人找机器人说话，会出现在这里。",
+    "recentNone": "没有别的会话了"
   },
   "HomePage": {
     "title": "Serverless Bot",
@@ -2477,8 +2474,7 @@
       "silent": "还没设置怎么回答",
       "stopped": "回复都停用了"
     },
-    "said": "{name}：{text}",
-    "noChats": "在{platform}里给它发一句话，这里就会出现",
+    "noChats": "最近没有人来过。给它发一句话，看看它怎么回。",
     "todo": {
       "address": "把地址填到{platform}后台，它才能收到消息",
       "silent": "消息已经能收到了，再告诉它怎么回答",
@@ -2489,14 +2485,13 @@
       "silent": "设置回复",
       "stopped": "去开启"
     },
-    "received": "收到",
-    "replied": "已回复",
     "failed": "{count} 次出错",
-    "waiting": "{count} 人在等你",
-    "day": "近 24 小时",
-    "replyTo": "回复{name}：{text}",
+    "day": "近 24 小时收到 <b>{received}</b> 条，回了 <b>{replied}</b> 条",
     "wantsYou": "{name}要找你",
-    "needsReply": "{name}的消息还没人回"
+    "needsReply": "{name}的消息还没人回",
+    "try": "去试一句",
+    "dayNone": "近 24 小时没有新消息",
+    "waiting": "{count} 人在等你"
   },
   "SpecialCases": {
     "title": "遇到特定情况",

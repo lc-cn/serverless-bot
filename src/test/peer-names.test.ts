@@ -77,6 +77,12 @@ describe('名称', () => {
     expect((await look('wechat_mp', OPENID)).name).toBe('WeChat user · 46O1');
   });
 
+  it('末四位跳过下划线和横线，全是符号时才照原样', async () => {
+    expect((await look('wechat_mp', 'oABC0123x-9T_EmE')).name).toBe('微信用户 · TEmE');
+    const { tailOf } = await import('@/lib/chat/peer-tail');
+    expect([tailOf('12_-'), tailOf('-100123'), tailOf('____')]).toEqual(['12', '0123', '____']);
+  });
+
   it('Telegram 显示全名，回复里仍称呼名', async () => {
     const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
     const event = (await new TelegramAdapter().parseEvent('telegram', {
