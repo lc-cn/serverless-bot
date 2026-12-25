@@ -12,7 +12,7 @@ Check in this order:
 
 ## WeChat replies are slow or missing
 
-WeChat waits only 5 seconds. Later replies need the customer service message API, so your account needs access to it and this server’s IP on its allowlist. Use a faster model, or fixed text for common questions.
+AI answers work on unverified accounts too. Answers ready within 14 seconds go straight to the person. For slower or very long ones, they are asked to reply “1” to see the answer or the rest. Verified accounts can add this server’s IP to the account’s IP allowlist, and slow answers are then sent automatically. If answers are often slow, use a faster model, or fixed text for common questions.
 
 ## The AI got it wrong
 
