@@ -86,6 +86,9 @@ export const allowWebImage = (headers: Headers, botId: string, visitorId: string
   hit([
     { name: 'web-image', subject: `${botId}\n${visitorId}`, limit: 10, windowSec: 600 },
     { name: 'web-image-ip', subject: trustedClientIp(headers), limit: 30, windowSec: 600 },
+    // 比机器人一天的总数少得多，免得一个人占完
+    { name: 'web-image-day', subject: `${botId}\n${visitorId}`, limit: 20, windowSec: 86_400 },
+    { name: 'web-image-ip-day', subject: trustedClientIp(headers), limit: 40, windowSec: 86_400 },
   ]);
 
 export type FlowRequestKind = 'api' | 'ai' | 'bot';

@@ -173,15 +173,23 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
     async (file: File): Promise<void> => {
       setProblem(null);
       const jpeg = await toJpeg(file, MAX_VISITOR_IMAGE_BYTES);
-      const mine = jpeg && (await getToken());
       if (!jpeg) return setProblem('image');
-      if (!mine) return;
-      const res = await fetch(`${base}/images`, { method: 'POST', headers: { Authorization: `Bearer ${mine}`, 'Content-Type': 'image/jpeg' }, body: jpeg }).catch(() => null);
+      const upload = async (again: boolean): Promise<Response | null> => {
+        const mine = await getToken();
+        if (!mine) return null;
+        const res = await fetch(`${base}/images`, { method: 'POST', headers: { Authorization: `Bearer ${mine}`, 'Content-Type': 'image/jpeg' }, body: jpeg }).catch(() => null);
+        if (res?.status !== 401 || !again) return res;
+        forget(mine);
+        return upload(false);
+      };
+      const res = await upload(true);
       const data = await res?.json().catch(() => null);
-      if (!res?.ok) return setProblem(res?.status === 429 ? 'busy' : 'image');
+      // 没有回应：网络不好，或者取凭证时已经说过原因
+      if (!res) return setProblem((old) => old ?? 'failed');
+      if (!res.ok) return setProblem(res.status === 429 ? 'busy' : 'image');
       await deliver({ id: crypto.randomUUID(), by: 'visitor', text: '', at: Date.now(), images: [data.url], imageId: data.id });
     },
-    [base, deliver, getToken],
+    [base, deliver, forget, getToken],
   );
 
   return {

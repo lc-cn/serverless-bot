@@ -19,8 +19,8 @@ export type WebMessage = {
 
 const PAGE = 100;
 const CAP = 500;
-/** 除了图片和按钮，其余的写成文字 */
-const textOf = (content: Message) => messageText(content.filter((seg) => seg.type !== 'image' && seg.type !== 'buttons'));
+/** 除了图片、按钮和引用，其余的写成文字 */
+const textOf = (content: Message) => messageText(content.filter((seg) => !['image', 'buttons', 'reply'].includes(seg.type)));
 /** 我们自己的图片用相对地址，窗口开在哪个域名都能看 */
 const samePath = (url: string) => {
   const site = getPublicAppUrl();
