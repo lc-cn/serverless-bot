@@ -14,13 +14,16 @@
     @slot;
   }
 }
-/* 放得下横向画布；竖着的平板和手机用从上到下的列表。和 canvas-editor.tsx 里的 phoneQuery 一致 */
-@custom-variant stage (@media (width >= 56.25rem) and (height >= 31.25rem));
+/* 放得下横向画布，而且用鼠标；平板和手机用从上到下的列表，画布缩小后字看不清、也点不准。和 canvas-editor.tsx 里的 phoneQuery 一致 */
+@custom-variant stage (@media (width >= 56.25rem) and (height >= 31.25rem) and (pointer: fine));
 @custom-variant max-stage {
   @media (width < 56.25rem) {
     @slot;
   }
   @media (height < 31.25rem) {
+    @slot;
+  }
+  @media (pointer: coarse) {
     @slot;
   }
 }

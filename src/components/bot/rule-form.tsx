@@ -66,6 +66,7 @@ export function RuleForm({
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
   const old = human ? asHumanRule(human.graph) : null;
   const joinWords = useJoinWords();
+  const wordList = useWordList();
   const oldWords = joinWords(reply?.words ?? old?.start.words ?? []);
   const [words, setWords] = useState(oldWords || joinWords(initial?.words ?? []));
   const [where, setWhere] = useState<ReplyWhere>(reply?.where ?? old?.start.where ?? 'all');
@@ -91,7 +92,10 @@ export function RuleForm({
   };
   const openCanvas = () => {
     const page = `/adapter/${bot.platform}/${bot.id}/flow/${human ? human.id : `new?use=${initial!.use}`}`;
-    carryDraft(page, toGraph());
+    const graph = toGraph();
+    const said = graph.nodes[0].data.kind === 'start' ? graph.nodes[0].data.words : [];
+    // 用触发的词当名称，几条“叫我来”放在一起也分得清
+    carryDraft(page, { graph, name: said.length ? t('when', { words: wordList(said) }).slice(0, 100) : undefined });
     router.push(page);
   };
 
@@ -99,6 +103,8 @@ export function RuleForm({
   const editing = Boolean(reply || human);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
+    // 手指点的设备上不抢光标，不然键盘会弹出来盖住一半
+    if (editing && window.matchMedia('(pointer: coarse)').matches) return;
     // 从例子里点进来时，弹窗还停在例子列表滚到的位置
     if (!editing) form.current?.closest('[data-overlay-body]')?.scrollTo({ top: 0 });
     const field = editing ? document.querySelector<HTMLTextAreaElement>('#rule-text-0,#rule-prompt') : null;

@@ -266,7 +266,7 @@ function Conversation({
                 placeholder={t('inputPlaceholder', { name: peer.name })}
                 onChange={(e) => setText(e.target.value)}
               />
-              <Button type="submit" className="h-10 max-md:h-12" disabled={sending || !text.trim()}>
+              <Button type="submit" className="h-auto self-stretch" disabled={sending || !text.trim()}>
                 {sending ? <Loader2 className="animate-spin" aria-hidden /> : <SendHorizontal aria-hidden />}
                 {t('send')}
               </Button>

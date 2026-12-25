@@ -36,17 +36,14 @@ const edgeTypes = { step: StepEdge };
 const READABLE = 0.65;
 /** 试一试时要看到走了哪条路，可以再小一点 */
 const OVERVIEW = 0.5;
-/** 手指点的屏幕上，缩得再小就点不准了 */
-const TOUCHABLE = 0.8;
-const atLeast = (zoom: number) => (window.matchMedia('(pointer: coarse)').matches ? Math.max(zoom, TOUCHABLE) : zoom);
 /** 步骤多了才需要小地图 */
 const MANY = 6;
 
 /** 顶上是工具条，提示放到下面 */
 const BELOW = { position: 'bottom-center' } as const;
 
-/** 手机、竖着的平板、横过来的手机：横向画布看不清，默认用从上到下的列表。和 globals.css 里的 max-stage 一致 */
-const phoneQuery = '(width < 56.25rem), (height < 31.25rem)';
+/** 手机、平板：横向画布看不清，默认用从上到下的列表。和 globals.css 里的 max-stage 一致 */
+const phoneQuery = '(width < 56.25rem), (height < 31.25rem), (pointer: coarse)';
 const usePhone = () =>
   useSyncExternalStore(
     (changed) => {
@@ -104,13 +101,13 @@ function Editor({
   const [models, setModels] = useState(options.models);
   const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
-  const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
   /** 从简单的表单点“再加几步”过来时，接着用那边填的 */
   const [carried] = useState(() => carriedDraft(`${home}/flow/${initial?.id ?? `new?use=${use}`}`));
   useEffect(dropDraft, []);
+  const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
   const [saved, setSaved] = useState(initial);
-  const [name, setName] = useState((initial ?? picked ?? blank).name);
-  const [picture, setPicture] = useState<Picture>(() => toPicture(carried ?? (initial ?? picked ?? blank).graph));
+  const [name, setName] = useState((initial ? initial.name : carried?.name) ?? (picked ?? blank).name);
+  const [picture, setPicture] = useState<Picture>(() => toPicture(carried?.graph ?? (initial ?? picked ?? blank).graph));
   const [sample, setSample] = useState(() => (initial ? sampleOf(initial.graph, t('sample')) : picked?.sample || t('sample')));
   const [library, setLibrary] = useState(!initial && !picked);
   const [saving, setSaving] = useState(false);
@@ -131,6 +128,10 @@ function Editor({
   const [asCanvas, setAsCanvas] = useState(false);
 
   const view = phone && !asCanvas ? 'list' : 'canvas';
+  // 平板横过来放得下列表和内容，先打开第一步，右边不空着
+  useEffect(() => {
+    if (window.matchMedia(phoneQuery).matches && window.innerWidth >= 900) setSelected(startOf(toGraph(latest.current)).id);
+  }, []);
   const { nodes, links } = picture;
   const latest = useRef(picture);
   latest.current = picture;
@@ -181,7 +182,7 @@ function Editor({
   }, [touched]);
 
   /** 四周留出悬浮菜单和小地图的位置 */
-  const fit = (right = 64, smallest = atLeast(OVERVIEW)) =>
+  const fit = (right = 64, smallest = OVERVIEW) =>
     setTimeout(() => {
       if (window.matchMedia(phoneQuery).matches) return void flow.fitView({ duration: 350, padding: '24px', maxZoom: 1, minZoom: 0.15 });
       const box = canvas.current?.getBoundingClientRect();
@@ -223,7 +224,7 @@ function Editor({
     setTimeout(() => {
       const box = canvas.current?.getBoundingClientRect();
       const all = flow.getNodesBounds(latest.current.nodes);
-      if (!box || window.matchMedia(phoneQuery).matches || all.width * atLeast(READABLE) > box.width - 292 || all.height * atLeast(READABLE) > box.height - 192) return void reveal();
+      if (!box || window.matchMedia(phoneQuery).matches || all.width * READABLE > box.width - 292 || all.height * READABLE > box.height - 192) return void reveal();
       fit();
       setTimeout(reveal, 450);
     }, 60);

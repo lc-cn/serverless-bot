@@ -1776,7 +1776,7 @@
     "expiresAt": "Expires {date}",
     "expiredAt": "Your paid plan expired {date}",
     "bots": "Bots",
-    "flows": "Replies and flows (incl. usual answer)",
+    "flows": "Replies and flows",
     "scheduledTasks": "Scheduled tasks",
     "linkFirst": "Before you buy, link your ProfileHub account in <link>your profile</link>. Your plan then updates by itself after you pay.",
     "aiTitle": "Built-in AI usage ({month})",
@@ -1993,7 +1993,7 @@
     },
     "saveAndSend": "Save and send",
     "introDirty": "Pretend to be a user and say something. Your changes are saved first.",
-    "noticeBy": "Sent to the person you chose, not to the customer"
+    "noticeBy": "Sent to the person or group you chose, not to the customer"
   },
   "ReplyRules": {
     "quoted": "“{word}”",

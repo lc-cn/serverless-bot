@@ -15,6 +15,7 @@ import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
 import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
 import { RecipientPicker, type Recipient } from './recipient-picker';
+import { cn } from '@/lib/shared/utils';
 import { useWhenText } from './use-when-text';
 import { TimeFields } from './time-fields';
 import { localTimeZone } from '@/lib/shared/time-zone';
@@ -84,7 +85,7 @@ export function ScheduleForm({
   };
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className={cn('grid items-start gap-6', !isJob && 'xl:grid-cols-[minmax(0,1fr)_24rem]')}>
     <Card className="p-5">
       <form onSubmit={submit} className="space-y-6">
         {isJob ? <p className="text-sm text-muted-foreground">{t('jobNote', { name: jobName ?? '' })}</p> : null}
@@ -151,7 +152,7 @@ export function ScheduleForm({
     </Card>
     {/* 宽屏右边看发出去的样子 */}
     {isJob ? null : (
-      <Card className="gap-0 overflow-hidden p-0 max-xl:hidden" aria-live="polite">
+      <Card className="gap-0 overflow-hidden p-0 max-xl:hidden">
         <div className="border-b border-border px-5 py-3">
           <h2 className="text-base font-semibold">{t('preview')}</h2>
           <p className="truncate text-xs text-muted-foreground">{t('previewTo', { name: to.name || to.id || t('previewNobody') })}</p>

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { asHumanRule } from '@/lib/canvas/graph';
+import { asHumanRule, takesAll } from '@/lib/canvas/graph';
 import { getJson } from '@/lib/http/get-json';
 import { useWordList } from './rule-form';
 import type { BotFlow } from './special-cases';
@@ -30,10 +30,12 @@ export function ChatRules({ bot, flows, active, onEdit }: { bot: { id: string };
 
   const say = (reply: AutoReply) => (reply.kind === 'text' ? reply.texts[0] : reply.kind === 'ai' ? r('replyAi', { prompt: reply.prompt || r('noPrompt') }) : reply.name);
   const on = replies.filter((x) => x.enabled);
+  // 不挑内容的流程会先处理所有消息，平时的回答轮不到
+  const taking = flows.find((x) => x.enabled && takesAll(x.graph));
   const usual = on.find((x) => x.kind !== 'advanced' && x.words.length === 0 && x.where === 'all');
   const special = [
     ...flows
-      .filter((x) => x.enabled)
+      .filter((x) => x.enabled && x !== taking)
       .map((x) => {
         const human = asHumanRule(x.graph);
         return { id: x.id, name: human?.start.words.length ? r('when', { words: list(human.start.words) }) : x.name, text: human?.texts[0] };
@@ -54,7 +56,7 @@ export function ChatRules({ bot, flows, active, onEdit }: { bot: { id: string };
       </div>
       <section className="space-y-1">
         <h3 className="text-[13px] text-muted-foreground">{t('usual')}</h3>
-        <p className="line-clamp-6 whitespace-pre-wrap break-words">{usual ? say(usual) : t('none')}</p>
+        <p className="line-clamp-6 whitespace-pre-wrap break-words">{taking ? taking.name : usual ? say(usual) : t('none')}</p>
       </section>
       {special.length > 0 ? (
         <section className="space-y-2">

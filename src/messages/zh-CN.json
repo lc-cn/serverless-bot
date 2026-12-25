@@ -1776,7 +1776,7 @@
     "expiresAt": "{date} 到期",
     "expiredAt": "付费版已于 {date} 到期",
     "bots": "机器人",
-    "flows": "回答和流程（含平时的回答）",
+    "flows": "回答和流程",
     "scheduledTasks": "定时消息",
     "linkFirst": "购买前请先在<link>个人设置</link>绑定 ProfileHub 账号，付款后会自动到账。",
     "aiTitle": "内置 AI 用量（{month}）",
@@ -1993,7 +1993,7 @@
     },
     "saveAndSend": "保存并发送",
     "introDirty": "当自己是对方，说一句试试。修改会先保存。",
-    "noticeBy": "这条发给你选的人，对方看不到"
+    "noticeBy": "这条发给你选的人或群，对方看不到"
   },
   "ReplyRules": {
     "quoted": "「{word}」",

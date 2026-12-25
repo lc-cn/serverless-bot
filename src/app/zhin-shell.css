@@ -459,6 +459,16 @@
     margin: var(--console-space-1) 0 var(--console-space-1) var(--console-space-1);
   }
 
+  .console-app-shell .console-sidebar.is-collapsed .console-nav-item {
+    gap: 0;
+    padding: 0;
+  }
+
+  .console-app-shell .console-nav-icon {
+    height: 2rem;
+    width: 2rem;
+  }
+
   .console-app-shell .console-main-inner {
     padding: var(--console-space-2);
   }
