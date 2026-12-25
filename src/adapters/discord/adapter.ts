@@ -2,14 +2,10 @@ import { z } from 'zod';
 import { Adapter, FormUISchema, AdapterFeature, WebhookResponse } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { DiscordBot } from './bot';
-import { BotConfig, BotEvent, MessageEvent, UserRole } from '@/types';
-import { generateId } from '@/lib/shared/utils';
+import type { BotConfig, BotEvent } from '@/types';
+import { EPHEMERAL, isAppEvent, isChinese, isHidden, opensForm, parseAppEvent, parseInteraction, sayForm, type Interaction } from './interaction';
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { DiscordEd25519 } from '@/lib/crypto/ed25519';
-
-/** 权限位里有“管理员”或“管理服务器” */
-const isManager = (permissions: unknown) => typeof permissions === 'string' && /^\d+$/.test(permissions) && (BigInt(permissions) & BigInt(0x28)) !== BigInt(0);
-
 
 export class DiscordAdapter extends Adapter {
   /** Discord 要求 3 秒内响应：先回“正在思考”，再运行流程 */
@@ -43,8 +39,6 @@ export class DiscordAdapter extends Adapter {
         { titleKey: 'step2Title', body: { kind: 'plain', messageKey: 'step2Body' } },
         { titleKey: 'step3Title', body: { kind: 'plain', messageKey: 'step3Body' } },
         { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
-        { titleKey: 'step5Title', body: { kind: 'plain', messageKey: 'step5Body' } },
-        { titleKey: 'step6Title', body: { kind: 'rich', messageKey: 'step6Body' } },
       ],
       tipKey: 'tip',
     };
@@ -75,144 +69,8 @@ export class DiscordAdapter extends Adapter {
     return new DiscordBot(config);
   }
 
-  async parseEvent(botId: string, rawData: unknown, headers: Record<string, string>): Promise<BotEvent | null> {
-    const interaction = rawData as any;
-
-    if (interaction.type === 1) return null; // PING
-    if (interaction.type === 4) return null; // APPLICATION_COMMAND_AUTOCOMPLETE
-    if (interaction.type === 2 && interaction.data?.type === 1) {
-      return this.parseCommandEvent(botId, interaction);
-    }
-    if (interaction.type === 3) {
-      return this.parseComponentEvent(botId, interaction);
-    }
-    if (interaction.type === 5) {
-      return this.parseModalSubmitEvent(botId, interaction);
-    }
-    return null;
-  }
-
-  /** 扁平化斜杠命令参数（含子命令嵌套）；叶子为 `name=value` */
-  private flattenSlashOptions(options: unknown[] | undefined): string[] {
-    const parts: string[] = [];
-    for (const opt of options || []) {
-      if (opt == null || typeof opt !== 'object') continue;
-      const o = opt as { type?: number; name?: string; value?: unknown; options?: unknown[] };
-      const t = o.type;
-      if (t === 1 || t === 2) {
-        if (o.name) parts.push(o.name);
-        parts.push(...this.flattenSlashOptions(o.options));
-      } else if (o.name != null) {
-        const v = o.value;
-        const vs = v === undefined || v === null ? '' : String(v);
-        parts.push(`${o.name}=${vs}`);
-      }
-    }
-    return parts;
-  }
-
-  /** Modal 表单项 type 4 的 custom_id / value */
-  private flattenModalFields(components: unknown[] | undefined): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const row of components || []) {
-      if (row == null || typeof row !== 'object') continue;
-      const r = row as { type?: number; components?: unknown[] };
-      if (r.type !== 1 || !Array.isArray(r.components)) continue;
-      for (const c of r.components) {
-        if (c == null || typeof c !== 'object') continue;
-        const cell = c as { type?: number; custom_id?: string; value?: unknown };
-        if (cell.type === 4 && cell.custom_id) {
-          out[cell.custom_id] = String(cell.value ?? '');
-        }
-      }
-    }
-    return out;
-  }
-
-  private parseCommandEvent(botId: string, interaction: any): MessageEvent {
-    const isGroup = !!interaction.guild_id;
-    const cmdName = interaction.data?.name || '';
-    const optParts = this.flattenSlashOptions(interaction.data?.options);
-    const rawContent = (`/${cmdName} ${optParts.join(' ')}`).trim();
-
-    return {
-      id: interaction.id ? String(interaction.id) : generateId(),
-      type: 'message',
-      subType: isGroup ? 'group' : 'private',
-      platform: 'discord',
-      botId,
-      timestamp: new Date().getTime(),
-      sender: this.senderOf(interaction),
-      content: [{ type: 'text', data: { text: rawContent } }],
-      rawContent,
-      // 发消息用的是频道编号，不是服务器编号
-      groupId: isGroup ? interaction.channel_id : undefined,
-      groupName: (isGroup && interaction.channel?.name) || undefined,
-      guildId: interaction.guild_id,
-      messageId: interaction.id,
-      raw: interaction,
-    };
-  }
-
-  private senderOf(interaction: any): MessageEvent['sender'] {
-    const user = interaction.member?.user ?? interaction.user;
-    return {
-      userId: user?.id || '',
-      nickname: user?.username || '',
-      fullName: user?.global_name || undefined,
-      avatar: user?.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
-      role: isManager(interaction.member?.permissions) ? 'admin' : 'normal',
-    };
-  }
-
-  private parseModalSubmitEvent(botId: string, interaction: any): MessageEvent {
-    const isGroup = !!interaction.guild_id;
-    const modalId = interaction.data?.custom_id || 'modal';
-    const fields = this.flattenModalFields(interaction.data?.components);
-    const fieldStr = Object.entries(fields)
-      .map(([k, v]) => `${k}=${v}`)
-      .join('&');
-    const rawContent = fieldStr ? `modal:${modalId}|${fieldStr}` : `modal:${modalId}`;
-
-    return {
-      id: interaction.id ? String(interaction.id) : generateId(),
-      type: 'message',
-      subType: isGroup ? 'group' : 'private',
-      platform: 'discord',
-      botId,
-      timestamp: new Date().getTime(),
-      sender: this.senderOf(interaction),
-      content: [{ type: 'text', data: { text: rawContent } }],
-      rawContent,
-      // 发消息用的是频道编号，不是服务器编号
-      groupId: isGroup ? interaction.channel_id : undefined,
-      groupName: (isGroup && interaction.channel?.name) || undefined,
-      guildId: interaction.guild_id,
-      messageId: interaction.id,
-      raw: interaction,
-    };
-  }
-
-  private parseComponentEvent(botId: string, interaction: any): MessageEvent {
-    const isGroup = !!interaction.guild_id;
-
-    return {
-      id: interaction.id ? String(interaction.id) : generateId(),
-      type: 'message',
-      subType: isGroup ? 'group' : 'private',
-      platform: 'discord',
-      botId,
-      timestamp: new Date().getTime(),
-      sender: this.senderOf(interaction),
-      content: [{ type: 'text', data: { text: interaction.data?.custom_id || '' } }],
-      rawContent: interaction.data?.custom_id || '',
-      // 发消息用的是频道编号，不是服务器编号
-      groupId: isGroup ? interaction.channel_id : undefined,
-      groupName: (isGroup && interaction.channel?.name) || undefined,
-      guildId: interaction.guild_id,
-      messageId: interaction.id,
-      raw: interaction,
-    };
+  async parseEvent(botId: string, rawData: unknown, _headers: Record<string, string>): Promise<BotEvent | null> {
+    return isAppEvent(rawData) ? parseAppEvent(botId, rawData) : parseInteraction(botId, rawData as Interaction);
   }
 
   async verifyWebhook(
@@ -239,23 +97,24 @@ export class DiscordAdapter extends Adapter {
     return isValid;
   }
 
-  getWebhookResponse(interaction?: any): WebhookResponse {
-    // PING 返回 PONG (type: 1)；其他交互返回延迟响应 (type: 5)
-    // 参考: https://discord.com/developers/docs/interactions/receiving-and-responding#responding-to-an-interaction
-    let body: object = { type: interaction?.type === 1 ? 1 : 5 };
+  /** 参考 https://docs.discord.com/developers/interactions/receiving-and-responding */
+  getWebhookResponse(raw?: Interaction): WebhookResponse {
+    // “被安装”这类通知只要一个不带内容的 204
+    if (isAppEvent(raw)) return { status: 204, body: null };
+    return { status: 200, body: this.answerTo(raw), headers: { 'Content-Type': 'application/json' } };
+  }
+
+  private answerTo(it?: Interaction): object {
+    if (it?.type === 1) return { type: 1 };
     // 不会运行流程的交互要直接答复，否则会一直显示“正在思考”
-    if (interaction?.type === 4) body = { type: 8, data: { choices: [] } };
-    if (interaction?.type === 2 && interaction.data?.type !== 1) {
-      body = { type: 4, data: { content: '暂不支持这种命令', flags: 64 } };
-    }
-    return {
-      status: 200,
-      body,
-      headers: { 'Content-Type': 'application/json' },
-    };
+    if (it?.type === 4) return { type: 8, data: { choices: [] } };
+    if (it?.type === 2 && it.data?.type === 4) return { type: 4, data: { content: '暂不支持这种命令', flags: EPHEMERAL } };
+    if (it && opensForm(it)) return { type: 9, data: sayForm(isChinese(it.locale)) };
+    // 先回“正在思考”，只有对方看得到的从这里就要说明
+    return { type: 5, ...(it && isHidden(it) ? { data: { flags: EPHEMERAL } } : {}) };
   }
 
   getSupportedFeatures(): AdapterFeature[] {
-    return ['message', 'group', 'user'];
+    return ['message', 'group', 'user', 'file', 'recall', 'notice', 'reaction'];
   }
 }

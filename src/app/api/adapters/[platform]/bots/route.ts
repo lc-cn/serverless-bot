@@ -5,6 +5,7 @@ import { adapterRegistry } from '@/core';
 import { DEFAULT_BOT_SETTINGS, saveBotSettings } from '@/lib/bots/bot-settings';
 import { missingBotFields, toPublicBot } from '@/lib/bots/bot-secrets';
 import { connectTelegram } from '@/lib/bots/telegram-connect';
+import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -69,6 +70,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const invalid = await prepareTelegram(botConfig);
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
+    if (platform === 'discord') {
+      const invalid = await prepareDiscord(botConfig);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
     if (platform === 'line') {
       const invalid = await prepareLine(botConfig);
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
@@ -101,7 +106,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     if (platform === 'line') await connectLine(botConfig);
     const connection =
-      platform === 'telegram' && botConfig.enabled ? await connectTelegram(botConfig) : null;
+      !botConfig.enabled ? null
+      : platform === 'telegram' ? await connectTelegram(botConfig)
+      : platform === 'discord' ? await connectDiscord(botConfig)
+      : null;
 
     return NextResponse.json({ success: true, bot: toPublicBot(botConfig), connection });
   } catch (error) {

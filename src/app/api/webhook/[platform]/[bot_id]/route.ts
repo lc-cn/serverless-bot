@@ -48,6 +48,8 @@ export const maxDuration = 300;
 export const runtime = 'nodejs';
 
 function nextResponseFromWebhook(webhookResponse: WebhookResponse): NextResponse {
+  // 204 不能带内容
+  if (webhookResponse.body === null) return new NextResponse(null, { status: webhookResponse.status });
   if (typeof webhookResponse.body === 'string') {
     return new NextResponse(webhookResponse.body, {
       status: webhookResponse.status,
@@ -204,7 +206,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!botConfig.enabled) {
       console.info('[Webhook] Bot disabled', { botId });
       // Discord 的正常响应表示“稍后回复”，会让对方一直等
-      return platform === 'discord'
+      return platform === 'discord' && rawData?.token
         ? NextResponse.json({ error: 'Bot is disabled' }, { status: 403 })
         : nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
     }

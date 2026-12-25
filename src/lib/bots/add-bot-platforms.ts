@@ -1,8 +1,8 @@
 import { adapterRegistry } from '@/core';
 import '@/adapters';
 
-/** 系统会自动生成的字段，接入时不问；以后可以在机器人的设置里改 */
-const GENERATED: Record<string, string[]> = { telegram: ['secret'], wechat_mp: ['token'] };
+/** 系统会自动生成或查到的字段，接入时不问；以后可以在机器人的设置里改 */
+const GENERATED: Record<string, string[]> = { telegram: ['secret'], wechat_mp: ['token'], discord: ['publicKey'] };
 /** 常用的排在前面，其余按注册顺序 */
 const ORDER = ['telegram', 'wechat_mp', 'qq', 'line', 'discord'];
 
