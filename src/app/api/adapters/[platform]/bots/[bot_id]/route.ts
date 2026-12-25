@@ -4,6 +4,7 @@ import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/pe
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
+import { syncQQSockets } from '@/lib/bots/qq-socket';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -110,6 +111,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       const changed = tokenChanged || !existing.enabled || existing.config.secret !== botConfig.config.secret;
       if (changed && botConfig.enabled && botConfig.config.accessToken) connection = await connectTelegram(botConfig);
     }
+
+    if (existing.platform === 'qq') await syncQQSockets();
 
     await writeAuditLog({
       actorUserId: session!.user.id,

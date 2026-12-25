@@ -2022,9 +2022,23 @@
     "after": {
       "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
       "other": "One more step after this: copy an address back to the platform. The next page walks you through it.",
-      "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages."
+      "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages.",
+      "qq": "It can receive messages right away. There is no address to fill in."
     },
-    "nameFromPlatform": "Leave empty to use its name on {platform}"
+    "nameFromPlatform": "Leave empty to use its name on {platform}",
+    "scan": {
+      "title": "Scan with QQ on your phone",
+      "how": "Scan this code in QQ on your phone, choose a bot or create one, then confirm.",
+      "after": "It connects by itself. There are no keys to copy and no address to fill in.",
+      "open": "On this phone? Open QQ",
+      "alt": "QR code for connecting a QQ bot",
+      "loading": "Getting a QR code",
+      "again": "New QR code",
+      "over": "This code has expired. Get a new one and scan again.",
+      "failed": "Couldn’t connect. Get a new code and try again.",
+      "manual": "Enter the AppID instead",
+      "back": "Scan instead"
+    }
   },
   "DeleteBot": {
     "title": "Delete bot",

@@ -15,6 +15,12 @@ export async function markWebhookSeen(botId: string): Promise<void> {
   }
 }
 
+/** 收不到消息了，重新请主人去填地址 */
+export async function forgetWebhookSeen(botId: string): Promise<void> {
+  recorded.delete(botId);
+  await getKvRedis().del(key(botId)).catch((e) => console.warn('[Webhook] forget seen failed', e));
+}
+
 export async function isWebhookSeen(botId: string): Promise<boolean> {
   return Boolean(await getKvRedis().get(key(botId)).catch(() => null));
 }

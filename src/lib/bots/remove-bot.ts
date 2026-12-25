@@ -5,6 +5,7 @@ import { botChatCacheKeys, sandboxChatCacheKey } from '@/lib/persistence/chat-st
 import { SANDBOX_CHAT_BOT_ID } from '@/lib/sandbox/run-chat-pipeline';
 import type { BotConfig } from '@/types';
 import { failureKey } from './failure-alert';
+import { qqSessionKey, syncQQSockets } from './qq-socket';
 import { disconnectTelegram } from './telegram-connect';
 
 const DELETE_BATCH = 500;
@@ -21,11 +22,13 @@ export async function removeBot(bot: BotConfig): Promise<void> {
     // 以前“试一试”也写运行记录
     eventLogKey('sandbox', bot.id),
     failureKey(bot.id),
+    qqSessionKey(bot.id),
   ];
   // 先清缓存：清理失败时机器人还在，可以再删一次
   await deleteCache(keys);
   if (bot.platform === 'telegram' && bot.enabled) await disconnectTelegram(bot);
   await storage.deleteBot(bot.id);
+  if (bot.platform === 'qq') await syncQQSockets();
   // 清理和删除之间可能又来了消息
   await deleteCache(keys).catch((e) => console.error('[removeBot] 再次清理缓存失败', { botId: bot.id }, e));
 }
