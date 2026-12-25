@@ -208,7 +208,12 @@ export class TelegramAdapter extends Adapter {
       const largestPhoto = message.photo[message.photo.length - 1];
       content.push({
         type: 'image',
-        data: { url: '', file: largestPhoto.file_id },
+        data: {
+          url: '',
+          file: largestPhoto.file_id,
+          // 给模型看的不用原图，1280 以内足够看清文字
+          preview: message.photo.findLast((p) => Math.max(p.width, p.height) <= 1280)?.file_id,
+        },
       });
       if (!message.caption && !message.text) rawTextParts.push('[图片]');
     }

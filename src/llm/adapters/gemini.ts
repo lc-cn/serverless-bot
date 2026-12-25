@@ -109,7 +109,10 @@ function convertMessages(messages: ChatMessage[]) {
 
     contents.push({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content ?? '' }],
+      parts: [
+        ...((m.role === 'user' && m.images) || []).map((i) => ({ inlineData: { mimeType: i.mediaType, data: i.data } })),
+        { text: m.content ?? '' },
+      ],
     });
   }
 

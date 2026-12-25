@@ -76,6 +76,15 @@ export class TelegramBot extends Bot {
     }
   }
 
+  async openImage(data: Record<string, unknown>, signal: AbortSignal): Promise<Response | null> {
+    const fileId = data.preview ?? data.file;
+    if (!fileId) return null;
+    const { file_path } = await this.callApi<{ file_path?: string }>('getFile', { file_id: fileId });
+    if (!file_path) throw new Error('Telegram 没有返回图片位置');
+    // 地址里有机器人的密钥，不能写进错误或日志
+    return outboundFetch(`https://api.telegram.org/file/bot${this.accessToken}/${file_path}`, { signal });
+  }
+
   /**
    * 将统一消息格式转换为 Telegram 消息
    */

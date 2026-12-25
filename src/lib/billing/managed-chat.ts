@@ -20,6 +20,8 @@ import { reserveUsage, settleUsage, type UsageReservation } from './usage-totals
 const MAX_INPUT_BYTES = 98_000;
 /** 模型服务自己加的格式和工具说明，按宽松的数量计 */
 const INPUT_OVERHEAD = 1000;
+/** 一张图片最多按这么多占用；Claude 高分辨率的上限是 4,784，回答后按实际用量改正 */
+const IMAGE_TOKENS = 6000;
 
 export type ManagedChatRequest = Omit<LlmChatRequest, 'apiKey' | 'baseUrl' | 'model' | 'vendorHttp' | 'extraBody'>;
 
@@ -154,12 +156,19 @@ export async function managedChat(
     // 思考也算输出，默认少想一些，把长度留给回答
     reasoningEffort: request.reasoningEffort ?? (settings.protocol === 'anthropic' ? 'low' : undefined),
   };
-  const inputBytes = Buffer.byteLength(JSON.stringify([request.messages, tools ?? []]));
+  // 图片按张算，不按 base64 的长度算
+  let images = 0;
+  const text = request.messages.map((m) => {
+    if (m.role !== 'user' || !m.images) return m;
+    images += m.images.length;
+    return { role: m.role, content: m.content };
+  });
+  const inputBytes = Buffer.byteLength(JSON.stringify([text, tools ?? []]));
   if (inputBytes > MAX_INPUT_BYTES) {
     throw new ManagedLlmQuotaError('INPUT_TOO_LONG', '发给内置 AI 的内容太长，请减少提示词、记忆轮数或工具返回的内容');
   }
 
-  const inputTokens = inputBytes + INPUT_OVERHEAD;
+  const inputTokens = inputBytes + INPUT_OVERHEAD + images * IMAGE_TOKENS;
   const fallback =
     settings.exhaustedAction === 'fallback'
       ? settings.models.find((m) => m.id === settings.fallbackModelId && m.enabled && m.id !== wanted.id)

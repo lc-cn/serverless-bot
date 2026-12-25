@@ -3,6 +3,7 @@ import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
 import { allowChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
+import { loadImages, rememberImages } from '@/lib/chat/images';
 import { isAnsweredWithLater } from '@/lib/chat/quick-messages';
 import { markWaiting } from '@/lib/chat/waiting';
 import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
@@ -13,8 +14,10 @@ import { getConfiguredModelRuntimeSource } from '@/lib/persistence/data';
 import { storedMessageId } from '@/lib/persistence/chat-store';
 import { decryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { parseVendorProfileExtraJson } from '@/llm/vendor-http-options';
+import { chatWithImages } from '@/llm/images';
+import { getLlmAdapter } from '@/llm/registry';
 import { executeLlmWithFallback, type LlmExecutionTarget } from '@/llm/executor';
-import type { ChatMessage, LlmChatRequest, LlmToolCall } from '@/llm/types';
+import type { ChatMessage, LlmChatRequest, LlmChatResult, LlmToolCall } from '@/llm/types';
 import { recordLlmUsage } from '@/lib/billing/credits';
 import { isManagedCallNotBilled, managedChat } from '@/lib/billing/managed-chat';
 import { isManagedModelRef } from '@/lib/billing/managed-llm-settings';
@@ -37,16 +40,20 @@ function pauseSearchTerms(agentId: string): void {
 
 const UNSEEN_MEDIA_PROMPT =
   '对方发来了图片、语音、视频或文件，你看不到里面的内容。不要猜，也不要假装看过：告诉对方你暂时看不了，请对方用文字说明。文字里能回答的部分照常回答。';
+const SOME_IMAGES_PROMPT = '对方发来的图片没有全部打开，你只看得到附上的这几张。';
+const EARLIER_IMAGES_PROMPT = '附上的图片是对方刚才发来的，和现在的问题无关时不用提。';
+const OTHER_PLACEHOLDER = /\[(?:语音|音频|视频|视频消息|附件|文件|(?:文件|附件):[^\]]*)\]/;
 const MEDIA_PLACEHOLDER = /\[(?:图片|语音|音频|视频|视频消息|附件|文件|(?:文件|附件):[^\]]*)\]/;
 
 /** 这条消息，或前面还没回答的消息里，有模型看不到的内容。平台已经把语音转成文字的不算 */
-export function hasUnseenMedia(event: MessageEvent, history: ChatMessage[]): boolean {
-  if (event.content.some((seg) => ['image', 'video', 'file'].includes(seg.type))) return true;
+export function hasUnseenMedia(event: MessageEvent, history: ChatMessage[], seesImages = false): boolean {
+  if (event.content.some((seg) => ['video', 'file', ...(seesImages ? [] : ['image'])].includes(seg.type))) return true;
+  const placeholder = seesImages ? OTHER_PLACEHOLDER : MEDIA_PLACEHOLDER;
   // 群里前面的消息多半是别人发的
-  if (event.subType === 'group') return MEDIA_PLACEHOLDER.test(messageTextFromMessageEvent(event));
+  if (event.subType === 'group') return placeholder.test(messageTextFromMessageEvent(event));
   const answered = history.findLastIndex((m) => m.role === 'assistant');
   const waiting = history.slice(answered + 1).filter((m) => m.role === 'user').map((m) => m.content);
-  return [messageTextFromMessageEvent(event), ...waiting].some((text) => typeof text === 'string' && MEDIA_PLACEHOLDER.test(text));
+  return [messageTextFromMessageEvent(event), ...waiting].some((text) => typeof text === 'string' && placeholder.test(text));
 }
 
 export type LlmToolRunner = (
@@ -109,6 +116,20 @@ export async function executeLlmAgent(
   action: FlowAction,
   context: JobContext,
   runToolSteps: LlmToolRunner
+): Promise<unknown> {
+  const cleanups: (() => void)[] = [];
+  try {
+    return await runLlmAgent(action, context, runToolSteps, (cleanup) => cleanups.push(cleanup));
+  } finally {
+    for (const cleanup of cleanups) cleanup();
+  }
+}
+
+async function runLlmAgent(
+  action: FlowAction,
+  context: JobContext,
+  runToolSteps: LlmToolRunner,
+  onFinish: (cleanup: () => void) => void,
 ): Promise<unknown> {
   const config = action.config as {
     agentId?: string;
@@ -174,6 +195,7 @@ export async function executeLlmAgent(
   const varName = (config.saveAs && String(config.saveAs).trim()) || 'llmReply';
   // 后一条要靠聊天记录才知道前面说了什么，没有记忆或记得太少时不合并
   const remembers = runtime.memoryMode === 'sliding_window' && runtime.memoryWindowTurns >= 3;
+  if (remembers) await rememberImages(context.event);
   if (config.mergeQuick && remembers && (await isAnsweredWithLater(context.event, agentId))) {
     context.variables[varName] = '';
     return { type: 'llm_agent', saveAs: varName, contentLength: 0, hasRaw: false, merged: true };
@@ -233,7 +255,10 @@ export async function executeLlmAgent(
   }
 
   const history = messages.slice();
-  messages.push({ role: 'user', content: userContent || '(empty user prompt)' });
+  const question: ChatMessage & { role: 'user' } = { role: 'user', content: userContent || '(empty user prompt)' };
+  messages.push(question);
+  /** 带着图片，和模型看不了图片时，分别要对它说的话 */
+  const imageNotes = { seen: '', unseen: '' };
 
   let tools: unknown[] | undefined;
   if (runtime.toolsJson) {
@@ -291,6 +316,10 @@ export async function executeLlmAgent(
     };
 
     const targets: LlmExecutionTarget[] = [];
+    const chat = (send: (messages: ChatMessage[]) => Promise<LlmChatResult>) =>
+      sharedParams.messages.some((m) => m.role === 'user' && m.images)
+        ? chatWithImages(sharedParams.messages, imageNotes, send)
+        : send(sharedParams.messages);
 
     for (let i = 0; i < modelRefs.length; i++) {
       const ref = modelRefs[i];
@@ -302,7 +331,7 @@ export async function executeLlmAgent(
           vendorKind: 'managed',
           request: { ...request, apiKey: '', baseUrl: '', model: ref },
           notBilled: isManagedCallNotBilled,
-          chat: () => managedChat(ownerId, ref, request, { agentId, botId: context.bot.id }),
+          chat: () => chat((messages) => managedChat(ownerId, ref, { ...request, messages }, { agentId, botId: context.bot.id })),
         });
       } else {
         const src =
@@ -327,16 +356,18 @@ export async function executeLlmAgent(
               );
         if (!src) continue;
 
+        const request: LlmChatRequest = {
+          ...sharedParams,
+          apiKey: src.apiKey,
+          baseUrl: src.apiBaseUrl,
+          model: src.modelId,
+          vendorHttp: src.vendorHttp,
+        };
         targets.push({
           label: ref,
           vendorKind: src.vendorKind,
-          request: {
-            ...sharedParams,
-            apiKey: src.apiKey,
-            baseUrl: src.apiBaseUrl,
-            model: src.modelId,
-            vendorHttp: src.vendorHttp,
-          },
+          request,
+          chat: () => chat((messages) => getLlmAdapter(src.vendorKind).chat({ ...request, messages })),
           afterCall: async ({ ok, result, error, latencyMs }) => {
             await recordLlmUsage({
               userId: ownerId,
@@ -404,7 +435,14 @@ export async function executeLlmAgent(
       return '';
     });
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
-    const unseen = hasUnseenMedia(context.event as MessageEvent, history);
+    const event = context.event as MessageEvent;
+    const { images, missed, release } = await loadImages(context.bot, event);
+    onFinish(release);
+    if (images.length > 0) question.images = images;
+    const unseen = hasUnseenMedia(event, history, images.length > 0);
+    if (images.length > 0 && !unseen && hasUnseenMedia(event, history)) imageNotes.unseen = UNSEEN_MEDIA_PROMPT;
+    if (missed) imageNotes.seen = SOME_IMAGES_PROMPT;
+    else if (!event.content.some((seg) => seg.type === 'image')) imageNotes.seen = EARLIER_IMAGES_PROMPT;
     if (knowledge || marked || unseen) {
       const content = [systemContent.trim() && systemContent, knowledge, unseen && UNSEEN_MEDIA_PROMPT, marked && UNANSWERED_PROMPT]
         .filter(Boolean)
