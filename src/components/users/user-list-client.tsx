@@ -134,7 +134,7 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
       )}
       <div className="flex justify-end mb-6">
         <Button onClick={() => setShowCreateOverlay(true)}>
-          <Plus className="w-4 h-4 mr-2" />
+          <Plus className="w-4 h-4" />
           {t('addUser')}
         </Button>
       </div>

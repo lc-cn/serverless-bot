@@ -27,7 +27,7 @@ export function LanguageSwitcher() {
           type="button"
           variant="ghost"
           size="sm"
-          className="h-9 gap-1 px-2 font-normal text-muted-foreground hover:text-foreground sm:gap-1.5 sm:px-2.5"
+          className="gap-1 px-2 text-muted-foreground"
           aria-label={t('language')}
         >
           <span className="text-sm tabular-nums">{label}</span>

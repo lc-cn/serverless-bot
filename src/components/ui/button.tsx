@@ -1,57 +1,27 @@
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { cva, type VariantProps } from "class-variance-authority"
+'use client';
 
-import { cn } from "@/lib/shared/utils"
+import { forwardRef, type ComponentPropsWithoutRef } from 'react';
+import { Button as UiButton } from '@zhin.js/ui';
+import { cn } from '@/lib/shared/utils';
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        default:
-          "bg-gradient-to-b from-primary to-primary/92 text-primary-foreground shadow-surface-sm hover:shadow-surface-md hover:from-primary/95 hover:to-primary/88",
-        destructive:
-          "bg-destructive text-destructive-foreground shadow-none hover:bg-destructive/90",
-        outline:
-          "border border-input bg-background shadow-none hover:bg-accent hover:text-accent-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground shadow-none hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-10 rounded-md px-8",
-        icon: "h-9 w-9",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  }
-)
+/** 页面里用的名称对应到 @zhin.js/ui 的样式 */
+const VARIANT = {
+  default: 'primary',
+  secondary: 'secondary',
+  outline: 'outline',
+  ghost: 'ghost',
+  link: 'link',
+  /** 危险操作的确认按钮 */
+  destructive: 'destructive-solid',
+  'danger-text': 'danger-text',
+} as const;
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean
-}
+export type ButtonProps = Omit<ComponentPropsWithoutRef<typeof UiButton>, 'variant'> & {
+  variant?: keyof typeof VARIANT;
+};
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button"
-    return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
-    )
-  }
-)
-Button.displayName = "Button"
-
-export { Button, buttonVariants }
+/** default 是主色实心，一屏最多一个 */
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ variant = 'default', className, ...props }, ref) => (
+  <UiButton ref={ref} variant={VARIANT[variant]} className={cn(variant === 'link' && 'text-brand', className)} {...props} />
+));
+Button.displayName = 'Button';

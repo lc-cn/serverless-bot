@@ -58,7 +58,7 @@ export default function LlmVendorsPage() {
         </div>
         <Link href="/llm/vendors/new">
           <Button>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {tv('newConnection')}
           </Button>
         </Link>

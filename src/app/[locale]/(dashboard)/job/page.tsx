@@ -74,7 +74,7 @@ export default function JobPage() {
         </div>
         <Link href="/job/new">
           <Button>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {tJob('newPipeline')}
           </Button>
         </Link>
@@ -87,7 +87,7 @@ export default function JobPage() {
             <p className="text-muted-foreground mb-4">{tJob('empty')}</p>
             <Link href="/job/new">
               <Button variant="outline">
-                <Plus className="w-4 h-4 mr-2" />
+                <Plus className="w-4 h-4" />
                 {tJob('createFirst')}
               </Button>
             </Link>
@@ -120,7 +120,7 @@ export default function JobPage() {
                     <div className="flex gap-2">
                       <Link href={`/job/${job.id}`}>
                         <Button variant="outline" size="sm">
-                          <Edit className="w-4 h-4 mr-2" />
+                          <Edit className="w-4 h-4" />
                           {t('edit')}
                         </Button>
                       </Link>
@@ -129,7 +129,7 @@ export default function JobPage() {
                         size="sm"
                         onClick={() => handleDelete(job.id)}
                       >
-                        <Trash2 className="w-4 h-4 mr-2" />
+                        <Trash2 className="w-4 h-4" />
                         {t('delete')}
                       </Button>
                     </div>

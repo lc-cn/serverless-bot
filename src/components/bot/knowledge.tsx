@@ -6,7 +6,6 @@ import { FileUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LocalTime } from '@/components/ui/local-time';
@@ -89,7 +88,7 @@ function DocumentForm({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor="doc-content">{t('content')}</Label>
           <Button type="button" variant="outline" size="sm" onClick={() => file.current?.click()}>
-            <FileUp className="mr-2 size-4" aria-hidden />
+            <FileUp className="size-4" aria-hidden />
             {t('import')}
           </Button>
           <input ref={file} type="file" hidden accept=".txt,.md,.markdown,.csv,text/plain" onChange={importFile} />
@@ -115,7 +114,7 @@ function DocumentForm({
           {t('cancel')}
         </Button>
         <Button type="submit" disabled={busy}>
-          {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+          {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
           {t('save')}
         </Button>
       </div>
@@ -178,55 +177,53 @@ export function Knowledge({ botId, canEdit }: { botId: string; canEdit: boolean 
   const used = library?.documents.reduce((sum, d) => sum + d.chars, 0) ?? 0;
 
   return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="max-w-prose text-sm text-muted-foreground">{t('hint')}</p>
-          {canEdit && library ? (
-            <Button type="button" size="sm" onClick={() => setDialog({ type: 'add' })}>
-              <Plus className="mr-2 size-4" aria-hidden />
-              {t('add')}
-            </Button>
-          ) : null}
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h3 className="text-sm font-semibold">{t('heading')}</h3>
+          <p className="text-sm text-muted-foreground">{t('hint')}</p>
         </div>
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+        {canEdit && library ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ type: 'add' })}>
+            <Plus aria-hidden />
+            {t('add')}
+          </Button>
         ) : null}
-        {library?.documents.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">{t('empty')}</p>
-        ) : null}
-        <ul className="divide-y divide-border">
-          {library?.documents.map((d) => (
-            <li key={d.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="break-words text-sm font-medium">{d.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {t.rich('meta', { chars: format.number(d.chars), time: () => <LocalTime value={d.updatedAt} /> })}
-                </p>
+      </div>
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+      <ul className="divide-y divide-border">
+        {library?.documents.map((d) => (
+          <li key={d.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="break-words text-sm font-medium">{d.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {t.rich('meta', { chars: format.number(d.chars), time: () => <LocalTime value={d.updatedAt} /> })}
+              </p>
+            </div>
+            {canEdit ? (
+              <div className="flex shrink-0 gap-1">
+                <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t('edit')} title={t('edit')} onClick={() => void edit(d.id)}>
+                  <Pencil className="size-4" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t('delete')} title={t('delete')} onClick={() => setDialog({ type: 'delete', id: d.id, name: d.name })}>
+                  <Trash2 className="size-4" />
+                </Button>
               </div>
-              {canEdit ? (
-                <div className="flex shrink-0 gap-1">
-                  <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t('edit')} title={t('edit')} onClick={() => void edit(d.id)}>
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t('delete')} title={t('delete')} onClick={() => setDialog({ type: 'delete', id: d.id, name: d.name })}>
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-        {library && library.documents.length > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            {t('usage', { used: format.number(used), max: format.number(library.limits.charsPerBot) })}
-          </p>
-        ) : null}
-      </CardContent>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {library && library.documents.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t('usage', { used: format.number(used), max: format.number(library.limits.charsPerBot) })}
+        </p>
+      ) : null}
 
-      <Overlay isOpen={dialog !== null} onClose={() => setDialog(null)} title={dialog ? t(`title.${dialog.type}`) : undefined}>
+      <Overlay isOpen={dialog !== null} onClose={() => setDialog(null)} title={dialog ? t(`title.${dialog.type}`) : ''}>
         {dialog?.type === 'delete' ? (
           <div className="space-y-4">
             <p className="text-sm">{t('deleteConfirm', { name: dialog.name })}</p>
@@ -254,6 +251,6 @@ export function Knowledge({ botId, canEdit }: { botId: string; canEdit: boolean 
           />
         ) : null}
       </Overlay>
-    </Card>
+    </section>
   );
 }

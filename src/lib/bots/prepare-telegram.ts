@@ -3,7 +3,7 @@ import type { BotConfig } from '@/types';
 import { checkTelegramToken, isValidWebhookSecret, newWebhookSecret } from './telegram-connect';
 
 /**
- * 保存前核对 Telegram 配置，没填 Webhook Secret 时自动生成（直接写进 bot.config）。
+ * 保存前核对 Telegram 配置，补上没填的 Webhook Secret 和名称（直接写进 bot）。
  * 有问题时返回 `Api.*` 里的提示键。
  */
 export async function prepareTelegram(
@@ -16,5 +16,9 @@ export async function prepareTelegram(
   bot.config.secret = secret || newWebhookSecret();
   if (!checkToken || !bot.config.accessToken) return null;
   if (!(await allowBotAction(bot.ownerId || 'global'))) return 'tooManyRequests';
-  return (await checkTelegramToken(bot)) === 'invalid' ? 'telegramTokenInvalid' : null;
+  const checked = await checkTelegramToken(bot);
+  if (checked.state === 'invalid') return 'telegramTokenInvalid';
+  // 没起名字时用它在 Telegram 上的名称
+  if (checked.state === 'valid') bot.name ||= checked.name;
+  return null;
 }

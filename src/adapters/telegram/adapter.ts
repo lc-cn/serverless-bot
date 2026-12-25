@@ -6,6 +6,7 @@ import {
   BotConfig,
   BotEvent,
   MessageEvent,
+  NoticeEvent,
   Message,
   UserRole,
 } from '@/types';
@@ -96,6 +97,9 @@ export class TelegramAdapter extends Adapter {
     const update = rawData as TelegramUpdate;
     const eventId = `update:${update.update_id}`;
 
+    if (update.message?.new_chat_members || update.message?.left_chat_member) {
+      return this.parseMemberEvent(botId, eventId, update.message);
+    }
     if (update.message) {
       return this.parseMessageEvent(botId, eventId, update.message);
     }
@@ -145,8 +149,30 @@ export class TelegramAdapter extends Adapter {
       content: data ? [{ type: 'text', data: { text: data } }] : [],
       rawContent: data,
       groupId: isGroup ? String(msg.chat.id) : undefined,
+      groupName: isGroup ? msg.chat.title : undefined,
       messageId: `cb:${String(cq.id)}`,
       raw: { callback_query: cq, message: msg },
+    };
+  }
+
+  /** 有人进群或离开；几个人一起进群时名字放在一起，只当成一次 */
+  private parseMemberEvent(botId: string, eventId: string, message: TelegramMessage): NoticeEvent | null {
+    const joined = Boolean(message.new_chat_members);
+    const members = message.new_chat_members ?? [message.left_chat_member!];
+    const people = members.filter((m) => !m.is_bot);
+    if (people.length === 0) return null;
+    return {
+      id: eventId,
+      type: 'notice',
+      subType: joined ? 'group_member_increase' : 'group_member_decrease',
+      platform: 'telegram',
+      botId,
+      timestamp: message.date * 1000,
+      sender: { userId: String(people[0].id), nickname: people.map((m) => m.first_name).join('、'), role: 'normal' },
+      groupId: String(message.chat.id),
+      operatorId: message.from ? String(message.from.id) : undefined,
+      targetId: String(people[0].id),
+      raw: message,
     };
   }
 
@@ -274,6 +300,7 @@ export class TelegramAdapter extends Adapter {
       content,
       rawContent: rawTextParts.join('\n').trim(),
       groupId: isGroup ? String(message.chat.id) : undefined,
+      groupName: isGroup ? message.chat.title : undefined,
       messageId: String(message.message_id),
       raw: message,
     };
@@ -329,6 +356,8 @@ interface TelegramMessage {
   video_note?: TelegramVideoNote;
   sticker?: TelegramSticker;
   reply_to_message?: TelegramMessage;
+  new_chat_members?: TelegramUser[];
+  left_chat_member?: TelegramUser;
 }
 
 interface TelegramDocument {

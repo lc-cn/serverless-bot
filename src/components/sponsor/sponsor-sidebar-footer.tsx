@@ -24,7 +24,7 @@ export function SponsorSidebarFooter({
         target="_blank"
         rel="noopener noreferrer"
         className={cn(
-          'flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:text-sm',
+          'flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
           collapsed && 'justify-center px-2',
         )}
         aria-label={t('openInNewTabAria')}

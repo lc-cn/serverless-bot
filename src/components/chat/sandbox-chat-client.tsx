@@ -201,7 +201,7 @@ export function SandboxChatClient({
           ) : null}
         </header>
 
-        <div className="relative min-h-0 flex-1 bg-gradient-to-b from-background/40 to-muted/15">
+        <div className="relative min-h-0 flex-1">
           <div className="h-full overflow-y-auto overscroll-contain px-5 py-8 sm:px-8 sm:py-10">
             <div className="mx-auto flex max-w-3xl flex-col gap-7">
               {displayMessages.length === 0 ? (

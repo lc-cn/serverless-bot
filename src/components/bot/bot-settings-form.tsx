@@ -112,7 +112,7 @@ export function BotSettingsForm({ bot, canEdit }: { bot: { id: string; platform:
             {canEdit ? (
               <div className="flex justify-end">
                 <Button type="submit">
-                  {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+                  {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                   {t('save')}
                 </Button>
               </div>

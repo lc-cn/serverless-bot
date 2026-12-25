@@ -1,0 +1,428 @@
+/*
+ * zhin console 的青色主题，取自 zhinjs/console 的 client/style.css：
+ * 前半是颜色、圆角和阴影变量，后半是在 @zhin.js/ui 组件上的覆盖。升级时从那边同步。
+ */
+:root {
+  --primary: 187 85% 30%;
+  --primary-foreground: 0 0% 100%;
+  --primary-action: 187 85% 30%;
+  --primary-action-foreground: 0 0% 100%;
+  --primary-action-border: 187 85% 26%;
+
+  --console-bg: 204 33% 97.5%;
+  --console-surface: 0 0% 100%;
+  --console-sunken: 203 30% 95%;
+  --console-raised: 0 0% 100%;
+  --console-line: 203 31% 91%;
+  --console-control: 213 18% 54%;
+
+  --console-ink: 215 28% 12%;
+  --console-muted: 215 16% 42%;
+  --console-faint: 215 14% 52%;
+
+  --console-primary: 187 85% 30%;
+  --console-on-primary: 0 0% 100%;
+  --console-primary-hover: 187 88% 25%;
+  --console-primary-soft: 186 85% 94%;
+  --console-primary-line: 187 58% 76%;
+  --console-focus: 187 85% 30%;
+
+  --console-brand: 187 85% 32%;
+  --console-brand-text: 187 88% 26%;
+  --console-brand-foreground: 0 0% 100%;
+  --console-brand-tint: 186 92% 94%;
+  --console-inverse: 215 30% 14%;
+  --console-on-inverse: 204 33% 97.5%;
+
+  --console-tint-1: 186 86% 93%;
+  --console-accent-1: 187 85% 32%;
+  --console-tint-2: 162 72% 92%;
+  --console-accent-2: 162 78% 31%;
+  --console-tint-3: 196 86% 93%;
+  --console-accent-3: 196 82% 36%;
+  --console-tint-4: 174 68% 92%;
+  --console-accent-4: 174 75% 30%;
+  --console-tint-5: 38 92% 92%;
+  --console-accent-5: 32 88% 36%;
+
+  --console-ok: 158 78% 27%;
+  --console-ok-bg: 156 68% 93%;
+  --console-warn: 32 92% 34%;
+  --console-warn-bg: 42 94% 92%;
+  --console-danger: 350 78% 45%;
+  --console-danger-bg: 350 85% 96%;
+  --console-danger-solid: 350 78% 45%;
+  --console-on-danger-solid: 0 0% 100%;
+  --console-progress: 187 85% 34%;
+
+
+  --console-chart-1: 187 85% 34%;
+  --console-chart-2: 158 74% 34%;
+  --console-chart-3: 196 82% 38%;
+  --console-chart-4: 34 88% 42%;
+  --console-chart-5: 350 75% 48%;
+  --console-chart-6: 172 72% 32%;
+  --console-chart-7: 18 78% 46%;
+  --console-chart-8: 144 64% 34%;
+  --console-chart-other: 214 16% 52%;
+
+
+  --console-shadow-color: 215 35% 15%;
+  --console-scrim: rgb(2 6 23 / 0.45);
+  --console-gradient-hero: linear-gradient(135deg, #e6f8fb 0%, #e7f9f4 100%);
+  --console-gradient-hero-2: linear-gradient(135deg, #e8f4fc 0%, #e9faf6 100%);
+  --console-hero-overlay: rgb(255 255 255 / 0.78);
+
+  --console-card-radius: var(--console-radius-4);
+  --console-card-edge-radius: var(--console-radius-4);
+  --console-card-border: var(--console-border-hairline);
+  --console-sub-radius: var(--console-radius-2);
+  --console-hero-radius: var(--console-radius-4);
+  --console-dialog-radius: var(--console-radius-4);
+  --console-popover-radius: var(--console-radius-3);
+  --console-sheet-radius: var(--console-radius-4);
+  --console-control-radius: 0.5rem;
+  --console-elevation-0: none;
+  --console-elevation-1: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 12px -4px rgb(15 23 42 / 0.05);
+  --console-elevation-2: 0 8px 24px -6px rgb(15 23 42 / 0.09);
+  --console-elevation-3: 0 18px 48px -12px rgb(15 23 42 / 0.14);
+  --console-card-elevation: var(--console-elevation-2);
+  --console-card-hover-elevation: 0 12px 28px -6px rgb(15 23 42 / 0.13);
+  --console-popover-elevation: 0 12px 32px -8px rgb(15 23 42 / 0.12);
+  --console-dialog-elevation: 0 20px 56px -14px rgb(15 23 42 / 0.16);
+  --console-float-elevation: 0 8px 24px -6px rgb(15 23 42 / 0.1);
+}
+
+@media (width >= 40rem) {
+  :root {
+    --console-control-height: var(--console-size-control-md);
+    --console-control-height-compact: var(--console-size-control-sm);
+  }
+}
+
+.dark {
+  --primary: 189 94% 48%;
+  --primary-foreground: 210 38% 7%;
+  --primary-action: 189 94% 43%;
+  --primary-action-foreground: 210 38% 7%;
+  --primary-action-border: 189 94% 48%;
+
+  --console-bg: 210 38% 7%;
+  --console-surface: 211 33% 10%;
+  --console-sunken: 210 29% 13.5%;
+  --console-raised: 211 30% 15.5%;
+  --console-line: 210 24% 19%;
+  --console-control: 213 18% 42%;
+
+  --console-ink: 210 40% 96%;
+  --console-muted: 215 20% 66%;
+  --console-faint: 215 16% 54%;
+
+  --console-primary: 189 94% 48%;
+  --console-on-primary: 210 38% 7%;
+  --console-primary-hover: 189 95% 56%;
+  --console-primary-soft: 192 52% 16%;
+  --console-primary-line: 190 62% 30%;
+  --console-focus: 189 94% 48%;
+
+  --console-brand: 189 94% 48%;
+  --console-brand-text: 187 92% 62%;
+  --console-brand-foreground: 210 38% 7%;
+  --console-brand-tint: 192 55% 15%;
+  --console-inverse: 210 35% 92%;
+  --console-on-inverse: 210 38% 7%;
+
+  --console-tint-1: 192 48% 15%;
+  --console-accent-1: 189 90% 58%;
+  --console-tint-2: 162 44% 14%;
+  --console-accent-2: 160 72% 54%;
+  --console-tint-3: 196 46% 15%;
+  --console-accent-3: 196 84% 62%;
+  --console-tint-4: 174 44% 14%;
+  --console-accent-4: 174 72% 54%;
+  --console-tint-5: 38 48% 15%;
+  --console-accent-5: 38 88% 62%;
+
+  --console-ok: 158 68% 54%;
+  --console-ok-bg: 158 42% 14%;
+  --console-warn: 38 90% 60%;
+  --console-warn-bg: 38 48% 14%;
+  --console-danger: 352 86% 68%;
+  --console-danger-bg: 350 45% 15%;
+  --console-danger-solid: 350 78% 56%;
+  --console-on-danger-solid: 0 0% 100%;
+  --console-progress: 189 94% 50%;
+
+
+  --console-chart-1: 189 94% 48%;
+  --console-chart-2: 156 70% 48%;
+  --console-chart-3: 196 86% 60%;
+  --console-chart-4: 38 88% 60%;
+  --console-chart-5: 352 82% 66%;
+  --console-chart-6: 172 68% 52%;
+  --console-chart-7: 20 80% 58%;
+  --console-chart-8: 144 62% 52%;
+  --console-chart-other: 214 18% 48%;
+
+
+  --console-shadow-color: 210 50% 3%;
+  --console-scrim: rgb(2 6 23 / 0.68);
+  --console-gradient-hero: linear-gradient(135deg, #0e2934 0%, #0e2c27 100%);
+  --console-gradient-hero-2: linear-gradient(135deg, #10253a 0%, #0d2a28 100%);
+  --console-hero-overlay: rgb(17 25 34 / 0.65);
+
+  --console-elevation-0: none;
+  --console-elevation-1: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.28);
+  --console-elevation-2: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 8px 24px rgb(0 0 0 / 0.42);
+  --console-elevation-3: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 20px 56px rgb(0 0 0 / 0.56);
+  --console-card-elevation: var(--console-elevation-2);
+  --console-card-hover-elevation: inset 0 0 0 1px rgb(34 211 238 / 0.24), 0 8px 24px rgb(0 0 0 / 0.36);
+  --console-popover-elevation: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 12px 32px rgb(0 0 0 / 0.48);
+  --console-dialog-elevation: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 64px rgb(0 0 0 / 0.6);
+  --console-float-elevation: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.44);
+}
+
+/* Page panels share the shell's material (sidebar / top bar): radius-4, hairline, elevation-2.
+   Reclaim card radii, 1px hairline borders, and balanced control sizing inside .console-cq */
+:where(.console-cq) > :where(*) {
+  /* The library sets these again per container width; keep the page's own values (elevation-2). */
+  --console-card-elevation: inherit;
+  --console-card-hover-elevation: inherit;
+  --console-card-radius: var(--console-radius-4);
+  --console-card-edge-radius: var(--console-radius-4);
+  --console-card-border: var(--console-border-hairline);
+  --console-sub-radius: var(--console-radius-2);
+  --console-hero-radius: var(--console-radius-4);
+  --console-dialog-radius: var(--console-radius-4);
+  --console-popover-radius: var(--console-radius-3);
+  --console-sheet-radius: var(--console-radius-4);
+  --console-control-radius: 0.5rem;
+  --console-control-height: var(--console-size-control-md);
+  --console-control-height-compact: var(--console-size-control-sm);
+}
+
+@container console (width < 40rem) {
+  :where(.console-cq) > :where(*) {
+    --console-control-height: var(--console-touch-target);
+    --console-control-height-compact: var(--console-touch-target);
+  }
+}
+
+/* Crisp elevated card, list, and 100% opaque overlay surfaces */
+.console-card,
+.console-list-group,
+.console-dialog,
+.console-popover,
+.console-sheet-content,
+.console-drawer-panel {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+}
+
+.console-dialog,
+.console-sheet-content,
+.console-drawer-panel {
+  background: hsl(var(--console-surface));
+  color: hsl(var(--console-ink));
+  box-shadow: var(--console-dialog-elevation);
+  overscroll-behavior: contain;
+}
+
+.console-popover {
+  background: hsl(var(--console-surface));
+  color: hsl(var(--console-ink));
+  box-shadow: var(--console-popover-elevation);
+}
+
+.console-dialog-overlay,
+.console-sheet-overlay {
+  background: var(--console-scrim);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .console-dialog-overlay[data-state="open"],
+  .console-sheet-overlay[data-state="open"] {
+    animation: fadeIn var(--console-motion-fast) var(--console-ease-out) both;
+  }
+
+  .console-dialog-overlay[data-state="closed"],
+  .console-sheet-overlay[data-state="closed"] {
+    animation: console-overlay-fade-out var(--console-motion-fast) var(--console-ease-exit) both;
+  }
+
+  .console-dialog[data-state="open"] {
+    animation: contentShow var(--console-motion-base) var(--console-ease-out) both;
+  }
+
+  .console-dialog[data-state="closed"] {
+    animation: console-overlay-fade-out var(--console-motion-exit) var(--console-ease-exit) both;
+  }
+
+  .console-sheet-content[data-state="closed"] {
+    animation: console-overlay-fade-out var(--console-motion-exit) var(--console-ease-exit) both;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes contentShow {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes console-overlay-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* A group inside a panel is a sunken fill, not a second bordered card. */
+.console-card .console-card,
+.console-card .console-stat-card {
+  border-color: transparent;
+  border-radius: var(--console-sub-radius);
+  background: hsl(var(--console-sunken));
+  box-shadow: none;
+}
+
+.console-card--interactive:hover {
+  border-color: hsl(var(--console-primary-line));
+  box-shadow: var(--console-card-hover-elevation);
+}
+
+/* Controls: sleek cyan-teal primary, cool-slate soft/outline buttons, crisp inputs, tabs & chips */
+.console-button {
+  border-radius: var(--console-control-radius);
+}
+
+.console-button[data-variant="soft"],
+.console-button[data-variant="secondary"],
+.console-button[data-variant="outline"] {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+  background: hsl(var(--console-surface));
+  color: hsl(var(--console-ink));
+}
+
+/* Neutral hairlines: the library draws these rings in the brand colour, which the shell keeps for selection. */
+.console-button[data-variant="outline"] {
+  box-shadow: none;
+}
+
+.console-button[data-variant="destructive-outline"] {
+  box-shadow: inset 0 0 0 var(--console-border-hairline) hsl(var(--console-line));
+}
+
+.console-badge-outline {
+  box-shadow: inset 0 0 0 var(--console-border-hairline) hsl(var(--console-line));
+}
+
+.console-button[data-variant="soft"]:hover:not(:disabled, [aria-busy="true"]),
+.console-button[data-variant="secondary"]:hover:not(:disabled, [aria-busy="true"]),
+.console-button[data-variant="outline"]:hover:not(:disabled, [aria-busy="true"]) {
+  border-color: hsl(var(--console-primary-line));
+  background: hsl(var(--console-primary-soft) / 0.45);
+  background-image: none;
+}
+
+.console-button[data-variant="primary"] {
+  border: var(--console-border-hairline) solid hsl(var(--console-primary));
+  box-shadow: var(--console-elevation-1);
+}
+
+.console-segmented {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+  border-radius: var(--console-radius-3);
+  background: hsl(var(--console-surface));
+}
+
+.console-segment {
+  border-radius: var(--console-radius-2);
+  white-space: nowrap;
+}
+
+.console-tabbar,
+.console-chip {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+}
+
+/* One selected state everywhere: the sidebar's (soft tint, brand text, light primary line). Solid
+   primary is left to the page's one main action. The segment line is a shadow, so its size holds. */
+.console-segment[aria-selected="true"],
+.console-segment[aria-checked="true"],
+.console-chip[aria-pressed="true"],
+.console-chip[aria-checked="true"],
+.console-chip[aria-current="page"] {
+  background: hsl(var(--console-primary-soft));
+  color: hsl(var(--console-brand-text));
+}
+
+/* Filter toggles built from plain buttons (aria-pressed) read as selected the same way. Ghost
+   toggles such as "show password" are not filters and keep their own look. */
+.console-button[aria-pressed="true"]:is([data-variant="soft"], [data-variant="secondary"], [data-variant="outline"]) {
+  border-color: hsl(var(--console-primary-line) / 0.55);
+  background: hsl(var(--console-primary-soft));
+  color: hsl(var(--console-brand-text));
+}
+
+.console-segment[aria-selected="true"],
+.console-segment[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1px hsl(var(--console-primary-line) / 0.55);
+}
+
+.console-chip[aria-pressed="true"],
+.console-chip[aria-checked="true"],
+.console-chip[aria-current="page"] {
+  border-color: hsl(var(--console-primary-line) / 0.55);
+  font-weight: var(--console-weight-strong);
+}
+
+/* Banners are panels with a coloured icon; only danger keeps its tinted fill. */
+.console-banner {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+}
+
+.console-banner[data-tone="warn"] {
+  background: hsl(var(--console-surface));
+  color: hsl(var(--console-ink));
+}
+
+.console-banner[data-tone="warn"] > svg {
+  color: hsl(var(--console-warn));
+}
+
+/* A white action on a white banner needs its own edge. */
+.console-banner[data-tone="warn"] .console-button[data-variant="white"] {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+}
+
+/* Warning Alerts are the same material as warn banners. Many have no icon, so the border keeps the tone. */
+.console-alert.bg-warn-bg {
+  border: var(--console-border-hairline) solid hsl(var(--console-warn) / 0.4);
+  background: hsl(var(--console-surface));
+  color: hsl(var(--console-ink));
+}
+
+.console-alert.bg-warn-bg > svg {
+  color: hsl(var(--console-warn));
+}
+
+.console-field,
+.console-searchable-select-trigger,
+.console-date-field-trigger {
+  border-radius: var(--console-control-radius);
+  border-color: hsl(var(--console-control) / 0.55);
+}
+
+.console-field:hover,
+.console-searchable-select-trigger:hover,
+.console-date-field-trigger:hover {
+  border-color: hsl(var(--console-muted) / 0.7);
+}
+
+.console-field:focus-visible,
+.console-searchable-select-trigger:focus-visible,
+.console-date-field-trigger:focus-visible {
+  border-color: hsl(var(--console-focus));
+  box-shadow: 0 0 0 3px hsl(var(--console-focus) / 0.16);
+}

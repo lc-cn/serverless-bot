@@ -1,50 +1,50 @@
 # Getting started
 
-It takes three steps to go from connecting a bot to automatic replies. The guide opens the first time you sign in. You can reopen it from “Getting started” on the left.
+The first time you sign in, the page for adding a bot opens right away. Later, choose “Add a bot” under “My bots”.
 
-## Step 1: Connect a bot
+## Connect a bot
 
-Choose a platform, then enter the credentials it gave you.
+Choose a platform, paste what it gave you, and choose “Connect”.
 
 ### Telegram
 
 1. Find `@BotFather` in Telegram, send `/newbot` and follow the prompts.
-2. Copy the Bot Token it returns, paste it here and save.
+2. Copy the Bot Token it returns, paste it here and choose “Connect”.
 
-The bot connects by itself. You don’t need to enter an address anywhere.
+The bot’s name is filled in for you, and you don’t need to enter an address anywhere.
 
 ### WeChat Official Account
 
-1. Sign in to the WeChat Official Accounts platform. Get the AppID and AppSecret from Development > Basic configuration.
-2. Enter them here with a Token of your choice, and save.
-3. Copy the address on the bot page into the URL field of the platform’s server configuration. The Token must match the one you entered here. In compatible or secure mode, enter the EncodingAESKey here too.
+1. Sign in to the WeChat Official Accounts platform. Copy the AppID and AppSecret from Development > Basic configuration, paste them here and choose “Connect”.
+2. The bot page gives you an address and a token. Enter them as the URL and Token in the platform’s server configuration. Plaintext mode is the simplest encryption option. For the other two, also enter the EncodingAESKey in the bot’s “Settings”.
 
 WeChat waits up to 5 seconds. AI answers often take longer. Later replies need the customer service message API, so your account must have access to it and this server’s IP on its allowlist.
 
 ### QQ
 
-1. Create a bot on the QQ Open Platform and get its AppID and AppSecret.
-2. Enter them here and save.
-3. Copy the address on the bot page into the callback address in the platform’s development settings.
-4. Under event subscriptions, select private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE). Without them the bot receives nothing.
+1. Create a bot on the QQ Open Platform. Paste its AppID and AppSecret here and choose “Connect”.
+2. Copy the address on the bot page into the callback address in the platform’s development settings.
+3. Under event subscriptions, select private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE). Without them the bot receives nothing.
 
 ### Discord
 
-1. Create an application in the Discord Developer Portal. Get the Public Key and Bot Token.
-2. Enter them here and save.
-3. Copy the address on the bot page into the application’s Interactions Endpoint URL.
+1. Create an application in the Discord Developer Portal. Paste its Bot Token and Public Key here and choose “Connect”.
+2. Copy the address on the bot page into the application’s Interactions Endpoint URL.
 
-Discord only sends slash commands to the bot. Create a command on the Discord commands page first, then add an auto reply for it.
+Discord only sends slash commands to bots, so create a command first. The bot’s “Replies” tab links to that page.
 
-## Step 2: Choose how to reply
+## Choose how it answers
 
-- **Fixed text**: the same message every time. Good for opening hours, addresses and prices.
-- **AI answer**: written by a language model. You need your own model API key, and the provider bills you directly. If the site offers built-in AI, you can choose a built-in model and skip the key.
+After connecting, the bot page opens. Under “How it usually answers”, choose one:
 
-With a keyword, the bot replies only to messages that contain it. Without one, it replies to every message.
+- **AI answers**: written by a language model. You need your own model API key, and the provider bills you directly. If the site offers built-in AI, you can choose a built-in model and skip the key.
+- **Fixed text**: replies with what you wrote. If you write several, it sends one at random.
+- **No reply**: stays quiet unless certain words come up.
 
-## Step 3: Try it
+“Try it” next to it shows the result right away. Nothing is sent to the chat platform.
 
-Send a message in the guide to see the reply. Nothing is sent to the chat platform. When you’re happy with it, try once in a real chat.
+## Start replying
+
+When you’re happy with it, choose “Start replying” at the top right and send a message in a real chat. You can choose “Pause” at any time.
 
 Next, see [Set up auto replies](/docs/help/replies).

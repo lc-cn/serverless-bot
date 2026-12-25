@@ -1,0 +1,146 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { Plus, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Link } from '@/i18n/navigation';
+import type { AutoReply, AutoReplyUpdate } from '@/lib/bots/auto-reply';
+import { modelInput, ModelPicker, newModelDraft, type ModelDraft, type ReplyModel, type ReplyVendor } from './model-picker';
+
+export type ReplyOptions = { models: ReplyModel[]; vendors: ReplyVendor[]; canUseAi: boolean };
+export type SimpleReply = Exclude<AutoReply, { kind: 'advanced' }>;
+export type ReplyKind = SimpleReply['kind'];
+
+/** 正在编辑的回复方式；两种内容都留着，来回切换不会丢 */
+export type ReplyDraft = { texts: string[]; prompt: string; model: ModelDraft };
+
+/** 从已有的回复开始编辑，没有的部分用默认值 */
+export function toDraft(replies: (SimpleReply | undefined)[], options: ReplyOptions, defaultPrompt: string): ReplyDraft {
+  const text = replies.find((r) => r?.kind === 'text');
+  const ai = replies.find((r) => r?.kind === 'ai');
+  return {
+    texts: text?.texts ?? [''],
+    prompt: ai ? ai.prompt : defaultPrompt,
+    model: newModelDraft(options.models, options.vendors, ai?.modelId),
+  };
+}
+
+type Content = Pick<AutoReplyUpdate, 'texts' | 'prompt' | 'modelId' | 'connection'>;
+
+/** 提交给接口的内容；没填完时返回缺了什么 */
+export function draftContent(kind: ReplyKind, draft: ReplyDraft, vendors: ReplyVendor[]): Content | 'needText' | 'needModel' {
+  if (kind === 'text') {
+    const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
+    return texts.length ? { texts } : 'needText';
+  }
+  const model = modelInput(draft.model, vendors);
+  return model ? { prompt: draft.prompt, ...model } : 'needModel';
+}
+
+/** 用在别处的 Agent 或者没有权限时，AI 的内容不能在这里改 */
+export const isLocked = (reply: SimpleReply | undefined, options: ReplyOptions) =>
+  reply?.kind === 'ai' && (reply.shared || !options.canUseAi);
+
+/** 回什么：固定内容，或者交给 AI */
+export function ReplyFields({
+  id,
+  kind,
+  draft,
+  onChange,
+  options,
+  reply,
+  disabled,
+}: {
+  id: string;
+  kind: ReplyKind;
+  draft: ReplyDraft;
+  onChange: (draft: ReplyDraft) => void;
+  options: ReplyOptions;
+  /** 正在修改的那一条 */
+  reply?: SimpleReply;
+  disabled?: boolean;
+}) {
+  const t = useTranslations('ReplyFields');
+  const { texts } = draft;
+  const setText = (i: number, value: string) => onChange({ ...draft, texts: texts.with(i, value) });
+
+  if (kind === 'text') {
+    return (
+      <fieldset disabled={disabled} className="space-y-3">
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-text-0`}>{t(texts.length > 1 ? 'textsRandom' : 'text')}</Label>
+          {texts.map((text, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <Textarea
+                id={`${id}-text-${i}`}
+                aria-label={i > 0 ? t('textN', { n: i + 1 }) : undefined}
+                rows={texts.length > 1 ? 2 : 4}
+                maxLength={4000}
+                value={text}
+                placeholder={i === 0 ? t('textPlaceholder') : undefined}
+                onChange={(e) => setText(i, e.target.value)}
+              />
+              {texts.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('removeText', { n: i + 1 })}
+                  onClick={() => onChange({ ...draft, texts: texts.toSpliced(i, 1) })}
+                >
+                  <X className="size-4" />
+                </Button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+        {!disabled && texts.length < 10 ? (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...draft, texts: [...texts, ''] })}>
+            <Plus aria-hidden />
+            {t('addText')}
+          </Button>
+        ) : null}
+      </fieldset>
+    );
+  }
+
+  const locked = isLocked(reply, options);
+  return (
+    <fieldset disabled={disabled || locked} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-prompt`}>{t('prompt')}</Label>
+        <Textarea
+          id={`${id}-prompt`}
+          rows={5}
+          maxLength={8000}
+          value={draft.prompt}
+          onChange={(e) => onChange({ ...draft, prompt: e.target.value })}
+        />
+      </div>
+      {locked || disabled ? null : (
+        <ModelPicker
+          id={id}
+          models={options.models}
+          vendors={options.vendors}
+          value={draft.model}
+          onChange={(model) => onChange({ ...draft, model })}
+        />
+      )}
+      {locked && reply?.kind === 'ai' ? (
+        <p className="text-xs text-muted-foreground">
+          {options.canUseAi
+            ? t.rich('shared', {
+                link: (chunks) => (
+                  <Link href={`/agents/${reply.agentId}`} className="text-brand underline underline-offset-4">
+                    {chunks}
+                  </Link>
+                ),
+              })
+            : t('noPermission')}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}

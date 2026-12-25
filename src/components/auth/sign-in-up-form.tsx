@@ -225,7 +225,7 @@ export function SignInForm() {
         )}
 
         {!cfg.databaseConfigured && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">{tForm('noDatabase')}</p>
+          <p className="text-sm text-warning">{tForm('noDatabase')}</p>
         )}
 
         <div className="space-y-4">
@@ -491,7 +491,7 @@ export function SignUpForm() {
         )}
 
         {!cfg.databaseConfigured && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">{tForm('noDatabase')}</p>
+          <p className="text-sm text-warning">{tForm('noDatabase')}</p>
         )}
 
         {viaProfilehub ? (

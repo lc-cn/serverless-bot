@@ -39,7 +39,7 @@ export async function POST(request: NextRequest, { params }: Route) {
 
   const parsed = AutoReplySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'quickStart.invalid');
-  const { keyword, reply } = parsed.data;
+  const { words, where, reply } = parsed.data;
 
   const access = await apiRequireBotAccess((await params).bot_id, 'write');
   if (access.error) return access.error;
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest, { params }: Route) {
 
   const flows = await storage.listFlowsForUser(user.id, 'message');
   const catchAll = await findCatchAllFlows(bot, flows);
-  if (!keyword && catchAll.length > 0) {
+  if (words.length === 0 && catchAll.length > 0) {
     return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
   }
 
@@ -80,16 +80,17 @@ export async function POST(request: NextRequest, { params }: Route) {
   };
 
   try {
-    const name = await autoReplyName(bot, keyword);
+    const name = await autoReplyName(bot, words);
     const agentId = reply.kind === 'ai' ? await createAgent(user.id, reply, name, undo) : null;
     const { trigger, job, flow } = buildRecords({
       bot,
       userId: user.id,
       name,
-      keyword,
-      text: reply.kind === 'text' ? reply.text : null,
+      words,
+      where,
+      texts: reply.kind === 'text' ? reply.texts : null,
       agentId,
-      priority: pickPriority(keyword, flows, catchAll),
+      priority: pickPriority(words, flows, catchAll),
     });
 
     const steps = [

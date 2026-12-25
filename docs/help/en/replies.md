@@ -1,31 +1,37 @@
 # Set up auto replies
 
-Open the bot page. The “Auto replies” tab lists all its replies. You can add, edit, turn off and delete them there.
+On the bot page, “Replies” has two parts: how it usually answers, and special replies.
 
-## Which reply is used
+## Special replies
 
-The bot checks the list from top to bottom and uses the first match. Replies with a keyword come first, and “All other messages” comes last. Flows you build under “Events & automation” don’t stop the ones after them by default, so both may reply.
+When certain words come up, the bot replies differently from usual. For example, when someone mentions “address” or “where”, send the shop address.
+
+1. Choose “Add” and enter the words, separated by commas. Any one of them counts.
+2. Choose where it applies: everywhere, private chats or groups.
+3. Write the reply, or choose “AI answer” and say how to answer in this case.
+
+If several match, the first one in the list is used. If none match, the bot answers as usual. You can turn each one off separately.
 
 ## Let the AI answer from your content
 
-Add product details, prices and FAQs in the “Knowledge” tab. The AI looks there before answering, and says it isn’t sure when the content doesn’t cover a question.
+With “AI answers” selected, “What the AI refers to” appears below. Add product details, prices and FAQs. The AI looks there before answering, and says it isn’t sure when the content doesn’t cover a question.
 
 - Paste text, or import a txt, md or csv file.
 - Leave an empty line between questions or topics.
 - When the content is longer than 6,000 characters, the AI first thinks of similar wording before it looks things up (for example, “cost” also finds “price”). This uses a little more of your model quota for each answer. WeChat needs a reply within 5 seconds, so only the original words are used there. Include the different words your customers use.
 - Each bot holds up to 100 documents and 200,000 characters in total.
 
-Changes apply right away. To check them, open “Try it” and choose this bot.
+Changes apply right away. Check them in “Try it”.
 
-## Tell the AI how to talk
+## Tell the AI how to answer
 
-When you edit an AI answer, you can describe its role, its tone and what it must not answer. For example:
+You can describe its role, its tone and what it must not answer. For example:
 
 > You are the support agent of a small shop. Answer in at most three sentences. For refunds, ask for the order number and say a person will follow up.
 
 ## Other settings
 
-In the “Settings” tab:
+In “Settings”:
 
 - **Welcome message**: sent when someone first opens the Telegram chat or follows the WeChat account.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
@@ -34,4 +40,4 @@ In the “Settings” tab:
 
 ## More complex needs
 
-To branch on conditions, call an API or set up several bots at once, use triggers, step pipelines and event routing under “Events & automation”.
+To branch on conditions, call an API or set up several bots at once, turn on “Developer mode” at the bottom left. Triggers, step pipelines and event routing then appear in the sidebar. Flows you build there are also listed under the bot’s “Replies”. By default they don’t stop the replies after them, so both may reply.

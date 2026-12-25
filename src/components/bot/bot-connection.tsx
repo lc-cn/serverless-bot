@@ -2,119 +2,125 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Loader2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
+import { useRouter } from '@/i18n/navigation';
+import type { BotConnection } from '@/lib/bots/telegram-connect';
 import { errorText } from '@/lib/http/api-wire-error';
-import type { BotConnection as Connection } from '@/lib/bots/telegram-connect';
+import { usePoll } from './use-poll';
 import { useWebhookUrl } from './use-webhook-url';
 
 /** 需要在平台后台填写接收地址的平台，说明填在哪里 */
 const WHERE_KEYS = ['discord', 'qq', 'wechat_mp'] as const;
 
-function WebhookAddress({ platform, botId }: { platform: string; botId: string }) {
-  const t = useTranslations('BotConnection');
-  const url = useWebhookUrl(platform, botId);
-  const where = WHERE_KEYS.find((key) => key === platform);
+function CopyRow({ label, copyLabel, value }: { label?: string; copyLabel: string; value: string }) {
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">{where ? t(`where.${where}`) : t('where.other')}</p>
-      <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-md bg-muted p-2 text-xs sm:text-sm">{url}</code>
-        <CopyButton text={url} label={t('copyAddress')} />
-      </div>
+    <div className="flex items-center gap-2">
+      {label ? <span className="shrink-0 text-xs text-muted-foreground">{label}</span> : null}
+      <code className="min-w-0 flex-1 break-all rounded-lg bg-muted px-3 py-2 text-xs sm:text-sm">{value}</code>
+      <CopyButton text={value} label={copyLabel} />
     </div>
   );
 }
 
-function TelegramStatus({ botId, enabled, canEdit }: { botId: string; enabled: boolean; canEdit: boolean }) {
+/** 要填到平台后台的接收地址 */
+export function WebhookAddress({ platform, botId, token }: { platform: string; botId: string; token?: string }) {
   const t = useTranslations('BotConnection');
-  const [connection, setConnection] = useState<Connection | null>(null);
+  const url = useWebhookUrl(platform, botId);
+  const where = WHERE_KEYS.find((key) => key === platform);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">{where ? t(`where.${where}`) : t('where.other')}</p>
+      <CopyRow value={url} copyLabel={t('copyAddress')} />
+      {token ? <CopyRow label="Token" value={token} copyLabel={t('copyToken')} /> : null}
+    </div>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card className="flex gap-3 p-4 sm:p-5" role="status">
+      <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
+      <div className="min-w-0 flex-1 space-y-2">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {children}
+      </div>
+    </Card>
+  );
+}
+
+/** 平台那边还没填地址。平台来核对过一次，这一条就会自动消失 */
+export function AddressNotice({ platform, platformName, botId, token }: { platform: string; platformName: string; botId: string; token?: string }) {
+  const t = useTranslations('BotConnection');
+  const router = useRouter();
+  const refresh = useCallback(async () => router.refresh(), [router]);
+  usePoll(refresh, 10_000);
+  return (
+    <Notice title={t('addressTitle', { platform: platformName })}>
+      <WebhookAddress platform={platform} botId={botId} token={token} />
+      <p className="text-xs text-muted-foreground">{t('addressAuto')}</p>
+    </Notice>
+  );
+}
+
+/** Telegram 可以直接查有没有接通 */
+export function useTelegramConnection(botId: string, active: boolean) {
+  const t = useTranslations('BotConnection');
+  const [connection, setConnection] = useState<BotConnection | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(enabled);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(
     async (method: 'GET' | 'POST') => {
       setBusy(true);
       setError('');
-      try {
-        const res = await fetch(`/api/adapters/telegram/bots/${botId}/connection`, { method });
-        const data = await res.json().catch(() => null);
-        if (res.ok) setConnection(data?.connection ?? null);
-        else setError(errorText(data, t('checkFailed')));
-      } catch {
-        setError(t('checkFailed'));
-      } finally {
-        setBusy(false);
-      }
+      const res = await fetch(`/api/adapters/telegram/bots/${encodeURIComponent(botId)}/connection`, { method }).catch(() => null);
+      const data = await res?.json().catch(() => null);
+      if (res?.ok) setConnection(data?.connection ?? null);
+      else setError(errorText(data, t('checkFailed')));
+      setBusy(false);
     },
     [botId, t],
   );
 
   useEffect(() => {
-    if (enabled) void load('GET');
-  }, [enabled, load]);
+    if (active) void load('GET');
+    else setConnection(null);
+  }, [active, load]);
 
-  if (!enabled) return <p className="text-sm text-muted-foreground">{t('botDisabled')}</p>;
+  return { connection, error, busy, load };
+}
 
-  const connected = connection?.state === 'connected';
+/** 没接通时才显示，说明原因并可以重新接通 */
+export function TelegramNotice({
+  connection,
+  error,
+  busy,
+  canEdit,
+  load,
+}: ReturnType<typeof useTelegramConnection> & { canEdit: boolean }) {
+  const t = useTranslations('BotConnection');
+  if (!error && (!connection || connection.state === 'connected')) return null;
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {busy ? (
-          <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t('checking')} />
-        ) : connection ? (
-          <Badge variant={connected ? 'success' : 'secondary'}>{t(`state.${connection.state}`)}</Badge>
-        ) : null}
-        {connection?.username ? (
-          <a
-            href={`https://t.me/${connection.username}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            @{connection.username}
-          </a>
-        ) : null}
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => load('GET')}>
-          {t('check')}
-        </Button>
-        {canEdit && connection && !connected ? (
-          <Button type="button" size="sm" disabled={busy} onClick={() => load('POST')}>
+    <Notice title={connection ? t(`state.${connection.state}`) : t('state.unknown')}>
+      <p className="text-sm text-muted-foreground">{error || t(`hint.${connection!.state}`)}</p>
+      {connection?.detail ? (
+        <p className="break-words text-sm text-muted-foreground">{t('platformSays', { detail: connection.detail })}</p>
+      ) : null}
+      {connection?.pending ? <p className="text-sm text-muted-foreground">{t('pending', { count: connection.pending })}</p> : null}
+      <div className="flex flex-wrap gap-2 pt-1">
+        {canEdit && connection ? (
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => load('POST')}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {t('reconnect')}
           </Button>
         ) : null}
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => load('GET')}>
+          {t('check')}
+        </Button>
       </div>
-      {connection && !busy ? (
-        <p className="text-sm text-muted-foreground">{t(`hint.${connection.state}`)}</p>
-      ) : null}
-      {connection?.detail ? (
-        <p className="break-words text-sm text-destructive">{t('platformSays', { detail: connection.detail })}</p>
-      ) : null}
-      {connection?.pending ? (
-        <p className="text-sm text-muted-foreground">{t('pending', { count: connection.pending })}</p>
-      ) : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-/** 机器人有没有接通：Telegram 可以直接查，其他平台给出要填写的地址 */
-export function BotConnection({
-  platform,
-  botId,
-  enabled,
-  canEdit,
-}: {
-  platform: string;
-  botId: string;
-  enabled: boolean;
-  canEdit: boolean;
-}) {
-  return platform === 'telegram' ? (
-    <TelegramStatus botId={botId} enabled={enabled} canEdit={canEdit} />
-  ) : (
-    <WebhookAddress platform={platform} botId={botId} />
+    </Notice>
   );
 }

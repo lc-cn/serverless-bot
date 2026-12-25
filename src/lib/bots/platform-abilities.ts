@@ -1,0 +1,15 @@
+/** 各平台能做到的事不一样，做不到的不在页面上出现，接口也不接受 */
+
+/** 会告诉机器人有新人进群；QQ 和 Discord 目前的接入方式收不到 */
+const JOIN = ['telegram'];
+/** 能随时主动发消息；QQ 主动消息次数很少，公众号只能发给 48 小时内联系过的人 */
+const PUSH = ['telegram', 'discord'];
+/** 对方第一次打开聊天或关注时会发来通知 */
+const GREET = ['telegram', 'wechat_mp'];
+/** 没有群聊 */
+const PRIVATE_ONLY = ['wechat_mp'];
+
+export const canWelcomeMembers = (platform: string) => JOIN.includes(platform);
+export const canPush = (platform: string) => PUSH.includes(platform);
+export const canGreet = (platform: string) => GREET.includes(platform);
+export const hasGroups = (platform: string) => !PRIVATE_ONLY.includes(platform);

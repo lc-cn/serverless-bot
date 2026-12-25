@@ -7,7 +7,6 @@ import { generateId } from '@/lib/shared/utils';
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { DiscordEd25519 } from '@/lib/crypto/ed25519';
 
-const DISCORD_SETUP_WEBHOOK_EXAMPLE = 'https://yourserver.com/api/webhooks/discord';
 
 export class DiscordAdapter extends Adapter {
   /** Discord 要求 3 秒内响应：先回“正在思考”，再运行流程 */
@@ -41,15 +40,7 @@ export class DiscordAdapter extends Adapter {
         { titleKey: 'step2Title', body: { kind: 'plain', messageKey: 'step2Body' } },
         { titleKey: 'step3Title', body: { kind: 'plain', messageKey: 'step3Body' } },
         { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
-        {
-          titleKey: 'step5Title',
-          body: {
-            kind: 'beforeCodeAfter',
-            beforeKey: 'step5Before',
-            codeSample: DISCORD_SETUP_WEBHOOK_EXAMPLE,
-            afterKey: 'step5After',
-          },
-        },
+        { titleKey: 'step5Title', body: { kind: 'plain', messageKey: 'step5Body' } },
         { titleKey: 'step6Title', body: { kind: 'rich', messageKey: 'step6Body' } },
       ],
       tipKey: 'tip',

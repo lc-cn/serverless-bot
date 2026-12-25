@@ -6,9 +6,9 @@ export function BotNotFound() {
   const t = useTranslations('BotPage');
   return (
     <div className="space-y-4 py-8 text-center">
-      <h1 className="text-2xl font-bold">{t('notFound')}</h1>
+      <h1 className="text-2xl font-semibold">{t('notFound')}</h1>
       <Button asChild variant="outline">
-        <Link href="/adapter">{t('backToAdapters')}</Link>
+        <Link href="/dashboard">{t('backToAdapters')}</Link>
       </Button>
     </div>
   );

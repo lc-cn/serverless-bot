@@ -1,25 +1,21 @@
-import { adapterRegistry } from '@/core';
-import '@/adapters';
-import { hasPermission, storage } from '@/lib/persistence';
+import { getTranslations } from 'next-intl/server';
+import { AddBot } from '@/components/bot/add-bot';
 import { requireAuth } from '@/lib/auth/permissions';
-import { getReplyOptions } from '@/lib/bots/reply-options';
-import { QuickStart } from './quick-start';
+import { listAddBotPlatforms } from '@/lib/bots/add-bot-platforms';
+import { hasPermission } from '@/lib/persistence';
+import { SkipOnboarding } from './skip-onboarding';
 
+/** 首次登录：没有侧栏的“添加机器人” */
 export default async function OnboardingPage() {
   const { user } = await requireAuth();
-  const can = (permission: string) => hasPermission(user.permissions || [], [permission]);
-  const [bots, replyOptions] = await Promise.all([storage.getBots(user.id), getReplyOptions(user)]);
-
+  if (hasPermission(user.permissions || [], ['bots:create'])) {
+    return <AddBot platforms={listAddBotPlatforms()} skippable />;
+  }
+  const t = await getTranslations('AddBot');
   return (
-    <QuickStart
-      platforms={adapterRegistry.getAll().map((adapter) => ({
-        ...adapter.getInfo(),
-        fields: adapter.getBotConfigUISchema().fields,
-        guide: adapter.getSetupGuide(),
-      }))}
-      bots={bots.filter((b) => b.enabled).map(({ id, name, platform, enabled }) => ({ id, name, platform, enabled }))}
-      {...replyOptions}
-      canCreate={can('bots:create') && can('flows:create')}
-    />
+    <div className="space-y-4 text-center">
+      <p>{t('readOnly')}</p>
+      <SkipOnboarding label={t('skip')} />
+    </div>
   );
 }

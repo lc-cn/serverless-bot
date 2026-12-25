@@ -161,7 +161,7 @@ export function LlmToolStepsEditor({
           <div className="flex items-center justify-between">
             <CardTitle>{tLlm('implementTitle', { count: steps.length })}</CardTitle>
             <Button type="button" onClick={openAddStepOverlay}>
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="w-4 h-4" />
               {tj('addStep')}
             </Button>
           </div>
