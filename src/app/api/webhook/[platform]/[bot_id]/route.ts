@@ -19,10 +19,15 @@ import {
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
+import { takeLate, waitForLate } from '@/lib/runtime/wechat-mp-late';
+import { holdFirst, joinHeld, type Delivery } from '@/lib/webhook/wechat-mp-hold';
 import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
 
 // 确保适配器被注册
 import '@/adapters';
+
+/** 公众号里对方用来取剩下内容的话 */
+const ASKS_FOR_REST = /^(1|继续|好|好的|嗯|ok|[?？])$/i;
 
 export const maxDuration = 300;
 /** AsyncLocalStorage（微信随响应回复）依赖 Node runtime */
@@ -189,8 +194,25 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
     console.info('[Webhook] Event parsed', { type: event.type, subType: event.subType, sender: event.sender?.userId, groupId: (event as any).groupId });
 
-    // 7. 去重：平台在超时或网络抖动后会重发同一事件
     const dedupeAfterSuccess = await isWebhookFlowDedupeOnSuccessOnly();
+    // 微信重发的请求接着等上一次的答案，不重新处理
+    const inbound = wechatMpPassiveReplyStorage.getStore();
+    const delivery: Delivery | null =
+      inbound?.open && !dedupeAfterSuccess && event.sender
+        ? {
+            key: `${botId}:${event.id}`,
+            botId,
+            openid: event.sender.userId,
+            receivedAt,
+            ackWithinMs: adapter.ackWithinMs ?? 4500,
+            respond: (store) =>
+              wechatMpPassiveReplyStorage.run(store, () => nextResponseFromWebhook(adapter.getWebhookResponse())),
+          }
+        : null;
+    const joined = delivery && joinHeld(delivery);
+    if (joined) return (await joined) as NextResponse;
+
+    // 7. 去重：平台在超时或网络抖动后会重发同一事件
     let claimed = false;
     try {
       let state: 'claimed' | 'running' | 'duplicate';
@@ -251,9 +273,18 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    // 公众号上次没来得及发完的内容，趁这次响应送达
+    let gotRest = false;
+    if (delivery && event.type === 'message') {
+      const asks = ASKS_FOR_REST.test(event.rawContent.trim());
+      const rest = await (asks ? waitForLate : takeLate)(botId, delivery.openid);
+      if (rest) await bot.reply(event, [{ type: 'text', data: { text: rest } }]);
+      gotRest = asks && rest !== null;
+    }
+
     // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
     let results: Awaited<ReturnType<typeof runWebhookFlowPipeline>>;
-    if (event.type === 'notice' && event.recordOnly) {
+    if (gotRest || (event.type === 'notice' && event.recordOnly)) {
       results = [];
     } else if (webhookAsync) {
       await enqueueWebhookFlowJob({
@@ -320,6 +351,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return respond();
     }
     const work = processEvent();
+    if (delivery && inbound) {
+      const sender = { type: 'private' as const, userId: delivery.openid };
+      return (await holdFirst(delivery, inbound, work, (text) =>
+        adapter.getOrCreateBot(botConfig).sendMessage(sender, [{ type: 'text', data: { text } }]),
+      )) as NextResponse;
+    }
     if (ackWithinMs == null) {
       await work;
       return respond();

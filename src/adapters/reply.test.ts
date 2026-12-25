@@ -41,6 +41,7 @@ vi.mock('@/lib/platform-settings', async (orig) => {
 import { DiscordAdapter } from './discord';
 import { QQAdapter } from './qq';
 import { WechatMpAdapter } from './wechat-mp';
+import { wechatMpErrorKind } from '@/lib/bots/wechat-mp-error';
 import { POST } from '@/app/api/webhook/[platform]/[bot_id]/route';
 
 type Call = { method: string; url: string; body: any };
@@ -101,8 +102,8 @@ describe('QQ', () => {
 });
 
 const deliver = (platform: string, body: string, query = '') =>
-  POST(new NextRequest(`http://x/api/webhook/${platform}/b${query}`, { method: 'POST', body }), {
-    params: Promise.resolve({ platform, bot_id: 'b' }),
+  POST(new NextRequest(`http://x/api/webhook/${platform}/${(h.bot as BotConfig).id}${query}`, { method: 'POST', body }), {
+    params: Promise.resolve({ platform, bot_id: (h.bot as BotConfig).id }),
   });
 
 describe('Discord', () => {
@@ -166,7 +167,7 @@ describe('Discord', () => {
 describe('微信公众号', () => {
   let id = 0;
   const receive = (run: (bot: any, event: any) => Promise<unknown>, fields = '<MsgType>text</MsgType><Content>hi</Content>') => {
-    h.bot = config('wechat_mp', { appId: `app${id}`, appSecret: 's', token: 'T' });
+    h.bot = { ...config('wechat_mp', { appId: `app${id}`, appSecret: 's', token: 'T' }), id: `wx${botNo}` };
     h.run = run;
     const signature = createHash('sha1').update(['T', '1', 'n'].sort().join('')).digest('hex');
     return deliver(
@@ -192,22 +193,103 @@ describe('微信公众号', () => {
     expect(await res.text()).toContain('欢迎');
   });
 
-  it('流程太慢时先响应，回复改走客服消息接口', async () => {
+  /** 微信 5 秒收不到响应就用同一个编号重发，一共发三次 */
+  const slow = async (bytes: string, seconds: number, content = 'hi') => {
     vi.useFakeTimers();
+    let runs = 0;
+    const run = async (bot: any, event: any) => {
+      runs++;
+      await new Promise((r) => setTimeout(r, seconds * 1000));
+      await bot.reply(event, text(bytes));
+    };
+    const fields = `<MsgType>text</MsgType><Content>${content}</Content>`;
+    const tries: { at: number; body: string }[] = [];
+    const start = Date.now();
+    const pending: Promise<unknown>[] = [];
+    for (let i = 0; i < 3 && tries.length === 0; i++) {
+      if (i > 0) id--;
+      pending.push(
+        receive(run, fields).then(async (r) => {
+          const at = Date.now() - start;
+          // 超过 5 秒的响应微信收不到
+          if (at < (i + 1) * 5000) tries.push({ at, body: await r.text() });
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(5000);
+    }
+    const settle = async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await Promise.all([...pending, ...h.after.map((f) => f())]);
+    };
+    return { tries, settle, runs: () => runs };
+  };
+  const refused = () => Response.json({ errcode: 48001, errmsg: 'api unauthorized' });
+  // 每个用例用自己的机器人，互不影响
+  let botNo = 0;
+  beforeEach(() => void botNo++);
+
+  it('超过 5 秒时由重发的请求带回答案，只处理一次', async () => {
+    const { tries, settle, runs } = await slow('慢', 8);
+    expect(tries).toHaveLength(1);
+    expect(tries[0].body).toContain('<![CDATA[慢]]>');
+    await settle();
+    expect(runs()).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
+  it('三次都来不及时先告诉对方，能补发的直接补发', async () => {
     respond = () => Response.json({ errcode: 0 });
-    let finish!: () => void;
-    const gate = new Promise<void>((r) => (finish = r));
-    const pending = receive(async (bot, event) => {
-      await gate;
-      await bot.reply(event, text('慢'));
-    });
-    await vi.advanceTimersByTimeAsync(4600);
-    expect(await (await pending).text()).toBe('success');
-    finish();
-    await h.after[0]();
+    const { tries, settle } = await slow('很慢', 20);
+    expect(tries[0].at).toBeLessThan(15_000);
+    expect(tries[0].body).toContain('回复「1」查看答案');
+    await settle();
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain('/message/custom/send');
-    expect(calls[0].body).toMatchObject({ touser: 'openid', text: { content: '慢' } });
+    expect(calls[0].body).toMatchObject({ touser: 'openid', text: { content: '很慢' } });
+    // 知道能补发以后，不再让对方回复「1」
+    const again = await slow('又很慢', 20);
+    expect(again.tries[0].body).toBe('success');
+    await again.settle();
+  });
+
+  it('不能补发时存下答案，对方回复 1 时送达，不再问 AI', async () => {
+    respond = refused;
+    const first = await slow('存下的答案', 20);
+    await first.settle();
+    const next = await slow('不该出现', 0, '1');
+    expect(next.tries[0].body).toContain('存下的答案');
+    expect(next.tries[0].body).not.toContain('不该出现');
+    expect(next.runs()).toBe(0);
+    await next.settle();
+    const later = await slow('正常回答', 0, '1');
+    expect(later.tries[0].body).toContain('<![CDATA[正常回答]]>');
+  });
+
+  it('答案还没出来就回复 1，等它出来再送达', async () => {
+    respond = refused;
+    const first = await slow('答案', 18);
+    const next = await slow('不该出现', 0, '1');
+    expect(next.tries[0].body).toContain('<![CDATA[答案]]>');
+    expect(next.runs()).toBe(0);
+    await first.settle();
+  });
+
+  it('存着答案时问了别的，两个一起送达', async () => {
+    respond = refused;
+    await (await slow('旧答案', 20)).settle();
+    const next = await slow('新答案', 0, '再问一句');
+    expect(next.tries[0].body).toContain('<![CDATA[旧答案\n新答案]]>');
+  });
+
+  it('微信没有再来取时，用客服消息接口送达', async () => {
+    respond = () => Response.json({ errcode: 0 });
+    vi.useFakeTimers();
+    const pending = receive(async (bot, event) => {
+      await new Promise((r) => setTimeout(r, 6000));
+      await bot.reply(event, text('没人取'));
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pending;
+    expect(calls.map((c) => c.body.text.content)).toEqual(['没人取']);
   });
 
   it('回复过长时按字节拆分，走客服消息接口', async () => {
@@ -215,5 +297,30 @@ describe('微信公众号', () => {
     const res = await receive((bot, event) => bot.reply(event, text('字'.repeat(1000))));
     expect(await res.text()).toBe('success');
     expect(calls.map((c) => c.body.text.content.length)).toEqual([682, 318]);
+  });
+
+  it('回复过长又不能补发时，分几次回复「1」看完', async () => {
+    respond = refused;
+    const seen: string[] = [];
+    const read = async (res: Response) => {
+      const body = /<Content><!\[CDATA\[([\s\S]*?)]]>/.exec(await res.text())![1];
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(2048);
+      seen.push(body);
+    };
+    await read(await receive((bot, event) => bot.reply(event, text('字'.repeat(1500)))));
+    const one = '<MsgType>text</MsgType><Content>1</Content>';
+    await read(await receive(async () => {}, one));
+    await read(await receive(async () => {}, one));
+    expect(seen.join('').replace(/[^字]/g, '')).toHaveLength(1500);
+    expect(seen[0]).toContain('回复「1」查看后面的部分');
+    expect(seen[2]).not.toContain('回复「1」');
+  });
+
+  it('主动发消息失败时说明原因，白名单要加的地址取自微信', async () => {
+    const send = () => new WechatMpAdapter().createBot(config('wechat_mp', { appId: `x${++id}`, appSecret: 's' })).sendMessage({ type: 'private', userId: 'o' }, text('hi'));
+    respond = refused;
+    expect(wechatMpErrorKind((await send()).error!)?.kind).toBe('wechatPermission');
+    vi.stubGlobal('fetch', async () => Response.json({ errcode: 40164, errmsg: 'invalid ip 203.0.113.9 ipv6 ::ffff:203.0.113.9, not in whitelist' }));
+    expect(wechatMpErrorKind((await send()).error!)).toEqual({ kind: 'wechatIp', ip: '203.0.113.9' });
   });
 });
