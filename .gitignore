@@ -42,3 +42,6 @@ pnpm-debug.log*
 .open-next/
 .dev.vars*
 !.dev.vars.example
+
+# 构建时从 pdfjs-dist 复制（scripts/copy-pdf-cmaps.mjs）
+/public/pdfjs/

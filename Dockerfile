@@ -20,6 +20,7 @@ ENV NODE_OPTIONS=--max-old-space-size=160
 ENV MALLOC_ARENA_MAX=2
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 COPY --from=builder /app/scripts/start-server.mjs ./
 USER node
 EXPOSE 3000

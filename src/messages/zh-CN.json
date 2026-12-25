@@ -1606,9 +1606,6 @@
     "content": "内容",
     "contentPlaceholder": "问：多久发货？\n答：付款后 24 小时内发货。",
     "contentHint": "每个问题或主题之间空一行，更容易找准。",
-    "import": "从文件导入",
-    "fileTooLong": "文件内容太长，单份最多 {max} 字",
-    "fileNotText": "只能导入纯文本文件：txt、md、csv",
     "meta": "{chars} 字，更新于 <time></time>",
     "usage": "已用 {used} / {max} 字",
     "edit": "编辑",
@@ -1618,10 +1615,28 @@
     "title": {
       "add": "添加资料",
       "edit": "编辑资料",
-      "delete": "删除资料"
+      "delete": "删除资料",
+      "answer": "补充答案"
     },
     "deleteConfirm": "删除「{name}」后，AI 不再参考其中的内容。确定删除吗？",
-    "heading": "AI 参考的资料"
+    "heading": "AI 参考的资料",
+    "importFile": "导入文件",
+    "pageUrl": "或粘贴网页地址",
+    "readPage": "读取",
+    "importError": {
+      "tooLarge": "内容太长，单份最多 {max} 字，请分成几份",
+      "unsupported": "读不了这种文件，可以用 PDF、Word（docx）、txt、md、csv",
+      "unreadable": "没有读取成功，可以复制内容粘贴到下面",
+      "empty": "里面没有可以读取的文字，扫描件和图片读不了"
+    },
+    "unanswered": "{count} 个问题没答上来",
+    "times": "问过 {count} 次",
+    "answer": "补充答案",
+    "ignore": "忽略",
+    "showAll": "查看全部",
+    "question": "问题",
+    "answerLabel": "答案",
+    "answered": "已写进资料，下次就会答"
   },
   "BotStats": {
     "hint": "不含“试一试”里的消息。",
