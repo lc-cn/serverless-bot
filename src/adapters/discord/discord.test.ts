@@ -101,7 +101,8 @@ describe('收到什么', () => {
     expect(calls.map((c) => c.path)).toEqual(['/users/@me/channels', '/channels/5/messages']);
     const guild = { ...raw, event: { ...raw.event, data: { integration_type: 0, user, guild: { id: '100', name: '店', system_channel_id: '200' } } } };
     const added = await parse(guild);
-    expect(added).toMatchObject({ type: 'notice', groupId: '200', groupName: '店' });
+    expect(event.happening).toBe('follow');
+    expect(added).toMatchObject({ type: 'notice', happening: 'added', groupId: '200', groupName: '店' });
     expect(bot.isGreeting(added)).toBe(false);
   });
 });
@@ -155,6 +156,12 @@ describe('管理服务器', () => {
     await b.sendMessage({ type: 'group', groupId: '200' }, [{ type: 'text', data: { text: 'a' } }]);
     expect(await b.recallMessage('5')).toBe(true);
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE', path: '/channels/200/messages/5' });
+  });
+
+  it('右键一条消息触发时，撤回的是那条消息', async () => {
+    const event = await parse(it_({ type: 2, data: { type: 3, name: '删掉', target_id: '8', resolved: { messages: { '8': { id: '8', content: '广告' } } } } }));
+    expect(await bot().recallMessage(event.messageId, event)).toBe(true);
+    expect(calls).toMatchObject([{ method: 'DELETE', path: '/channels/200/messages/8' }]);
   });
 
   it('只列出发得出去的身份组', async () => {

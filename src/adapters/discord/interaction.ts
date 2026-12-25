@@ -35,7 +35,8 @@ export type Interaction = {
   channel?: { name?: string };
   /** 对方的界面语言 */
   locale?: string;
-  member?: { user: User };
+  /** permissions：这个人在这个频道里的权限，是一个很大的整数 */
+  member?: { user: User; permissions?: string };
   user?: User;
   message?: DiscordMessage;
   data?: {
@@ -160,12 +161,18 @@ function saidIn(it: Interaction): Said | null {
   }
 }
 
-const senderOf = (user?: User): MessageEvent['sender'] => ({
+/** 管理员，或能管理服务器的人 */
+function isManager(permissions?: string): boolean {
+  if (!permissions || !/^\d+$/.test(permissions)) return false;
+  return (BigInt(permissions) & BigInt((1 << 3) | (1 << 5))) !== BigInt(0);
+}
+
+const senderOf = (user?: User, permissions?: string): MessageEvent['sender'] => ({
   userId: user?.id || '',
   nickname: user?.username || '',
   fullName: user?.global_name || undefined,
   avatar: user?.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
-  role: 'normal',
+  role: isManager(permissions) ? 'admin' : 'normal',
 });
 
 export function parseInteraction(botId: string, it: Interaction): MessageEvent | null {
@@ -182,7 +189,7 @@ export function parseInteraction(botId: string, it: Interaction): MessageEvent |
     platform: 'discord',
     botId,
     timestamp: Date.now(),
-    sender: senderOf(it.member?.user ?? it.user),
+    sender: senderOf(it.member?.user ?? it.user, it.member?.permissions),
     content: said.quoted ? [{ type: 'reply', data: { messageId: said.quoted } }, ...content] : content,
     rawContent,
     // 发消息用的是频道编号，不是服务器编号
@@ -209,9 +216,11 @@ export function parseAppEvent(botId: string, { event }: AppEvent): NoticeEvent |
     sender: senderOf(user),
     raw: event,
   };
-  if (event.type === 'APPLICATION_DEAUTHORIZED') return { ...base, subType: 'custom' };
+  if (event.type === 'APPLICATION_DEAUTHORIZED') return { ...base, subType: 'custom', happening: 'unfollow' };
   if (event.type !== 'APPLICATION_AUTHORIZED') return null;
   const guild = event.data?.guild;
-  if (event.data?.integration_type === 1 || !guild) return { ...base, subType: 'friend_add' };
-  return { ...base, subType: 'custom', groupId: guild.system_channel_id ?? undefined, groupName: guild.name, operatorId: user.id };
+  if (event.data?.integration_type === 1 || !guild) return { ...base, subType: 'friend_add', happening: 'follow' };
+  // 服务器没有设“系统消息频道”时，不知道往哪里说话，流程不处理
+  const channel = guild.system_channel_id;
+  return { ...base, subType: 'custom', ...(channel ? { happening: 'added', groupId: channel } : {}), groupName: guild.name, operatorId: user.id };
 }

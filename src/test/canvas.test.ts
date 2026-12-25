@@ -170,7 +170,7 @@ describe('连线', () => {
       { id: 'n1', code: 'words' }, { id: 'n2', code: 'text' }, { id: 'n3', code: 'text' }, { id: 'n4', code: 'url' },
     ]);
     expect(findProblems(graph([start()]), 'telegram')).toEqual([{ id: 'n0', code: 'step' }]);
-    expect(findProblems(graph([start({ event: 'join' }), reply('a')], 'n0 n1'), 'qq')).toEqual([{ id: 'n0', code: 'unsupported' }]);
+    expect(findProblems(graph([start({ event: 'join' }), reply('a')], 'n0 n1'), 'discord')).toEqual([{ id: 'n0', code: 'unsupported' }]);
     expect(findProblems(graph([start({ event: 'time' }), check('x')], 'n0 n1'), 'telegram')).toEqual([{ id: 'n0', code: 'to' }, { id: 'n1', code: 'unsupported' }]);
   });
 });

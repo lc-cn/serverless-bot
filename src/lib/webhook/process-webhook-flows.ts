@@ -135,6 +135,13 @@ function watchReplies(bot: Bot, event: BotEvent, onReplied: () => void): Bot {
           return result;
         };
       }
+      if (prop === 'forward') {
+        return async (to: SendTarget, from: MessageEvent) => {
+          const result = await target.forward(to, from);
+          if (result.success && isHere(to)) onReplied();
+          return result;
+        };
+      }
       const value = Reflect.get(target, prop, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
@@ -303,7 +310,8 @@ export async function runWebhookFlowPipeline(params: {
         owner ? loadCanvasFlows(owner, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [] },
       ]);
       chatter =
-        event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event));
+        // QQ 的群主可以打开“接收全部消息”，这时也只插关键词的话
+        event.type === 'message' && event.subType === 'group' && (settings.groupMentionOnly || platform === 'qq') && !(await bot.isAddressed(event));
       const snapshot = {
         flows: [...saved.flows, ...canvases.flows],
         jobs: [...saved.jobs, ...canvases.jobs],

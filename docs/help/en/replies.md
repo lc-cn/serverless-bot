@@ -72,7 +72,7 @@ Changes apply right away. Check them in “Try it”.
 
 ## When customers send pictures
 
-With “AI answers” selected, pictures sent on Telegram, QQ and WeChat go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
+With “AI answers” selected, pictures sent on Telegram, QQ, WeChat and Discord go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
 
 - Use a model that can read images. Other models ask the person to describe the picture in words.
 - Up to 3 pictures and 4 MB per answer. Pictures use more of your model quota.
@@ -88,7 +88,7 @@ You can describe its role, its tone and what it must not answer. For example:
 
 In “Settings”:
 
-- **Welcome message**: sent when someone first opens the Telegram chat or follows the WeChat account. A few buttons show people what they can ask.
+- **Welcome message**: sent when someone first opens the Telegram chat follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.

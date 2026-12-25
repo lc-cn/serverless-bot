@@ -56,6 +56,17 @@ export async function connectTelegram(bot: BotConfig): Promise<BotConnection> {
   }
 }
 
+/** 以前接入的机器人收不到进群申请这些事：开始用到时，让 Telegram 也发过来。接收地址不在本站的不动 */
+export async function receiveEverything(bot: BotConfig): Promise<BotConnection['state']> {
+  try {
+    const hook = await new TelegramBot(bot).getWebhook();
+    if (hook.url !== webhookUrl(bot.id)) return hook.url ? 'elsewhere' : 'not_connected';
+    return hook.complete ? 'connected' : (await connectTelegram(bot)).state;
+  } catch {
+    return 'unknown';
+  }
+}
+
 /** 停用或删除机器人时，不再让 Telegram 往本站发消息；接收地址已经改到别处的不动 */
 export async function disconnectTelegram(bot: BotConfig): Promise<void> {
   if (!bot.config.accessToken) return;

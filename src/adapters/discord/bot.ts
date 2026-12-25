@@ -155,7 +155,7 @@ export class DiscordBot extends Bot {
    */
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
     // 刚把机器人装进自己账号的人，发私信给他
-    if (event.type === 'notice' && event.subType === 'friend_add') return this.sendMessage({ type: 'private', userId: event.sender.userId }, message);
+    if (event.happening === 'follow') return this.sendMessage({ type: 'private', userId: event.sender.userId }, message);
     const it = event.raw as Interaction | undefined;
     if (event.type !== 'message' || !it?.token || !it.application_id || !it.id) {
       return super.reply(event, message);
@@ -181,7 +181,7 @@ export class DiscordBot extends Bot {
 
   /** 刚把机器人装进自己的账号，和第一次打开聊天一样 */
   isGreeting(event: BotEvent): boolean {
-    return (event.type === 'notice' && event.subType === 'friend_add') || super.isGreeting(event);
+    return event.happening === 'follow' || super.isGreeting(event);
   }
 
   /** “正在思考”刚发出、Discord 还没处理完时会返回 404，稍等再试一次 */
@@ -399,8 +399,11 @@ export class DiscordBot extends Bot {
     if (this.channelOfMessage.size > 1000) this.channelOfMessage.delete(this.channelOfMessage.keys().next().value!);
   }
 
-  /** 只撤得回这次启动以后发的；别的消息用 deleteMessage，要写明频道 */
-  async recallMessage(messageId: string): Promise<boolean> {
+  /** 右键一条消息触发的，删的是那条消息；否则删机器人这次启动以后发的。别的用 deleteMessage，要写明频道 */
+  async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
+    const it = event?.type === 'message' && event.messageId === messageId ? (event.raw as Interaction | undefined) : undefined;
+    const target = it?.type === 2 && it.data?.type === 3 ? it.data.target_id : undefined;
+    if (target && it?.channel_id) return this.deleteMessage(it.channel_id, target).then(() => true, () => false);
     const channelId = this.channelOfMessage.get(messageId);
     if (!channelId) return false;
     return this.deleteMessage(channelId, messageId).then(() => true, () => false);

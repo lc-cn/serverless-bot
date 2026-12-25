@@ -503,6 +503,12 @@ export function getChatStore(): ChatStore {
   return _store;
 }
 
+/** 和机器人私聊过的人 */
+export async function privatePeers(botId: string): Promise<Set<string>> {
+  const rows = await db.query<{ peer_id: string }>("SELECT DISTINCT peer_id FROM messages WHERE bot_id = ? AND peer_type = 'contact'", [botId]);
+  return new Set(rows.map((r) => r.peer_id));
+}
+
 /** “试一试”里的聊天记录 */
 export function sandboxChatCacheKey(botId: string, userId: string): string {
   return kvMessageKey('sandbox', botId, 'contact', userId);

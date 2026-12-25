@@ -1375,7 +1375,6 @@
       "needBot": "Add a bot first, then schedule messages",
       "bot": "Bot",
       "limit": {
-        "qq": "QQ limits how often a bot can message first, so some may not be delivered.",
         "wechat_mp": "WeChat only delivers to people who contacted you in the last 48 hours, and needs customer service message access.",
         "other": "This platform may limit messages a bot sends first."
       },
@@ -1525,7 +1524,8 @@
       "log": "Log",
       "handle_request": "Handle request",
       "ask_human": "Call the owner",
-      "ask_customer": "Ask for details"
+      "ask_customer": "Ask for details",
+      "customer_tag": "Tag the customer"
     },
     "descriptions": {
       "send_message": "Send a message to a user or group",
@@ -1552,7 +1552,8 @@
       "url_encode": "encodeURIComponent for query strings and paths",
       "url_decode": "decodeURIComponent to restore encoded values",
       "ask_human": "Marks the chat for the owner and stops the bot in private chats",
-      "ask_customer": "Asks the customer a few things in order, then goes on. Used in the canvas"
+      "ask_customer": "Asks the customer a few things in order, then goes on. Used in the canvas",
+      "customer_tag": "Adds or removes a customer tag, or checks for one. Used in the canvas"
     }
   },
   "LlmAssetForms": {
