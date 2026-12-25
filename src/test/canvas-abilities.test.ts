@@ -124,7 +124,7 @@ describe('平台做得到什么', () => {
   it('每个平台只列它收得到、做得到的', () => {
     expect(eventsFor('telegram')).toEqual(['message', 'follow', 'join', 'time', 'request', 'leave', 'added', 'unfollow']);
     expect(eventsFor('wechat_mp')).toEqual(['message', 'follow', 'menu', 'unfollow']);
-    expect(eventsFor('discord')).toEqual(['message', 'time']);
+    expect(eventsFor('discord')).toEqual(['message', 'follow', 'time', 'added', 'unfollow']);
     expect(checksFor('wechat_mp', 'message')).not.toContain('place');
     expect(checksFor('telegram', 'time')).toEqual(['hours', 'value']);
     expect(kindsFor('telegram', 'request')).toContain('approve');

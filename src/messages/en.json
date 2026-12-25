@@ -2632,7 +2632,8 @@
     "moreEvents": "More ({count})",
     "limited": {
       "wechat_mp": "Official Accounts have no groups and can’t message people first, so group and timed starts aren’t available.",
-      "discord": "Discord only sends commands and buttons to this bot, so ordinary chat and members joining or leaving aren’t available."
+      "discord": "Discord only sends commands and buttons to this bot, so ordinary chat and members joining or leaving aren’t available.",
+      "web": "Web chat is one to one and the visitor speaks first, so group and timed starts aren’t available."
     },
     "eventHint": {
       "follow": "Starts when someone first opens the chat, adds the bot or follows. This replaces the welcome message.",

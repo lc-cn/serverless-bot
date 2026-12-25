@@ -143,12 +143,14 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
           {asks.map(({ id, text, real }) => (
             <div key={id} className="flex items-center justify-between gap-2 text-[13px]">
               <span className="min-w-0 break-words">{text}</span>
+              <span className="shrink-0">
               <Segmented
                 label={text}
                 value={pretend[id] === undefined ? (real ? 'real' : 'no') : pretend[id] ? 'yes' : 'no'}
                 onChange={(x) => setPretend((now) => ({ ...now, [id]: x === 'real' ? undefined : x === 'yes' }))}
                 options={(['real', 'yes', 'no'] as const).filter((x) => real || x !== 'real').map((x) => ({ value: x, label: x === 'real' ? t('now') : t(`outPlain.${x}`) }))}
               />
+              </span>
             </div>
           ))}
         </fieldset>
