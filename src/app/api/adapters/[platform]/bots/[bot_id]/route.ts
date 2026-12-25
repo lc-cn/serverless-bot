@@ -3,6 +3,7 @@ import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
+import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
 import { syncQQSockets } from '@/lib/bots/qq-socket';
 import { prepareQQ } from '@/lib/bots/prepare-qq';
@@ -95,6 +96,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
 
+    const discordChanged = existing.platform === 'discord' && existing.config.token !== config.token && Boolean(config.token);
+    if (discordChanged) {
+      const invalid = await prepareDiscord(botConfig);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
     const isLine = existing.platform === 'line';
     if (isLine && config.accessToken) {
       const invalid = await prepareLine(botConfig, tokenChanged);
@@ -113,6 +119,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
     if (isLine && tokenChanged && config.accessToken) await connectLine(botConfig);
     let connection = null;
+    if (discordChanged && botConfig.enabled) connection = await connectDiscord(botConfig);
     if (isTelegram) {
       if (existing.enabled && (tokenChanged || !botConfig.enabled)) await disconnectTelegram(existing);
       const changed = tokenChanged || !existing.enabled || existing.config.secret !== botConfig.config.secret;

@@ -8,6 +8,7 @@ import { generateId } from '@/lib/shared/utils';
 import type { BotConfig } from '@/types';
 import { DEFAULT_BOT_SETTINGS, saveBotSettings } from './bot-settings';
 import { missingBotFields } from './bot-secrets';
+import { connectDiscord, prepareDiscord } from './discord-connect';
 import { connectLine, prepareLine } from './line-connect';
 import { prepareQQ } from './prepare-qq';
 import { prepareTelegram } from './prepare-telegram';
@@ -16,7 +17,7 @@ import { connectTelegram } from './telegram-connect';
 import { isWebhookSeen } from './webhook-seen';
 import '@/adapters';
 
-type Created = { bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram>> | null };
+type Created = { bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram | typeof connectDiscord>> | null };
 
 /** 检查、保存并接通一个新机器人；填的内容不对或超过数量时返回要给浏览器的响应 */
 export async function createBot(
@@ -41,6 +42,10 @@ export async function createBot(
 
   if (platform === 'telegram') {
     const invalid = await prepareTelegram(bot);
+    if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+  }
+  if (platform === 'discord') {
+    const invalid = await prepareDiscord(bot);
     if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
   }
   if (platform === 'line') {
@@ -90,7 +95,12 @@ export async function createBot(
     // 接通了再打开机器人页面，免得先提示去填地址
     await waitForSocket(bot.id);
   }
-  return { bot, connection: platform === 'telegram' && bot.enabled ? await connectTelegram(bot) : null };
+  const connection =
+    !bot.enabled ? null
+    : platform === 'telegram' ? await connectTelegram(bot)
+    : platform === 'discord' ? await connectDiscord(bot)
+    : null;
+  return { bot, connection };
 }
 
 async function renewQQ(existing: BotConfig, appSecret: unknown): Promise<BotConfig> {

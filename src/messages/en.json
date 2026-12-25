@@ -147,6 +147,9 @@
       "full": "This bot already has 30 pictures. Remove the ones you no longer use first"
     },
     "qqSecretInvalid": "QQ rejected this AppID and AppSecret. Check them and copy them again.",
+    "discordTokenInvalid": "Discord rejected this bot token. Choose Reset Token on the Bot page and copy it again.",
+    "discordUnreachable": "Can’t reach Discord right now. Try again in a moment.",
+    "botNotFound": "Bot not found",
     "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab."
   },
   "Common": {
@@ -849,20 +852,16 @@
       "tip": "Keep your bot token secret—do not share it publicly."
     },
     "discord": {
-      "getCredentialsTitle": "Get Discord Bot Token and Public Key",
+      "getCredentialsTitle": "Get a Discord bot token",
       "step1Title": "Open the Discord Developer Portal",
       "step1Body": "Open the <portal>Discord Developer Portal</portal> and sign in with your Discord account.",
       "step2Title": "Create an application",
       "step2Body": "Click “New Application”, enter a name, and create it.",
       "step3Title": "Get the bot token",
-      "step3Body": "Open “Bot” in the sidebar, click “Add Bot”, then under “TOKEN” click “Copy”.",
-      "step4Title": "Get the Public Key",
-      "step4Body": "Under “GENERAL INFORMATION”, copy “Public Key”.",
-      "step5Title": "Add the address",
-      "step6Title": "Optional: Invite the bot to a server",
-      "step6Body": "Under “OAuth2” → “URL Generator”, select <code>bot</code> and the scopes you need, then use the URL to invite the bot.",
-      "tip": "The bot token works like a password. Don’t share it.",
-      "step5Body": "After you choose “Connect”, the bot page shows an address. Copy it into “INTERACTIONS ENDPOINT URL” under “General Information”."
+      "step3Body": "Open “Bot” in the sidebar, choose “Reset Token”, then “Copy”. The token is shown only once.",
+      "step4Title": "Paste and connect",
+      "step4Body": "Paste the token here and choose “Connect”. The bot page then gives you a link to add it to your server.",
+      "tip": "The bot token works like a password. Don’t share it."
     },
     "qq": {
       "getCredentialsTitle": "Get QQ bot AppID and AppSecret",
@@ -1065,7 +1064,7 @@
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord commands",
-    "pageDescription": "Discord only sends slash commands to bots. Create one, and the bot replies when someone uses it in Discord.",
+    "pageDescription": "Bots receive commands and right-click actions, not ordinary channel chat. People can use everything listed here in Discord.",
     "noBots": "You have no Discord bots yet.",
     "addBot": "Add a bot",
     "bot": "Bot",
@@ -1075,7 +1074,7 @@
     "nameExample": "ask",
     "description": "Description",
     "descriptionPlaceholder": "For example: Ask support a question",
-    "withText": "Let people write something after the command",
+    "withText": "Let people add a message or a picture",
     "withTextHint": "Needed for AI answers, so the AI knows what was asked.",
     "textLabel": "Your message",
     "more": "More settings (optional)",
@@ -1083,9 +1082,27 @@
     "guildIdPlaceholder": "Server ID",
     "guildIdHint": "Leave empty for all servers. It may take a few minutes to appear.",
     "submit": "Create command",
-    "created": "Created /{name}. Type it in Discord to try it.",
+    "created": "Created “{name}”. Try it in Discord.",
     "failed": "Couldn’t create it. Try again.",
-    "discordSays": "Couldn’t create it. Discord says: {detail}"
+    "discordSays": "Couldn’t create it. Discord says: {detail}",
+    "kindLabel": "How people use it",
+    "kind": {
+      "slash": "Command",
+      "message": "On a message",
+      "user": "On a person"
+    },
+    "menuNameHint": "Shown under Apps in the right-click menu. Use /{name} in your reply rules to match it.",
+    "menuNamePlaceholder": "For example: Translate this",
+    "listTitle": "Current commands",
+    "listEmpty": "No commands yet.",
+    "loadFailed": "Couldn’t load the current commands",
+    "retry": "Try again",
+    "remove": "Delete",
+    "confirmRemove": "Delete “{name}”? People will no longer be able to use it.",
+    "removed": "Deleted “{name}”",
+    "removeFailed": "Couldn’t delete it. Try again.",
+    "cancel": "Cancel",
+    "newTitle": "New command"
   },
   "Dashboard": {
     "users": {
@@ -1602,7 +1619,7 @@
     "check": "Check again",
     "reconnect": "Reconnect",
     "checkFailed": "Could not check the connection. Try again later",
-    "platformSays": "Telegram says: {detail}",
+    "platformSays": "{platform} says: {detail}",
     "pending": "{count, plural, one {# message} other {# messages}} waiting to be delivered",
     "state": {
       "not_connected": "Not receiving messages",
@@ -1610,14 +1627,17 @@
       "failing": "Delivery is failing"
     },
     "hint": {
-      "not_connected": "Telegram is not sending messages here yet. Choose Reconnect.",
+      "not_connected": "{platform} is not sending messages here yet. Choose Reconnect.",
       "elsewhere": "This bot's messages go to another address. If you reconnect, that address stops receiving them.",
-      "failing": "Telegram's last delivery failed. Try reconnecting. If it keeps failing, contact your administrator."
+      "failing": "{platform}'s last delivery failed. Try reconnecting. If it keeps failing, contact your administrator."
     },
     "copyToken": "Copy token",
     "addressTitle": "One step left: add this address to {platform}",
     "addressAuto": "This notice goes away on its own once you’ve saved it there.",
-    "detail": "Show reason"
+    "detail": "Show reason",
+    "inviteTitle": "Last step: add the bot to your server",
+    "inviteHint": "Then type /ask in a channel to ask it something, or right-click a message and choose Apps > Ask the bot.",
+    "invite": "Add to server"
   },
   "BotHomeClient": {
     "noMessages": "Not receiving",
@@ -1628,7 +1648,8 @@
       "settings": "Settings"
     },
     "failing": "A reply failed",
-    "openChat": "Open"
+    "openChat": "Open",
+    "addToServer": "Add to server"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -1989,7 +2010,7 @@
       "telegram": "Send /newbot to @BotFather and pick a name. It replies with a token. Already have a bot? Send /token to see it again.",
       "wechat_mp": "Sign in and open Development > Basic configuration to see the AppID and AppSecret.",
       "qq": "Sign in, open your bot, and look under Development settings for the AppID and AppSecret.",
-      "discord": "The Public Key is on General Information and the token is on the Bot page.",
+      "discord": "Open the Bot page of your app and choose Reset Token to copy it. No app yet? Choose New Application first.",
       "other": "Copy these values from the platform’s settings.",
       "line": "Open your channel in the LINE Developers Console. The channel secret is under Basic settings, and the channel access token is at the bottom of the Messaging API tab."
     },
@@ -2023,6 +2044,7 @@
     "after": {
       "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
       "other": "One more step after this: copy an address back to the platform. The next page walks you through it.",
+      "discord": "Your bot gets its name from Discord, and the command for asking questions is set up for you.",
       "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages.",
       "qq": "It can receive messages right away. There is no address to fill in."
     },
@@ -2216,7 +2238,7 @@
       "text": "Fixed text",
       "none": "No reply"
     },
-    "discordHint": "Discord only sends slash commands to bots. <link>Create a command</link> first.",
+    "discordHint": "On Discord, people ask with a command such as /ask, or right-click a message and choose “Ask the bot”. <link>See and add commands</link>.",
     "saved": "Saved",
     "saveFailed": "Couldn’t save. Try again.",
     "loadFailed": "Couldn’t load. Refresh and try again.",

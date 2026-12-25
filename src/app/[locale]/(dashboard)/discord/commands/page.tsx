@@ -8,7 +8,7 @@ export default async function DiscordCommandsPage() {
   const t = await getTranslations('DiscordCommandCreator');
   const bots = await listAccessibleBots('discord');
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto w-full max-w-5xl space-y-4">
       <div>
         <h1 className="text-[22px] font-semibold">{t('pageTitle')}</h1>
         <p className="mt-1 text-muted-foreground">{t('pageDescription')}</p>
