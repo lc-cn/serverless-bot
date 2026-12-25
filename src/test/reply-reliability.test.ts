@@ -241,3 +241,15 @@ it('公众号凭证失效时重新获取，只重试一次', async () => {
   expect(await send()).toEqual({ success: false, error: 'invalid credential' });
   expect(tokens).toBe(3);
 });
+
+it('公众号随响应回复时不等后面的消息，模型出错也不再试', async () => {
+  const { wechatMpPassiveReplyStorage } = await import('@/lib/runtime/wechat-mp-passive-context');
+  safeFetch.mockImplementation(async () => Response.json({ error: { message: 'busy' } }, { status: 503 }));
+  const started = Date.now();
+  await wechatMpPassiveReplyStorage.run(
+    { inboundFields: {}, token: '', appId: '', encodingAESKey: '', encrypted: false, open: true },
+    () => say({ text: '在吗' }),
+  );
+  expect(Date.now() - started).toBeLessThan(900);
+  expect(safeFetch).toHaveBeenCalledTimes(1);
+});

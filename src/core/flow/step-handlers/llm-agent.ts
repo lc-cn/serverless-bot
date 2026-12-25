@@ -414,8 +414,10 @@ export async function executeLlmAgent(
     if (round > 0) await takeFlowRequest('ai', context);
     const targets = await buildExecutionTargets();
     const { result } = await executeLlmWithFallback(targets, {
-      // 没有设置重试次数时，模型临时出错也再试一次
-      ...(runtime.extra.retryCount ? { retries: runtime.extra.retryCount } : { retries: 1, retryDelayMs: 1000, onlyRefused: true }),
+      // 没有设置重试次数时，模型临时出错也再试一次；公众号随响应回复只有 5 秒，来不及再试
+      ...(runtime.extra.retryCount
+        ? { retries: runtime.extra.retryCount }
+        : { retries: wechatMpPassiveReplyStorage.getStore()?.open ? 0 : 1, retryDelayMs: 1000, onlyRefused: true }),
     });
     lastRaw = result.raw;
     lastContent = result.content;
