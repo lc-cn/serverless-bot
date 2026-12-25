@@ -1,3 +1,4 @@
+import { errorForLog } from '@/lib/shared/log-privacy';
 import { after } from 'next/server';
 import type { WechatMpPassiveReplyStore } from '@/lib/runtime/wechat-mp-passive-context';
 import { canSendLater, startWorking, stopWorking } from '@/lib/runtime/wechat-mp-late';
@@ -88,7 +89,7 @@ export async function holdFirst(
       throw error;
     },
   );
-  after(settled.catch((error) => console.error('[Webhook] background processing failed', { platform: 'wechat_mp', botId: delivery.botId, error })));
+  after(settled.catch((error) => console.error('[Webhook] background processing failed', { platform: 'wechat_mp', botId: delivery.botId, error: errorForLog(error) })));
   return waitInDelivery(held, delivery);
 }
 

@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import type { DbClient } from './db-types';
+import { withoutValues } from '@/lib/shared/log-privacy';
 import { isBenignMigrationError } from './migration-errors';
 
 export type MysqlPool = mysql.Pool;
@@ -32,7 +33,8 @@ export class MysqlDbClient implements DbClient {
     try {
       const [rows] = await this.pool.execute(sql, args.map((a) => a ?? null));
       return rows as T[];
-    } catch (error) {
+    } catch (e) {
+      const error = withoutValues(e);
       console.error('[DB mysql] Query failed:', { sql, argCount: args.length, error });
       throw error;
     }
@@ -48,7 +50,8 @@ export class MysqlDbClient implements DbClient {
       const [res] = await this.pool.execute(sql, args.map((a) => a ?? null));
       const header = res as mysql.ResultSetHeader;
       return { changes: header.affectedRows ?? 0 };
-    } catch (error) {
+    } catch (e) {
+      const error = withoutValues(e);
       if (!isBenignMigrationError(error)) {
         console.error('[DB mysql] Execute failed:', { sql, argCount: args.length, error });
       }

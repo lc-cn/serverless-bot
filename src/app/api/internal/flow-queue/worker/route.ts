@@ -1,4 +1,4 @@
-import { eventIdForLog } from '@/lib/shared/log-privacy';
+import { errorForLog, eventIdForLog } from '@/lib/shared/log-privacy';
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { isFailedFlowResult } from '@/core/flow/flow-run-policy';
@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       errors.push(msg);
-      console.error('[FlowWorker] job failed', e);
+      console.error('[FlowWorker] job failed', errorForLog(e));
 
       if (attempt >= maxA) {
         await pushFailedDlq(job, attempt, msg, job.traceId);
@@ -163,7 +163,7 @@ export async function POST(request: NextRequest) {
           platform: job.platform,
           botId: job.botId,
           eventId: eventIdForLog(job.event),
-          lastError: msg,
+          lastError: errorForLog(msg),
         });
       } else {
         const next: WebhookFlowQueuePayload = {
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest) {
           botId: job.botId,
           eventId: eventIdForLog(job.event),
           nextAttempt: attempt + 1,
-          lastError: msg,
+          lastError: errorForLog(msg),
         });
       }
       processed++;

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { eventIdForLog, pathForLog } from '@/lib/shared/log-privacy';
+import { errorForLog, eventIdForLog, pathForLog, withoutValues } from '@/lib/shared/log-privacy';
 import type { BotEvent } from '@/types';
 
 afterEach(() => {
@@ -14,6 +14,8 @@ it('事件编号里拼着的发送人和群编号换掉，其余留着用来查�
   expect(id('message:group:99:5:1700000000', '42', '99')).toBe('message:group:***:5:1700000000');
   expect(id('message:12345', '3')).toBe('message:12345');
   expect(id('update:7', 'u')).toBe('update:7');
+  const satori = { id: 'message-created:p:guild:77:m1', sender: { userId: 'u' }, raw: { __satori: { channelId: 'guild:77' } } };
+  expect(eventIdForLog(satori as unknown as BotEvent)).toBe('message-created:p:***:m1');
 });
 
 it('接口路径里没有用户、群、频道的编号和令牌', () => {
@@ -34,4 +36,29 @@ it('Upstash 拒绝时，错误里不带会话编号和内容', async () => {
   resetKvForTests();
   expect(error.message).toContain('max daily request limit exceeded');
   expect(`${error.message}${error.stack}`).not.toMatch(/oABC|我的秘密/);
+});
+
+it('出错的说明里没有原文，留下原因、状态码和调用位置', () => {
+  let parse: unknown;
+  try {
+    JSON.parse('我的秘密\n    at 我的"秘密"');
+  } catch (e) {
+    parse = e;
+  }
+  expect(errorForLog(parse)).toMatch(/^SyntaxError: Unexpected token/);
+  expect(errorForLog(parse)).toContain('log-privacy.test.ts');
+  expect(errorForLog(parse)).not.toContain('秘密');
+  expect(errorForLog('HTTP 502: 我的秘密')).toBe('HTTP 502');
+  expect(errorForLog('QQ API error: 400 {"message":"oABC"}')).toBe('QQ API error: 400');
+  expect(errorForLog('call_api: timeout after 5000ms')).toBe('call_api: timeout after 5000ms');
+  expect(errorForLog(undefined)).toBeUndefined();
+});
+
+it('MySQL 的错误不带写入的值，错误码不变', () => {
+  const clean = (message: string) => withoutValues(Object.assign(new Error(message), { code: 'X' })) as Error & { code: string };
+  const dup = clean("Duplicate entry 'b-oABC' for key 'contacts.PRIMARY'");
+  expect(dup).toMatchObject({ message: "Duplicate entry '***' for key 'contacts.PRIMARY'", code: 'X' });
+  expect(dup.stack).not.toContain('oABC');
+  expect(clean("Incorrect string value: '\\xF0' for column 'text' at row 1").message).toBe("Incorrect string value: '***' for column 'text' at row 1");
+  expect(clean("Unknown column 'a' in 'field list'").message).toBe("Unknown column 'a' in 'field list'");
 });

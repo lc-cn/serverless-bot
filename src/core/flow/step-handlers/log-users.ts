@@ -24,7 +24,7 @@ export async function executeLog(
     timestamp: Date.now(),
   };
 
-  // 内容里常有对方说的话，只留在这一步的结果里
+  // 内容里常有对方说的话，运行日志只记长度；试聊时能在这一步的结果里看到全文
   console[level]('[Flow Log]', { flowId: logEntry.flowId, eventId: eventIdForLog(context.event), messageLen: message.length });
 
   return logEntry;

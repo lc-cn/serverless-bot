@@ -6,16 +6,16 @@ import type { BotEvent } from '@/types';
 
 const HIDDEN = '***';
 
-/** 事件编号。有的平台把发送人或群的编号拼在里面，换掉这一段 */
+/** 事件编号。有的平台把发送人、群或频道的编号拼在里面，换掉这一段 */
 export function eventIdForLog(event: BotEvent): string {
-  const { groupId } = event as { groupId?: unknown };
-  let id = String(event.id);
-  for (const who of [event.sender?.userId, groupId]) {
+  const { groupId, raw } = event as { groupId?: unknown; raw?: { __satori?: { channelId?: unknown } } | null };
+  let id = `:${event.id}:`;
+  for (const who of [raw?.__satori?.channelId, groupId, event.sender?.userId]) {
     const words = who === undefined || who === null ? '' : String(who);
-    // 只换完整的一段，短编号不会把别的数字打乱
-    if (words) id = id.split(':').map((part) => (part === words ? HIDDEN : part)).join(':');
+    // 只换两个冒号之间完整的一段，短编号不会把别的数字打乱
+    if (words) id = id.replaceAll(`:${words}:`, `:${HIDDEN}:`);
   }
-  return id;
+  return id.slice(1, -1);
 }
 
 /** 平台接口的路径：去掉用户、群、频道的编号和交互令牌 */
@@ -24,13 +24,32 @@ export const pathForLog = (path: string): string =>
     .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, `$1${HIDDEN}`)
     .replace(/(\/(?:users|groups|channels|guilds|members|dms)\/)[^/?]+/g, `$1${HIDDEN}`);
 
-/** Upstash 出错时会把整条命令附在错误里，命令里有会话编号和聊天内容 */
-export function withoutCommand(error: unknown): unknown {
+/** 出错的说明。解析失败时引号里是原文，接口出错时状态码后面是对方返回的内容，都可能带着聊天内容 */
+const reasonForLog = (reason: string): string =>
+  reason.replace(/\b((?:HTTP|error:) \d{3})\b[\s\S]*/, '$1').replace(/(["'`])[\s\S]*["'`]/, `$1${HIDDEN}$1`);
+
+/** 流程里的错误写进日志时用；完整的说明在控制台的运行记录里 */
+export function errorForLog(error: unknown): string | undefined {
+  if (error === undefined || error === null) return undefined;
+  if (!(error instanceof Error)) return reasonForLog(String(error));
+  const frames = (error.stack ?? '').split('\n').filter((line) => /^\s+at .*(:\d+:\d+|<anonymous>|native)\)?$/.test(line));
+  return [`${error.name}: ${reasonForLog(error.message)}`, ...frames].join('\n');
+}
+
+/** 改写错误的说明，保留类型、错误码和调用位置 */
+function reword(error: unknown, change: (message: string) => string): unknown {
   if (!(error instanceof Error)) return error;
-  const at = error.message.indexOf(', command was:');
-  if (at < 0) return error;
   const full = error.message;
-  error.message = full.slice(0, at);
-  if (error.stack) error.stack = error.stack.replace(full, () => error.message);
+  const message = change(full);
+  if (message === full) return error;
+  error.message = message;
+  if (error.stack) error.stack = error.stack.replace(full, () => message);
   return error;
 }
+
+/** Upstash 出错时会把整条命令附在错误里，命令里有会话编号和聊天内容 */
+export const withoutCommand = (error: unknown): unknown => reword(error, (m) => m.split(', command was:')[0]);
+
+/** MySQL 会在错误里引用写入的值，例如 Duplicate entry '…' for key、Incorrect string value: '…' for column */
+export const withoutValues = (error: unknown): unknown =>
+  reword(error, (m) => m.replace(/^(Duplicate entry|[^']*\bvalue:?) '[\s\S]*' for (key|column)/, `$1 '${HIDDEN}' for $2`));

@@ -1,4 +1,4 @@
-import { eventIdForLog } from '@/lib/shared/log-privacy';
+import { errorForLog, eventIdForLog } from '@/lib/shared/log-privacy';
 import { randomUUID } from 'node:crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry, type WebhookResponse } from '@/core';
@@ -138,7 +138,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       try {
         rawData = bodyText ? JSON.parse(bodyText) : null;
       } catch (e) {
-        console.error('[Webhook] Failed to parse body as JSON', e);
+        console.error('[Webhook] Failed to parse body as JSON', errorForLog(e));
         return NextResponse.json(
           { error: 'Invalid JSON' },
           { status: 400 }
@@ -379,7 +379,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 13. 返回响应。平台等不到流程跑完时先响应，剩下的在后台继续
     const respond = () => nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
     const logBackgroundError = (error: unknown) =>
-      console.error(`[trace:${traceId}] [Webhook] background processing failed`, { platform, botId, error });
+      console.error(`[trace:${traceId}] [Webhook] background processing failed`, { platform, botId, error: errorForLog(error) });
     const ackWithinMs = adapter.ackWithinMs;
     if (ackWithinMs === 0) {
       after(() => processEvent().catch(logBackgroundError));
@@ -429,7 +429,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return await continueWebhook();
   } catch (error) {
-    console.error(`[trace:${traceId}] [Webhook] error`, { platform, botId, error });
+    console.error(`[trace:${traceId}] [Webhook] error`, { platform, botId, error: errorForLog(error) });
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

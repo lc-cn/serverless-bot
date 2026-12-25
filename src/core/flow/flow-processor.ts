@@ -1,3 +1,4 @@
+import { errorForLog } from '@/lib/shared/log-privacy';
 import type {
   BotEvent,
   MessageEvent,
@@ -98,7 +99,7 @@ export class FlowProcessor {
         matched: result.matched,
         executed: result.executed,
         duration: result.duration,
-        error: result.error,
+        error: errorForLog(result.error),
       });
       results.push(result);
       if (shouldStopProcessingMoreFlows(result, flow, platform.stopAfterFirstMatchGlobal)) {
@@ -305,7 +306,7 @@ export class FlowProcessor {
         console.error(`${tr(traceId)}[Flow] Job failed, stopping flow`, {
           flowId: flow.id,
           jobId,
-          error: jobResult.error,
+          error: errorForLog(jobResult.error),
         });
         return {
           flowId: flow.id,
@@ -439,7 +440,7 @@ export class FlowProcessor {
         stepId: step.id,
         success: result.success,
         duration: result.duration,
-        error: result.error,
+        error: errorForLog(result.error),
       });
       context.stepResults.push(result);
 
@@ -448,7 +449,7 @@ export class FlowProcessor {
         console.error(`${tr(traceId)}[Step] Failed, stop job`, {
           jobId: job.id,
           stepId: step.id,
-          error: result.error,
+          error: errorForLog(result.error),
         });
         return {
           jobId: job.id,
