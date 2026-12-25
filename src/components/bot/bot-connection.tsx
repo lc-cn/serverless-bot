@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, TriangleAlert } from 'lucide-react';
+import { ExternalLink, Loader2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -67,23 +67,30 @@ export function AddressNotice({ platform, platformName, botId, token }: { platfo
   );
 }
 
-/** Telegram 可以直接查有没有接通 */
-export function useTelegramConnection(botId: string, active: boolean) {
+/** 能直接查有没有接通、也能一键接通的平台 */
+export const canCheckConnection = (platform: string) => platform === 'telegram' || platform === 'discord';
+
+export function useBotConnection(platform: string, botId: string, active: boolean) {
   const t = useTranslations('BotConnection');
   const [connection, setConnection] = useState<BotConnection | null>(null);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   const load = useCallback(
     async (method: 'GET' | 'POST') => {
       setBusy(true);
-      const res = await fetch(`/api/adapters/telegram/bots/${encodeURIComponent(botId)}/connection`, { method }).catch(() => null);
+      const res = await fetch(`/api/adapters/${platform}/bots/${encodeURIComponent(botId)}/connection`, { method }).catch(() => null);
       const data = await res?.json().catch(() => null);
-      if (res?.ok) setConnection(data?.connection ?? null);
+      if (res?.ok) {
+        setConnection(data?.connection ?? null);
+        // “还差一步”这样的状态也要跟着变
+        if (method === 'POST') router.refresh();
+      }
       // 自己打开页面时查不到就算了，点了重新接通要说明原因
       else if (method === 'POST') toast.error(errorText(data, t('checkFailed')));
       setBusy(false);
     },
-    [botId, t],
+    [platform, botId, router, t],
   );
 
   useEffect(() => {
@@ -91,12 +98,38 @@ export function useTelegramConnection(botId: string, active: boolean) {
     else setConnection(null);
   }, [active, load]);
 
+  // 邀请在新页面里完成，回来时再查一次，提示就会消失
+  const waitingInvite = connection?.state === 'connected' && connection.servers === 0;
+  useEffect(() => {
+    if (!waitingInvite) return;
+    const recheck = () => void load('GET');
+    window.addEventListener('focus', recheck);
+    return () => window.removeEventListener('focus', recheck);
+  }, [waitingInvite, load]);
+
   return { connection, busy, load };
 }
 
 /** 收不到消息时才显示，并可以重新接通。偶尔查不到状态不算问题，不打扰 */
-export function TelegramNotice({ connection, busy, canEdit, load }: ReturnType<typeof useTelegramConnection> & { canEdit: boolean }) {
+export function ConnectionNotice({ platformName, connection, busy, canEdit, load }: ReturnType<typeof useBotConnection> & { platformName: string; canEdit: boolean }) {
   const t = useTranslations('BotConnection');
+  if (connection?.state === 'connected' && connection.servers === 0 && connection.invite) {
+    return (
+      <Notice
+        title={t('inviteTitle')}
+        actions={
+          <Button asChild size="sm">
+            <a href={connection.invite} target="_blank" rel="noopener noreferrer">
+              {t('invite')}
+              <ExternalLink aria-hidden />
+            </a>
+          </Button>
+        }
+      >
+        <p className="text-sm text-muted-foreground">{t('inviteHint')}</p>
+      </Notice>
+    );
+  }
   if (!connection || connection.state === 'connected' || connection.state === 'unknown') return null;
   return (
     <Notice
@@ -109,13 +142,13 @@ export function TelegramNotice({ connection, busy, canEdit, load }: ReturnType<t
       }
     >
       <p className="text-sm text-muted-foreground">
-        {t(`hint.${connection.state}`)}
+        {t(`hint.${connection.state}`, { platform: platformName })}
         {connection.pending ? t('pending', { count: connection.pending }) : null}
       </p>
       {connection.detail ? (
         <details className="text-xs text-muted-foreground">
           <summary className="w-fit cursor-pointer">{t('detail')}</summary>
-          <p className="mt-1 break-words">{t('platformSays', { detail: connection.detail })}</p>
+          <p className="mt-1 break-words">{t('platformSays', { platform: platformName, detail: connection.detail })}</p>
         </details>
       ) : null}
     </Notice>

@@ -18,9 +18,10 @@ import { getJson } from '@/lib/http/get-json';
 import { cn } from '@/lib/shared/utils';
 import { AutoReplySwitch } from './auto-reply-switch';
 import { STATE_TONE } from './bot-card';
-import { AddressNotice, TelegramNotice, useTelegramConnection, WebhookAddress } from './bot-connection';
+import { AddressNotice, canCheckConnection, ConnectionNotice, useBotConnection, WebhookAddress } from './bot-connection';
 import { BotSettingsForm } from './bot-settings-form';
 import { BotStats } from './bot-stats';
+import { ChatMenu } from './chat-menu';
 import { ChatPanel } from './chat-panel';
 import { ChatRules } from './chat-rules';
 import { DeleteBot } from './delete-bot';
@@ -31,6 +32,7 @@ import { RunLog } from './run-log';
 import type { BotFlow } from './special-cases';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
+import { WechatAbilities } from './wechat-abilities';
 import { usePoll } from './use-poll';
 import { WebChatTab } from './web-chat-tab';
 
@@ -86,8 +88,8 @@ export function BotHomeClient({
   const [opened, setOpened] = useState<BotTab[]>([tab]);
   if (!opened.includes(tab)) setOpened([...opened, tab]);
   const isTelegram = bot.platform === 'telegram';
-  const telegram = useTelegramConnection(bot.id, isTelegram && bot.enabled);
-  const broken = telegram.connection && !['connected', 'unknown'].includes(telegram.connection.state);
+  const link = useBotConnection(bot.platform, bot.id, canCheckConnection(bot.platform) && bot.enabled);
+  const broken = link.connection && !['connected', 'unknown'].includes(link.connection.state);
 
   /** 当前位置写在网址里：刷新还在这里，浏览器的后退也能回到上一个标签 */
   const go = (next: BotTab, extra: Record<string, string> = {}) => {
@@ -128,7 +130,8 @@ export function BotHomeClient({
   const chatWith = tab === 'chat' ? search.get('with') : null;
   /** 手机上打开一个会话时，上面的内容先收起来 */
   const aside = chatWith ? 'max-pad:hidden' : undefined;
-  const username = telegram.connection?.username;
+  const username = isTelegram ? link.connection?.username : undefined;
+  const invite = link.connection?.state === 'connected' ? link.connection.invite : undefined;
 
   return (
     <div className={cn('space-y-6 short:space-y-3', chatWith && 'max-pad:space-y-0')}>
@@ -153,16 +156,22 @@ export function BotHomeClient({
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             ) : null}
+            {invite ? (
+              <a href={invite} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand underline-offset-4 hover:underline">
+                {t('addToServer')}
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            ) : null}
           </p>
         </div>
         {canEdit && state !== 'address' ? <AutoReplySwitch bot={bot} on={state !== 'off'} waiting={waiting.length} label /> : null}
       </header>
 
       <div className={cn('empty:hidden', aside)}>
-        {state === 'address' ? (
+        {state === 'address' && (!link.connection || link.connection.state === 'unknown') ? (
           <AddressNotice platform={bot.platform} platformName={platformName} botId={bot.id} token={token} />
         ) : (
-          <TelegramNotice {...telegram} canEdit={canEdit} />
+          <ConnectionNotice {...link} platformName={platformName} canEdit={canEdit} />
         )}
       </div>
       {failure ? (
@@ -226,6 +235,13 @@ export function BotHomeClient({
             <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows}>
               {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
+            {canEdit && state !== 'address' ? (
+              // 换了账号要重新读，不能把原来那个账号的菜单发布过去
+              <div key={String(bot.config.appId ?? '')} className="grid items-start gap-6 empty:hidden xl:grid-cols-2">
+                <ChatMenu bot={bot} />
+                {bot.platform === 'wechat_mp' ? <WechatAbilities botId={bot.id} /> : null}
+              </div>
+            ) : null}
             {canDelete ? <DeleteBot bot={bot} /> : null}
           </div>
         </TabsContent>

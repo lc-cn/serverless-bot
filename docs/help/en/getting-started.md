@@ -52,10 +52,16 @@ To use the bot in groups, also turn on “Allow bot to join group chats”. The 
 
 ### Discord
 
-1. Create an application in the Discord Developer Portal. Paste its Bot Token and Public Key here and choose “Connect”.
-2. Copy the address on the bot page into the application’s Interactions Endpoint URL.
+1. Create an application in the Discord Developer Portal. On its Bot page choose “Reset Token”, paste the token here and choose “Connect”. The address and the command for asking questions are set up for you.
+2. On the bot page choose “Add to server” and pick your server.
 
-Discord only sends slash commands to bots, so create a command first. The bot’s “Replies” tab links to that page.
+People can talk to it in three ways:
+
+- Type `/ask` and a question, with a picture or a file if they like. With “private” on, only they see the answer.
+- Right-click a message and choose “Ask the bot” under Apps.
+- Choose “Reply” under one of the bot’s answers to keep going.
+
+Discord doesn’t pass ordinary channel chat to the bot, or tell it when someone joins. To add your own commands or right-click actions, open “Discord commands”.
 
 ## Choose how it answers
 

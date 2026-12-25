@@ -74,7 +74,7 @@ beforeAll(async () => {
   setPause = (await import('@/app/api/chat/pause/route')).PUT;
   late = await import('@/lib/runtime/wechat-mp-late');
   vi.stubGlobal('fetch', async (url: string) =>
-    Response.json(String(url).includes('cgi-bin/token') ? { access_token: 'T', expires_in: 7200 } : { errcode, errmsg: 'x' }),
+    Response.json(String(url).includes('cgi-bin/stable_token') ? { access_token: 'T', expires_in: 7200 } : { errcode, errmsg: 'x' }),
   );
 });
 afterAll(() => {
@@ -167,7 +167,7 @@ it('发到一半才被拒绝时，只存没发出的部分', async () => {
   let sends = 0;
   const fetchWas = fetch;
   vi.stubGlobal('fetch', async (url: string) =>
-    Response.json(String(url).includes('cgi-bin/token') ? { access_token: 'T', expires_in: 7200 } : { errcode: ++sends > 1 ? 45047 : 0, errmsg: 'x' }),
+    Response.json(String(url).includes('cgi-bin/stable_token') ? { access_token: 'T', expires_in: 7200 } : { errcode: ++sends > 1 ? 45047 : 0, errmsg: 'x' }),
   );
   await answer(`${first}\n${second}`);
   vi.stubGlobal('fetch', fetchWas);

@@ -83,7 +83,7 @@
 .wc-bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .wc-time { color: var(--wc-soft); font-size: 0.75rem; }
 .wc-picture { position: relative; display: block; }
-.wc-picture img { display: block; max-width: min(100%, 16rem); max-height: 16rem; border: 1px solid var(--wc-line); border-radius: var(--wc-r); }
+.wc-picture img { display: block; max-width: min(62vw, 16rem); max-height: 16rem; border: 1px solid var(--wc-line); border-radius: var(--wc-r); }
 .wc-picture span { display: none; padding: 0.5rem 0.75rem; border: 1px dashed var(--wc-line); border-radius: var(--wc-r); color: var(--wc-soft); font-size: 0.8125rem; }
 .wc-picture[data-gone] img { display: none; }
 .wc-picture[data-gone] span { display: block; }

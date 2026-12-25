@@ -26,7 +26,7 @@ Platforms show them differently:
 | | Picture | Buttons |
 | --- | --- | --- |
 | Website chat, Telegram, LINE, Discord | Shown directly | Real buttons |
-| WeChat | Shown directly with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap |
+| WeChat | Shown directly on its own or with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap. With a picture, a sentence or two and a single web page button, tapping the card opens the page |
 | QQ | Shown directly | Real buttons in private and group chats, showing up to 10 characters. In channels, written as “可以回复：「…」” (“You can reply: …”) |
 
 In QQ groups, a tap fills in the message and the person sends it. Buttons that open a web page need the address registered on the QQ Open Platform; otherwise only the other buttons may appear.
@@ -74,7 +74,7 @@ Changes apply right away. Check them in “Try it”.
 
 ## When customers send pictures
 
-With “AI answers” selected, pictures sent on your website chat, Telegram, QQ, LINE and WeChat go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
+With “AI answers” selected, pictures sent on your website chat, Telegram, QQ, LINE, WeChat and Discord go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
 
 - Use a model that can read images. Other models ask the person to describe the picture in words.
 - Up to 3 pictures and 4 MB per answer. Pictures use more of your model quota.
@@ -100,10 +100,16 @@ You can describe its role, its tone and what it must not answer. For example:
 
 In “Settings”:
 
-- **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, or follows the WeChat account. A few buttons show people what they can ask.
+- **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram and LINE groups, and QQ groups that let the bot receive all messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.
+
+## The menu at the bottom of the chat
+
+WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” in “Settings”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.
+
+WeChat only lets verified accounts change the menu from here. If yours isn’t verified, set it under 自定义菜单 (Custom menu) on the WeChat platform. “What this account can do” lists what works for your account and why the rest doesn’t.
 
 ## When it takes several steps
 

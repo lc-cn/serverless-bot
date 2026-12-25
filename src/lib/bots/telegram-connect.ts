@@ -11,6 +11,9 @@ export type BotConnection = {
   /** 平台上还没投递的消息数 */
   pending?: number;
   username?: string;
+  /** 把机器人加进服务器的网址，和已经加进了几个（Discord） */
+  invite?: string;
+  servers?: number;
 };
 
 /** Telegram 只接受这些字符，最长 256 位 */

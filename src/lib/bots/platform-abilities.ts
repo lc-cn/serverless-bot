@@ -2,14 +2,14 @@ import type { Happening } from '@/types';
 
 /** 各平台能做到的事不一样，做不到的不在页面上出现，接口也不接受 */
 
-/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 目前的接入方式只收得到命令和按钮 */
+/** 除了消息，平台还会告诉机器人哪些事。适配器要给事件填上 happening。Discord 的 follow 是把机器人装进自己的账号；普通聊天、进出服务器要长连接才收得到 */
 const HAPPENINGS: Record<Happening | 'request', string[]> = {
-  follow: ['telegram', 'wechat_mp', 'qq', 'line'],
-  unfollow: ['telegram', 'wechat_mp', 'qq', 'line'],
+  follow: ['telegram', 'wechat_mp', 'qq', 'line', 'discord'],
+  unfollow: ['telegram', 'wechat_mp', 'qq', 'line', 'discord'],
   join: ['telegram', 'qq', 'line'],
   leave: ['telegram', 'qq', 'line'],
   request: ['telegram', 'qq'],
-  added: ['telegram', 'qq', 'line'],
+  added: ['telegram', 'qq', 'line', 'discord'],
   menu: ['wechat_mp'],
 };
 /** 能随时主动发消息；QQ 每个人、每个群一天最多 1000 条，公众号只能发给 48 小时内联系过的人；LINE 每月有免费条数 */

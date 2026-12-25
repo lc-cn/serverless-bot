@@ -19,7 +19,13 @@ const nudgeKey = (botId: string, chat: ChatPeer) => `bots:notified:${botId}:${ch
 const keyOf = (botId: string, chat: ChatPeer, messageId: string) => `bots:notice:${botId}:${chat.peerType}:${chat.peerId}:${messageId}`;
 
 /** 能知道引用了哪条消息的平台 */
-const canQuote = (platform: string) => platform === 'telegram';
+const canQuote = (platform: string) => platform === 'telegram' || platform === 'discord';
+/** 在那条消息上要做什么。Discord 不把“回复”告诉机器人，要点消息下面的按钮 */
+const QUOTE = {
+  telegram: { zh: '引用这条消息回复', en: 'Reply to this message', again: '请引用那条提醒再说一次', againEn: 'reply to that notification' },
+  discord: { zh: '点下面的“继续说”回复', en: 'Choose “Reply” below', again: '请点那条提醒下面的“继续说”再说一次', againEn: 'choose “Reply” under that notification' },
+};
+const quoteWords = (platform: string) => QUOTE[platform === 'discord' ? 'discord' : 'telegram'];
 
 /** 提醒发出以后，记住说的是谁 */
 export async function rememberNotice(bot: Bot, to: SendTarget, sent: SendResult, about: About): Promise<void> {
@@ -44,7 +50,7 @@ export async function howToAnswer(bot: Bot, to: SendTarget['type'], peer: ChatPe
   const url = base && `${base}/${zh ? 'zh-CN' : 'en'}/adapter/${bot.platform}/${bot.id}?tab=chat&with=${encodeURIComponent(`${peer.peerType}:${peer.peerId}`)}`;
   if (canQuote(bot.platform) && to === 'private') {
     const group = peer.peerType === 'group';
-    return zh ? `\n\n引用这条消息回复，就会发${group ? '到那个群里' : '给对方'}。${url ? `也可以打开：${url}` : ''}` : `\n\nReply to this message and it goes to ${group ? 'that group' : 'them'}.${url ? ` Or open: ${url}` : ''}`;
+    return zh ? `\n\n${quoteWords(bot.platform).zh}，就会发${group ? '到那个群里' : '给对方'}。${url ? `也可以打开：${url}` : ''}` : `\n\n${quoteWords(bot.platform).en} and it goes to ${group ? 'that group' : 'them'}.${url ? ` Or open: ${url}` : ''}`;
   }
   return url ? `\n\n${zh ? '在这里回复' : 'Answer here'}：${url}` : '';
 }
@@ -89,8 +95,8 @@ async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer): Promise<boo
   await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
   const zh = /\p{Script=Han}/u.test(`${messageTextFromMessageEvent(event)}${name}`);
   const say = zh
-    ? '这句话没有发给任何人。要回客人，请引用那条提醒再说一次。想试试机器人，就再发一遍。'
-    : 'This wasn’t sent to anyone. To answer a customer, reply to that notification. To test the bot, send it again.';
+    ? `这句话没有发给任何人。要回客人，${quoteWords(bot.platform).again}。想试试机器人，就再发一遍。`
+    : `This wasn’t sent to anyone. To answer a customer, ${quoteWords(bot.platform).againEn}. To test the bot, send it again.`;
   await withHistory(bot).reply(event, [{ type: 'text', data: { text: say } }]);
   return true;
 }

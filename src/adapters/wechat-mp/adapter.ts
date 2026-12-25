@@ -12,9 +12,10 @@ import type { BotConfig, BotEvent, Message, MessageEvent, NoticeEvent } from '@/
 import { generateId } from '@/lib/shared/utils';
 import { contentEventId } from '@/lib/webhook/event-id';
 import { wechatMpVerifySignature } from './xml';
+import { saidByMenu } from './menu';
 import { wechatMpDecrypt, wechatMpVerifyMsgSignature } from './crypto';
 import { processWechatMpWebhook } from './inbound';
-import { buildWechatMpEncryptedPassiveXml, buildWechatMpPassiveCardXml, buildWechatMpPassiveTextXml } from './passive-reply';
+import { buildWechatMpEncryptedPassiveXml, buildWechatMpPassiveCardXml, buildWechatMpPassiveImageXml, buildWechatMpPassiveTextXml } from './passive-reply';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 
 const HAPPENINGS: Record<string, NoticeEvent['happening']> = { subscribe: 'follow', unsubscribe: 'unfollow', CLICK: 'menu' };
@@ -160,11 +161,29 @@ export class WechatMpAdapter extends Adapter {
     if (msgType === 'event') {
       const evName = fields.Event;
       if (!evName) return null;
+      // 微信建议事件用 FromUserName + CreateTime 排重；加上事件名、EventKey 和模板消息回执的 MsgID，避免同一秒的不同事件互相覆盖
+      const id = fields.CreateTime
+        ? `event:${from}:${fields.CreateTime}:${evName}:${fields.EventKey ?? ''}:${fields.MsgID ?? ''}`
+        : generateId();
+      const said = evName === 'CLICK' ? saidByMenu(fields.EventKey) : null;
+      if (said) {
+        return {
+          id,
+          type: 'message',
+          subType: 'private',
+          platform: 'wechat_mp',
+          botId,
+          timestamp: createTime * 1000,
+          sender: { userId: from, nickname: undefined, role: 'normal' },
+          content: [{ type: 'text', data: { text: said } }],
+          rawContent: said,
+          messageId: id,
+          raw: fields,
+        } satisfies MessageEvent;
+      }
+      const scene = evName === 'SCAN' || evName === 'subscribe' ? fields.EventKey?.replace(/^qrscene_/, '') : undefined;
       return {
-        // 微信建议事件用 FromUserName + CreateTime 排重；加上事件名、EventKey 和模板消息回执的 MsgID，避免同一秒的不同事件互相覆盖
-        id: fields.CreateTime
-          ? `event:${from}:${fields.CreateTime}:${evName}:${fields.EventKey ?? ''}:${fields.MsgID ?? ''}`
-          : generateId(),
+        id,
         type: 'notice',
         subType: 'custom',
         happening: HAPPENINGS[evName],
@@ -177,7 +196,13 @@ export class WechatMpAdapter extends Adapter {
           matchContent: `wechat_mp:${evName}`,
           event_key: fields.EventKey,
           ticket: fields.Ticket,
+          // 带参数二维码里的参数，用来分清是从哪里来的
+          ...(scene ? { scene } : {}),
+          // 用菜单扫码的结果
+          ...(fields.ScanResult ? { scan_result: fields.ScanResult } : {}),
         },
+        // 开着位置上报时隔几秒就来一次，不是对方在说话
+        ...(evName === 'LOCATION' ? { recordOnly: true } : {}),
         raw: fields,
       } satisfies NoticeEvent;
     }
@@ -212,7 +237,8 @@ export class WechatMpAdapter extends Adapter {
     } else if (msgType === 'voice') {
       const mediaId = fields.MediaId;
       if (mediaId) parts.push({ type: 'audio', data: { media_id: mediaId, format: fields.Format } });
-      rawContent = '[语音]';
+      // 公众号开了语音识别时，微信会附上转好的文字；末尾的句号去掉，才能和按钮、关键词对上
+      rawContent = fields.Recognition?.replace(/[。.]$/, '').trim() || '[语音]';
     } else if (msgType === 'video' || msgType === 'shortvideo') {
       const mediaId = fields.MediaId;
       if (mediaId) parts.push({ type: 'video', data: { media_id: mediaId, thumb: fields.ThumbMediaId } });
@@ -225,12 +251,12 @@ export class WechatMpAdapter extends Adapter {
         type: 'location',
         data: { label, x, y, scale: fields.Scale },
       });
-      rawContent = label || `[位置 ${x},${y}]`;
+      rawContent = `[位置] ${[label, `纬度 ${x}，经度 ${y}`].filter(Boolean).join('，')}`;
     } else if (msgType === 'link') {
       const title = fields.Title || '';
       const url = fields.Url || '';
       parts.push({ type: 'share', data: { title, description: fields.Description, url } });
-      rawContent = title || url || '[链接]';
+      rawContent = `[链接] ${[title, fields.Description, url].filter(Boolean).join('\n')}`.trim();
     } else {
       return null;
     }
@@ -265,7 +291,13 @@ export class WechatMpAdapter extends Adapter {
     const text = [store?.text, store?.hint && WECHAT_MP_HINTS[store.hint]].filter(Boolean).join('\n\n');
     if (store && text) {
       try {
-        const plain = store.card?.text === text ? buildWechatMpPassiveCardXml(store.inboundFields, store.card) : buildWechatMpPassiveTextXml(store.inboundFields, text);
+        const { inboundFields: to, card, image } = store;
+        const plain =
+          image?.text === text
+            ? buildWechatMpPassiveImageXml(to, image.mediaId)
+            : card?.text === text
+              ? buildWechatMpPassiveCardXml(to, card)
+              : buildWechatMpPassiveTextXml(to, text);
         const xml = store.encrypted
           ? buildWechatMpEncryptedPassiveXml(plain, store.token, store.encodingAESKey, store.appId)
           : plain;

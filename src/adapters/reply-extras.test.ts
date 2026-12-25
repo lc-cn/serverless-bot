@@ -26,7 +26,7 @@ beforeEach(() => {
   calls = [];
   respond = () => Response.json({ ok: true, id: 'm', file_info: 'FILE', result: { message_id: 1 } });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (/getAppAccessToken|cgi-bin\/token/.test(url)) return Response.json({ access_token: 'tok', expires_in: 7200 });
+    if (/getAppAccessToken|cgi-bin\/stable_token/.test(url)) return Response.json({ access_token: 'tok', expires_in: 7200 });
     const call = { url, body: init.body ? JSON.parse(String(init.body)) : undefined };
     calls.push(call);
     return respond(call);

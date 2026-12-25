@@ -3,6 +3,7 @@ import { Bot } from '@/core/bot';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
+import { EPHEMERAL, isChinese, isConversation, isHidden, sayButton, type Interaction } from './interaction';
 import type { BotEvent } from '@/types';
 import {
   Message,
@@ -18,10 +19,41 @@ import {
 /** Discord 单条消息的字符上限 */
 const MAX_CONTENT = 2000;
 
-interface DiscordInteraction {
-  id?: string;
-  token?: string;
-  application_id?: string;
+/** 禁言最长 28 天 */
+const MAX_MUTE_SEC = 28 * 24 * 60 * 60;
+const ADMINISTRATOR = BigInt(1 << 3);
+const MANAGE_ROLES = BigInt(1 << 28);
+
+/** 应用在开发者后台的资料 */
+export type DiscordApp = {
+  id: string;
+  name: string;
+  verify_key: string;
+  interactions_endpoint_url?: string | null;
+  event_webhooks_url?: string | null;
+  /** 1 主人关了，2 开着，3 Discord 因为总是发不到关了 */
+  event_webhooks_status?: number;
+  /** 装进了几个服务器，大约数 */
+  approximate_guild_count?: number;
+  bot?: { username?: string };
+};
+type Localized = Record<string, string> | null;
+export type DiscordCommand = {
+  id: string;
+  name: string;
+  type?: number;
+  description?: string;
+  guild_id?: string;
+  name_localizations?: Localized;
+  description_localizations?: Localized;
+};
+export type DiscordRole = { id: string; name: string };
+
+/** 流程里填的编号会拼进地址，只认数字 */
+function snowflake(value: unknown, what: string): string {
+  const id = String(value ?? '').trim();
+  if (!/^\d{1,20}$/.test(id)) throw new Error(`没有${what}`);
+  return id;
 }
 
 /**
@@ -74,25 +106,28 @@ export class DiscordBot extends Bot {
         content += segment.data.text;
       } else if (segment.type === 'at') {
         content += `<@${segment.data.userId || segment.data.name}>`;
+      } else if (['audio', 'video', 'file'].includes(segment.type) && segment.data.url) {
+        // Discord 会把网址显示成可以播放或下载的样子
+        content += `${content ? '\n' : ''}${segment.data.url}`;
       }
     }
     return content;
   }
 
-  /** 按长度拆成几条，图片和按钮放在最后一条；没有内容时返回空数组 */
-  private toBodies(message: Message): Record<string, unknown>[] {
+  /** 按长度拆成几条，图片和按钮放在最后一条；没有内容时返回空数组。say：留一个“继续说”按钮 */
+  private toBodies(message: Message, say?: { locale?: string }): Record<string, unknown>[] {
     const content = this.toContent(message);
     const { image, buttons } = extrasOf(message);
     if (!content && !image) return [];
     // 每行最多 5 个按钮
-    const rows = Array.from({ length: Math.ceil(buttons.length / 5) }, (_, i) => ({
-      type: 1,
-      components: buttons
-        .slice(i * 5, i * 5 + 5)
-        .map(({ text, url }) => (url ? { type: 2, style: 5, label: text, url } : { type: 2, style: 2, label: text, custom_id: text })),
-    }));
+    const keys: object[] = buttons.map(({ text, url }) => (url ? { type: 2, style: 5, label: text, url } : { type: 2, style: 2, label: text, custom_id: text }));
+    if (say) keys.push(sayButton(isChinese(say.locale, content)));
+    const rows = Array.from({ length: Math.ceil(keys.length / 5) }, (_, i) => ({ type: 1, components: keys.slice(i * 5, i * 5 + 5) }));
     const extras = { ...(image ? { embeds: [{ image: { url: image } }] } : {}), ...(rows.length ? { components: rows } : {}) };
-    return splitText(content, MAX_CONTENT).map((part, i, all) => ({ ...(part ? { content: part } : {}), ...(i === all.length - 1 ? extras : {}) }));
+    // 内容里可能有客人写的 @everyone，只有主人自己写的群发和定时消息能提醒所有人
+    const everyone = message.some((s) => s.type === 'text' && s.data.mentionAll);
+    const allowed_mentions = { parse: everyone ? ['users', 'roles', 'everyone'] : ['users'] };
+    return splitText(content, MAX_CONTENT).map((part, i, all) => ({ ...(part ? { content: part } : {}), ...(i === all.length - 1 ? extras : {}), allowed_mentions }));
   }
 
   /** Discord 不收这张图片时，文字和按钮照样要发到。超时的可能已经发出去了，不再发 */
@@ -111,6 +146,7 @@ export class DiscordBot extends Bot {
     for (const body of bodies) {
       const result = await this.withoutBadImage(body, (b) => this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, b));
       messageId = result.id;
+      this.remember(messageId, channelId);
     }
     return { success: true, messageId };
   }
@@ -120,25 +156,34 @@ export class DiscordBot extends Bot {
    * 参考 https://docs.discord.com/developers/interactions/receiving-and-responding
    */
   async reply(event: BotEvent, message: Message): Promise<SendResult> {
-    const it = event.raw as DiscordInteraction | undefined;
+    // 刚把机器人装进自己账号的人，发私信给他
+    if (event.happening === 'follow') return this.sendMessage({ type: 'private', userId: event.sender.userId }, message);
+    const it = event.raw as Interaction | undefined;
     if (event.type !== 'message' || !it?.token || !it.application_id || !it.id) {
       return super.reply(event, message);
     }
-    const bodies = this.toBodies(message);
+    const bodies = this.toBodies(message, isConversation(it) ? { locale: it.locale } : undefined);
+    const hidden = isHidden(it);
     if (!bodies.length) return { success: false, error: '没有可发送的文字内容' };
     const base = `/webhooks/${it.application_id}/${it.token}`;
     try {
       let messageId: string | undefined;
       for (const body of bodies) {
         const first = !this.answered.has(it.id);
-        const result = await this.withoutBadImage(body, (b) => (first ? this.editOriginal(base, b) : this.callApi<{ id: string }>('POST', base, b)));
+        const result = await this.withoutBadImage(body, (b) => (first ? this.editOriginal(base, b) : this.callApi<{ id: string }>('POST', base, hidden ? { ...b, flags: EPHEMERAL } : b)));
         this.markAnswered(it.id);
         messageId = result?.id;
+        if (messageId && it.channel_id && !hidden) this.remember(messageId, it.channel_id);
       }
       return { success: true, messageId };
     } catch (error) {
       return { success: false, error: String(error) };
     }
+  }
+
+  /** 刚把机器人装进自己的账号，和第一次打开聊天一样 */
+  isGreeting(event: BotEvent): boolean {
+    return event.happening === 'follow' || super.isGreeting(event);
   }
 
   /** “正在思考”刚发出、Discord 还没处理完时会返回 404，稍等再试一次 */
@@ -161,7 +206,7 @@ export class DiscordBot extends Bot {
 
   /** 没有流程回复时撤掉“正在思考”，否则会一直显示 */
   async finishEvent(event: BotEvent): Promise<void> {
-    const it = event.raw as DiscordInteraction | undefined;
+    const it = event.raw as Interaction | undefined;
     if (!it?.token || !it.application_id || !it.id || this.answered.has(it.id)) return;
     this.markAnswered(it.id);
     await this.callApi('DELETE', `/webhooks/${it.application_id}/${it.token}/messages/@original`).catch(() => {});
@@ -169,7 +214,8 @@ export class DiscordBot extends Bot {
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
-      const bodies = this.toBodies(message);
+      // Discord 不把普通私信交给机器人，对方要点按钮才能接着说
+      const bodies = this.toBodies(message, target.type === 'private' ? {} : undefined);
 
       if (!bodies.length) {
         return { success: false, error: 'No text content' };
@@ -229,6 +275,7 @@ export class DiscordBot extends Bot {
         id: user.id,
         name: user.username,
         nickname: user.global_name || user.username,
+        avatar: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
         role: 'normal' as const,
       };
     } catch {
@@ -254,6 +301,99 @@ export class DiscordBot extends Bot {
     }
   }
 
+  // ==================== 管理服务器：流程里用「调用机器人方法」 ====================
+  // 第一个参数填频道或服务器的编号都可以
+
+  /** 给人加上或去掉身份组 */
+  async setMemberRole(groupId: string, userId: string, roleId: string, on = true): Promise<void> {
+    const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
+    await this.callApi(on ? 'PUT' : 'DELETE', `/guilds/${guild}/members/${snowflake(userId, '成员编号')}/roles/${snowflake(roleId, '身份组')}`);
+  }
+
+  /** 改动一个成员。和别的平台一样，办不到时返回 false，原因在 callApi 里记下 */
+  private async changeMember(method: string, groupId: string, userId: string, body?: object): Promise<boolean> {
+    try {
+      const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
+      await this.callApi(method, `/guilds/${guild}/members/${snowflake(userId, '成员编号')}`, body);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 禁言这么多秒；0 表示解除 */
+  async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    const time = Number(seconds);
+    if (!Number.isFinite(time) || time < 0) return false;
+    const until = time ? new Date(Date.now() + Math.min(time, MAX_MUTE_SEC) * 1000 - 1000).toISOString() : null;
+    return this.changeMember('PATCH', groupId, userId, { communication_disabled_until: until });
+  }
+
+  async removeMember(groupId: string, userId: string): Promise<boolean> {
+    return this.changeMember('DELETE', groupId, userId);
+  }
+
+  /** 开一个讨论串，返回它的编号，可以当成频道往里发。messageId：从这条消息开始 */
+  async startThread(channelId: string, name: string, messageId?: string): Promise<string> {
+    const channel = snowflake(channelId, '频道编号');
+    const title = Array.from(String(name).trim()).slice(0, 100).join('');
+    if (!title) throw new Error('没有讨论串的名字');
+    const thread = messageId
+      ? await this.callApi<{ id: string }>('POST', `/channels/${channel}/messages/${snowflake(messageId, '消息编号')}/threads`, { name: title })
+      : await this.callApi<{ id: string }>('POST', `/channels/${channel}/threads`, { name: title, type: 11 });
+    return thread.id;
+  }
+
+  /** 给消息加一个表情；服务器自己的表情写成 名字:编号 */
+  async addReaction(channelId: string, messageId: string, emoji: string): Promise<void> {
+    await this.callApi('PUT', `/channels/${snowflake(channelId, '频道编号')}/messages/${snowflake(messageId, '消息编号')}/reactions/${encodeURIComponent(String(emoji).trim())}/@me`);
+  }
+
+  async deleteMessage(channelId: string, messageId: string): Promise<void> {
+    await this.callApi('DELETE', `/channels/${snowflake(channelId, '频道编号')}/messages/${snowflake(messageId, '消息编号')}`);
+  }
+
+  /** 机器人能发给别人的身份组：不是系统管理的，而且排在它自己的下面 */
+  async listAssignableRoles(groupId: string): Promise<DiscordRole[]> {
+    type Role = DiscordRole & { position: number; managed: boolean; permissions: string };
+    const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
+    const [roles, me] = await Promise.all([this.callApi<Role[]>('GET', `/guilds/${guild}/roles`), this.callApi<{ id: string }>('GET', '/users/@me')]);
+    const mine = new Set((await this.callApi<{ roles: string[] }>('GET', `/guilds/${guild}/members/${me.id}`)).roles);
+    const own = roles.filter((x) => mine.has(x.id) || x.id === guild);
+    if (!own.some((x) => BigInt(x.permissions) & (ADMINISTRATOR | MANAGE_ROLES))) return [];
+    const top = Math.max(...own.map((x) => x.position));
+    return roles
+      .filter((x) => x.id !== guild && !x.managed && x.position < top)
+      .sort((a, b) => b.position - a.position)
+      .map(({ id, name }) => ({ id, name }));
+  }
+
+  // ==================== 应用设置 ====================
+
+  getApp(): Promise<DiscordApp> {
+    return this.callApi('GET', '/applications/@me');
+  }
+
+  editApp(changes: Record<string, unknown>): Promise<DiscordApp> {
+    return this.callApi('PATCH', '/applications/@me', changes);
+  }
+
+  private commandsPath = (appId: string, guildId?: string) =>
+    `/applications/${appId}${guildId ? `/guilds/${snowflake(guildId, '服务器编号')}` : ''}/commands`;
+
+  listCommands(appId: string, guildId?: string): Promise<DiscordCommand[]> {
+    return this.callApi('GET', `${this.commandsPath(appId, guildId)}?with_localizations=true`);
+  }
+
+  /** 同名的会被换掉 */
+  saveCommand(appId: string, command: object, guildId?: string): Promise<DiscordCommand> {
+    return this.callApi('POST', this.commandsPath(appId, guildId), command);
+  }
+
+  async deleteCommand(appId: string, commandId: string, guildId?: string): Promise<void> {
+    await this.callApi('DELETE', `${this.commandsPath(appId, guildId)}/${snowflake(commandId, '命令编号')}`);
+  }
+
   async handleFriendRequest(flag: string, approve: boolean, remark?: string): Promise<boolean> {
     return true;
   }
@@ -262,8 +402,22 @@ export class DiscordBot extends Bot {
     return true;
   }
 
-  async recallMessage(messageId: string): Promise<boolean> {
-    return false;
+  /** 发出去的消息在哪个频道；进程内记录，撤回时要用 */
+  private channelOfMessage = new Map<string, string>();
+
+  private remember(messageId: string, channelId: string) {
+    this.channelOfMessage.set(messageId, channelId);
+    if (this.channelOfMessage.size > 1000) this.channelOfMessage.delete(this.channelOfMessage.keys().next().value!);
+  }
+
+  /** 右键一条消息触发的，删的是那条消息；否则删机器人这次启动以后发的。别的用 deleteMessage，要写明频道 */
+  async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
+    const it = event?.type === 'message' && event.messageId === messageId ? (event.raw as Interaction | undefined) : undefined;
+    const target = it?.type === 2 && it.data?.type === 3 ? it.data.target_id : undefined;
+    if (target && it?.channel_id) return this.deleteMessage(it.channel_id, target).then(() => true, () => false);
+    const channelId = this.channelOfMessage.get(messageId);
+    if (!channelId) return false;
+    return this.deleteMessage(channelId, messageId).then(() => true, () => false);
   }
 
   async getLoginInfo(): Promise<{ userId: string; nickname: string }> {
