@@ -26,7 +26,7 @@ const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'avatar'>;
-type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean };
+type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean; delivery?: 'waiting' | 'sent' | 'lost' };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
 
@@ -258,9 +258,10 @@ function Conversation({
               >
                 {m.text}
               </p>
-              <p className="text-[11px] tabular-nums text-muted-foreground">
+              <p className={cn('text-[11px] tabular-nums text-muted-foreground', (m.delivery === 'waiting' || m.delivery === 'lost') && 'text-warning')}>
                 {theirs ? null : `${t(m.broadcast ? 'byBroadcast' : owner ? 'byOwner' : 'byBot')} · `}
                 {clock(m.timestamp)}
+                {m.delivery ? ` · ${t(`delivery.${m.delivery}`)}` : null}
               </p>
             </div>
             </Fragment>

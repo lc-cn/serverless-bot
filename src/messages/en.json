@@ -2485,6 +2485,11 @@
     "takeOver": "I’ll reply",
     "pauseHint": "After you reply, the bot stays quiet here for 1 hour so you don’t both answer.",
     "byOwner": "Me",
+    "delivery": {
+      "waiting": "Saved. Goes out when they next write",
+      "sent": "Sent with the next reply",
+      "lost": "Not delivered. They didn't write for 7 days"
+    },
     "byBot": "Bot",
     "search": "Search names or messages",
     "show": "Show",

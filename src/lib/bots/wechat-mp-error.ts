@@ -32,3 +32,8 @@ export function wechatMpErrorKind(error: string): { kind: WechatMpErrorKind; ip:
   const ip = /invalid ip ([\d.]+)/.exec(error)?.[1] ?? '';
   return kind === 'wechatIp' && !ip ? null : { kind, ip };
 }
+
+/** 没有权限、不在白名单、超过 48 小时或条数到了上限：现在发不了，对方再说话时可以随响应带上 */
+const NEXT_MESSAGE = [48001, 40164, 45015, 45047];
+
+export const keepsUntilNextMessage = (error: string) => NEXT_MESSAGE.includes(Number(/微信 (\d+)：/.exec(error)?.[1]));

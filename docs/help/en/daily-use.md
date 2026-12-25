@@ -12,7 +12,7 @@
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.
 
-- **WeChat**: your account needs access to the customer service message API, and the person must have contacted you in the last 48 hours.
+- **WeChat**: a reply goes out right away if your account has access to the customer service message API, this site’s server IP is on its allowlist, and the person contacted you in the last 48 hours. Otherwise your reply is saved and goes out with the next response when they write again within 7 days. The status shows under the message.
 - **QQ**: you can reply a few times within 60 minutes of the person’s message (5 minutes in channels). After that it counts as a message from the bot, which the platform limits.
 - **Discord**: the bot needs permission to post in that channel.
 

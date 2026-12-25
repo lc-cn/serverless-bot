@@ -1,5 +1,5 @@
 import { Bot } from '@/core/bot';
-import { wechatMpPassiveReplyStorage, type WechatMpPassiveReplyStore } from '@/lib/runtime/wechat-mp-passive-context';
+import { MAX_PASSIVE_BYTES, wechatMpPassiveReplyStorage, type WechatMpPassiveReplyStore } from '@/lib/runtime/wechat-mp-passive-context';
 import { canSendLater, rememberCanSend, saveLate } from '@/lib/runtime/wechat-mp-late';
 import { wechatMpErrorText } from '@/lib/bots/wechat-mp-error';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
@@ -14,8 +14,6 @@ const MAX_TEXT_BYTES = 2048;
 /** 凭证失效：公众号的其他系统重新获取过，旧的就不能用了 */
 const STALE_TOKEN = [40001, 40014, 42001];
 
-/** 随响应回复时留出提示语的位置 */
-const MAX_PASSIVE_BYTES = MAX_TEXT_BYTES - 150;
 /** 剩下的位置太小时不再拆一小段放进去 */
 const MIN_PART_BYTES = 300;
 
@@ -125,6 +123,7 @@ export class WechatMpBot extends Bot {
   }
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
+    let partial: SendResult['partial'];
     try {
       if (target.type !== 'private' || !target.userId) {
         return { success: false, error: 'WeChat MP only supports replying by user openid (private)' };
@@ -153,7 +152,8 @@ export class WechatMpBot extends Bot {
       try {
         while (parts.length > 0) {
           await this.sendCustomText(target.userId, parts[0]);
-          parts.shift();
+          const sent = parts.shift()!;
+          partial = { sent: partial ? `${partial.sent}\n${sent}` : sent, unsent: parts.join('\n') };
         }
         if (inbound) await rememberCanSend(this.id, 'yes');
       } catch (e) {
@@ -167,7 +167,7 @@ export class WechatMpBot extends Bot {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error('[WechatMp] sendMessage failed', msg);
-      return { success: false, error: msg };
+      return { success: false, error: msg, partial };
     }
   }
 

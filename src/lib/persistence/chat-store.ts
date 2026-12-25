@@ -16,6 +16,8 @@ export interface ChatMessage {
   from?: string;
   /** 群发出去的，不算在和对方的一问一答里 */
   broadcast?: boolean;
+  /** 主人的回复没能马上发出：等对方下次说话时带上、已经带上、一直没有机会带上 */
+  delivery?: 'waiting' | 'sent' | 'lost';
 }
 
 export interface ContactRecord {
@@ -157,6 +159,22 @@ export function storedMessageId(id: string): string {
   return id.length > 100 ? createHash('sha256').update(id).digest('hex') : id;
 }
 
+/** 这条消息在 messages 表里的编号 */
+export const messageRowId = (platform: string, botId: string, peerType: PeerType, peerId: string, id: string) =>
+  rowIdPrefix(platform, botId, peerType, peerId) + storedMessageId(id);
+
+/** 存下的回复最多等这么久，再晚带上对方已经看不懂了 */
+export const KEEP_REPLY_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** raw_data 里记的送达状态 */
+export const deliveryData = (delivery: 'waiting' | 'sent') => JSON.stringify({ delivery });
+
+function deliveryOf(raw: unknown, sentAt: number): ChatMessage['delivery'] {
+  if (raw === deliveryData('sent')) return 'sent';
+  if (raw !== deliveryData('waiting')) return undefined;
+  return sentAt < Date.now() - KEEP_REPLY_MS ? 'lost' : 'waiting';
+}
+
 /** raw_data 里记的群成员名字；以前存的其他内容不管 */
 function senderOf(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || !raw.startsWith('{"from":')) return undefined;
@@ -230,6 +248,7 @@ class SqlChatStore implements ChatStore {
       peerId: r.peerId || undefined,
       peerType: r.peerType || undefined,
       from: senderOf(r.raw),
+      delivery: deliveryOf(r.raw, new Date(r.timestamp).getTime()),
     })) as ChatMessage[];
   }
 
