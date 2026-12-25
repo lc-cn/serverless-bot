@@ -18,4 +18,7 @@ export interface WechatMpPassiveReplyStore {
   unclaimed?: boolean;
 }
 
+/** 一次响应里能放的文字（字节）：微信上限 2048，留出提示语的位置 */
+export const MAX_PASSIVE_BYTES = 2048 - 150;
+
 export const wechatMpPassiveReplyStorage = new AsyncLocalStorage<WechatMpPassiveReplyStore>();

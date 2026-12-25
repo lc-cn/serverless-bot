@@ -18,10 +18,11 @@ import {
 } from '@/lib/webhook/webhook-flow-queue';
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
-import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
+import { MAX_PASSIVE_BYTES, wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { fetchLate, saveLate, takeLate } from '@/lib/runtime/wechat-mp-late';
 import { getBotSettings, getChatPausedUntil } from '@/lib/bots/bot-settings';
 import { putBackReplies, takeKeptReplies, type KeptReply } from '@/lib/chat/kept-replies';
+import { utf8Bytes } from '@/lib/shared/split-text';
 import { holdFirst, joinHeld, type Delivery } from '@/lib/webhook/wechat-mp-hold';
 import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
 
@@ -289,13 +290,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 公众号上次没来得及发完的内容，趁这次响应送达
     let gotRest = false;
     if (delivery && event.type === 'message') {
-      if (ASKS_FOR_REST.test(event.rawContent.trim())) {
-        const { expected, text } = await fetchLate(botId, delivery.openid, delivery.key);
-        // 由人来回的会话里，“好”“1”也是对主人说的，要照常记下来
-        gotRest = expected && !(await isAnsweredByPerson(botId, delivery.openid));
-        rest = text;
-      } else rest = await takeLate(botId, delivery.openid);
-      kept = await takeKeptReplies(botId, delivery.openid);
+      const asksForRest = ASKS_FOR_REST.test(event.rawContent.trim());
+      let expected = false;
+      if (asksForRest) ({ expected, text: rest } = await fetchLate(botId, delivery.openid, delivery.key));
+      else rest = await takeLate(botId, delivery.openid);
+      const { taken, more } = await takeKeptReplies(botId, delivery.openid, MAX_PASSIVE_BYTES - (rest ? utf8Bytes(rest) + 1 : 0));
+      kept = taken;
+      // 由人来回的会话里，“好”“1”也是对主人说的，要照常记下来
+      gotRest = asksForRest && (expected || kept.length > 0) && !(await isAnsweredByPerson(botId, delivery.openid));
+      if (more && inbound) inbound.hint = 'more';
       for (const text of [rest, ...kept.map((x) => x.text)]) {
         if (text) await bot.reply(event, [{ type: 'text', data: { text } }]);
       }

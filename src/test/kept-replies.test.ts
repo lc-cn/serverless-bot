@@ -146,3 +146,49 @@ it('处理出错时放回去，下次再带', async () => {
   expect(await list()).toContainEqual(['别丢了', 'waiting']);
   expect(await say('二')).toBe('别丢了');
 });
+
+it('太长时分几次带上，不漏也不重复', async () => {
+  const long = Array.from({ length: 130 }, (_, i) => `第 ${i} 行，这是一段比较长的说明`).join('\n');
+  await answer(long);
+  const got: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    const text = await say('1');
+    if (!text) break;
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(2048);
+    got.push(text.replace(/\n\n（内容较长.*$/, ''));
+  }
+  expect(got.length).toBeGreaterThan(1);
+  expect(got.join('\n')).toBe(long);
+});
+
+it('发到一半才被拒绝时，只存没发出的部分', async () => {
+  const first = '前'.repeat(600);
+  const second = '后'.repeat(600);
+  let sends = 0;
+  const fetchWas = fetch;
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(String(url).includes('cgi-bin/token') ? { access_token: 'T', expires_in: 7200 } : { errcode: ++sends > 1 ? 45047 : 0, errmsg: 'x' }),
+  );
+  await answer(`${first}\n${second}`);
+  vi.stubGlobal('fetch', fetchWas);
+  // 接口从新到旧返回
+  expect(await list()).toEqual([[second, 'waiting'], [first, undefined]]);
+  expect(await say('在吗')).toBe(second);
+});
+
+it('放回去的长回复不会重复带上', async () => {
+  await answer('长'.repeat(1000));
+  const flows = await import('@/lib/webhook/process-webhook-flows');
+  const failing = vi.spyOn(flows, 'runWebhookFlowPipeline').mockRejectedValueOnce(new Error('boom'));
+  await say('你好').catch(() => null);
+  failing.mockRestore();
+  const got = [await say('一'), await say('二'), await say('三')].join('');
+  expect(got.match(/长/g)?.length).toBe(1000 + 1); // 提示语里也有一个“长”
+});
+
+it('同一个人在另一个机器人那里说话，不会带上这边的回复', async () => {
+  await answer('这边的回复');
+  const { takeKeptReplies } = await import('@/lib/chat/kept-replies');
+  expect((await takeKeptReplies('other', openid, 1898)).taken).toEqual([]);
+  expect(await say('在吗')).toBe('这边的回复');
+});

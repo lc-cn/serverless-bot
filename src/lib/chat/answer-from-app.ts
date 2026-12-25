@@ -55,8 +55,13 @@ export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promi
   const result = await bot.sendMessage(target, content);
   const kept = !result.success && (await canKeep(bot, peer, result.error));
   if (!result.success && !kept) return { ...result, pausedUntil: null };
-  if (kept) await keepReply(bot, peer, text);
-  else await recordBotMessage(bot, peer, content, true);
+  if (kept) {
+    const unsent = result.unsent ?? text;
+    // 长回复发到一半才失败：前面的对方已经收到，只存剩下的
+    const sent = text.endsWith(unsent) ? text.slice(0, -unsent.length).trimEnd() : '';
+    if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], true);
+    await keepReply(bot, peer, unsent);
+  } else await recordBotMessage(bot, peer, content, true);
   await clearWaiting(bot.id, peer);
   return { success: true, messageId: result.messageId, kept, pausedUntil: await holdAutoReply(bot.id, peer) };
 }

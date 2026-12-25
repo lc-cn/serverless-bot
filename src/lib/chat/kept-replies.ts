@@ -5,6 +5,8 @@ import { db } from '@/lib/data-layer';
 import { getChatStore } from '@/lib/persistence';
 import { deliveryData, KEEP_REPLY_MS, messageRowId } from '@/lib/persistence/chat-store';
 import { isWebhookFlowAsync } from '@/lib/webhook/webhook-env';
+import { MAX_PASSIVE_BYTES } from '@/lib/runtime/wechat-mp-passive-context';
+import { splitText, utf8Bytes } from '@/lib/shared/split-text';
 import { OWNER_MESSAGE } from './owner-message';
 
 /**
@@ -23,14 +25,20 @@ export async function canKeep(bot: Pick<Bot, 'platform'>, peer: ChatPeer, error:
   return bot.platform === 'wechat_mp' && peer.peerType === 'contact' && keepsUntilNextMessage(error ?? '') && !(await isWebhookFlowAsync());
 }
 
-/** 没存住时抛出错误，不能让主人以为存好了 */
+/** 没存住时抛出错误，不能让主人以为存好了。太长的分成几条，每条都能放进一次响应 */
 export async function keepReply(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, text: string): Promise<void> {
+  // 排在刚发出的前一段后面
+  const now = Date.now() + 1;
+  for (const [i, part] of splitText(text, MAX_PASSIVE_BYTES, utf8Bytes).entries()) await keepPart(bot, peer, part, now + i);
+}
+
+async function keepPart(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, text: string, timestamp: number): Promise<void> {
   const id = `${OWNER_MESSAGE}${crypto.randomUUID()}`;
   await getChatStore().appendMessage({
     platform: bot.platform,
     botId: bot.id,
     ...peer,
-    message: { id, role: 'bot', text, timestamp: Date.now(), ...peer },
+    message: { id, role: 'bot', text, timestamp, ...peer },
     cap: 500,
   });
   const { changes } = await db.execute('UPDATE messages SET raw_data = ? WHERE id = ?', [
@@ -40,8 +48,12 @@ export async function keepReply(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPee
   if (changes !== 1) throw new Error('reply was not kept');
 }
 
-/** 取出要随这次响应带给对方的回复，同时记成已发出。对方连发几条时只会取到一次 */
-export async function takeKeptReplies(botId: string, peerId: string): Promise<KeptReply[]> {
+/**
+ * 按顺序取出这次响应放得下的回复，同时记成已发出。对方连发几条时只会取到一次。
+ * room 是还能放的字节数；more 表示后面还有，要等对方再说话。
+ */
+export async function takeKeptReplies(botId: string, peerId: string, room: number): Promise<{ taken: KeptReply[]; more: boolean }> {
+  const taken: KeptReply[] = [];
   try {
     const rows = await db.query<{ id: string; content: string; created_at: string }>(
       `SELECT id, content, created_at FROM messages
@@ -49,16 +61,18 @@ export async function takeKeptReplies(botId: string, peerId: string): Promise<Ke
        ORDER BY created_at`,
       [botId, peerId, WAITING],
     );
-    const taken: KeptReply[] = [];
     for (const row of rows) {
       if (new Date(row.created_at).getTime() < Date.now() - KEEP_REPLY_MS) continue;
+      // 合并成一条时，中间有换行
+      room -= utf8Bytes(row.content) + 1;
+      if (room < -1) return { taken, more: true };
       const { changes } = await db.execute('UPDATE messages SET raw_data = ? WHERE id = ? AND raw_data = ?', [SENT, row.id, WAITING]);
       if (changes === 1) taken.push({ rowId: row.id, text: row.content });
     }
-    return taken;
+    return { taken, more: false };
   } catch (e) {
     console.warn('[Chat] read kept replies failed', e);
-    return [];
+    return { taken, more: false };
   }
 }
 
