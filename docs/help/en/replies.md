@@ -12,7 +12,7 @@ Add product details, prices and FAQs in the “Knowledge” tab. The AI looks th
 
 - Paste text, or import a txt, md or csv file.
 - Leave an empty line between questions or topics.
-- The search matches words. Include the different words your customers use, such as “cost” and “price”.
+- When the content is longer than 6,000 characters, the AI first thinks of similar wording before it looks things up (for example, “cost” also finds “price”). This uses a little more of your model quota for each answer. WeChat needs a reply within 5 seconds, so only the original words are used there. Include the different words your customers use.
 - Each bot holds up to 100 documents and 200,000 characters in total.
 
 Changes apply right away. To check them, open “Try it” and choose this bot.
