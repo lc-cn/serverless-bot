@@ -4,7 +4,7 @@
 
 “Chats” on the bot page shows the messages from every person and group. Chats that need you are listed under “Waiting”, with the reason: they want a person, the bot couldn’t answer, the reply failed, or nobody has answered yet. Choose “No reply needed” to clear one.
 
-- After you reply, the bot stays quiet in that chat for 1 hour so you don’t both answer. Choose “Keep it stopped” if you need longer.
+- After you reply, the bot stays quiet in that chat for 1 hour so you don’t both answer. To keep it stopped, choose “I’ll reply” first, then “Hand back” when you’re done.
 - You can also choose “I’ll reply” first and take your time.
 - When you’re done, choose “Hand back to the bot”.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.

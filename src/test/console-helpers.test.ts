@@ -19,7 +19,10 @@ describe('画布和简单规则互相认得', () => {
       nodes: nodes(start, { kind: 'reply', texts: ['马上来'] }, { kind: 'human', to }),
       links: [{ from: 'n0', out: 'out', to: 'n1' }, { from: 'n1', out: 'out', to: 'n2' }],
     };
-    expect(asHumanRule(simple)).toMatchObject({ start: { words: ['人工'] }, texts: ['马上来'], to });
+    expect(asHumanRule(simple)).toMatchObject({ start: { words: ['人工'] }, texts: ['马上来'], to, stops: true });
+    const notify = (text: string): Graph => ({ ...simple, nodes: nodes(start, simple.nodes[1].data, { kind: 'notify', to, text } as NodeData) });
+    expect(asHumanRule(notify('{名字}：{原话}'))).toMatchObject({ to, stops: false });
+    expect(asHumanRule(notify('有人报名'))).toBeNull();
     expect(asHumanRule({ ...simple, links: simple.links.slice(0, 1) })).toBeNull();
     expect(asHumanRule({ ...simple, nodes: nodes({ ...start, event: 'join' }, simple.nodes[1].data, simple.nodes[2].data) })).toBeNull();
   });

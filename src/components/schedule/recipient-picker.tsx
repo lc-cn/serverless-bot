@@ -21,12 +21,14 @@ export function RecipientPicker({
   bot,
   value,
   optional = false,
+  label,
   onChange,
 }: {
   bot: { id: string; platform: string };
   value: Recipient;
   /** 可以谁都不发 */
   optional?: boolean;
+  label?: string;
   onChange: (value: Recipient) => void;
 }) {
   const t = useTranslations('RecipientPicker');
@@ -59,7 +61,7 @@ export function RecipientPicker({
   const none = peers?.length === 0;
   return (
     <div className="space-y-2">
-      <Label htmlFor="recipient">{t(optional ? 'optionalLabel' : 'label')}</Label>
+      <Label htmlFor="recipient">{label ?? t('label')}</Label>
       {peers === null || peers.length > 0 ? (
         <Select
           value={manual ? MANUAL : value.id ? keyOf(value) : optional ? NONE : ''}
@@ -70,7 +72,7 @@ export function RecipientPicker({
             onChange(picked ?? { type: 'private', id: '', name: '' });
           }}
         >
-          <SelectTrigger id="recipient">
+          <SelectTrigger id="recipient" className={value.id || manual || optional ? undefined : 'text-muted-foreground'}>
             <SelectValue placeholder={t(peers === null ? 'loading' : 'choose')} />
           </SelectTrigger>
           <SelectContent>
@@ -87,7 +89,7 @@ export function RecipientPicker({
       {peers?.length && !manual && !value.id ? (
         <p className="text-xs text-muted-foreground">
           {t('missing')}{' '}
-          <button type="button" className="text-brand-text underline-offset-4 hover:underline" onClick={() => setRound(round + 1)}>
+          <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => setRound(round + 1)}>
             {t('refresh')}
           </button>
         </p>

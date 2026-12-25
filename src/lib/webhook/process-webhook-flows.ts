@@ -149,7 +149,9 @@ async function followUp(params: {
       return;
     }
     if (willRetry) return;
-    if (event.type === 'message' && settings.failureReply && !replied) {
+    // 先回了“稍等”、后面查询或 AI 却失败的，对方还在等结果
+    const promised = /Step '(?:call_api|llm_agent)' failed/.test(failed.error!);
+    if (event.type === 'message' && settings.failureReply && (!replied || promised)) {
       await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.failureReply } }]);
     }
     if (event.platform !== 'sandbox') {

@@ -27,11 +27,14 @@ export function ScheduleForm({
   bots,
   task,
   jobName,
+  botId: firstBot,
   example,
 }: {
   bots: ScheduleBot[];
   task?: ScheduledItem;
   jobName?: string;
+  /** 新建时先选好的机器人 */
+  botId?: string;
   /** 从例子新建时先填好的时间和内容 */
   example?: { at: ScheduleTime; text: string };
 }) {
@@ -39,7 +42,7 @@ export function ScheduleForm({
   const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [botId, setBotId] = useState(task?.botId ?? bots[0]?.id ?? '');
+  const [botId, setBotId] = useState(task?.botId ?? firstBot ?? bots[0]?.id ?? '');
   const [to, setTo] = useState<Recipient>(task?.message ?? { type: 'private', id: '', name: '' });
   const [text, setText] = useState(task?.message?.text ?? example?.text ?? '');
   const parsed = task ? fromCron(task.cronExpr) : (example?.at ?? MORNING);

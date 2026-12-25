@@ -263,6 +263,12 @@ describe('保存和运行', () => {
     await patch(second.body.canvas.id, { enabled: false }, wechat.id);
     expect((await listBotItems([wechat]))[0].state).toBe('stopped');
     await remove(second.body.canvas.id, wechat.id);
+    // 只迎新或只按时发的机器人也算在工作
+    const telegram = (await data.getBot('alice-telegram'))!;
+    await markWebhookSeen(telegram.id);
+    const welcome = await create({ graph: graph([start({ event: 'join' }), reply('欢迎')], 'n0 n1') });
+    expect((await listBotItems([telegram]))[0].state).toBe('on');
+    await remove(welcome.body.canvas.id);
     await remove(body.canvas.id);
   });
 
@@ -433,12 +439,16 @@ describe('叫我来回', () => {
   });
 
   it('出错时标成出错，再答上来就去掉；暂停时说的话标成没人回；主人回复后去掉', async () => {
+    const { saveBotSettings, getBotSettings } = await import('@/lib/bots/bot-settings');
+    await saveBotSettings('alice-telegram', { ...(await getBotSettings('alice-telegram')), failureReply: '出错了，稍后再试' });
     // 已经发过话的不再重试，马上标成出错
     const broken = await create({ graph: graph([start({ words: ['查单'] }), reply('稍等'), { kind: 'fetch', url: 'https://shop.test/broken' }], 'n0 n1', 'n1 n2') });
     await receive('查单', '80');
     const { markWaiting, clearWaiting } = await import('@/lib/chat/waiting');
     const peer = { peerType: 'contact' as const, peerId: '80' };
     expect((await marks())['contact:80']).toBe('failed');
+    // 说了“稍等”又没查到，还要告诉对方出错了
+    expect(texts()).toEqual(['稍等', '出错了，稍后再试']);
     await receive('随便', '80');
     expect((await marks())['contact:80']).toBeUndefined();
     await remove(broken.body.canvas.id);
@@ -449,6 +459,12 @@ describe('叫我来回', () => {
     expect((await marks())['contact:80']).toBe('missed');
     await markWaiting('alice-telegram', peer, 'human');
     expect((await marks())['contact:80']).toBe('human');
+    // 列表显示对方最后说的那句；超过七天的不再算在等
+    const { listThreads } = await import('@/lib/chat/threads');
+    const thread = async () => (await listThreads({ id: 'alice-telegram', platform: 'telegram' })).find((x) => x.id === '80');
+    expect(await thread()).toMatchObject({ asked: '有人吗', waiting: 'human' });
+    await db.execute("UPDATE messages SET created_at = ? WHERE bot_id = 'alice-telegram' AND peer_id = '80'", [new Date(Date.now() - 8 * 86400_000).toISOString()]);
+    expect(await thread()).toMatchObject({ waiting: null });
     await clearWaiting('alice-telegram', peer);
     expect((await marks())['contact:80']).toBeUndefined();
     await resumeChat('alice-telegram', peer);

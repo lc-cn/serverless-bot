@@ -20,6 +20,7 @@ export type RunLogShow = (typeof SHOWS)[number];
 
 const outcomeOf = ({ runs, handledBy }: RunLogEntry): Outcome => {
   if (runs.some((r) => r.error)) return 'failed';
+  if (handledBy === 'limited') return 'replied';
   if (handledBy === 'off' || handledBy === 'paused') return 'manual';
   return runs.length > 0 || handledBy === 'welcome' ? 'replied' : 'unanswered';
 };
@@ -34,10 +35,13 @@ const LOOK = {
 export function RunLog({
   query,
   initialShow,
+  waiting,
   onOpenChat,
 }: {
   query: string;
   initialShow: RunLogShow;
+  /** 还在等主人回的会话，写成 contact:编号 */
+  waiting: readonly string[];
   /** 打开这条消息所在的会话 */
   onOpenChat: (peer: NonNullable<RunLogEntry['peer']>) => void;
 }) {
@@ -66,7 +70,12 @@ export function RunLog({
   /** 自动起的名称里有机器人名，这里不用再写一遍 */
   const shortName = (name: string) =>
     /：自动回复$|: auto reply$/.test(name) ? t('usual') : (/(?:：关键词|: keyword )[「"](.*)[」"]$/.exec(name)?.[1] ?? name);
-  const list = entries?.filter((entry) => show === 'all' || outcomeOf(entry) === show);
+  /** 机器人停着时来的，主人回过或说不用回了就算处理好了 */
+  const isLeft = ({ peer }: RunLogEntry) => Boolean(peer && waiting.includes(`${peer.type}:${peer.id}`));
+  const list = entries?.filter((entry) => {
+    const outcome = outcomeOf(entry);
+    return show === 'all' || outcome === show || (show === 'unanswered' && outcome === 'manual' && isLeft(entry));
+  });
 
   return (
     <Card className="gap-0 p-0">
@@ -109,7 +118,7 @@ export function RunLog({
                         ? t('sent')
                       : outcome === 'replied' && by
                         ? t('repliedBy', { name: shortName(by) })
-                        : t(`outcome.${outcome}`)}
+                        : t(outcome === 'manual' && !isLeft(entry) ? 'outcome.handled' : `outcome.${outcome}`)}
                   </span>
                 </span>
               </>

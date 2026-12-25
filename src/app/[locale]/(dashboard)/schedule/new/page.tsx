@@ -8,11 +8,11 @@ import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
 import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
-export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string }> }) {
+export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string; bot?: string }> }) {
   const { user } = await requireAuth();
   const t = await getTranslations('Dashboard.schedule');
   const bots = (await storage.getBots(user.id)).filter((b) => b.enabled);
-  const { example: key } = await searchParams;
+  const { example: key, bot } = await searchParams;
   const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -20,6 +20,7 @@ export default async function NewSchedulePage({ searchParams }: { searchParams: 
       {bots.length > 0 ? (
         <ScheduleForm
           bots={bots.map(({ id, name, platform }) => ({ id, name, platform }))}
+          botId={bots.some((b) => b.id === bot) ? bot : undefined}
           example={example && { at: example.at, text: t(`examples.${example.key}.text`) }}
         />
       ) : (

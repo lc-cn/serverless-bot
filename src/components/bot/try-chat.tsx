@@ -84,7 +84,8 @@ export function TryChat({
 
   return (
     <>
-      <Button type="button" className="try-open fixed bottom-4 right-4 z-20 h-12 rounded-full px-5 shadow-surface-lg lg:hidden" onClick={() => setOpen(true)}>
+      {/* 手机上有没保存的修改时，把位置让给保存条 */}
+      <Button type="button" className={cn('try-open fixed bottom-4 right-4 z-20 h-12 rounded-full px-5 shadow-surface-lg lg:hidden', dirty && 'hidden')} onClick={() => setOpen(true)}>
         <FlaskConical aria-hidden />
         {t('title')}
       </Button>

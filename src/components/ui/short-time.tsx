@@ -18,7 +18,7 @@ export function ShortTime({ value, className }: { value: number; className?: str
   const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone, ...options }).format(value);
   const text =
     day(value) === day(now)
-      ? format({ hour: '2-digit', minute: '2-digit', hour12: false })
+      ? format({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       : day(value) === day(now - DAY_MS)
         ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day')
         : format({ month: 'numeric', day: 'numeric' });

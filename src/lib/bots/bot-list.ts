@@ -10,7 +10,6 @@ import { getLastFailure, type BotFailure } from './failure-alert';
 import { isBotReached } from './webhook-seen';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const WAITING_MS = 7 * DAY_MS;
 
 /** off 暂停了自动回复；address 平台那边还没填地址；silent 还没有设置回复；stopped 设置过但都停用了 */
 export type BotState = 'on' | 'off' | 'address' | 'silent' | 'stopped';
@@ -52,6 +51,8 @@ async function botsWithReplies(bots: BotConfig[]): Promise<{ on: Set<string>; st
             on: [...triggers.filter(isOn), ...canvases.triggers.filter((t) => t.eventType === 'message')],
             stopped: triggers.filter((t) => !isOn(t) && inFlow.has(t.id)),
             canvases: new Set(saved.map((c) => c.botId)),
+            // 只欢迎新人、只定时发消息的，也算在工作
+            working: new Set(saved.filter((c) => c.enabled && c.event !== 'message').map((c) => c.botId)),
           },
         ] as const;
       }),
@@ -68,7 +69,7 @@ async function botsWithReplies(bots: BotConfig[]): Promise<{ on: Set<string>; st
       ),
     );
   // 没有归属的机器人执行全局流程，这里不判断
-  const on = bots.filter((bot) => !bot.ownerId || covers(bot, loaded.get(bot.ownerId)!.on));
+  const on = bots.filter((bot) => !bot.ownerId || covers(bot, loaded.get(bot.ownerId)!.on) || loaded.get(bot.ownerId)!.working.has(bot.id));
   const stopped = bots.filter((bot) => {
     const all = bot.ownerId ? loaded.get(bot.ownerId)! : null;
     return all && (all.canvases.has(bot.id) || covers(bot, all.stopped));
@@ -104,7 +105,7 @@ export async function listBotItems(bots: BotConfig[]): Promise<BotListItem[]> {
         enabled: bot.enabled,
         day: count(1),
         week: count(7),
-        waiting: threads.filter((x) => x.waiting && x.last.at > now - WAITING_MS),
+        waiting: threads.filter((x) => x.waiting),
         latest: threads[0] ?? null,
         failure,
       } satisfies BotListItem;

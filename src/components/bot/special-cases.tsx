@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
 import { lookOf, useDescribe } from '@/components/canvas/kinds';
 import { TemplateCard } from '@/components/canvas/library';
 import { useTemplates, type Template } from '@/components/canvas/templates';
@@ -21,7 +21,7 @@ import { AdvancedText, RuleForm, useWordList } from './rule-form';
 export type BotFlow = { id: string; name: string; enabled: boolean; graph: Graph };
 
 /** 说到什么词就回一句话，用简单的表单就够了，不用打开画布 */
-const SIMPLE = ['service', 'faq', 'menu'];
+const SIMPLE = ['service', 'faq', 'menu', 'signup'];
 /** 一条都没有时先给几个例子 */
 const EXAMPLES = 3;
 
@@ -58,6 +58,7 @@ export function SpecialCases({
   bot,
   replies,
   flows,
+  schedules,
   options,
   canEdit,
   onChanged,
@@ -65,6 +66,8 @@ export function SpecialCases({
   bot: { id: string; platform: string };
   replies: AutoReply[];
   flows: BotFlow[];
+  /** 用这个机器人的定时消息有几条，在“定时消息”里改 */
+  schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
   onChanged: () => Promise<void>;
@@ -80,7 +83,7 @@ export function SpecialCases({
 
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   const flowPage = (id: string) => `/adapter/${bot.platform}/${bot.id}/flow/${id}`;
-  const empty = replies.length === 0 && flows.length === 0;
+  const empty = replies.length === 0 && flows.length === 0 && schedules === 0;
   if (!canEdit && empty) return null;
 
   const run = async (request: Promise<unknown>) => {
@@ -94,11 +97,12 @@ export function SpecialCases({
   const toggle = (url: string, enabled: boolean) => void run(sendJson(url, 'PATCH', { enabled }, r('saveFailed')));
 
   const open = (template: Template) => {
+    if (template.id === 'daily') return router.push(`/schedule/new?example=morning&bot=${encodeURIComponent(bot.id)}`);
     if (!SIMPLE.includes(template.id)) return router.push(`${flowPage('new')}?use=${template.id}`);
     const reply = template.graph.nodes.find((n) => n.data.kind === 'reply')?.data;
     setDialog({
       type: 'add',
-      initial: { words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: asHumanRule(template.graph) !== null },
+      initial: { words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: template.id === 'service' ? 'stop' : template.id === 'signup' ? 'stay' : undefined },
     });
   };
 
@@ -124,13 +128,16 @@ export function SpecialCases({
       </div>
 
       {empty ? (
-        <ul className="grid gap-2 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="space-y-2 px-5 pb-5">
+        <p className="text-[13px] text-muted-foreground">{t('examples')}</p>
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {templates.slice(0, EXAMPLES).map((template) => (
             <li key={template.id} className="sm:max-lg:last:hidden">
               <TemplateCard template={template} onOpen={open} compact />
             </li>
           ))}
         </ul>
+        </div>
       ) : (
         <ul className="space-y-1 px-2 pb-3">
           {replies.map((reply) => {
@@ -191,10 +198,14 @@ export function SpecialCases({
             const { label, text } = describe(start);
             const human = asHumanRule(flow.graph);
             const name = human ? r(human.start.words.length ? 'when' : 'whenAny', { words: list(human.start.words) }) : flow.name;
-            const does = stepsOf(flow.graph)
-              .slice(0, 3)
-              .map((data) => describe(data).text || describe(data).label)
-              .join(t('next'));
+            const steps = stepsOf(flow.graph);
+            const fork = steps.findIndex((data) => data.kind === 'check');
+            // 分了岔就写到分岔为止，后面走哪边要看对方说什么
+            const shown = steps.slice(0, fork < 0 ? 3 : Math.min(3, fork + 1));
+            const does =
+              shown
+                .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : describe(data).text || describe(data).label))
+                .join(t('next')) + (fork < 0 && steps.length > shown.length ? t('more', { count: steps.length }) : '');
             return (
               <Row
                 key={flow.id}
@@ -235,20 +246,32 @@ export function SpecialCases({
                 ) : (
                   <p className="line-clamp-2 break-words text-muted-foreground">
                     {human
-                      ? t(human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
+                      ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
                       : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}：${does}`}
                   </p>
                 )}
               </Row>
             );
           })}
+          {schedules > 0 ? (
+            <Row
+              icon={CalendarClock}
+              actions={
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/schedule">{r('open')}</Link>
+                </Button>
+              }
+            >
+              <p className="font-medium">{t('schedules', { count: schedules })}</p>
+            </Row>
+          ) : null}
         </ul>
       )}
 
       <Overlay
         isOpen={dialog !== null}
         onClose={() => setDialog(null)}
-        title={dialog ? t(dialog.type === 'add' && dialog.initial?.human ? 'dialog.addHuman' : `dialog.${dialog.type}`) : ''}
+        title={dialog ? t(dialog.type === 'add' && dialog.initial?.human === 'stop' ? 'dialog.addHuman' : dialog.type === 'editHuman' && !asHumanRule(dialog.flow.graph)?.stops ? 'dialog.edit' : `dialog.${dialog.type}`) : ''}
         className={dialog?.type === 'pick' ? 'sm:max-w-4xl' : undefined}
       >
         {dialog?.type === 'pick' ? (

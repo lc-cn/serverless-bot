@@ -15,7 +15,7 @@ import {
   type EdgeProps,
   type NodeProps,
 } from '@xyflow/react';
-import { Plus, Replace, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus, Replace, Trash2, X } from 'lucide-react';
 import { eventsFor, nextOf, outsOf, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH } from '@/lib/canvas/layout';
 import { cn } from '@/lib/shared/utils';
@@ -38,16 +38,17 @@ export function StepIcon({ icon: Icon, tone }: { icon: React.ComponentType<{ cla
 /** 图标、名称和一句话说明；没填好时改为提醒 */
 export function StepSummary({ id, data }: { id: string; data: NodeData }) {
   const t = useTranslations('Canvas');
-  const { problems, asList } = useEditor();
+  const { problems, asList, connected } = useEditor();
   const { label, text } = useDescribe()(data);
   const problem = problems.get(id);
+  const loose = !connected.has(id);
   return (
     <>
       <StepIcon {...lookOf(data)} />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-semibold">{label}</span>
-        <span className={cn('line-clamp-2 text-[13px] leading-snug break-words', problem ? 'text-warning' : 'text-muted-foreground')}>
-          {problem ? t(problem === 'step' && asList ? 'problem.stepBelow' : `problem.${problem}`) : text}
+        <span className={cn('line-clamp-2 text-[13px] leading-snug break-words', problem || loose ? 'text-warning' : 'text-muted-foreground')}>
+          {loose ? t('notLinked') : problem ? t(problem === 'step' && asList ? 'problem.stepBelow' : `problem.${problem}`) : text}
         </span>
       </span>
     </>
@@ -156,7 +157,7 @@ export function EmptyOut({ from, out }: { from: string; out: Out }) {
 /** 选中后浮在节点上方：删除，或者换成别的做法 */
 function StepToolbar({ id, data }: { id: string; data: NodeData }) {
   const t = useTranslations('Canvas');
-  const { bot, edit, remove, convert } = useEditor();
+  const { bot, edit, remove, convert, neighbor, move } = useEditor();
   const [changing, setChanging] = useState(false);
   const close = useCallback(() => setChanging(false), []);
   return (
@@ -178,6 +179,13 @@ function StepToolbar({ id, data }: { id: string; data: NodeData }) {
             </button>
             {changing ? <StepMenu label={t('change')} without={data.kind} onClose={close} onPick={(kind) => convert(id, kind)} /> : null}
           </span>
+          {([[-1, ArrowLeft, 'moveBack'], [1, ArrowRight, 'moveOn']] as const).map(([by, Icon, key]) =>
+            neighbor(id, by) ? (
+              <button key={key} type="button" className={TOOL} onClick={() => move(id, by)}>
+                <Icon className="size-4" aria-hidden /> {t(key)}
+              </button>
+            ) : null,
+          )}
           <span className="mx-1 h-5 w-px bg-border" />
           <button type="button" className={cn(TOOL, 'hover:text-destructive')} onClick={() => remove([id])}>
             <Trash2 className="size-4" aria-hidden /> {t('remove')}

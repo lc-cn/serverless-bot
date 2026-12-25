@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { BellRing, Gauge, KeyRound, MessageSquareQuote, UserCheck, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -14,13 +14,13 @@ import { SaveBar } from '@/components/ui/save-bar';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { FormField } from '@/core/adapter';
-import { useRouter } from '@/i18n/navigation';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { canGreet } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
 import { usePlatformText } from './platform-text';
+import { useRefresh } from './use-refresh';
 
 type Access = { name: string; config: Record<string, unknown> };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -60,8 +60,9 @@ export function BotSettingsForm({
 }) {
   const t = useTranslations('BotSettings');
   const a = useTranslations('Dashboard.botEdit');
+  const locale = useLocale();
   const text = usePlatformText();
-  const router = useRouter();
+  const refresh = useRefresh();
   const url = `/api/bots/${encodeURIComponent(bot.id)}/settings`;
   const [saved, setSaved] = useState<{ settings: BotSettings; access: Access } | null>(null);
   const [form, setForm] = useState<typeof saved>(null);
@@ -96,6 +97,8 @@ export function BotSettingsForm({
     );
   }
 
+  /** 每天北京时间零点，按看的人所在的时区写 */
+  const resetTime = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date('2026-01-01T00:00:00+08:00'));
   const { settings, access } = form;
   const set = (patch: Partial<BotSettings>) => setForm({ ...form, settings: { ...settings, ...patch } });
   const setAccess = (patch: Partial<Access>) => setForm({ ...form, access: { ...access, ...patch } });
@@ -121,13 +124,13 @@ export function BotSettingsForm({
     if (ok) {
       setForm(next);
       toast.success(t('saved'));
-      router.refresh();
+      refresh();
     }
     setBusy(false);
   };
   const claim = async () => {
     setBusy(true);
-    if (await putAccess({ claim: true })) router.refresh();
+    if (await putAccess({ claim: true })) refresh();
     setBusy(false);
   };
 
@@ -145,13 +148,13 @@ export function BotSettingsForm({
       <p className="text-xs text-muted-foreground">{t(`${key}.hint`)}</p>
     </div>
   );
-  const toggle = (key: 'groupMentionOnly' | 'alertEmail', off?: string) => (
+  const toggle = (key: 'groupMentionOnly' | 'alertEmail') => (
     <div className="flex items-start justify-between gap-4">
       <div className="space-y-1">
         <Label htmlFor={`set-${key}`}>{t(`${key}.label`)}</Label>
-        <p className="text-xs text-muted-foreground">{off ?? t(`${key}.hint`)}</p>
+        <p className="text-xs text-muted-foreground">{t(`${key}.hint`)}</p>
       </div>
-      <Switch id={`set-${key}`} disabled={Boolean(off)} checked={settings[key] && !off} onCheckedChange={(on) => set({ [key]: on })} />
+      <Switch id={`set-${key}`} checked={settings[key]} onCheckedChange={(on) => set({ [key]: on })} />
     </div>
   );
 
@@ -186,7 +189,7 @@ export function BotSettingsForm({
                 placeholder={t('aiDailyLimit.placeholder')}
                 onChange={(e) => set({ aiDailyLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
               />
-              <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint')}</p>
+              <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint', { time: resetTime })}</p>
             </div>
             {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
           </Group>
@@ -234,9 +237,12 @@ export function BotSettingsForm({
               })}
             </Group>
           ) : null}
-          <Group icon={BellRing} title={t('group.alerts')}>
-            {toggle('alertEmail', mailReady ? undefined : t('mailNotReady'))}
-          </Group>
+          {/* 管理员没配置发信邮箱时用不了，不显示 */}
+          {mailReady ? (
+            <Group icon={BellRing} title={t('group.alerts')}>
+              {toggle('alertEmail')}
+            </Group>
+          ) : null}
         </div>
       </fieldset>
       <SaveBar dirty={canEdit && !same(form, saved)} busy={busy} onDiscard={() => setForm(saved)} />

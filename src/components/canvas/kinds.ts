@@ -34,7 +34,8 @@ export const lookOf = (data: NodeData): { icon: LucideIcon; tone: Tone } =>
   data.kind === 'start' ? { icon: EVENTS[data.event], tone: 'solid' } : KINDS[data.kind];
 
 export const NOBODY = { type: 'private' as const, id: '', name: '' };
-export type Tags = { name: string; message: string };
+/** note：转给别人时默认写的内容 */
+export type Tags = { name: string; message: string; note: string };
 
 export function newStep(kind: StepKind, defaults: { modelId: string; prompt: string; tags: Tags }): NodeData {
   switch (kind) {
@@ -45,7 +46,7 @@ export function newStep(kind: StepKind, defaults: { modelId: string; prompt: str
     case 'check':
       return { kind, words: [] };
     case 'notify':
-      return { kind, to: NOBODY, text: `${defaults.tags.name}：${defaults.tags.message}` };
+      return { kind, to: NOBODY, text: defaults.tags.note };
     case 'human':
       return { kind, to: NOBODY };
     case 'fetch':
@@ -65,10 +66,17 @@ export const newStart = (event: CanvasEvent, words: string[] = []): Extract<Node
   to: NOBODY,
 });
 
+/** 输入框里几个词之间的分隔 */
+export const useJoinWords = () => {
+  const separator = useTranslations('Canvas')('comma');
+  return (words: string[]) => words.join(separator);
+};
+
 /** 写在内容里的 {名字}、{原话} */
 export function useTags(): Tags {
   const t = useTranslations('Canvas.tag');
-  return { name: `{${t('name')}}`, message: `{${t('message')}}` };
+  const [name, message] = [`{${t('name')}}`, `{${t('message')}}`];
+  return { name, message, note: `${name}${t('colon')}${message}` };
 }
 
 /** 卡片上的名称和一句话说明；没填好时 text 为空 */

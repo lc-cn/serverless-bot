@@ -135,7 +135,7 @@ export function ModelPicker({
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-3">
             <Label htmlFor={`${id}-model`}>{t('model')}</Label>
-            <Link href="/llm/vendors" className="text-xs text-muted-foreground underline-offset-4 hover:underline">
+            <Link href="/llm/vendors" className="text-xs text-brand underline-offset-4 hover:underline">
               {t('manage')}
             </Link>
           </div>

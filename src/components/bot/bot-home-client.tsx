@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { ExternalLink, History, MessagesSquare, Reply, Settings2, TriangleAlert } from 'lucide-react';
 import { PageCrumb } from '@/components/layout/page-crumb';
 import { Card } from '@/components/ui/card';
@@ -11,6 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FormField } from '@/core/adapter';
 import type { BotListItem } from '@/lib/bots/bot-list';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
+import type { ChatThread } from '@/lib/chat/threads';
+import { getJson } from '@/lib/http/get-json';
 import { cn } from '@/lib/shared/utils';
 import { AutoReplySwitch } from './auto-reply-switch';
 import { BotAvatar } from './bot-avatar';
@@ -26,6 +29,7 @@ import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
 import type { BotFlow } from './special-cases';
 import { usePlatformText } from './platform-text';
+import { usePoll } from './use-poll';
 
 const TABS = [
   { key: 'reply', icon: Reply },
@@ -34,6 +38,8 @@ const TABS = [
   { key: 'settings', icon: Settings2 },
 ] as const;
 type BotTab = (typeof TABS)[number]['key'];
+const WAITING_POLL_MS = 8_000;
+const keyOf = (thread: Pick<ChatThread, 'type' | 'id'>) => `${thread.type}:${thread.id}`;
 
 export function BotHomeClient({
   bot,
@@ -43,6 +49,7 @@ export function BotHomeClient({
   token,
   replyOptions,
   flows,
+  schedules,
   mailReady,
   canEdit,
   canEditReplies,
@@ -57,6 +64,8 @@ export function BotHomeClient({
   token?: string;
   replyOptions: ReplyOptions;
   flows: BotFlow[];
+  /** 用这个机器人的定时消息有几条 */
+  schedules: number;
   mailReady: boolean;
   canEdit: boolean;
   canEditReplies: boolean;
@@ -80,6 +89,26 @@ export function BotHomeClient({
     window.history.pushState(null, '', query ? `?${query}` : window.location.pathname);
   };
   const openChat = (key: string | null) => go('chat', key ? { with: key } : {});
+
+  /** 谁在等：停在别的标签上也会更新，新来的提醒一下 */
+  const [waiting, setWaiting] = useState(() => item.waiting.map(keyOf));
+  const known = useRef(new Set(waiting));
+  const onThreads = (threads: ChatThread[]) => {
+    const now = threads.filter((x) => x.waiting);
+    const fresh = now.find((x) => !known.current.has(keyOf(x)));
+    known.current = new Set(now.map(keyOf));
+    setWaiting(now.map(keyOf));
+    if (!fresh || tab === 'chat') return;
+    const say = c(fresh.waiting === 'human' ? 'wantsYou' : 'needsReply', { name: fresh.name });
+    toast.info(say, { duration: 10_000, description: fresh.asked, action: { label: t('openChat'), onClick: () => openChat(keyOf(fresh)) } });
+  };
+  const latestThreads = useRef(onThreads);
+  latestThreads.current = onThreads;
+  const poll = useCallback(async () => {
+    const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(bot.id)}`, '').catch(() => null);
+    if (data) latestThreads.current(data.threads);
+  }, [bot.id]);
+  usePoll(poll, WAITING_POLL_MS);
 
   const gap = search.get('with') && tab === 'chat' ? 'mt-4 max-lg:mt-0' : 'mt-4';
   const keep = (key: BotTab) =>
@@ -115,7 +144,7 @@ export function BotHomeClient({
             ) : null}
           </p>
         </div>
-        {canEdit && state !== 'address' ? <AutoReplySwitch bot={bot} on={state !== 'off'} label /> : null}
+        {canEdit && state !== 'address' ? <AutoReplySwitch bot={bot} on={state !== 'off'} waiting={waiting.length} label /> : null}
       </header>
 
       <div className={cn('empty:hidden', aside)}>
@@ -141,9 +170,9 @@ export function BotHomeClient({
             <TabsTrigger key={key} value={key} className="gap-1.5">
               <Icon className="size-4 max-sm:hidden" aria-hidden />
               {t(`tab.${key}`)}
-              {key === 'chat' && item.waiting.length > 0 ? (
-                <span className="rounded-full bg-warning-soft px-1.5 text-[11px] font-medium leading-5 tabular-nums text-warning" aria-label={c('waiting', { count: item.waiting.length })}>
-                  {item.waiting.length}
+              {key === 'chat' && waiting.length > 0 ? (
+                <span className="rounded-full bg-warning-soft px-1.5 text-[11px] font-medium leading-5 tabular-nums text-warning" aria-label={c('waiting', { count: waiting.length })}>
+                  {waiting.length}
                 </span>
               ) : null}
             </TabsTrigger>
@@ -151,7 +180,7 @@ export function BotHomeClient({
         </TabsList>
 
         <TabsContent value="reply" {...keep('reply')}>
-          <ReplyEditor bot={bot} flows={flows} options={replyOptions} canEdit={canEditReplies} />
+          <ReplyEditor bot={bot} flows={flows} schedules={schedules} options={replyOptions} canEdit={canEditReplies} />
         </TabsContent>
         <TabsContent value="chat" {...keep('chat')}>
           {opened.includes('chat') ? (
@@ -170,6 +199,7 @@ export function BotHomeClient({
           <RunLog
             query={new URLSearchParams({ platform: bot.platform, bot_id: bot.id }).toString()}
             initialShow={search.get('show') === 'failed' ? 'failed' : 'all'}
+            waiting={waiting}
             onOpenChat={(peer) => openChat(`${peer.type}:${peer.id}`)}
           />
         </TabsContent>

@@ -17,14 +17,15 @@ import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import type { NodeData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
-import { useTags } from './kinds';
+import { useJoinWords, useTags } from './kinds';
 
 const splitWords = (text: string) => [...new Set(text.split(/[,，、\n]+/).map((w) => w.trim()).filter(Boolean))].slice(0, 20);
 
 function Words({ label, hint, value, onChange }: { label: string; hint: string; value: string[]; onChange: (words: string[]) => void }) {
   const t = useTranslations('Canvas');
   // 逗号还没打完时也要原样显示
-  const [text, setText] = useState(value.join('，'));
+  const joinWords = useJoinWords();
+  const [text, setText] = useState(joinWords(value));
   return (
     <div className="space-y-2">
       <Label htmlFor="step-words">{label}</Label>

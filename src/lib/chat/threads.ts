@@ -7,6 +7,8 @@ import { listWaiting, type WaitingReason } from './waiting';
 const MAX_THREADS = 200;
 /** 刚说的话机器人可能正在回，先不算没人回 */
 const JUST_NOW_MS = 20_000;
+/** 过了这么久还没回的，不再算在等 */
+const WAITING_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ChatThread = {
   type: PeerType;
@@ -17,13 +19,15 @@ export type ChatThread = {
   pausedUntil: number | null;
   /** 要主人来回的原因；new：私聊里最后一句是对方说的，还没有人回 */
   waiting: WaitingReason | 'new' | null;
+  /** 对方最后说的那句 */
+  asked?: string;
 };
 
 type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string; name: string | null };
 
 /** 聊过的会话，最近的在前 */
 export async function listThreads(bot: { id: string; platform: string }): Promise<ChatThread[]> {
-  const [rows, pauses, marks] = await Promise.all([
+  const [rows, asks, pauses, marks] = await Promise.all([
     db.query<Row>(
       `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at, COALESCE(g.name, c.name) AS name
        FROM messages m
@@ -38,10 +42,21 @@ export async function listThreads(bot: { id: string; platform: string }): Promis
        ORDER BY m.created_at DESC`,
       [bot.platform, bot.id, bot.platform, bot.id],
     ),
+    db.query<{ peer_type: PeerType; peer_id: string; content: string }>(
+      `SELECT m.peer_type, m.peer_id, m.content FROM messages m
+       JOIN (
+         SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
+         WHERE platform = ? AND bot_id = ? AND peer_id <> '' AND role = 'user'
+         GROUP BY peer_type, peer_id ORDER BY last_at DESC LIMIT ${MAX_THREADS}
+       ) t ON t.peer_type = m.peer_type AND t.peer_id = m.peer_id AND t.last_at = m.created_at
+       WHERE m.platform = ? AND m.bot_id = ? AND m.role = 'user'`,
+      [bot.platform, bot.id, bot.platform, bot.id],
+    ),
     listChatPauses(bot.id).catch(() => []),
     listWaiting(bot.id).catch(() => null),
   ]);
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
+  const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
   const threads = new Map<string, ChatThread>();
   for (const row of rows) {
     const key = `${row.peer_type}:${row.peer_id}`;
@@ -58,7 +73,8 @@ export async function listThreads(bot: { id: string; platform: string }): Promis
       name: row.name || row.peer_id,
       last: { text: row.content.slice(0, 200), at, from },
       pausedUntil: paused.get(key) ?? null,
-      waiting: mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null,
+      asked: asked.get(key),
+      waiting: at < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null,
     });
   }
   return [...threads.values()];

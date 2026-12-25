@@ -8,7 +8,7 @@ import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { listBotCanvases } from '@/lib/canvas/store';
 import { getSmtpReadyError } from '@/lib/mail/smtp';
-import { hasAnyPermission } from '@/lib/persistence';
+import { hasAnyPermission, storage } from '@/lib/persistence';
 import '@/adapters';
 
 interface BotPageProps {
@@ -23,12 +23,13 @@ export default async function BotPage({ params }: BotPageProps) {
 
   const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
   const canEdit = can('bots:update', 'bots:manage', 'adapters:manage');
-  const [[item], replyOptions, canvases, auth] = await Promise.all([
+  const [[item], replyOptions, canvases, auth, tasks] = await Promise.all([
     listBotItems([bot]),
     getReplyOptions(user),
     // 升级后还没更新数据库时没有这张表，页面照常打开
     listBotCanvases(bot.id).catch(() => []),
     getAuthSettings(),
+    storage.listScheduledTasksForUser(user.id),
   ]);
   const adapter = adapterRegistry.get(platform);
   const showToken = platform === 'wechat_mp' && canEdit && item.state === 'address' && typeof bot.config.token === 'string';
@@ -42,6 +43,7 @@ export default async function BotPage({ params }: BotPageProps) {
       token={showToken ? (bot.config.token as string) : undefined}
       replyOptions={replyOptions}
       flows={canvases.map(({ id, name, enabled, graph }) => ({ id, name, enabled, graph }))}
+      schedules={tasks.filter((task) => task.botId === bot.id).length}
       mailReady={!getSmtpReadyError(auth)}
       canEdit={canEdit}
       canEditReplies={canEdit && bot.ownerId === user.id && can('flows:update', 'flows:manage')}

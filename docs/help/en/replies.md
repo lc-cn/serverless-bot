@@ -12,15 +12,16 @@ For example, when someone mentions “address” or “where”, send the shop a
 
 If several match, the first one in the list is used. If none match, the bot answers as usual. You can turn each one off separately.
 
-## Call you when someone wants a person
+## Hand over to you when someone wants a person
 
-When someone says “person” or “refund”, the bot can send one reply, then stop and wait for you.
+When someone says “person” or “refund”, the bot can send one reply, then call you in.
 
-1. Under “Special cases”, choose “Add”, then “Call me when they want a person”.
+1. Under “Special cases”, choose “Add”, then “Hand over to me”.
 2. Adjust the words to look for and the reply sent first.
 3. On Telegram and Discord you can also choose who gets their message. If you don’t see yourself, send the bot a message from your account and you’ll appear in the list.
+4. Choose what the bot does after that. “Stops for me” suits refunds and complaints. “Keeps replying” only forwards the message to you, which suits sign-ups and bookings.
 
-The chat is marked “Wants you” under “My bots” and “Chats”. The bot starts again when you choose to hand it back, or after 24 hours. In groups the chat is only marked, because other people are still talking.
+If it stops, the chat is marked “Needs you” under “My bots” and “Chats”. The bot starts again when you choose to hand it back, or after a day. In groups the chat is only marked, because other people are still talking.
 
 ## Let the AI answer from your content
 

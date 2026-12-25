@@ -32,7 +32,7 @@ function useDay() {
   const startOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
   return (at: number) => {
     const days = Math.round((startOf(at) - startOf(Date.now())) / 86_400_000);
-    return days >= -1
+    return Math.abs(days) <= 1
       ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
       : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' }).format(at);
   };
@@ -146,45 +146,42 @@ function Conversation({
   };
 
   const mine = pausedUntil !== null;
+  const clock = (at: number) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
+      <div className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2">
         <Button type="button" variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{peer.name}</span>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground max-sm:w-full max-sm:justify-between">
-          <span className="flex items-center gap-1.5">
-            {mine || botPaused ? <Hand className="size-3.5 text-warning" aria-hidden /> : <Sparkles className="size-3.5 text-brand" aria-hidden />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{peer.name}</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {mine || botPaused ? <Hand className="size-3.5 shrink-0 text-warning" aria-hidden /> : <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />}
             {botPaused
               ? t('botPaused')
               : !mine
                 ? t('autoOn')
                 : pausedUntil >= PAUSE_FOREVER
                   ? t('autoOff')
-                  : t.rich('autoOffUntil', { time: () => <ShortTime value={pausedUntil} /> })}
-          </span>
-          {canSend && !botPaused ? (
-            <span className="flex gap-1.5">
-              {mine && pausedUntil < PAUSE_FOREVER ? (
-                <Button type="button" variant="ghost" size="sm" disabled={pausing} onClick={() => void setPaused(true)}>
-                  {t('keep')}
-                </Button>
-              ) : null}
-              <Button type="button" variant="outline" size="sm" disabled={pausing} onClick={() => void setPaused(!mine)}>
-                {t(mine ? 'resume' : 'takeOver')}
-              </Button>
-            </span>
-          ) : null}
+                  : t('autoOffUntil', { time: `${day(pausedUntil) === day(Date.now()) ? '' : `${day(pausedUntil)} `}${clock(pausedUntil)}` })}
+          </p>
         </div>
+        {canSend && !botPaused ? (
+          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void setPaused(!mine)}>
+            {t(mine ? 'resume' : 'takeOver')}
+          </Button>
+        ) : null}
       </div>
       {waiting && canSend ? (
         <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning">
           <span>{t(`waitingWhy.${waiting}`)}</span>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
-            <Check aria-hidden />
-            {t('handled')}
-          </Button>
+          {/* 停着的时候，交还给机器人就等于处理好了 */}
+          {mine && !botPaused ? null : (
+            <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
+              <Check aria-hidden />
+              {t('handled')}
+            </Button>
+          )}
         </div>
       ) : null}
       <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted p-4">
@@ -211,7 +208,7 @@ function Conversation({
               </p>
               <p className="text-[11px] tabular-nums text-muted-foreground">
                 {theirs ? null : `${t(owner ? 'byOwner' : 'byBot')} · `}
-                {new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false }).format(m.timestamp)}
+                {clock(m.timestamp)}
               </p>
             </div>
             </Fragment>
@@ -229,7 +226,7 @@ function Conversation({
                 placeholder={t('inputPlaceholder', { name: peer.name })}
                 onChange={(e) => setText(e.target.value)}
               />
-              <Button type="submit" disabled={sending || !text.trim()}>
+              <Button type="submit" className="h-10 max-md:h-12" disabled={sending || !text.trim()}>
                 {sending ? <Loader2 className="animate-spin" aria-hidden /> : <SendHorizontal aria-hidden />}
                 {t('send')}
               </Button>
@@ -285,13 +282,13 @@ export function ChatPanel({
   }, [load]);
   usePoll(load, POLL_MS);
 
+  // 从记录点进来的会话可能已经不在列表里，用编号当名字
+  const opened = selected ?? first;
   const waiting = threads?.filter((x) => x.waiting).length ?? 0;
   const words = search.trim().toLowerCase();
   const list = threads?.filter(
     (x) => (show === 'all' || x.waiting || keyOf(x) === opened) && (!words || `${x.name}\n${x.last.text}`.toLowerCase().includes(words)),
   );
-  // 从记录点进来的会话可能已经不在列表里，用编号当名字
-  const opened = selected ?? first;
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
@@ -355,8 +352,7 @@ export function ChatPanel({
                       </span>
                       <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate">
-                          {x.last.from === 'them' ? null : `${t(x.last.from === 'owner' ? 'byOwner' : 'byBot')}：`}
-                          {x.last.text}
+                {x.asked ?? x.last.text}
                         </span>
                         {x.waiting ? (
                           <span className="shrink-0 rounded-full bg-warning-soft px-2 text-[11px] font-medium leading-5 text-warning">{t(`waitingFor.${x.waiting}`)}</span>

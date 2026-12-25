@@ -29,7 +29,7 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
   return (
     <figure className="space-y-2">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium">{t('daily')}</span>
+        <span className="text-base font-semibold">{t('daily')}</span>
         <span className="text-xs text-muted-foreground" aria-hidden>
           {shown
             ? t('dayDetail', {
@@ -158,7 +158,7 @@ export function BotStats({ botId }: { botId: string }) {
             <StatCard label={t('received')} value={format.number(received)} sub={t('fromPeople', { count: format.number(stats.chatters.active) })} />
             <StatCard label={t('replied')} value={format.number(replied)} sub={`${share(replied)} · ${t('ai', { count: format.number(sum('ai')) })}`} />
             <StatCard label={t('unanswered')} value={format.number(Math.max(0, received - replied - sum('failed')))} sub={t('unansweredHint')} />
-            <StatCard label={t('failed')} value={format.number(sum('failed'))} sub={t('failedHint')} tone="danger" />
+            <StatCard label={t('failed')} value={format.number(sum('failed'))} sub={t(sum('failed') ? 'failedHint' : 'noneFailed')} tone="danger" />
           </StatGrid>
           <Card className="p-5">
             <DailyChart

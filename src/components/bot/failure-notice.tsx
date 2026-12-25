@@ -6,11 +6,13 @@ import { modelErrorKind } from '@/lib/bots/model-error';
 export function FailureText({ error, href }: { error: string; /** 机器人的回复页，模型出错时可以去那里改 */ href?: string }) {
   const t = useTranslations('FailureNotice');
   const kind = modelErrorKind(error);
+  // 流程里“查我的系统”那一步
+  const url = /Step 'call_api' failed/.test(error) ? (/failed: HTTP \d/.test(error) ? 'urlStatus' : 'url') : null;
   return (
     <div className="space-y-1 text-[13px]">
-      <p>{t(`hint.${kind ?? 'other'}`)}</p>
+      <p>{t(`hint.${kind ?? url ?? 'other'}`)}</p>
       {href && kind && kind !== 'busy' ? (
-        <Link href={href} className="inline-block font-medium text-brand-text underline-offset-4 hover:underline">
+        <Link href={href} className="inline-block font-medium text-brand underline-offset-4 hover:underline">
           {t('fix')}
         </Link>
       ) : null}

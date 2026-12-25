@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,22 +8,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
-import { newStart, NOBODY } from '@/components/canvas/kinds';
+import { newStart, NOBODY, useJoinWords, useTags } from '@/components/canvas/kinds';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { Link } from '@/i18n/navigation';
 import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
-import { asHumanRule, type Graph, type Recipient } from '@/lib/canvas/graph';
+import { asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 
 /** 叫我来回：存成画布里的三步，以后想加步骤可以在画布里打开 */
 export type HumanRule = { id: string; name: string; enabled: boolean; graph: Graph };
-const humanGraph = (words: string[], where: ReplyWhere, texts: string[], to: Recipient): Graph => ({
+const humanGraph = (words: string[], where: ReplyWhere, texts: string[], call: Extract<NodeData, { kind: 'human' | 'notify' }>): Graph => ({
   nodes: [
     { id: 'n1', x: 0, y: 0, data: { ...newStart('message', words), where } },
     { id: 'n2', x: 360, y: 0, data: { kind: 'reply', texts } },
-    { id: 'n3', x: 720, y: 0, data: { kind: 'human', to } },
+    { id: 'n3', x: 720, y: 0, data: call },
   ],
   links: [
     { from: 'n1', out: 'out', to: 'n2' },
@@ -55,7 +55,7 @@ export function RuleForm({
   /** 改“叫我来回”的那一条 */
   human?: HumanRule;
   /** 新建时先填好的例子 */
-  initial?: { words: string[]; text: string; human?: boolean };
+  initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay' };
   options: ReplyOptions;
   onDone: () => Promise<void>;
   onCancel: () => void;
@@ -64,16 +64,28 @@ export function RuleForm({
   const f = useTranslations('ReplyFields');
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
   const old = human ? asHumanRule(human.graph) : null;
-  const oldWords = (reply?.words ?? old?.start.words ?? []).join('，');
-  const [words, setWords] = useState(oldWords || (initial?.words.join('，') ?? ''));
+  const joinWords = useJoinWords();
+  const oldWords = joinWords(reply?.words ?? old?.start.words ?? []);
+  const [words, setWords] = useState(oldWords || joinWords(initial?.words ?? []));
   const [where, setWhere] = useState<ReplyWhere>(reply?.where ?? old?.start.where ?? 'all');
   const [kind, setKind] = useState<ReplyKind | 'human'>(old || initial?.human ? 'human' : (reply?.kind ?? 'text'));
   const [draft, setDraft] = useState(() => {
     const empty = toDraft([reply], options, f('defaultPrompt'));
     return old ? { ...empty, texts: old.texts } : initial ? { ...empty, texts: [initial.text] } : empty;
   });
+  /** 叫了我以后，机器人在这个会话里先停下 */
+  const [stops, setStops] = useState(old?.stops ?? initial?.human !== 'stay');
+  const tags = useTags();
   const [to, setTo] = useState<Recipient>(old?.to ?? NOBODY);
   const [busy, setBusy] = useState(false);
+
+  // 修改时多半是改回复内容，光标放在它的末尾
+  const editing = Boolean(reply || human);
+  useEffect(() => {
+    const field = editing ? document.querySelector<HTMLTextAreaElement>('#rule-text-0,#rule-prompt') : null;
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }, [editing]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,14 +95,19 @@ export function RuleForm({
         toast.error(f(content));
         return;
       }
+      if (!stops && !to.id.trim()) {
+        toast.error(t('needTo'));
+        return;
+      }
       setBusy(true);
+      const call: Parameters<typeof humanGraph>[3] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
       const list = old && words === oldWords ? old.start.words : splitWords(words);
       const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
       const url = `/api/bots/${encodeURIComponent(bot.id)}/canvases`;
       const saved = await sendJson(
         human ? `${url}/${human.id}` : url,
         human ? 'PATCH' : 'POST',
-        { name: human?.name ?? t('humanName'), enabled: human?.enabled ?? true, graph: humanGraph(list, where, texts, to) },
+        { name: human?.name ?? t('humanName'), enabled: human?.enabled ?? true, graph: humanGraph(list, where, texts, call) },
         t('saveFailed'),
       );
       if (saved) await onDone();
@@ -154,7 +171,6 @@ export function RuleForm({
               ...(reply ? [] : [{ value: 'human' as const, label: t('then.human') }]),
             ]}
           />)}
-          {kind === 'human' ? <p className="text-[13px] text-muted-foreground">{t('humanHint')}</p> : null}
         </div>
         <ReplyFields
           id="rule"
@@ -164,7 +180,25 @@ export function RuleForm({
           options={options}
           reply={reply?.kind === kind ? reply : undefined}
         />
-        {kind === 'human' && canPush(bot.platform) ? <RecipientPicker bot={bot} optional value={to} onChange={setTo} /> : null}
+        {kind === 'human' ? (
+          <>
+            {canPush(bot.platform) ? <RecipientPicker bot={bot} optional={stops} label={t('sendTo')} value={to} onChange={setTo} /> : null}
+            <div className="space-y-2">
+              {canPush(bot.platform) ? (
+                <>
+                  <Label className="block">{t('afterCall')}</Label>
+                  <Segmented
+                    label={t('afterCall')}
+                    value={stops ? 'stop' : 'stay'}
+                    onChange={(value) => setStops(value === 'stop')}
+                    options={(['stop', 'stay'] as const).map((value) => ({ value, label: t(`call.${value}`) }))}
+                  />
+                </>
+              ) : null}
+              <p className="text-xs text-muted-foreground">{t(`callHint.${stops ? 'stop' : 'stay'}`)}</p>
+            </div>
+          </>
+        ) : null}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         {human ? (

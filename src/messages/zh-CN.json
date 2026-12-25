@@ -1373,6 +1373,10 @@
         "bill": {
           "title": "每月 1 号 09:00 提醒缴费",
           "text": "新的一个月开始了，请在 5 号前完成缴费。"
+        },
+        "morning": {
+          "title": "每天 09:00 说早安",
+          "text": "早上好，新的一天开始了。"
         }
       },
       "hour": "时",
@@ -1542,7 +1546,8 @@
       "log": "记录",
       "settings": "设置"
     },
-    "failing": "刚才有消息没有回成功"
+    "failing": "刚才有消息没有回成功",
+    "openChat": "去回复"
   },
   "RunLog": {
     "empty": "还没有收到消息。",
@@ -1559,7 +1564,7 @@
     "loadFailed": "加载失败，请重试",
     "loading": "加载中",
     "emptyShow": {
-      "unanswered": "最近的消息都处理了",
+      "unanswered": "没有漏掉的消息",
       "failed": "最近没有出错"
     },
     "notice": "通知",
@@ -1570,8 +1575,9 @@
     "outcome": {
       "replied": "已回复",
       "failed": "没有回成功",
-      "unanswered": "没有回复，没有合适的设置",
-      "manual": "没有自动回复，留给你来回"
+      "unanswered": "没有回复，没设置过怎么答",
+      "manual": "机器人停着，还没人回",
+      "handled": "机器人停着，你已处理"
     },
     "sent": "已发出"
   },
@@ -1581,7 +1587,9 @@
       "quota": "模型账号的额度用完了，或者请求太频繁。请到模型厂商那里查看余额和限制。",
       "model": "模型服务找不到这个模型，请检查模型名称和接口地址。",
       "busy": "模型服务暂时出了问题，一般过一会儿会恢复。",
-      "other": "处理这条消息时出了错。"
+      "other": "处理这条消息时出了错。",
+      "url": "打不开你填的网址，请检查地址有没有写错、对方系统是否正常。",
+      "urlStatus": "你填的网址返回了错误，请检查对方系统。"
     },
     "raw": "查看原始信息",
     "fix": "去检查 AI 模型"
@@ -1598,7 +1606,7 @@
     "failureReply": {
       "label": "出错时的回复",
       "placeholder": "例如：抱歉，我暂时没法回答，请稍后再试。",
-      "hint": "AI 出错或额度用完时发给对方。留空则不回复。"
+      "hint": "AI 出错、额度用完，或者查你的系统失败时发给对方。留空则不回复。"
     },
     "groupMentionOnly": {
       "label": "群里不插话",
@@ -1611,7 +1619,7 @@
     "aiDailyLimit": {
       "label": "每个人每天最多问几次 AI",
       "placeholder": "不限",
-      "hint": "防止有人刷消息，花掉你的模型费用。北京时间零点重新计算，留空表示不限。"
+      "hint": "防止有人刷消息，花掉你的模型费用。每天 {time} 重新计算，留空表示不限。"
     },
     "aiLimitReply": {
       "label": "次数用完时的回复",
@@ -1625,8 +1633,7 @@
       "limits": "AI 用量",
       "limitsHint": "控制花费，防止有人刷。",
       "alerts": "提醒"
-    },
-    "mailNotReady": "管理员还没有配置发信邮箱，暂时发不了邮件。出错时会在“我的机器人”里提示。"
+    }
   },
   "Knowledge": {
     "hint": "放进产品介绍、价格、常见问题等内容，这个机器人用 AI 回答时会从中查找。",
@@ -1690,8 +1697,9 @@
     "loading": "加载中",
     "fromPeople": "来自 {count} 个人",
     "unanswered": "没有自动回复",
-    "unansweredHint": "没设置，或你来回",
-    "failedHint": "原因见下面"
+    "unansweredHint": "没设置怎么答，或机器人停着",
+    "failedHint": "原因见下面",
+    "noneFailed": "一切正常"
   },
   "DeleteAccount": {
     "title": "注销账号",
@@ -1932,9 +1940,9 @@
     "text": "回复内容",
     "textsRandom": "每次随机发其中一句",
     "textN": "第 {n} 句",
-    "textPlaceholder": "例如：你好，客服在线时间是 9:00 到 18:00。",
+    "textPlaceholder": "例如：你好，看到消息会尽快回复你。",
     "removeText": "删除第 {n} 句",
-    "addText": "再加一句，随机发",
+    "addText": "再加一句（随机发其中一句）",
     "prompt": "告诉 AI 怎么回答",
     "defaultPrompt": "你是一个友好的客服助手。用简短、清楚的话回答，不确定的事情直接说不知道。",
     "shared": "这个 AI 还用在别的地方，请到<link>它的页面</link>修改。",
@@ -1955,15 +1963,15 @@
     "private": "私聊",
     "group": "群里",
     "close": "关闭",
-    "intro": "假装你是客户，问它一句",
+    "intro": "当自己是对方，说一句试试",
     "introEmpty": "先在左边选好怎么回答，再来试",
     "noReplyGroup": "群里没有 @ 它，也没说到你设置的词，它不会插话",
     "by": "来自「{name}」",
     "savesFirst": "发送时会先保存左边的修改",
     "sample": {
       "hello": "你好",
-      "hours": "几点营业？",
-      "price": "怎么收费？"
+      "hours": "怎么联系你们？",
+      "price": "有什么要注意的？"
     }
   },
   "ReplyRules": {
@@ -1984,7 +1992,7 @@
     "then": {
       "text": "固定内容",
       "ai": "AI 回答",
-      "human": "叫我来回"
+      "human": "叫我来"
     },
     "cancel": "取消",
     "save": "保存",
@@ -2011,9 +2019,19 @@
     },
     "elsewhere": "其他机器人也在用",
     "global": "由管理员设置",
-    "humanName": "叫我来回",
-    "humanHint": "先回一句，然后机器人在这个会话里停下，会话标成「要找你」，等你来回。你交还后，或者 24 小时后，机器人再接着回。",
-    "openCanvas": "在画布里加步骤"
+    "humanName": "叫我来",
+    "openCanvas": "在画布里加步骤",
+    "sendTo": "把原话发给",
+    "needTo": "请选把原话发给谁",
+    "afterCall": "叫了你以后，机器人",
+    "call": {
+      "stop": "先停下，等我来回",
+      "stay": "继续自动回复"
+    },
+    "callHint": {
+      "stop": "会话会标成「要找你」。你交还，或过一天，机器人再接着回。",
+      "stay": "只通知，不打断。对方接着问，机器人照样回答。"
+    }
   },
   "ReplyEditor": {
     "title": "平时怎么回答",
@@ -2030,9 +2048,9 @@
     "takenOver": "现在由流程「{name}」处理所有消息。",
     "hint": "没有遇到下面的特定情况时，就这样回答。",
     "modeHint": {
-      "ai": "按你写的要求和资料，现场组织语言",
+      "ai": "按你的要求和资料回答",
       "text": "每次都发你写好的话",
-      "none": "只处理下面的特定情况，其他不出声"
+      "none": "只处理下面的特定情况"
     },
     "special": "特定情况",
     "usualUnused": "平时怎么回答（现在用不到）",
@@ -2044,7 +2062,7 @@
     "loading": "正在加载",
     "choose": "选择人或群",
     "groupName": "{name}（群）",
-    "manual": "按编号填写",
+    "manual": "不在列表里，填编号",
     "manualHint": "填平台上的用户编号或群编号，一般用不到。",
     "emptyHint": "还没有人和这个机器人说过话。用你的账号给它发一句话，或者把它拉进群里说一句，再点刷新。",
     "type": "类型",
@@ -2052,14 +2070,14 @@
     "group": "群",
     "id": "编号",
     "refresh": "刷新",
-    "optionalLabel": "同时把原话发给",
     "none": "不用发，在「会话」里看就行",
-    "missing": "没看到自己？用你的账号给机器人发一句话，就会出现在这里。"
+    "missing": "没看到？先用你的账号给机器人发一句话；要选群，就在群里 @ 它一下。"
   },
   "Canvas": {
     "tag": {
       "name": "名字",
-      "message": "原话"
+      "message": "原话",
+      "colon": "："
     },
     "wherePrefix": {
       "private": "只在私聊，",
@@ -2067,7 +2085,7 @@
     },
     "startWords": "对方说到{words}",
     "startAny": "不管对方说什么",
-    "startJoin": "每来一个人执行一次",
+    "startJoin": "每来一个人就开始一次",
     "startHourly": "每小时的第 {minute} 分钟",
     "event": {
       "message": "收到消息时",
@@ -2098,14 +2116,14 @@
       },
       "fetch": {
         "label": "查我的系统",
-        "hint": "交给你的网址处理，用返回的内容回复"
+        "hint": "把对方的话交给你的网址，用返回的内容回复"
       },
       "wait": {
         "label": "等一会儿",
         "hint": "过几秒再做下一步"
       },
       "human": {
-        "label": "叫我来回",
+        "label": "叫我来",
         "hint": "机器人先停下，会话标成「要找你」"
       }
     },
@@ -2289,19 +2307,29 @@
     "waited": "这里会等 {seconds} 秒",
     "change": "换成别的",
     "swap": "把两边对调",
-    "humanText": "机器人在这个会话里先停下，会话标成「要找你」，等你来回。你交还后，或者 24 小时后，机器人再接着回。",
+    "humanText": "机器人在这个会话里先停下，会话标成「要找你」。你交还，或过一天，它再接着回。",
     "asked": "会话会标成「要找你」，机器人先停下",
     "passed": "这边没有下一步，会接着按平时的方式回答",
     "humanTo": "机器人先停下，把原话发给「{name}」",
     "humanHere": "机器人先停下，在「会话」里提醒你",
-    "asUsual": "按平时怎么回答"
+    "asUsual": "没有下一步，按平时回答",
+    "notLinked": "还没连上，不会执行",
+    "noLinkLoop": "这样会绕成一圈。先断开反方向的那条线，再连。",
+    "noLinkStart": "开头前面不能再接步骤",
+    "moveBack": "往前",
+    "moveOn": "往后",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "comma": "，"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
     "named": "{name}的自动回复",
     "failed": "没有设置成功，请重试",
     "paused": "已暂停。消息照样收下，由你来回复",
-    "resumed": "自动回复已恢复"
+    "resumed": "自动回复已恢复",
+    "stillWaiting": "停着的时候有 {count} 个人还没人回，机器人不会补答。",
+    "see": "去看看"
   },
   "BotCard": {
     "state": {
@@ -2328,11 +2356,13 @@
     "failed": "{count} 次出错",
     "waiting": "{count} 人在等你",
     "day": "近 24 小时",
-    "replyTo": "回复{name}：{text}"
+    "replyTo": "回复{name}：{text}",
+    "wantsYou": "{name}要找你",
+    "needsReply": "{name}的消息还没人回"
   },
   "SpecialCases": {
     "title": "遇到特定情况",
-    "hint": "说到某些词、有人进群、到了时间，或者需要好几步时。",
+    "hint": "说到某些词、有人进群，或者要好几步才能办的事。",
     "add": "添加",
     "edit": "编辑",
     "editNamed": "编辑「{name}」",
@@ -2358,8 +2388,13 @@
     },
     "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
     "next": "，再",
-    "human": "回「{text}」，然后叫你来",
-    "humanSends": "回「{text}」，然后叫你来，并发给「{name}」"
+    "human": "回「{text}」，然后停下等你来",
+    "humanSends": "回「{text}」，然后停下等你来，并通知「{name}」",
+    "examples": "下面是例子，还没有生效。点一个照着改。",
+    "humanStays": "回「{text}」，并把原话发给「{name}」",
+    "schedules": "{count} 条定时消息",
+    "fork": "看有没有说到{words}，分两路",
+    "more": "，共 {count} 步"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",
@@ -2377,11 +2412,10 @@
     "emptyTitle": "还没有人来聊天",
     "empty": "有人给机器人发消息后，会话会出现在这里，你可以随时自己接手回复。",
     "pauseFailed": "没有设置成功，请重试",
-    "autoOn": "机器人在回复",
+    "autoOn": "自动回复开着",
     "autoOff": "你在回复，机器人停着",
-    "autoOffUntil": "你在回复，机器人 <time></time> 自动接着回",
+    "autoOffUntil": "你在回复，机器人停到{time}",
     "botPaused": "自动回复已整体暂停",
-    "keep": "先别接",
     "resume": "交还给机器人",
     "takeOver": "我来回复",
     "pauseHint": "你回复后，机器人在这个会话里先停 1 小时，免得两边一起答。",
@@ -2401,10 +2435,10 @@
       "new": "还没人回"
     },
     "waitingWhy": {
-      "human": "对方要找真人，机器人已经停下，等你来回。",
+      "human": "对方要找真人。处理完再交还给机器人。",
       "unsure": "有个问题机器人没答上来。",
       "failed": "刚才机器人回复时出错了，对方没收到回答。",
-      "missed": "机器人停着的时候对方说了话，还没有人回。",
+      "missed": "机器人停着时对方说了话，还没人回。",
       "new": "最后一句还没有人回。"
     },
     "handled": "不用回了"

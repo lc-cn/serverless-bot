@@ -33,6 +33,9 @@ export type EditorState = {
   pickLink: (from: string, out: Out) => void;
   /** 对调“说到了”和“没说到”两边 */
   swap: (id: string) => void;
+  /** 能和它换位置的前一步（-1）或后一步（1） */
+  neighbor: (id: string, by: -1 | 1) => string | undefined;
+  move: (id: string, by: -1 | 1) => void;
   unlink: (from: string, out: Out) => void;
   convert: (id: string, kind: StepKind) => void;
   edit: (id: string, patch: Partial<NodeData>) => void;

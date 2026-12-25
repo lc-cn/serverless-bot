@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { SaveBar } from '@/components/ui/save-bar';
-import { Link, useRouter } from '@/i18n/navigation';
+import { Link } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
 import { takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
@@ -18,6 +18,7 @@ import { Knowledge } from './knowledge';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 import { SpecialCases, type BotFlow } from './special-cases';
 import { TryChat } from './try-chat';
+import { useRefresh } from './use-refresh';
 
 /** none：平时不回复，只按规则 */
 type Mode = ReplyKind | 'none';
@@ -36,17 +37,19 @@ const isMain = (r: AutoReply): r is SimpleReply => r.kind !== 'advanced' && r.wo
 export function ReplyEditor({
   bot,
   flows,
+  schedules,
   options,
   canEdit,
 }: {
   bot: { id: string; platform: string };
   flows: BotFlow[];
+  schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
 }) {
   const t = useTranslations('ReplyEditor');
   const f = useTranslations('ReplyFields');
-  const router = useRouter();
+  const refresh = useRefresh();
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
   const [replies, setReplies] = useState<AutoReply[] | null>(null);
   const [edited, setEdited] = useState<Edited | null>(null);
@@ -136,7 +139,7 @@ export function ReplyEditor({
       toast.success(t('saved'));
       await reload();
       // 可能新添加了模型，也要更新机器人的状态
-      router.refresh();
+      refresh();
     } else {
       for (const other of stopped) await sendJson(url(other.id), 'PATCH', { enabled: true }, t('saveFailed'));
     }
@@ -179,7 +182,11 @@ export function ReplyEditor({
                 'flex items-start gap-3 rounded-xl border border-border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 sm:flex-col sm:gap-2',
                 on ? 'border-primary-line bg-primary-soft' : 'enabled:hover:bg-muted',
               )}
-              onClick={() => setEdited({ ...edited, mode: value })}
+              onClick={() => {
+                setEdited({ ...edited, mode: value });
+                // 选好就能接着写
+                if (value !== 'none' && !on) setTimeout(() => document.getElementById(value === 'text' ? 'main-text-0' : 'main-prompt')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+              }}
             >
               <Icon className={cn('size-5 shrink-0 max-sm:mt-0.5', on ? 'text-brand' : 'text-muted-foreground')} aria-hidden />
               <span className="min-w-0">
@@ -212,7 +219,7 @@ export function ReplyEditor({
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-4 max-lg:pb-16">
         <Card className="gap-4 p-5">
           <div>
             <h2 className="text-base font-semibold">{t('title')}</h2>
@@ -252,15 +259,16 @@ export function ReplyEditor({
           bot={bot}
           replies={rules}
           flows={flows}
+          schedules={schedules}
           options={options}
           canEdit={canEdit}
           onChanged={async () => {
             await fetchReplies();
-            router.refresh();
+            refresh();
           }}
         />
 
-        <SaveBar dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} className="max-lg:mb-14" />
+        <SaveBar dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
       </div>
       <TryChat bot={bot} dirty={dirty} onSave={save} nameOf={nameOf} ready={mode !== null || rules.length > 0} />
     </div>

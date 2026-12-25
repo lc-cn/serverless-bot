@@ -34,7 +34,7 @@ export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListI
             </div>
             <div className="console-bot-card-head-actions relative z-[1] gap-3">
               <StatusBadge status={STATE_TONE[bot.state]}>{t(`state.${bot.state}`)}</StatusBadge>
-              {canEdit && !todo ? <AutoReplySwitch bot={bot} on={bot.state === 'on'} /> : null}
+              {canEdit && !todo ? <AutoReplySwitch bot={bot} on={bot.state === 'on'} waiting={bot.waiting.length} /> : null}
             </div>
           </div>
           {latest ? (

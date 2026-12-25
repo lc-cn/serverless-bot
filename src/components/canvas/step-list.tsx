@@ -2,7 +2,7 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, CornerDownRight, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CornerDownRight, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { eventsFor, mergeOf, nextOf, type Out } from '@/lib/canvas/graph';
@@ -92,7 +92,7 @@ export function StepList() {
 export function StepSheet({ id }: { id: string }) {
   const t = useTranslations('Canvas');
   const describe = useDescribe();
-  const { bot, nodes, select, edit, remove } = useEditor();
+  const { bot, nodes, select, edit, remove, neighbor, move } = useEditor();
   const data = nodes.find((n) => n.id === id)?.data;
   if (!data) return null;
   const { label } = describe(data);
@@ -115,9 +115,18 @@ export function StepSheet({ id }: { id: string }) {
       ) : null}
       <StepFields key={`${id}-${data.kind}`} id={id} data={data} />
       {data.kind === 'start' ? null : (
-        <Button type="button" variant="danger-text" onClick={() => remove([id])}>
-          <Trash2 aria-hidden /> {t('remove')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {([[-1, ArrowUp, 'moveUp'], [1, ArrowDown, 'moveDown']] as const).map(([by, Icon, key]) =>
+            neighbor(id, by) ? (
+              <Button key={key} type="button" variant="outline" onClick={() => move(id, by)}>
+                <Icon aria-hidden /> {t(key)}
+              </Button>
+            ) : null,
+          )}
+          <Button type="button" variant="danger-text" className="ml-auto" onClick={() => remove([id])}>
+            <Trash2 aria-hidden /> {t('remove')}
+          </Button>
+        </div>
       )}
     </section>
   );

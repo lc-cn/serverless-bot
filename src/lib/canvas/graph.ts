@@ -118,13 +118,20 @@ export const takesAll = (graph: Graph) => {
   return event === 'message' && words.length === 0 && where === 'all' && !passesOn(graph);
 };
 
-/** “说到这些词就叫我”：开头 → 先回一句 → 叫主人来回，可以用简单的表单改 */
-export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts: string[]; to: Recipient } | null {
+/** 只写了“{名字}：{原话}”，没有另外写内容 */
+const isPlainNote = (note: string) => /^\{[^{}]+\}[：:] ?\{[^{}]+\}$/.test(note.trim());
+
+/**
+ * “说到这些词就叫我”：开头 → 先回一句 → 叫主人来，可以用简单的表单改。
+ * stops：叫了主人以后机器人先停下；不停的那种只是把原话转给主人
+ */
+export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts: string[]; to: Recipient; stops: boolean } | null {
   const start = startOf({ nodes });
   if (nodes.length !== 3 || links.length !== 2 || start.data.event !== 'message') return null;
   const reply = nodes.find((n) => n.id === nextOf(links, start.id, 'out'))?.data;
-  const human = nodes.find((n) => n.data.kind === 'human')?.data;
-  return reply?.kind === 'reply' && human?.kind === 'human' ? { start: start.data, texts: reply.texts, to: human.to } : null;
+  const call = nodes.find((n) => n.data.kind === 'human' || (n.data.kind === 'notify' && isPlainNote(n.data.text)))?.data;
+  if (reply?.kind !== 'reply' || (call?.kind !== 'human' && call?.kind !== 'notify')) return null;
+  return { start: start.data, texts: reply.texts, to: call.to, stops: call.kind === 'human' };
 }
 
 /** 从开头往后依次执行的步骤，分支走“说到了”那边 */

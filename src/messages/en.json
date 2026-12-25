@@ -369,14 +369,14 @@
     "received": "Messages received",
     "share": "{value} of received",
     "waiting": "Waiting for you",
-    "waitingHint": "Wants you or has no answer",
+    "waitingHint": "People waiting for you",
     "failed": "Failed replies",
     "waitingTitle": "Waiting for you",
     "waitingMore": "{count} more in each bot's chats",
     "byBot": "Bot: {text}",
     "byOwner": "Me: {text}",
     "reason": {
-      "human": "Wants you",
+      "human": "Needs you",
       "unsure": "Not sure",
       "failed": "Failed",
       "missed": "No answer",
@@ -427,14 +427,14 @@
       },
       "advanced": {
         "title": "Room to grow",
-        "desc": "Branch on what people say, send on a schedule, query your own system. Connect the blocks."
+        "desc": "Branch on what people say, send on a schedule, and query your own system, all on a visual canvas."
       }
     },
     "stepsTitle": "Three steps",
     "steps": {
       "connect": {
         "title": "Connect a bot",
-        "desc": "Enter the token from your platform. Telegram connects by itself. Others need one address copied over."
+        "desc": "Enter the token from your platform. Telegram connects automatically. For other platforms, you copy one address."
       },
       "reply": {
         "title": "Choose how to reply",
@@ -1373,6 +1373,10 @@
         "bill": {
           "title": "1st of the month 09:00: payment",
           "text": "A new month has started. Please pay by the 5th."
+        },
+        "morning": {
+          "title": "Every day 09:00: good morning",
+          "text": "Good morning! Have a great day."
         }
       },
       "hour": "Hour",
@@ -1542,7 +1546,8 @@
       "log": "Activity",
       "settings": "Settings"
     },
-    "failing": "A recent reply failed"
+    "failing": "A recent reply failed",
+    "openChat": "Open"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -1559,7 +1564,7 @@
     "loadFailed": "Could not load. Try again",
     "loading": "Loading",
     "emptyShow": {
-      "unanswered": "Every recent message was handled",
+      "unanswered": "No missed messages",
       "failed": "No recent failures"
     },
     "notice": "Notice",
@@ -1571,7 +1576,8 @@
       "replied": "Replied",
       "failed": "The reply failed",
       "unanswered": "Not answered. Nothing is set up for it",
-      "manual": "Left for you to answer"
+      "manual": "The bot was stopped. Nobody has answered yet",
+      "handled": "The bot was stopped. You handled it"
     },
     "sent": "Sent"
   },
@@ -1581,7 +1587,9 @@
       "quota": "Your model account is out of credit or sending too many requests. Check the balance and limits with your model provider.",
       "model": "The model service can’t find this model. Check the model name and API address.",
       "busy": "The model service is having problems. It usually recovers after a while.",
-      "other": "Something went wrong while handling this message."
+      "other": "Something went wrong while handling this message.",
+      "url": "Couldn’t reach the URL you entered. Check the address and that your system is running.",
+      "urlStatus": "The URL you entered returned an error. Check your system."
     },
     "raw": "Show details",
     "fix": "Check the AI model"
@@ -1598,11 +1606,11 @@
     "failureReply": {
       "label": "Reply when something fails",
       "placeholder": "For example: Sorry, I can’t answer right now.",
-      "hint": "Sent when the AI fails or its quota runs out. Leave empty to send nothing."
+      "hint": "Sent when the AI fails, runs out of quota, or your own system can’t be reached. Leave empty to send nothing."
     },
     "groupMentionOnly": {
       "label": "Stay quiet in groups",
-      "hint": "Unless mentioned or replied to, it only answers when one of your words comes up."
+      "hint": "Unless mentioned or replied to, it only answers messages containing your keywords."
     },
     "alertEmail": {
       "label": "Email me when replies fail",
@@ -1611,7 +1619,7 @@
     "aiDailyLimit": {
       "label": "AI questions per person per day",
       "placeholder": "No limit",
-      "hint": "Stops one person from running up your model bill. Resets at midnight Beijing time. Leave empty for no limit."
+      "hint": "Stops one person from running up your model bill. Resets daily at {time}. Leave empty for no limit."
     },
     "aiLimitReply": {
       "label": "Reply when the limit is reached",
@@ -1620,13 +1628,12 @@
     },
     "loading": "Loading",
     "group": {
-      "texts": "Set phrases",
-      "textsHint": "What the bot says at these moments.",
+      "texts": "Automatic messages",
+      "textsHint": "Sent as written at these moments.",
       "limits": "AI usage",
       "limitsHint": "Keep spending under control.",
       "alerts": "Alerts"
-    },
-    "mailNotReady": "Outgoing mail is not set up yet, so no email can be sent. Failures still show under My bots."
+    }
   },
   "Knowledge": {
     "hint": "Add product details, prices, FAQs and so on. This bot looks things up here when it answers with AI.",
@@ -1654,7 +1661,7 @@
       "answer": "Add answer"
     },
     "deleteConfirm": "The AI will stop using “{name}”. Delete it?",
-    "heading": "What the AI refers to",
+    "heading": "Reference documents",
     "importFile": "Import file",
     "pageUrl": "Or paste a web address",
     "readPage": "Read",
@@ -1679,7 +1686,7 @@
     "loadFailed": "Couldn’t load stats. Refresh and try again.",
     "received": "Messages received",
     "replied": "Auto replies",
-    "share": "{value}",
+    "share": "{value} of total",
     "ai": "{count} by AI",
     "failed": "Failed",
     "daily": "Messages per day",
@@ -1690,8 +1697,9 @@
     "loading": "Loading",
     "fromPeople": "from {count} people",
     "unanswered": "Not auto-replied",
-    "unansweredHint": "Not set up, or left to you",
-    "failedHint": "See why below"
+    "unansweredHint": "No reply set up, or the bot was stopped",
+    "failedHint": "See why below",
+    "noneFailed": "All good"
   },
   "DeleteAccount": {
     "title": "Delete account",
@@ -1895,7 +1903,7 @@
     "pasteToken": "Paste the token here",
     "paste": "Paste them here",
     "after": {
-      "telegram": "The name comes from Telegram. It can receive messages right away.",
+      "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
       "other": "One more step after this: copy an address back to the platform. The next page walks you through it."
     }
   },
@@ -1932,9 +1940,9 @@
     "text": "Reply",
     "textsRandom": "Sends one of these at random",
     "textN": "Reply {n}",
-    "textPlaceholder": "For example: Hi! We’re here from 9:00 to 18:00.",
+    "textPlaceholder": "For example: Hi! We’ll get back to you soon.",
     "removeText": "Remove reply {n}",
-    "addText": "Add another, sent at random",
+    "addText": "Add another (one is picked at random)",
     "prompt": "Tell the AI how to answer",
     "defaultPrompt": "You are a friendly support assistant. Answer briefly and clearly, and say so when you are not sure.",
     "shared": "This AI is also used elsewhere. Edit it on <link>its page</link>.",
@@ -1955,22 +1963,22 @@
     "private": "Private",
     "group": "Group",
     "close": "Close",
-    "intro": "Pretend you are a customer and ask something",
+    "intro": "Pretend to be a user and say something",
     "introEmpty": "Choose how it answers first, then try it here",
-    "noReplyGroup": "In a group it stays quiet unless mentioned with @ or one of your words comes up",
+    "noReplyGroup": "In a group it stays quiet unless mentioned with @ or a keyword comes up",
     "by": "From “{name}”",
     "savesFirst": "Your changes are saved before sending",
     "sample": {
       "hello": "Hello",
-      "hours": "What are your hours?",
-      "price": "How much is it?"
+      "hours": "How do I contact you?",
+      "price": "What should I know?"
     }
   },
   "ReplyRules": {
     "quoted": "“{word}”",
     "or": " or ",
     "and": ", then ",
-    "whenLabel": "When someone mentions",
+    "whenLabel": "When a message contains",
     "wordsPlaceholder": "For example: address, where",
     "wordsHint": "Separate words with commas; any one counts. Add other ways to say it, such as: address, where, directions.",
     "wordsOptionalHint": "Leave empty for every message there. Separate words with commas; any one of them counts.",
@@ -1984,12 +1992,12 @@
     "then": {
       "text": "Fixed text",
       "ai": "AI answer",
-      "human": "Call me"
+      "human": "Hand over to me"
     },
     "cancel": "Cancel",
     "save": "Save",
     "saveFailed": "Couldn’t save. Try again.",
-    "when": "Mentions {words}",
+    "when": "Contains {words}",
     "whenAny": "Any message",
     "replyAi": "AI answer: {prompt}",
     "replyRandom": "One of {count} at random: {text}",
@@ -2011,9 +2019,19 @@
     },
     "elsewhere": "Also used by other bots",
     "global": "Set by an administrator",
-    "humanName": "Call me",
-    "humanHint": "The bot sends one reply, then stops in that chat and marks it “Wants you”. It starts again when you hand it back, or after 24 hours.",
-    "openCanvas": "Add steps on the canvas"
+    "humanName": "Hand over to me",
+    "openCanvas": "Add steps on the canvas",
+    "sendTo": "Forward the message to",
+    "needTo": "Choose who to forward the message to",
+    "afterCall": "After that, the bot",
+    "call": {
+      "stop": "Stops for me",
+      "stay": "Keeps replying"
+    },
+    "callHint": {
+      "stop": "The chat is marked “Needs you”. The bot resumes when you hand it back, or after a day.",
+      "stay": "You just get notified. The bot keeps answering follow-up questions."
+    }
   },
   "ReplyEditor": {
     "title": "How it usually answers",
@@ -2030,9 +2048,9 @@
     "takenOver": "The flow “{name}” handles every message now.",
     "hint": "Used whenever none of the special cases below apply.",
     "modeHint": {
-      "ai": "Writes an answer from your instructions and material",
+      "ai": "Answers from your instructions and documents",
       "text": "Always sends what you wrote",
-      "none": "Stays quiet except for the special cases"
+      "none": "Only handles the special cases"
     },
     "special": "Special case",
     "usualUnused": "Usual answer (not in use)",
@@ -2044,7 +2062,7 @@
     "loading": "Loading",
     "choose": "Choose a person or group",
     "groupName": "{name} (group)",
-    "manual": "Enter an ID",
+    "manual": "Not listed? Enter an ID",
     "manualHint": "The user or group ID on the platform. You rarely need this.",
     "emptyHint": "Nobody has messaged this bot yet. Send it a message from your account, or add it to a group and say something, then refresh.",
     "type": "Type",
@@ -2052,14 +2070,14 @@
     "group": "Group",
     "id": "ID",
     "refresh": "Refresh",
-    "optionalLabel": "Also send their message to",
     "none": "Nobody, I’ll check Chats",
-    "missing": "Don’t see yourself? Send the bot a message from your account and you’ll appear here."
+    "missing": "Not listed? Message the bot from your account first. For a group, mention the bot there."
   },
   "Canvas": {
     "tag": {
       "name": "name",
-      "message": "message"
+      "message": "message",
+      "colon": ": "
     },
     "wherePrefix": {
       "private": "In private chats, ",
@@ -2067,7 +2085,7 @@
     },
     "startWords": "They mention {words}",
     "startAny": "Whatever they say",
-    "startJoin": "Runs once for each new member",
+    "startJoin": "Starts for each new member",
     "startHourly": "Minute {minute} of every hour",
     "event": {
       "message": "When a message arrives",
@@ -2098,15 +2116,15 @@
       },
       "fetch": {
         "label": "Ask my system",
-        "hint": "Send it to your URL and reply with what comes back"
+        "hint": "Send their message to your URL and reply with what it returns"
       },
       "wait": {
         "label": "Wait a moment",
         "hint": "Pause a few seconds before the next step"
       },
       "human": {
-        "label": "Call me",
-        "hint": "The bot stops and the chat is marked “Wants you”"
+        "label": "Hand over to me",
+        "hint": "The bot stops and the chat is marked “Needs you”"
       }
     },
     "group": {
@@ -2227,7 +2245,7 @@
     "blank": "Start from scratch",
     "templates": {
       "service": {
-        "name": "Call me when they want a person",
+        "name": "Hand over to me",
         "first": "I want a person",
         "example": "OK, I’ve called someone. They’ll be right here.",
         "words": "person|human|refund|complaint",
@@ -2282,26 +2300,36 @@
     },
     "needsAi": "Needs an AI model",
     "savedOnPaused": "Saved. The bot is paused, so this runs after you resume it",
-    "left": "{count} to finish",
+    "left": "{count, plural, one {# step} other {# steps}} left to finish",
     "afterSaving": "Changes apply after you save",
     "pickPlace": "Select the step to add after, or use a plus on the canvas",
     "unlink": "Remove this line",
     "waited": "Waits {seconds} s here",
     "change": "Change",
     "swap": "Swap the two sides",
-    "humanText": "The bot stops in this chat and marks it “Wants you”. It starts again when you hand it back, or after 24 hours.",
-    "asked": "The chat is marked “Wants you” and the bot stops",
+    "humanText": "The bot stops in this chat and marks it “Needs you”. It resumes when you hand it back, or after a day.",
+    "asked": "The chat is marked “Needs you” and the bot stops",
     "passed": "No next step here, so the bot answers as usual",
     "humanTo": "The bot stops and sends the message to “{name}”",
     "humanHere": "The bot stops and flags it in Chats",
-    "asUsual": "Answers as usual"
+    "asUsual": "No next step: usual answer",
+    "notLinked": "Not connected, so it won’t run",
+    "noLinkLoop": "That would make a loop. Remove the line going the other way first.",
+    "noLinkStart": "Nothing can come before the start",
+    "moveBack": "Move back",
+    "moveOn": "Move on",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "comma": ", "
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
     "named": "Auto reply for {name}",
     "failed": "Could not change this. Try again.",
     "paused": "Paused. Messages still come in for you to answer",
-    "resumed": "Auto reply is back on"
+    "resumed": "Auto reply is back on",
+    "stillWaiting": "{count, plural, one {# person} other {# people}} wrote while it was paused. The bot won’t answer those.",
+    "see": "View"
   },
   "BotCard": {
     "state": {
@@ -2328,11 +2356,13 @@
     "failed": "{count} failed",
     "waiting": "{count} waiting for you",
     "day": "Last 24 hours",
-    "replyTo": "To {name}: {text}"
+    "replyTo": "To {name}: {text}",
+    "wantsYou": "{name} is asking for you",
+    "needsReply": "{name} is waiting for a reply"
   },
   "SpecialCases": {
     "title": "Special cases",
-    "hint": "When certain words come up, someone joins, a time comes, or it takes several steps.",
+    "hint": "For certain keywords, new group members, or anything that takes several steps.",
     "add": "Add",
     "edit": "Edit",
     "editNamed": "Edit {name}",
@@ -2341,8 +2371,8 @@
     "toggle": "Turn on {name}",
     "unfinished": "{count} left to fill in before it can be turned on",
     "starts": "{when}: {detail}",
-    "simple": "When certain words come up, send a reply",
-    "simpleHint": "The most common one. Enter a few words and the reply.",
+    "simple": "Reply to certain keywords",
+    "simpleHint": "The most common one. Enter keywords and a reply.",
     "group": {
       "answer": "Answer customers",
       "manage": "Groups and reminders"
@@ -2350,16 +2380,21 @@
     "blank": "None of these, build my own",
     "dialog": {
       "pick": "What should it do?",
-      "add": "When certain words come up",
+      "add": "Reply to certain keywords",
       "edit": "Edit",
       "delete": "Delete",
-      "editHuman": "Call me when they want a person",
-      "addHuman": "Call me when they want a person"
+      "editHuman": "Hand over to me",
+      "addHuman": "Hand over to me"
     },
     "deleteConfirm": "“{name}” cannot be restored after deletion. Delete it?",
-    "next": "; then ",
-    "human": "Replies “{text}”, then calls you",
-    "humanSends": "Replies “{text}”, then calls you and messages “{name}”"
+    "next": ", then ",
+    "human": "Replies “{text}”, then stops and waits for you",
+    "humanSends": "Replies “{text}”, then stops, waits for you and notifies {name}",
+    "examples": "These are examples and aren’t active yet. Pick one to adapt it.",
+    "humanStays": "Replies “{text}” and forwards the message to {name}",
+    "schedules": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
+    "fork": "splits on whether they mention {words}",
+    "more": " ({count} steps in total)"
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",
@@ -2377,14 +2412,13 @@
     "emptyTitle": "No chats yet",
     "empty": "When someone messages the bot, the chat appears here and you can take over at any time.",
     "pauseFailed": "That did not work. Try again",
-    "autoOn": "The bot is replying",
+    "autoOn": "Auto reply is on",
     "autoOff": "You’re replying, the bot is stopped",
-    "autoOffUntil": "You’re replying. The bot starts again at <time></time>",
+    "autoOffUntil": "You’re replying. The bot is stopped until {time}",
     "botPaused": "Auto reply is paused for this bot",
-    "keep": "Keep it stopped",
-    "resume": "Hand back to the bot",
+    "resume": "Hand back",
     "takeOver": "I’ll reply",
-    "pauseHint": "After you reply, the bot stays quiet in this chat for 1 hour so you do not answer at the same time.",
+    "pauseHint": "After you reply, the bot stays quiet here for 1 hour so you don’t both answer.",
     "byOwner": "Me",
     "byBot": "Bot",
     "search": "Search names or messages",
@@ -2394,14 +2428,14 @@
     "noMatch": "Nothing found",
     "nobodyWaiting": "Nobody is waiting",
     "waitingFor": {
-      "human": "Wants you",
-      "unsure": "Not sure",
+      "human": "Needs you",
+      "unsure": "Unsure",
       "failed": "Failed",
       "missed": "No answer",
       "new": "No answer"
     },
     "waitingWhy": {
-      "human": "They want a person. The bot has stopped and is waiting for you.",
+      "human": "They want a person. Hand back to the bot when you’re done.",
       "unsure": "The bot couldn’t answer one of their questions.",
       "failed": "The bot failed to reply, so they got no answer.",
       "missed": "They wrote while the bot was stopped. Nobody has answered.",

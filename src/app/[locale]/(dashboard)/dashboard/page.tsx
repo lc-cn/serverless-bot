@@ -92,8 +92,8 @@ export default async function DashboardPage() {
                   className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <span className="w-28 shrink-0 truncate font-medium sm:w-40">{thread.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{thread.last.from === 'them' ? thread.last.text : t(thread.last.from === 'bot' ? 'byBot' : 'byOwner', { text: thread.last.text })}</span>
-                  <Badge variant="warning" className="shrink-0">{t(`reason.${thread.waiting ?? 'new'}`)}</Badge>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{thread.asked ?? thread.last.text}</span>
+                  <Badge variant={thread.waiting === 'failed' ? 'destructive' : 'warning'} className="shrink-0">{t(`reason.${thread.waiting ?? 'new'}`)}</Badge>
                   {items.length > 1 ? <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">{bot.name}</span> : null}
                   <ShortTime value={thread.last.at} className="shrink-0 text-xs tabular-nums text-muted-foreground" />
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

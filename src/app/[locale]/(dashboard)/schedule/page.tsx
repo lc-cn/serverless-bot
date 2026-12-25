@@ -1,28 +1,32 @@
 import { getTranslations } from 'next-intl/server';
 import { ChevronRight, Plus } from 'lucide-react';
-import { ScheduleList } from '@/components/schedule/schedule-list';
+import { ScheduleList, type ScheduleRow } from '@/components/schedule/schedule-list';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
 import { readMessageJob } from '@/lib/bots/scheduled-message';
+import { startOf, stepsOf } from '@/lib/canvas/graph';
+import { listOwnerCanvases } from '@/lib/canvas/store';
 import { storage } from '@/lib/persistence';
 import { nextRunAt } from '@/lib/runtime/cron-due';
+import { toCron } from '@/lib/shared/schedule-time';
 import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
 export default async function SchedulePage() {
   const { user } = await requireAuth();
   const t = await getTranslations('Dashboard.schedule');
-  const [tasks, jobs, bots] = await Promise.all([
+  const [tasks, jobs, bots, canvases] = await Promise.all([
     storage.listScheduledTasksForUser(user.id),
     storage.listJobsForUser(user.id),
     storage.getBots(user.id),
+    listOwnerCanvases(user.id),
   ]);
   const jobOf = new Map(jobs.map((j) => [j.id, j]));
   const botOf = new Map(bots.map((b) => [b.id, b]));
   const now = new Date().getTime();
-  const rows = tasks.map((task) => ({
+  const rows: ScheduleRow[] = tasks.map((task) => ({
     ...task,
     message: readMessageJob(jobOf.get(task.jobId)),
     jobName: jobOf.get(task.jobId)?.name ?? task.name,
@@ -30,6 +34,27 @@ export default async function SchedulePage() {
     platform: botOf.get(task.botId)?.platform ?? '',
     nextRunAt: nextRunAt(task.cronExpr, task.timezone, now),
   }));
+  // 在画布里搭的、到点开始的流程也列在这里
+  for (const { id, botId, name, enabled, event, graph } of canvases) {
+    if (event !== 'time') continue;
+    const { at, timezone, to } = startOf(graph).data;
+    const steps = stepsOf(graph);
+    const only = steps.length === 1 && steps[0].kind === 'reply' ? steps[0].texts[0] : null;
+    const cronExpr = toCron(at);
+    rows.push({
+      id,
+      botId,
+      enabled,
+      cronExpr,
+      timezone,
+      canvas: true,
+      message: { ...to, text: only || t('runsJob', { name }) },
+      jobName: name,
+      botName: botOf.get(botId)?.name ?? botId,
+      platform: botOf.get(botId)?.platform ?? '',
+      nextRunAt: nextRunAt(cronExpr, timezone, now),
+    });
+  }
   const newTask = (
     <Button asChild>
       <Link href="/schedule/new">
@@ -62,7 +87,7 @@ export default async function SchedulePage() {
             <p className="text-sm text-muted-foreground">{t('emptyHint')}</p>
           </div>
           <ul className="grid gap-3 md:grid-cols-3">
-            {SCHEDULE_EXAMPLES.map(({ key }) => (
+            {SCHEDULE_EXAMPLES.slice(0, 3).map(({ key }) => (
               <li key={key}>
                 <Link
                   href={`/schedule/new?example=${key}`}
