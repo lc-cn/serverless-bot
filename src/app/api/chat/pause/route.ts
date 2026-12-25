@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { markHandled } from '@/lib/chat/waiting';
 import { PAUSE_FOREVER, pauseChat, resumeChat } from '@/lib/bots/bot-settings';
 
 const Body = z.object({
@@ -19,6 +20,10 @@ export async function PUT(request: NextRequest) {
   if (error) return error;
   const peer = { peerType, peerId };
   if (paused) await pauseChat(bot!.id, peer, PAUSE_FOREVER);
-  else await resumeChat(bot!.id, peer);
+  else {
+    await resumeChat(bot!.id, peer);
+    // 交还说明已经看过了
+    await markHandled(bot!.id, peer).catch((e) => console.warn('[Chat] mark handled failed', e));
+  }
   return NextResponse.json({ pausedUntil: paused ? PAUSE_FOREVER : null });
 }

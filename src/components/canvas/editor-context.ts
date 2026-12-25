@@ -23,10 +23,16 @@ export type EditorState = {
   menu: string | null;
   setMenu: (menu: string | null) => void;
   phone: boolean;
+  /** 手机上从上到下的列表 */
+  asList: boolean;
   locked: boolean;
   select: (id: string | null) => void;
   insert: (from: string, out: Out, kind: StepKind) => void;
   remove: (ids: string[]) => void;
+  /** 选中一条线，可以断开它 */
+  pickLink: (from: string, out: Out) => void;
+  /** 对调“说到了”和“没说到”两边 */
+  swap: (id: string) => void;
   unlink: (from: string, out: Out) => void;
   convert: (id: string, kind: StepKind) => void;
   edit: (id: string, patch: Partial<NodeData>) => void;

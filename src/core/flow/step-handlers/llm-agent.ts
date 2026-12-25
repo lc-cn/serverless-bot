@@ -3,6 +3,7 @@ import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
 import { allowChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
+import { markWaiting } from '@/lib/chat/waiting';
 import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -84,6 +85,10 @@ function contextWithAgentPromptSys(context: JobContext): JobContext {
     },
   };
 }
+
+/** 去掉标题的 # 和加粗的 **；有代码时不动 */
+export const withoutMarks = (text: string) =>
+  text.includes('```') ? text : text.replace(/^#{1,6}[ \t]+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1');
 
 export async function executeLlmAgent(
   action: FlowAction,
@@ -465,12 +470,17 @@ export async function executeLlmAgent(
       await recordUnanswered(context.bot.id, taken.question || askedText).catch((e) =>
         console.warn('[llm_agent] record unanswered failed', e),
       );
+      const peer = resolveChatMemoryPeer(context.event);
+      if (peer?.peerType === 'contact') await markWaiting(peer.botId, peer, 'unsure');
     }
   }
 
   if (!lastContent.trim() && !usedTools) {
     throw new Error('大模型没有返回任何内容，请检查模型名称和接口设置');
   }
+
+  // 这些平台不认识 Markdown，标题和加粗的符号会原样显示出来
+  if (['telegram', 'qq', 'wechat_mp', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
 
   const varName = (config.saveAs && String(config.saveAs).trim()) || 'llmReply';
   context.variables[varName] = lastContent;

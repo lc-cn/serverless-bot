@@ -9,7 +9,7 @@ import { AutoReplySwitch } from './auto-reply-switch';
 import { BotAvatar } from './bot-avatar';
 import { usePlatformText } from './platform-text';
 
-export const STATE_TONE = { on: 'ok', off: 'neutral', address: 'warn', silent: 'warn' } as const;
+export const STATE_TONE = { on: 'ok', off: 'neutral', address: 'warn', silent: 'warn', stopped: 'warn' } as const;
 
 /** 我的机器人里的一张卡片：在不在回、最近说了什么、今天的数字 */
 export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListItem; platformName: string; canEdit: boolean }) {
@@ -18,7 +18,7 @@ export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListI
   const home = `/adapter/${bot.platform}/${bot.id}`;
   const { latest, day } = bot;
   // 还不能用的时候，只告诉他下一步做什么
-  const todo = bot.state === 'address' || bot.state === 'silent' ? bot.state : null;
+  const todo = bot.state === 'on' || bot.state === 'off' ? null : bot.state;
 
   return (
     <article data-state={bot.state} className="console-bot-card">
@@ -43,7 +43,7 @@ export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListI
               className="relative z-[1] flex min-w-0 items-center gap-2 rounded-md pt-2 text-sm text-muted-foreground hover:text-foreground"
             >
               <MessageSquareText className="size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{t('said', { name: latest.name, text: latest.last.text })}</span>
+              <span className="min-w-0 flex-1 truncate">{t(latest.last.from === 'them' || latest.type === 'group' ? 'said' : 'replyTo', { name: latest.name, text: latest.last.text })}</span>
               <ShortTime value={latest.last.at} className="shrink-0 text-xs tabular-nums" />
             </Link>
           ) : (

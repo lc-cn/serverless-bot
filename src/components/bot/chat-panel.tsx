@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
-import { ArrowLeft, Hand, Loader2, MessagesSquare, Search, SendHorizontal, Sparkles, Users } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { ArrowLeft, Check, Hand, Loader2, Search, SendHorizontal, Sparkles, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { LocalTime } from '@/components/ui/local-time';
 import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Segmented } from '@/components/ui/segmented';
 import { ShortTime } from '@/components/ui/short-time';
@@ -23,9 +22,21 @@ const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name'>;
-type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number };
+type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
+
+/** “今天”“昨天”，更早写日期 */
+function useDay() {
+  const locale = useLocale();
+  const startOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+  return (at: number) => {
+    const days = Math.round((startOf(at) - startOf(Date.now())) / 86_400_000);
+    return days >= -1
+      ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
+      : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' }).format(at);
+  };
+}
 
 function PeerAvatar({ peer }: { peer: Peer }) {
   return (
@@ -39,6 +50,7 @@ function Conversation({
   platform,
   botId,
   peer,
+  waiting,
   botPaused,
   canSend,
   onBack,
@@ -47,6 +59,7 @@ function Conversation({
   platform: string;
   botId: string;
   peer: Peer;
+  waiting: ChatThread['waiting'];
   /** 整个机器人都暂停了自动回复 */
   botPaused: boolean;
   canSend: boolean;
@@ -55,6 +68,8 @@ function Conversation({
   onChanged: () => void;
 }) {
   const t = useTranslations('ChatPanel');
+  const locale = useLocale();
+  const day = useDay();
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const [pausing, setPausing] = useState(false);
@@ -98,6 +113,13 @@ function Conversation({
       setPausedUntil(data.pausedUntil);
       onChanged();
     }
+    setPausing(false);
+  };
+
+  const markHandled = async () => {
+    setPausing(true);
+    const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type };
+    if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) onChanged();
     setPausing(false);
   };
 
@@ -156,14 +178,29 @@ function Conversation({
           ) : null}
         </div>
       </div>
-      <div ref={list} className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-muted p-4">
+      {waiting && canSend ? (
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning">
+          <span>{t(`waitingWhy.${waiting}`)}</span>
+          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
+            <Check aria-hidden />
+            {t('handled')}
+          </Button>
+        </div>
+      ) : null}
+      <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted p-4">
         {messages === null && !error ? <LoadingBlock label={t('loading')} lines={4} /> : null}
         {messages?.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p> : null}
-        {messages?.map((m) => {
+        {messages?.map((m, i) => {
+          const before = messages[i - 1];
+          const newDay = !before || day(before.timestamp) !== day(m.timestamp);
+          const speaker = m.from && (newDay || before.from !== m.from || before.role === 'bot') ? m.from : null;
           const theirs = m.role !== 'bot';
           const owner = !theirs && m.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE);
           return (
-            <div key={m.id} className={cn('flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]', !theirs && 'ml-auto items-end')}>
+            <Fragment key={m.id}>
+            {newDay ? <p className="py-1 text-center text-xs text-muted-foreground">{day(m.timestamp)}</p> : null}
+            <div className={cn('flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]', !theirs && 'ml-auto items-end')}>
+              {speaker ? <p className="text-xs font-medium text-muted-foreground">{speaker}</p> : null}
               <p
                 className={cn(
                   'w-fit whitespace-pre-wrap break-words rounded-xl border px-3 py-2 text-sm',
@@ -174,9 +211,10 @@ function Conversation({
               </p>
               <p className="text-[11px] tabular-nums text-muted-foreground">
                 {theirs ? null : `${t(owner ? 'byOwner' : 'byBot')} · `}
-                <LocalTime value={m.timestamp} />
+                {new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false }).format(m.timestamp)}
               </p>
             </div>
+            </Fragment>
           );
         })}
       </div>
@@ -187,8 +225,8 @@ function Conversation({
             <form onSubmit={send} className="flex gap-2">
               <Input
                 value={text}
-                aria-label={t('inputPlaceholder')}
-                placeholder={t('inputPlaceholder')}
+                aria-label={t('inputPlaceholder', { name: peer.name })}
+                placeholder={t('inputPlaceholder', { name: peer.name })}
                 onChange={(e) => setText(e.target.value)}
               />
               <Button type="submit" disabled={sending || !text.trim()}>
@@ -225,6 +263,8 @@ export function ChatPanel({
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  /** 电脑上没有选会话时打开最近的一个，之后来了新消息也不换走 */
+  const [first, setFirst] = useState<string | null>(null);
   const [show, setShow] = useState<'all' | 'waiting'>('all');
 
   const load = useCallback(
@@ -232,6 +272,7 @@ export function ChatPanel({
       try {
         const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
         setThreads(data.threads);
+        setFirst((now) => now ?? (data.threads[0] ? keyOf(data.threads[0]) : null));
         setError('');
       } catch (e) {
         if (!quiet) setError(reason(e, t('loadFailed')));
@@ -247,17 +288,18 @@ export function ChatPanel({
   const waiting = threads?.filter((x) => x.waiting).length ?? 0;
   const words = search.trim().toLowerCase();
   const list = threads?.filter(
-    (x) => (show === 'all' || x.waiting || keyOf(x) === selected) && (!words || `${x.name}\n${x.last.text}`.toLowerCase().includes(words)),
+    (x) => (show === 'all' || x.waiting || keyOf(x) === opened) && (!words || `${x.name}\n${x.last.text}`.toLowerCase().includes(words)),
   );
   // 从记录点进来的会话可能已经不在列表里，用编号当名字
+  const opened = selected ?? first;
+  const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
-    if (!selected) return null;
-    const found = threads?.find((x) => keyOf(x) === selected);
-    if (found) return found;
-    const at = selected.indexOf(':');
-    const type = selected.slice(0, at);
-    return type === 'group' || type === 'contact' ? { type, id: selected.slice(at + 1), name: selected.slice(at + 1) } : null;
-  }, [selected, threads]);
+    if (!opened) return null;
+    if (thread) return thread;
+    const at = opened.indexOf(':');
+    const type = opened.slice(0, at);
+    return type === 'group' || type === 'contact' ? { type, id: opened.slice(at + 1), name: opened.slice(at + 1) } : null;
+  }, [opened, thread]);
 
   if (error && !threads) return <ErrorAlert error={error} onRetry={() => void load()} />;
   if (threads?.length === 0 && !peer) {
@@ -269,8 +311,8 @@ export function ChatPanel({
   }
 
   return (
-    <Card className="grid h-[max(28rem,calc(100dvh-14.5rem))] gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
-      <div className={cn('flex min-h-0 flex-col border-border lg:flex lg:border-r', peer && 'max-lg:hidden')}>
+    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] lg:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')}>
+      <div className={cn('flex min-h-0 flex-col border-border lg:flex lg:border-r', selected && 'max-lg:hidden')}>
         <div className="space-y-2 border-b border-border p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -292,7 +334,7 @@ export function ChatPanel({
           <ul className="space-y-0.5">
             {list?.map((x) => {
               const key = keyOf(x);
-              const active = key === selected;
+              const active = key === opened;
               return (
                 <li key={key}>
                   <button
@@ -300,7 +342,8 @@ export function ChatPanel({
                     aria-current={active || undefined}
                     className={cn(
                       'flex w-full items-center gap-3 rounded-xl border border-transparent px-2.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring',
-                      active ? 'border-primary-line bg-primary-soft' : 'hover:bg-muted',
+                      selected && active ? 'border-primary-line bg-primary-soft' : 'hover:bg-muted',
+                      !selected && active && 'lg:border-primary-line lg:bg-primary-soft',
                     )}
                     onClick={() => onSelect(key)}
                   >
@@ -316,7 +359,7 @@ export function ChatPanel({
                           {x.last.text}
                         </span>
                         {x.waiting ? (
-                          <span className="shrink-0 rounded-full bg-warning-soft px-2 text-[11px] font-medium leading-5 text-warning">{t('waiting')}</span>
+                          <span className="shrink-0 rounded-full bg-warning-soft px-2 text-[11px] font-medium leading-5 text-warning">{t(`waitingFor.${x.waiting}`)}</span>
                         ) : x.pausedUntil ? (
                           <Hand className="size-3.5 shrink-0 text-warning" aria-label={t('autoOff')} />
                         ) : null}
@@ -329,23 +372,20 @@ export function ChatPanel({
           </ul>
         </div>
       </div>
-      <div className={cn('min-h-0 min-w-0', !peer && 'max-lg:hidden')}>
+      <div className={cn('min-h-0 min-w-0', !selected && 'max-lg:hidden')}>
         {peer ? (
           <Conversation
             key={keyOf(peer)}
             platform={platform}
             botId={botId}
             peer={peer}
+            waiting={thread?.waiting ?? null}
             botPaused={botPaused}
             canSend={canSend}
             onBack={() => onSelect(null)}
             onChanged={() => void load(true)}
           />
-        ) : (
-          <div className="flex h-full items-center justify-center bg-muted p-6">
-            <EmptyState icon={MessagesSquare} title={t('selectPeer')} />
-          </div>
-        )}
+        ) : null}
       </div>
     </Card>
   );

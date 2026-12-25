@@ -18,7 +18,7 @@ export default async function EditSchedulePage({ params }: { params: Promise<{ i
   // 停用的机器人不能选，除非这条本来就用它
   const usable = bots.filter((b) => b.enabled || b.id === task.botId);
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title={t('editTask')} />
       <ScheduleForm
         task={{ ...task, message: readMessageJob(job) }}

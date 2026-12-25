@@ -156,7 +156,7 @@ export function BotSettingsForm({
   );
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-6">
       {canEdit && !bot.ownerId ? (
         <Group icon={UserCheck} title={a('unownedTitle')} hint={a('unownedHint')}>
           <Button type="button" variant="outline" className="w-fit" onClick={() => void claim()} disabled={busy}>
@@ -164,8 +164,8 @@ export function BotSettingsForm({
           </Button>
         </Group>
       ) : null}
-      <fieldset disabled={!canEdit || busy} className="grid items-start gap-4 xl:grid-cols-2">
-        <div className="space-y-4">
+      <fieldset disabled={!canEdit || busy} className="space-y-6">
+        <div className="space-y-6">
           <Group icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
             {canGreet(bot.platform) ? area('welcome', 2000) : null}
             {area('failureReply', 500)}
@@ -191,7 +191,7 @@ export function BotSettingsForm({
             {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
           </Group>
         </div>
-        <div className="space-y-4">
+        <div className="space-y-6">
           {canEdit ? (
             <Group icon={KeyRound} title={a('configTitle')}>
               {bot.configUnreadable ? (

@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FormField } from '@/core/adapter';
 import type { BotListItem } from '@/lib/bots/bot-list';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
+import { cn } from '@/lib/shared/utils';
 import { AutoReplySwitch } from './auto-reply-switch';
 import { BotAvatar } from './bot-avatar';
 import { STATE_TONE } from './bot-card';
@@ -83,12 +84,15 @@ export function BotHomeClient({
   const keep = (key: BotTab) =>
     opened.includes(key) ? { forceMount: true as const, className: 'mt-4 data-[state=inactive]:hidden' } : { className: 'mt-4' };
   const { state, failure } = item;
+  const chatWith = tab === 'chat' ? search.get('with') : null;
+  /** 手机上打开一个会话时，上面的内容先收起来 */
+  const aside = chatWith ? 'max-lg:hidden' : undefined;
   const username = telegram.connection?.username;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageCrumb label={bot.name} />
-      <header className="flex items-center gap-x-3 sm:gap-x-4">
+      <header className={cn('flex items-center gap-x-3 sm:gap-x-4', aside)}>
         <BotAvatar name={bot.name} platform={bot.platform} className="!size-12 [--badge:1.125rem]" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -113,23 +117,25 @@ export function BotHomeClient({
         {canEdit && state !== 'address' ? <AutoReplySwitch bot={bot} on={state !== 'off'} label /> : null}
       </header>
 
-      {state === 'address' ? (
-        <AddressNotice platform={bot.platform} platformName={platformName} botId={bot.id} token={token} />
-      ) : (
-        <TelegramNotice {...telegram} canEdit={canEdit} />
-      )}
+      <div className={cn('empty:hidden', aside)}>
+        {state === 'address' ? (
+          <AddressNotice platform={bot.platform} platformName={platformName} botId={bot.id} token={token} />
+        ) : (
+          <TelegramNotice {...telegram} canEdit={canEdit} />
+        )}
+      </div>
       {failure ? (
-        <Card className="flex flex-row items-start gap-4 p-4" role="status">
+        <Card className={cn('flex flex-row items-start gap-4 p-4', aside)} role="status">
           <TriangleAlert className="size-5 shrink-0 text-destructive" aria-hidden />
           <div className="min-w-0 flex-1 space-y-1">
             <h2 className="text-sm font-semibold">{t('failing')}</h2>
-            <FailureText error={failure.error} />
+            <FailureText error={failure.error} href={`/adapter/${bot.platform}/${bot.id}`} />
           </div>
         </Card>
       ) : null}
 
       <Tabs value={tab} onValueChange={(next) => go(next as BotTab)}>
-        <TabsList className="max-w-full overflow-x-auto">
+        <TabsList className={cn('max-w-full overflow-x-auto', aside)}>
           {TABS.map(({ key, icon: Icon }) => (
             <TabsTrigger key={key} value={key} className="gap-1.5">
               <Icon className="size-4 max-sm:hidden" aria-hidden />
@@ -153,7 +159,7 @@ export function BotHomeClient({
               botId={bot.id}
               botPaused={state === 'off'}
               canSend={canEdit}
-              selected={tab === 'chat' ? search.get('with') : null}
+              selected={chatWith}
               onSelect={openChat}
             />
           ) : null}
@@ -167,7 +173,7 @@ export function BotHomeClient({
           />
         </TabsContent>
         <TabsContent value="settings" {...keep('settings')}>
-          <div className="space-y-4">
+          <div className="max-w-3xl space-y-6">
             <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady}>
               {isTelegram || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>

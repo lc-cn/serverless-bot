@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
 import { PlanCard } from '@/components/billing/plan-card';
+import { ChangePassword, DeveloperMode } from '@/components/auth/account-extras';
 import { DeleteAccount } from '@/components/auth/delete-account';
 import { PageHeader } from '@/components/ui/page';
 import { ProfileClient } from '@/components/auth/profile-client';
@@ -49,7 +50,7 @@ export default async function ProfilePage() {
   }));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title={t('title')} description={t('description')} />
 
       <ProfileClient user={userData} passkeys={passkeys} />
@@ -57,6 +58,8 @@ export default async function ProfilePage() {
       <Suspense>
         <PlanCard userId={userId} linked={linked.includes('profilehub')} />
       </Suspense>
+      {hasPassword ? <ChangePassword /> : null}
+      <DeveloperMode />
       <DeleteAccount name={user.name} hasPassword={hasPassword} />
     </div>
   );

@@ -15,7 +15,7 @@ vi.mock('@/i18n/server-redirect', () => ({
     throw new Error(`REDIRECT ${href}`);
   },
 }));
-vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key, getLocale: async () => 'zh-CN' }));
+vi.mock('next-intl/server', () => ({ getFormatter: async () => ({ number: String }), getTranslations: async () => (key: string) => key, getLocale: async () => 'zh-CN' }));
 vi.mock('@/lib/persistence', () => {
   const api = {
     getBot: async (id: string) => BOTS.find((b) => b.id === id) ?? null,

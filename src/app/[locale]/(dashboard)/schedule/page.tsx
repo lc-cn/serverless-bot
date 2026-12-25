@@ -39,7 +39,7 @@ export default async function SchedulePage() {
     </Button>
   );
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader title={t('title')} description={t('description')} actions={bots.length > 0 ? newTask : undefined} />
       {rows.length > 0 ? (
         <ScheduleList tasks={rows} />

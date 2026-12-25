@@ -1,3 +1,4 @@
+import { executeAskHuman } from './step-handlers/ask-human';
 import type { FlowAction, Step } from '@/types';
 import type { JobContext, StepResult } from './types';
 import { runToolImplementationSteps as runToolStepsImpl } from './step-tool-implementation';
@@ -56,6 +57,9 @@ export class StepExecutor {
           break;
         case 'send_message':
           data = await executeSendMessage(action, context);
+          break;
+        case 'ask_human':
+          data = await executeAskHuman(action, context);
           break;
         case 'hardcode':
           data = await executeHardcode(action, context);

@@ -75,7 +75,7 @@
       radial-gradient(circle at 50% 85%, hsl(var(--console-chart-2) / 0.34) 0%, transparent 60%);
   }
 
-  .console-bot-card-avatar-wrap[data-state="silent"]::before {
+  .console-bot-card-avatar-wrap:is([data-state="silent"], [data-state="stopped"])::before {
     opacity: 0.8;
     background: radial-gradient(circle, hsl(var(--console-progress) / 0.42) 0%, transparent 70%);
   }

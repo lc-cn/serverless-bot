@@ -49,6 +49,22 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+it('改密码要先输对现在的密码，没有密码的账号不能在这里设置', async () => {
+  const { PUT } = await import('@/app/api/account/password/route');
+  const { verifyPassword } = await import('@/lib/auth/password-hash');
+  const change = async (id: string, current: string, next: string) => {
+    state.user = { id };
+    return (await PUT(new NextRequest('http://test.local/api', { method: 'PUT', body: JSON.stringify({ current, next }) }))).status;
+  };
+  expect(await change('alice', 'wrong', 'password2')).toBe(400);
+  expect(await change('alice', 'password1', 'short')).toBe(400);
+  expect(await change('oauth', 'x', 'password2')).toBe(400);
+  expect(await change('nobody', 'password1', 'password2')).toBe(401);
+  expect(await change('alice', 'password1', 'password2')).toBe(200);
+  expect(await verifyPassword('password2', (await data.getPasswordHash('alice'))!)).toBe(true);
+  expect(await change('alice', 'password2', 'password1')).toBe(200);
+});
+
 it('密码或名称不对时不删，唯一的超级管理员不能注销', async () => {
   expect(await remove('alice', 'wrong')).toBe(400);
   expect(await remove('alice', '名字-alice')).toBe(400);

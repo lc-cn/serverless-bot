@@ -16,6 +16,7 @@ import { sendJson } from '@/lib/http/send-json';
 import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
 import { RecipientPicker, type Recipient } from './recipient-picker';
 import { TimeFields } from './time-fields';
+import { localTimeZone } from '@/lib/shared/time-zone';
 import { TimeZoneSelect } from './time-zone';
 
 export type ScheduleBot = { id: string; name: string; platform: string };
@@ -52,7 +53,7 @@ export function ScheduleForm({
 
   useEffect(() => {
     // 新建时用浏览器所在的时区
-    setTimezone((zone) => zone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    setTimezone((zone) => zone || localTimeZone());
   }, []);
 
   const submit = async (e: FormEvent) => {
@@ -126,8 +127,9 @@ export function ScheduleForm({
 
         <fieldset className="space-y-2">
           <Label htmlFor="task-repeat">{t('when')}</Label>
-          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }} />
-          <TimeZoneSelect value={timezone} onChange={setTimezone} />
+          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }}>
+            <TimeZoneSelect value={timezone} onChange={setTimezone} />
+          </TimeFields>
         </fieldset>
 
         <div className="flex justify-end gap-2">

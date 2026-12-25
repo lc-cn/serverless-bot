@@ -10,7 +10,7 @@ import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { SaveBar } from '@/components/ui/save-bar';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { startOf } from '@/lib/canvas/graph';
+import { takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
@@ -156,10 +156,8 @@ export function ReplyEditor({
   // 停用的“回复所有消息”是切换方式时留下的，不当成规则列出来
   const rules = replies.filter((r) => !isMain(r));
   // 不挑内容的流程会先处理所有消息，平时的回答就轮不到了
-  const taking = flows.find((flow) => {
-    const { event, words, where } = startOf(flow.graph).data;
-    return flow.enabled && event === 'message' && words.length === 0 && where === 'all';
-  });
+  const taking = flows.find((flow) => flow.enabled && takesAll(flow.graph));
+  const nothing = !rules.some((r) => r.enabled) && !flows.some((flow) => flow.enabled);
   /** 试一试里说明是哪一条在回答 */
   const nameOf = (id: string) =>
     flows.find((f) => f.id === id)?.name ??
@@ -203,6 +201,7 @@ export function ReplyEditor({
           disabled={!canEdit}
         />
       )}
+      {mode === 'none' && nothing ? <p className="rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning">{t('nothing')}</p> : null}
       {mode === 'ai' ? (
         <div className="border-t border-border pt-5">
           <Knowledge botId={bot.id} canEdit={canEdit} />

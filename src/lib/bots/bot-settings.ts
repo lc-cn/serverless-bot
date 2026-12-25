@@ -62,6 +62,8 @@ export type ChatPeer = { peerType: PeerType; peerId: string };
 export const PAUSE_FOREVER = 253402300799000;
 /** 在控制台手动回复后，自动回复暂停多久 */
 export const PAUSE_AFTER_MANUAL_REPLY_MS = 60 * 60 * 1000;
+/** 对方要找真人时，自动回复最多等这么久；主人一直没来，机器人再接着回 */
+export const PAUSE_FOR_HUMAN_MS = 24 * 60 * 60 * 1000;
 
 /** 自动回复恢复的时间（毫秒）；没有暂停时返回 null */
 export async function getChatPausedUntil(botId: string, peer: ChatPeer): Promise<number | null> {

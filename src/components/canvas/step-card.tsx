@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useRef } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import {
@@ -15,7 +15,7 @@ import {
   type EdgeProps,
   type NodeProps,
 } from '@xyflow/react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Replace, Trash2, X } from 'lucide-react';
 import { eventsFor, nextOf, outsOf, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH } from '@/lib/canvas/layout';
 import { cn } from '@/lib/shared/utils';
@@ -38,7 +38,7 @@ export function StepIcon({ icon: Icon, tone }: { icon: React.ComponentType<{ cla
 /** 图标、名称和一句话说明；没填好时改为提醒 */
 export function StepSummary({ id, data }: { id: string; data: NodeData }) {
   const t = useTranslations('Canvas');
-  const { problems } = useEditor();
+  const { problems, asList } = useEditor();
   const { label, text } = useDescribe()(data);
   const problem = problems.get(id);
   return (
@@ -47,14 +47,14 @@ export function StepSummary({ id, data }: { id: string; data: NodeData }) {
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-semibold">{label}</span>
         <span className={cn('line-clamp-2 text-[13px] leading-snug break-words', problem ? 'text-warning' : 'text-muted-foreground')}>
-          {problem ? t(`problem.${problem}`) : text}
+          {problem ? t(problem === 'step' && asList ? 'problem.stepBelow' : `problem.${problem}`) : text}
         </span>
       </span>
     </>
   );
 }
 
-function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClose: () => void }) {
+function StepMenu({ label, without, onPick, onClose }: { label: string; without?: StepKind; onPick: (kind: StepKind) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
   const { kinds, phone } = useEditor();
   const { zoom } = useViewport();
@@ -79,7 +79,7 @@ function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClo
     <div
       ref={box}
       role="menu"
-      aria-label={t('addStep')}
+      aria-label={label}
       data-reveal
       onKeyDown={move}
       // 画布缩小时菜单保持原来的大小
@@ -89,7 +89,7 @@ function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClo
         phone ? 'fixed inset-x-0 bottom-0 rounded-t-2xl p-3' : 'absolute top-8 left-1/2 w-72 -translate-x-1/2 rounded-xl',
       )}
     >
-      {kinds.map((kind) => (
+      {kinds.filter((kind) => kind !== without).map((kind) => (
         <button
           key={kind}
           type="button"
@@ -134,7 +134,7 @@ export function AddStep({ from, out }: { from: string; out: Out }) {
       >
         <Plus className="size-4" aria-hidden />
       </button>
-      {menu === key ? <StepMenu onClose={close} onPick={(kind) => insert(from, out, kind)} /> : null}
+      {menu === key ? <StepMenu label={t('addStep')} onClose={close} onPick={(kind) => insert(from, out, kind)} /> : null}
     </span>
   );
 }
@@ -144,10 +144,21 @@ export function BranchLabel({ out }: { out: 'yes' | 'no' }) {
   return <span className="rounded-md bg-warning-soft px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-warning">{t(`out.${out}`)}</span>;
 }
 
+/** 分支后面没有步骤：写明会怎么样 */
+export function EmptyOut({ from, out }: { from: string; out: Out }) {
+  const t = useTranslations('Canvas');
+  const { nodes, connected } = useEditor();
+  const start = nodes.find((n) => n.data.kind === 'start')?.data;
+  if (out === 'out' || !connected.has(from) || start?.kind !== 'start' || start.event !== 'message') return null;
+  return <span className="text-xs whitespace-nowrap text-muted-foreground">{t('asUsual')}</span>;
+}
+
 /** 选中后浮在节点上方：删除，或者换成别的做法 */
 function StepToolbar({ id, data }: { id: string; data: NodeData }) {
   const t = useTranslations('Canvas');
-  const { bot, kinds, edit, remove, convert } = useEditor();
+  const { bot, edit, remove, convert } = useEditor();
+  const [changing, setChanging] = useState(false);
+  const close = useCallback(() => setChanging(false), []);
   return (
     <div className={cn(FLOAT, 'nodrag nopan flex cursor-default items-center gap-0.5 p-1')} role="toolbar" aria-label={t('thisStep')} data-reveal>
       {data.kind === 'start' ? (
@@ -161,19 +172,16 @@ function StepToolbar({ id, data }: { id: string; data: NodeData }) {
         })
       ) : (
         <>
-          <button type="button" className={cn(TOOL, 'hover:text-destructive')} aria-label={t('remove')} title={t('remove')} onClick={() => remove([id])}>
-            <Trash2 className="size-4" aria-hidden />
-          </button>
+          <span className="relative">
+            <button type="button" className={TOOL} aria-haspopup="menu" aria-expanded={changing} onClick={() => setChanging(!changing)}>
+              <Replace className="size-4" aria-hidden /> {t('change')}
+            </button>
+            {changing ? <StepMenu label={t('change')} without={data.kind} onClose={close} onPick={(kind) => convert(id, kind)} /> : null}
+          </span>
           <span className="mx-1 h-5 w-px bg-border" />
-          {kinds.map((kind) => {
-            const { icon: Icon } = KINDS[kind];
-            return (
-              <button key={kind} type="button" className={TOOL} aria-pressed={data.kind === kind} aria-label={t('changeTo', { name: t(`kind.${kind}.label`) })} title={t('changeTo', { name: t(`kind.${kind}.label`) })} onClick={() => data.kind !== kind && convert(id, kind)}>
-                <Icon className="size-4" aria-hidden />
-                {data.kind === kind ? t(`kind.${kind}.short`) : null}
-              </button>
-            );
-          })}
+          <button type="button" className={cn(TOOL, 'hover:text-destructive')} onClick={() => remove([id])}>
+            <Trash2 className="size-4" aria-hidden /> {t('remove')}
+          </button>
         </>
       )}
     </div>
@@ -213,9 +221,10 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
         <Fragment key={out}>
           <Handle type="source" id={out} position={Position.Right} style={{ top: OUT_TOP[out] }} />
           {nextOf(links, id, out) ? null : (
-            <span className="pointer-events-none absolute left-full flex -translate-y-1/2 items-center gap-3.5 pl-4" style={{ top: OUT_TOP[out] }}>
+            <span data-out className="pointer-events-none absolute left-full flex -translate-y-1/2 items-center gap-3.5 pl-4 has-[[role=menu]]:z-10" style={{ top: OUT_TOP[out] }}>
               {out === 'out' ? null : <BranchLabel out={out} />}
               <AddStep from={id} out={out} />
+              <EmptyOut from={id} out={out} />
             </span>
           )}
         </Fragment>
@@ -243,7 +252,7 @@ export function StepNode({ id, data, selected }: NodeProps<CardNodeType>) {
 
 export function StepEdge({ id, source, target, selected, sourceHandleId, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   const t = useTranslations('Canvas');
-  const { run, locked, unlink } = useEditor();
+  const { run, locked, pickLink, unlink } = useEditor();
   const [path, x, y] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition: Position.Right, targetPosition: Position.Left });
   const at = run?.indexOf(source) ?? -1;
   const out = (sourceHandleId ?? 'out') as Out;
@@ -254,9 +263,18 @@ export function StepEdge({ id, source, target, selected, sourceHandleId, sourceX
       <EdgeLabelRenderer>
         {/* 分支的说明靠近出口，加号靠近入口 */}
         {out === 'out' ? null : (
-          <span className="pointer-events-none absolute" style={place(sourceX + 12, sourceY, '0')}>
+          <button
+            type="button"
+            tabIndex={-1}
+            className="nodrag nopan pointer-events-auto absolute"
+            style={place(sourceX + 12, sourceY, '0')}
+            onClick={(e) => {
+              e.stopPropagation();
+              pickLink(source, out);
+            }}
+          >
             <BranchLabel out={out} />
-          </span>
+          </button>
         )}
         <span className="pointer-events-auto absolute has-[[role=menu]]:z-10" style={out === 'out' ? place(x, y) : place(targetX - 26, targetY)}>
           <AddStep from={source} out={out} />

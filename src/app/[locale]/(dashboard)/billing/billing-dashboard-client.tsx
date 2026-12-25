@@ -31,6 +31,7 @@ interface BillingSummary {
     totalInputTokens: number;
     totalOutputTokens: number;
   };
+  ownUsage: { requestCount: number; totalInputTokens: number; totalOutputTokens: number } | null;
   models: { id: string; displayName: string; description: string; accessible: boolean }[];
   purchaseUrl: string | null;
   ledger: {
@@ -100,8 +101,8 @@ export function BillingDashboardClient() {
 
   if (!data) {
     return (
-      <div className="space-y-4">
-        <PageHeader title={t('title')} description={t('description')} />
+      <div className="space-y-6">
+        <PageHeader title={t('titlePlain')} description={t('description')} />
         {loading ? (
           <Card className="p-5">
             <LoadingBlock label={t('loading')} lines={6} />
@@ -115,6 +116,8 @@ export function BillingDashboardClient() {
 
   const { plan, aiUsage, resourceCounts } = data;
   const n = (value: number) => value.toLocaleString(locale);
+  const answers = aiUsage.requestCount + (data.ownUsage?.requestCount ?? 0);
+  const tokens = [aiUsage, data.ownUsage].reduce((sum, x) => sum + (x ? x.totalInputTokens + x.totalOutputTokens : 0), 0);
   const usable = data.models.filter((m) => m.accessible);
   const counts = [
     { label: t('bots'), icon: Bot, used: resourceCounts.bots, max: plan.limits.maxBotsPerUser },
@@ -123,9 +126,9 @@ export function BillingDashboardClient() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
-        title={t('title')}
+        title={t(data.accessHubEnabled ? 'title' : 'titlePlain')}
         description={t('description')}
         actions={
           data.accessHubEnabled ? (
@@ -180,9 +183,7 @@ export function BillingDashboardClient() {
             footer={max ? <ProgressMeter value={used} max={max} tone={used >= max ? 'warning' : 'primary'} label={label} /> : undefined}
           />
         ))}
-        {usable.length > 0 ? (
-          <StatCard icon={<Gauge aria-hidden />} label={t('requests')} value={n(aiUsage.requestCount)} sub={t('thisMonth')} />
-        ) : null}
+        <StatCard icon={<Gauge aria-hidden />} label={t('requests')} value={n(answers)} sub={t('thisMonthTokens', { value: n(tokens) })} />
       </StatGrid>
 
       {usable.length > 0 ? (

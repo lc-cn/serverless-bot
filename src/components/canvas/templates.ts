@@ -41,8 +41,7 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
   const ai = (prompt?: string): NodeData => ({ kind: 'ai', prompt: prompt ?? defaults.prompt, modelId: options.modelId });
   const notify = newStep('notify', defaults);
   const all: [id: string, group: Template['group'], steps: Step[]][] = [
-    ['service', 'answer', [[newStart('message')], [{ kind: 'check', words: words('service') }, '1'], [says('service'), '2 yes'], [notify, '3'], [ai(), '2 no']]],
-    ['contact', 'answer', [[newStart('message')], [{ kind: 'check', words: words('contact') }, '1'], [says('contact'), '2 yes'], [ai(), '2 no']]],
+    ['service', 'answer', [[newStart('message', words('service'))], [says('service'), '1'], [newStep('human', defaults), '2']]],
     ['faq', 'answer', [[newStart('message', words('faq'))], [says('faq'), '1']]],
     ['menu', 'answer', [[newStart('message', words('menu'))], [says('menu'), '1']]],
     ['order', 'answer', [[newStart('message', words('order'))], [says('order', 'wait'), '1'], [newStep('fetch', defaults), '2']]],
@@ -57,8 +56,6 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
     const possible = kindsFor(platform, start.event) as string[];
     if (!eventsFor(platform).includes(start.event) || kinds.some((k) => !possible.includes(k))) return [];
     if (!options.canUseAi && kinds.includes('ai')) return [];
-    // 能通知同事的平台用 service，不能的用留联系方式的 contact
-    if (id === 'contact' && possible.includes('notify')) return [];
     const said = start.event === 'message';
     const first = t(`${id}.first` as 'faq.first');
     return [{ id, group, name: t(`${id}.name` as 'faq.name'), talk: { first, said, reply: t(`${id}.example` as 'faq.example') }, graph: build(steps), sample: said ? first : '' }];

@@ -17,7 +17,7 @@ function dayStart(daysAgo: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysAgo).getTime();
 }
 
-function DailyChart({ days }: { days: { start: number; received: number; replied: number }[] }) {
+function DailyChart({ days }: { days: { start: number; received: number; replied: number; failed: number }[] }) {
   const t = useTranslations('BotStats');
   const format = useFormatter();
   const locale = useLocale();
@@ -36,11 +36,12 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
                 date: date(shown.start),
                 received: format.number(shown.received),
                 replied: format.number(shown.replied),
+                failed: format.number(shown.failed),
               })
             : t('peak', { value: format.number(max) })}
         </span>
       </figcaption>
-      <div className="flex h-40 items-stretch gap-0.5 border-b border-border" aria-hidden onMouseLeave={() => setActive(null)}>
+      <div className={cn('flex items-stretch gap-0.5 border-b border-border', max < 10 ? 'h-24' : 'h-40')} aria-hidden onMouseLeave={() => setActive(null)}>
         {days.map((d, i) => (
           <div
             key={d.start}
@@ -52,7 +53,8 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
               className={cn('flex w-full max-w-8 flex-col gap-0.5 overflow-hidden rounded-t transition-opacity', active !== null && active !== i && 'opacity-50')}
               style={{ height: `${(d.received / max) * 100}%`, minHeight: d.received > 0 ? 3 : 0 }}
             >
-              <div className="bg-border" style={{ flexGrow: Math.max(0, d.received - d.replied) }} />
+              <div className="bg-border" style={{ flexGrow: Math.max(0, d.received - d.replied - d.failed) }} />
+              <div className="bg-destructive" style={{ flexGrow: d.failed }} />
               <div className="bg-primary" style={{ flexGrow: Math.min(d.replied, d.received) }} />
             </div>
           </div>
@@ -75,6 +77,10 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
           <span className="size-2.5 rounded-sm bg-border" />
           {t('unanswered')}
         </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm bg-destructive" />
+          {t('failed')}
+        </span>
       </div>
       <table className="sr-only">
         <caption>{t('daily')}</caption>
@@ -83,6 +89,7 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
             <th>{t('date')}</th>
             <th>{t('received')}</th>
             <th>{t('replied')}</th>
+            <th>{t('failed')}</th>
           </tr>
         </thead>
         <tbody>
@@ -91,6 +98,7 @@ function DailyChart({ days }: { days: { start: number; received: number; replied
               <td>{date(d.start)}</td>
               <td>{d.received}</td>
               <td>{d.replied}</td>
+              <td>{d.failed}</td>
             </tr>
           ))}
         </tbody>
@@ -157,7 +165,7 @@ export function BotStats({ botId }: { botId: string }) {
               days={Array.from({ length: loaded.days }, (_, i) => {
                 const start = dayStart(loaded.days - 1 - i);
                 const end = dayStart(loaded.days - 2 - i);
-                return { start, received: sum('received', start, end), replied: sum('replied', start, end) };
+                return { start, received: sum('received', start, end), replied: sum('replied', start, end), failed: sum('failed', start, end) };
               })}
             />
           </Card>

@@ -13,6 +13,7 @@ import {
   XCircle,
   GitBranch,
   Timer,
+  UserRound,
   Calculator,
   FileText,
   Filter,
@@ -26,6 +27,7 @@ import {
 
 const stepTypeIcons: Record<StepType, typeof MessageSquare> = {
   send_message: MessageSquare,
+  ask_human: UserRound,
   call_api: Globe,
   call_bot: Zap,
   hardcode: FileText,

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
-import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge } from '@xyflow/react';
+import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge, type OnConnectEnd, type OnReconnect } from '@xyflow/react';
 import { ArrowLeft, LayoutGrid, Loader2, Play, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ReplyOptions } from '@/components/bot/reply-fields';
@@ -33,6 +33,8 @@ const edgeTypes = { step: StepEdge };
 
 /** 再小字就看不清了 */
 const READABLE = 0.75;
+/** 试一试时要看到走了哪条路，可以再小一点 */
+const OVERVIEW = 0.5;
 /** 步骤多了才需要小地图 */
 const MANY = 6;
 
@@ -62,7 +64,7 @@ const arrange = ({ nodes, links }: Picture): Picture => {
   return { nodes: nodes.map((n) => ({ ...n, position: { x: placed.get(n.id)!.x, y: placed.get(n.id)!.y } })), links };
 };
 const unselected = (list: CardNodeType[]) => list.map((n) => ({ ...n, selected: false }));
-const firstNext = (links: CanvasLink[], id: string) => nextOf(links, id, 'out') ?? nextOf(links, id, 'no') ?? nextOf(links, id, 'yes');
+const firstNext = (links: CanvasLink[], id: string) => nextOf(links, id, 'out') ?? nextOf(links, id, 'yes') ?? nextOf(links, id, 'no');
 
 function Editor({
   bot,
@@ -158,14 +160,14 @@ function Editor({
   }, [touched]);
 
   /** 四周留出悬浮菜单和小地图的位置 */
-  const fit = (right = 64) =>
+  const fit = (right = 64, smallest = READABLE) =>
     setTimeout(() => {
       if (window.matchMedia(phoneQuery).matches) return void flow.fitView({ duration: 350, padding: '24px', maxZoom: 1, minZoom: 0.15 });
       const box = canvas.current?.getBoundingClientRect();
       const all = flow.getNodesBounds(latest.current.nodes);
       if (!box || !all.width) return;
       const room = { width: box.width - 228 - right, height: box.height - 192 };
-      const zoom = Math.min(1, Math.max(READABLE, Math.min(room.width / all.width, room.height / all.height)));
+      const zoom = Math.min(1, Math.max(smallest, Math.min(room.width / all.width, room.height / all.height)));
       // 放不下时保持看得清的大小，从开头那一步看起
       const first = startOf(toGraph(latest.current));
       const x = all.width * zoom > room.width ? 228 - first.x * zoom : 228 + (room.width - all.width * zoom) / 2 - all.x * zoom;
@@ -180,7 +182,7 @@ function Editor({
   const reveal = () =>
     setTimeout(() => {
       const box = canvas.current?.getBoundingClientRect();
-      const seen = canvas.current?.querySelectorAll('[data-reveal],.react-flow__node.selected');
+      const seen = canvas.current?.querySelectorAll('[data-reveal],.react-flow__node.selected,.react-flow__node.selected [data-out]');
       if (!box || !seen?.length || window.matchMedia(phoneQuery).matches) return;
       const all = [...seen].map((x) => x.getBoundingClientRect());
       const left = Math.min(...all.map((r) => r.left));
@@ -261,14 +263,14 @@ function Editor({
     const { nodes, links } = latest.current;
     const after = nextOf(links, from, out);
     const next: CanvasLink[] = [...links.filter((l) => !(l.from === from && l.out === out)), { from, out, to: node.id }];
-    if (after) next.push({ from: node.id, out: kind === 'check' ? 'no' : 'out', to: after });
+    if (after) next.push({ from: node.id, out: kind === 'check' ? 'yes' : 'out', to: after });
     change(arrange({ nodes: [...unselected(nodes), node], links: next }));
     show(node.id);
   };
   /** 点左侧菜单：接在选中的步骤后面；没选就接在最后 */
   const append = (kind: StepKind) => {
     const { nodes, links } = latest.current;
-    const outOf = (id: string): Out => (nodes.find((n) => n.id === id)?.data.kind === 'check' ? 'no' : 'out');
+    const outOf = (id: string): Out => (nodes.find((n) => n.id === id)?.data.kind === 'check' ? 'yes' : 'out');
     if (selected) return insert(selected, outOf(selected), kind);
     // 没有选中步骤又分了岔，不知道要接在哪边
     if (nodes.some((n) => n.data.kind === 'check')) {
@@ -296,12 +298,20 @@ function Editor({
     change({ nodes, links: links.filter((l) => !(l.from === from && l.out === out)) });
     setCut(null);
   };
+  const pickLink = (from: string, out: Out) => {
+    select(null);
+    setCut(edgeIdOf({ from, out }));
+  };
+  const swap = (id: string) => {
+    const { nodes, links } = latest.current;
+    change({ nodes, links: links.map((l) => (l.from === id ? { ...l, out: l.out === 'yes' ? 'no' : 'yes' } : l)) });
+  };
   /** 换成别的做法，位置和前后的连线不变 */
   const convert = (id: string, kind: StepKind) => {
     const { nodes, links } = latest.current;
     const after = firstNext(links, id);
     const next = links.filter((l) => l.from !== id);
-    if (after) next.push({ from: id, out: kind === 'check' ? 'no' : 'out', to: after });
+    if (after) next.push({ from: id, out: kind === 'check' ? 'yes' : 'out', to: after });
     const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags });
     change({ nodes: nodes.map((n) => (n.id === id ? { ...n, data } : n)), links: next });
     reveal();
@@ -318,6 +328,18 @@ function Editor({
   const connect = ({ source, sourceHandle, target }: Connection) => {
     const out = (sourceHandle ?? 'out') as Out;
     change({ nodes, links: [...links.filter((l) => !(l.from === source && l.out === out)), { from: source, out, to: target }] });
+  };
+  /** 拖出一条线放在空白处：在这个出口加一步 */
+  const dropLink: OnConnectEnd = (_, { fromHandle, toHandle, toNode }) => {
+    if (fromHandle?.type !== 'source' || toHandle || toNode) return;
+    setMenu(`${fromHandle.nodeId} ${fromHandle.id ?? 'out'}`);
+  };
+  /** 拖着线的一头接到别处 */
+  const reconnect: OnReconnect = (old, { source, sourceHandle, target }) => {
+    const out = (sourceHandle ?? 'out') as Out;
+    const rest = links.filter((l) => edgeIdOf(l) !== old.id && !(l.from === source && l.out === out));
+    if (!canLink(rest, source, target)) return;
+    change({ nodes, links: [...rest, { from: source, out, to: target }] });
   };
   const drop = (e: React.DragEvent) => {
     const kind = e.dataTransfer.getData(DRAG_TYPE) as StepKind;
@@ -411,9 +433,9 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const context: EditorState = {
-    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, selected, menu, setMenu, phone, locked,
+    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, selected, menu, setMenu, phone, asList: view === 'list', locked,
     addModel: (model) => setModels((list) => [...list, model]),
-    select, insert, remove, unlink, convert, edit,
+    select, insert, remove, pickLink, swap, unlink, convert, edit,
   };
   const edges: Edge[] = links.map((l) => ({ id: edgeIdOf(l), source: l.from, sourceHandle: l.out, target: l.to, type: 'step', selected: edgeIdOf(l) === cut }));
 
@@ -424,7 +446,7 @@ function Editor({
       onClick={() => {
         select(null);
         setTrying(true);
-        if (view === 'canvas') fit(phone ? 64 : 390);
+        if (view === 'canvas') fit(phone ? 64 : 390, OVERVIEW);
       }}
     >
       <Play aria-hidden /> {t('try')}
@@ -437,7 +459,7 @@ function Editor({
         <header
           className={cn(
             'z-20 flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2',
-            'md:absolute md:top-3.5 md:left-3.5 md:max-w-[calc(100%-17rem)] md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
+            'md:absolute md:top-3.5 md:left-3.5 md:right-3.5 md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
           )}
         >
           <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (touched ? setLeaving(true) : leave())}>
@@ -478,6 +500,7 @@ function Editor({
               {tryButton}
             </div>
           ) : null}
+          <span className="flex-1 max-md:hidden" />
           {problems.size > 0 ? (
             <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={showProblem}>
               {t('left', { count: problems.size })}
@@ -519,6 +542,9 @@ function Editor({
                 }}
                 onPaneClick={() => select(null)}
                 onConnect={connect}
+                onConnectEnd={dropLink}
+                onReconnect={reconnect}
+                edgesReconnectable={!locked}
                 isValidConnection={({ source, target }) => target !== start.id && canLink(links, source, target)}
                 nodesDraggable={!locked}
                 nodesConnectable={!locked}
@@ -533,8 +559,8 @@ function Editor({
                 maxZoom={1.6}
               >
                 <Background gap={22} size={1.6} />
-                {phone || nodes.length <= MANY ? null : (
-                  <MiniMap position="top-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
+                {phone || trying || nodes.length <= MANY ? null : (
+                  <MiniMap position="bottom-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
                 )}
               </ReactFlow>
               {phone ? null : (
@@ -606,7 +632,7 @@ function Editor({
   );
 }
 
-function edgeIdOf({ from, out }: CanvasLink) {
+function edgeIdOf({ from, out }: Pick<CanvasLink, 'from' | 'out'>) {
   return `${from}-${out}`;
 }
 

@@ -22,7 +22,7 @@ export default async function HelpPage({ params }: { params: Promise<{ locale: s
   const next = HELP[HELP.indexOf(topic) + 1];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {segments.length > 0 ? <PageCrumb label={t(`help.${topic}.title`)} /> : null}
       <PageHeader title={t('title')} />
       <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">

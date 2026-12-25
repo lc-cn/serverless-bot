@@ -12,6 +12,7 @@ import { Link, useRouter } from '@/i18n/navigation';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
 import { useZoneName } from './time-zone';
+import { localTimeZone } from '@/lib/shared/time-zone';
 import { useWhenText } from './use-when-text';
 
 export type ScheduleRow = ScheduledItem & { botName: string; jobName: string; platform: string; nextRunAt: number | null };
@@ -23,7 +24,7 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
   const whenText = useWhenText();
   const zoneName = useZoneName();
   const [myZone, setMyZone] = useState('Asia/Shanghai');
-  useEffect(() => setMyZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  useEffect(() => setMyZone(localTimeZone()), []);
   const [removing, setRemoving] = useState<ScheduleRow | null>(null);
   const [busy, setBusy] = useState(false);
 

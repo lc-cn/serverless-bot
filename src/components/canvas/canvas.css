@@ -36,15 +36,17 @@
 .bot-canvas .react-flow__node.dragging {
   cursor: grabbing;
 }
-/* 菜单展开时盖住别的节点和连线 */
-.bot-canvas .react-flow__node:has([role='menu']) {
-  z-index: 2000 !important;
-}
 .bot-canvas .react-flow__node-toolbar {
   z-index: 1500 !important;
 }
 .bot-canvas .react-flow__edgelabel-renderer {
   z-index: 5;
+}
+/* 菜单展开时盖住别的步骤和连线 */
+.bot-canvas .react-flow__node:has([role='menu']),
+.bot-canvas .react-flow__node-toolbar:has([role='menu']),
+.bot-canvas .react-flow__edgelabel-renderer:has([role='menu']) {
+  z-index: 2000 !important;
 }
 .bot-canvas .react-flow__minimap {
   margin: 14px;

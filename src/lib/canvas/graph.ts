@@ -32,6 +32,8 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200) }),
   z.object({ kind: z.literal('check'), words: WordsSchema }),
   z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000) }),
+  // 叫主人来回；to 不填就只在控制台里提醒
+  z.object({ kind: z.literal('human'), to: RecipientSchema }),
   z.object({ kind: z.literal('fetch'), url: text(2000) }),
   z.object({ kind: z.literal('wait'), seconds: z.number().int().min(1).max(30) }),
 ]);
@@ -100,6 +102,43 @@ export function mergeOf(nodes: Pick<CanvasNode, 'id' | 'data'>[], links: CanvasL
     .find((m, _i, all) => all.every((other) => reach(links, m).has(other)));
 }
 
+/** 有的分支后面没有步骤：走到那里就按平时的方式回答 */
+export const passesOn = (graph: Graph) => {
+  const start = startOf(graph);
+  const used = reach(graph.links, start.id);
+  return (
+    start.data.event === 'message' &&
+    graph.nodes.some((n) => used.has(n.id) && n.data.kind === 'check' && outsOf('check').some((out) => !nextOf(graph.links, n.id, out)))
+  );
+};
+
+/** 处理所有消息，平时的回答轮不到 */
+export const takesAll = (graph: Graph) => {
+  const { event, words, where } = startOf(graph).data;
+  return event === 'message' && words.length === 0 && where === 'all' && !passesOn(graph);
+};
+
+/** “说到这些词就叫我”：开头 → 先回一句 → 叫主人来回，可以用简单的表单改 */
+export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts: string[]; to: Recipient } | null {
+  const start = startOf({ nodes });
+  if (nodes.length !== 3 || links.length !== 2 || start.data.event !== 'message') return null;
+  const reply = nodes.find((n) => n.id === nextOf(links, start.id, 'out'))?.data;
+  const human = nodes.find((n) => n.data.kind === 'human')?.data;
+  return reply?.kind === 'reply' && human?.kind === 'human' ? { start: start.data, texts: reply.texts, to: human.to } : null;
+}
+
+/** 从开头往后依次执行的步骤，分支走“说到了”那边 */
+export function stepsOf({ nodes, links }: Graph): NodeData[] {
+  const byId = new Map(nodes.map((n) => [n.id, n.data]));
+  const steps: NodeData[] = [];
+  let at = nextOf(links, startOf({ nodes }).id, 'out');
+  while (at !== undefined) {
+    steps.push(byId.get(at)!);
+    at = nextOf(links, at, 'out') ?? nextOf(links, at, 'yes') ?? nextOf(links, at, 'no');
+  }
+  return steps;
+}
+
 /** 平台做不到的不提供 */
 export const eventsFor = (platform: string): CanvasEvent[] => [
   'message',
@@ -110,7 +149,7 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
   return [
     'reply',
     'ai',
-    ...(event === 'message' ? (['check'] as const) : []),
+    ...(event === 'message' ? (['check', 'human'] as const) : []),
     // 公众号要在 5 秒内回复
     ...(platform === 'wechat_mp' ? [] : (['wait'] as const)),
     ...(canPush(platform) ? (['notify'] as const) : []),
@@ -143,6 +182,7 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
     case 'fetch':
       return isWebUrl(d.url) ? null : 'url';
     case 'wait':
+    case 'human':
       return null;
   }
 }

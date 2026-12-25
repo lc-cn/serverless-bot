@@ -30,10 +30,13 @@ export function TimeFields({
   at,
   onChange,
   custom,
+  children,
 }: {
   at: ScheduleTime;
   onChange: (at: ScheduleTime) => void;
   custom?: { on: boolean; cron: string; setOn: (on: boolean) => void; setCron: (cron: string) => void };
+  /** 放在同一行的时区 */
+  children?: React.ReactNode;
 }) {
   const t = useTranslations('Dashboard.schedule');
   const [hour, minute] = at.time.split(':');
@@ -103,6 +106,7 @@ export function TimeFields({
             </span>
           </>
         )}
+        {children}
       </div>
       {custom?.on ? <p className="text-xs text-muted-foreground">{t('cronHint')}</p> : null}
       {!custom?.on && at.repeat === 'hourly' ? <p className="text-xs text-muted-foreground">{t('hourlyHint')}</p> : null}

@@ -63,6 +63,9 @@ export function RunLog({
   }, [load]);
   usePoll(load, POLL_MS);
 
+  /** 自动起的名称里有机器人名，这里不用再写一遍 */
+  const shortName = (name: string) =>
+    /：自动回复$|: auto reply$/.test(name) ? t('usual') : (/(?:：关键词|: keyword )[「"](.*)[」"]$/.exec(name)?.[1] ?? name);
   const list = entries?.filter((entry) => show === 'all' || outcomeOf(entry) === show);
 
   return (
@@ -102,8 +105,10 @@ export function RunLog({
                   <span className={cn('block text-[13px]', outcome === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
                     {entry.handledBy === 'limited'
                       ? t('limited')
+                      : outcome === 'replied' && entry.type === 'notice'
+                        ? t('sent')
                       : outcome === 'replied' && by
-                        ? t('repliedBy', { name: /：自动回复$/.test(by) ? t('usual') : by })
+                        ? t('repliedBy', { name: shortName(by) })
                         : t(`outcome.${outcome}`)}
                   </span>
                 </span>

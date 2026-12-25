@@ -10,7 +10,6 @@ import {
   ChevronRight,
   CircleHelp,
   Clock,
-  Code2,
   CreditCard,
   FlaskConical,
   Gauge,
@@ -31,7 +30,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { BrandMark } from '@/components/ui/brand-mark';
-import { Switch } from '@/components/ui/switch';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/shared/utils';
 import { usePageCrumb } from './page-crumb';
@@ -97,7 +95,7 @@ export function SidebarNav({
   const toggleLabel = td(collapsed ? 'expandSidebar' : 'collapseSidebar');
   const { data: session } = useSession();
   const permissions = session?.user?.permissions ?? [];
-  const [developer, setDeveloper] = useDeveloperMode();
+  const [developer] = useDeveloperMode();
   // 从链接直接进到底层页面时也要看得到自己在哪
   const showDeveloper = developer || DEVELOPER.some((item) => isActive(pathname, item.href));
 
@@ -151,15 +149,6 @@ export function SidebarNav({
         ))}
       </nav>
 
-      <div className="console-sidebar-secondary">
-        <label className="console-nav-item cursor-pointer" title={collapsed ? t('developerMode') : undefined}>
-          <span className="console-nav-icon">
-            <Code2 aria-hidden />
-          </span>
-          <span className={cn('flex-1 truncate', collapsed && 'sr-only')}>{t('developerMode')}</span>
-          <Switch className={cn('origin-right scale-[.8]', collapsed && 'sr-only')} checked={developer} onCheckedChange={setDeveloper} />
-        </label>
-      </div>
       {onToggleCollapsed ? (
         <div className="console-sidebar-footer">
           <button

@@ -59,10 +59,13 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
     });
     const people = result.path.flatMap((id) => {
       const data = graph.nodes.find((n) => n.id === id)?.data;
-      return data?.kind === 'notify' ? [data.to.name || data.to.id] : [];
+      return data?.kind === 'notify' || (data?.kind === 'human' && data.to.id) ? [data.to.name || data.to.id] : [];
     });
+    const asked = result.path.some((id) => graph.nodes.find((n) => n.id === id)?.data.kind === 'human');
     const added = result.sent.map(({ text, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text }));
+    if (asked) added.push({ from: 'note', text: t('asked') });
     if (result.error) added.push({ from: 'error', text: result.error });
+    else if (result.passed) added.push({ from: 'note', text: t('passed') });
     else if (added.length === 0) added.push({ from: 'note', text: t('nothingSent') });
     setLines((l) => [...l, ...waits, ...added]);
   };
@@ -71,7 +74,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
   return (
     <section
       aria-label={t('try')}
-      className="absolute inset-x-0 bottom-0 z-30 flex h-[min(26rem,72%)] flex-col gap-3 rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg md:inset-x-auto md:top-48 md:right-3.5 md:bottom-3.5 md:h-auto md:max-h-[35rem] md:w-82 md:rounded-2xl"
+      className="absolute inset-x-0 bottom-0 z-30 flex h-[min(26rem,72%)] flex-col gap-3 rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg md:inset-x-auto md:top-20 md:right-3.5 md:bottom-3.5 md:h-auto md:max-h-[35rem] md:w-82 md:rounded-2xl"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">{t('try')}</h2>

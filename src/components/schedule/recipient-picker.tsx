@@ -13,16 +13,20 @@ import { getJson } from '@/lib/http/get-json';
 export type Recipient = { type: 'private' | 'group'; id: string; name: string };
 type Peer = { id: string; name: string };
 const MANUAL = 'manual';
+const NONE = 'none';
 const keyOf = (r: Recipient) => `${r.type}:${r.id}`;
 
 /** 从和机器人说过话的人和群里选；不在里面的可以手动填编号 */
 export function RecipientPicker({
   bot,
   value,
+  optional = false,
   onChange,
 }: {
   bot: { id: string; platform: string };
   value: Recipient;
+  /** 可以谁都不发 */
+  optional?: boolean;
   onChange: (value: Recipient) => void;
 }) {
   const t = useTranslations('RecipientPicker');
@@ -55,10 +59,10 @@ export function RecipientPicker({
   const none = peers?.length === 0;
   return (
     <div className="space-y-2">
-      <Label htmlFor="recipient">{t('label')}</Label>
+      <Label htmlFor="recipient">{t(optional ? 'optionalLabel' : 'label')}</Label>
       {peers === null || peers.length > 0 ? (
         <Select
-          value={manual ? MANUAL : value.id ? keyOf(value) : ''}
+          value={manual ? MANUAL : value.id ? keyOf(value) : optional ? NONE : ''}
           disabled={peers === null}
           onValueChange={(key) => {
             setManual(key === MANUAL);
@@ -70,6 +74,7 @@ export function RecipientPicker({
             <SelectValue placeholder={t(peers === null ? 'loading' : 'choose')} />
           </SelectTrigger>
           <SelectContent>
+            {optional ? <SelectItem value={NONE}>{t('none')}</SelectItem> : null}
             {options.map((p) => (
               <SelectItem key={keyOf(p)} value={keyOf(p)}>
                 {p.type === 'group' ? t('groupName', { name: p.name || p.id }) : p.name || p.id}
@@ -78,6 +83,14 @@ export function RecipientPicker({
             <SelectItem value={MANUAL}>{t('manual')}</SelectItem>
           </SelectContent>
         </Select>
+      ) : null}
+      {peers?.length && !manual && !value.id ? (
+        <p className="text-xs text-muted-foreground">
+          {t('missing')}{' '}
+          <button type="button" className="text-brand-text underline-offset-4 hover:underline" onClick={() => setRound(round + 1)}>
+            {t('refresh')}
+          </button>
+        </p>
       ) : null}
       {none && !manual ? (
         <div className="space-y-3 rounded-xl border border-border bg-sunken p-4 text-sm">

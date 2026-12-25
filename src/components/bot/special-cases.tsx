@@ -13,7 +13,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { findProblems, startOf, type Graph } from '@/lib/canvas/graph';
+import { asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import type { ReplyOptions, SimpleReply } from './reply-fields';
 import { AdvancedText, RuleForm, useWordList } from './rule-form';
@@ -21,14 +21,15 @@ import { AdvancedText, RuleForm, useWordList } from './rule-form';
 export type BotFlow = { id: string; name: string; enabled: boolean; graph: Graph };
 
 /** 说到什么词就回一句话，用简单的表单就够了，不用打开画布 */
-const SIMPLE = ['faq', 'menu'];
+const SIMPLE = ['service', 'faq', 'menu'];
 /** 一条都没有时先给几个例子 */
 const EXAMPLES = 3;
 
 type Dialog =
   | { type: 'pick' }
-  | { type: 'add'; initial?: { words: string[]; text: string } }
+  | { type: 'add'; initial?: React.ComponentProps<typeof RuleForm>['initial'] }
   | { type: 'edit'; reply: SimpleReply }
+  | { type: 'editHuman'; flow: BotFlow }
   | { type: 'delete'; name: string; url: string }
   | null;
 
@@ -97,7 +98,7 @@ export function SpecialCases({
     const reply = template.graph.nodes.find((n) => n.data.kind === 'reply')?.data;
     setDialog({
       type: 'add',
-      initial: { words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '' },
+      initial: { words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: asHumanRule(template.graph) !== null },
     });
   };
 
@@ -188,6 +189,12 @@ export function SpecialCases({
             const unfinished = findProblems(flow.graph, bot.platform).length;
             const start = startOf(flow.graph).data;
             const { label, text } = describe(start);
+            const human = asHumanRule(flow.graph);
+            const name = human ? r(human.start.words.length ? 'when' : 'whenAny', { words: list(human.start.words) }) : flow.name;
+            const does = stepsOf(flow.graph)
+              .slice(0, 3)
+              .map((data) => describe(data).text || describe(data).label)
+              .join(t('next'));
             return (
               <Row
                 key={flow.id}
@@ -196,31 +203,40 @@ export function SpecialCases({
                   <>
                     {canEdit ? (
                       <>
-                        <Button asChild variant="ghost" size="icon-sm">
-                          <Link href={flowPage(flow.id)} aria-label={t('editNamed', { name: flow.name })} title={t('edit')}>
+                        {human ? (
+                          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'editHuman', flow })}>
                             <Pencil />
-                          </Link>
-                        </Button>
-                        {deleteButton(flow.name, url)}
+                          </Button>
+                        ) : (
+                          <Button asChild variant="ghost" size="icon-sm">
+                            <Link href={flowPage(flow.id)} aria-label={t('editNamed', { name })} title={t('edit')}>
+                              <Pencil />
+                            </Link>
+                          </Button>
+                        )}
+                        {deleteButton(name, url)}
                       </>
                     ) : null}
                     <Switch
                       checked={flow.enabled}
                       disabled={busy || !canEdit || (unfinished > 0 && !flow.enabled)}
-                      aria-label={t('toggle', { name: flow.name })}
+                      aria-label={t('toggle', { name })}
                       onCheckedChange={(on) => toggle(url, on)}
                     />
                   </>
                 }
               >
-                <p className="break-words font-medium">{flow.name}</p>
+                <p className="flex flex-wrap items-center gap-x-2 font-medium">
+                  <span className="min-w-0 break-words">{name}</span>
+                  {human && human.start.where !== 'all' ? <Badge variant="secondary">{r(`where.${human.start.where}`)}</Badge> : null}
+                </p>
                 {unfinished ? (
                   <p className="text-warning">{t('unfinished', { count: unfinished })}</p>
                 ) : (
                   <p className="line-clamp-2 break-words text-muted-foreground">
-                    {start.event === 'message' ? text : t('starts', { when: label, detail: text })}
-                    {' · '}
-                    {t('steps', { count: flow.graph.nodes.length - 1 })}
+                    {human
+                      ? t(human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
+                      : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}：${does}`}
                   </p>
                 )}
               </Row>
@@ -232,7 +248,7 @@ export function SpecialCases({
       <Overlay
         isOpen={dialog !== null}
         onClose={() => setDialog(null)}
-        title={dialog ? t(`dialog.${dialog.type}`) : ''}
+        title={dialog ? t(dialog.type === 'add' && dialog.initial?.human ? 'dialog.addHuman' : `dialog.${dialog.type}`) : ''}
         className={dialog?.type === 'pick' ? 'sm:max-w-4xl' : undefined}
       >
         {dialog?.type === 'pick' ? (
@@ -285,6 +301,7 @@ export function SpecialCases({
           <RuleForm
             bot={bot}
             reply={dialog.type === 'edit' ? dialog.reply : undefined}
+            human={dialog.type === 'editHuman' ? dialog.flow : undefined}
             initial={dialog.type === 'add' ? dialog.initial : undefined}
             options={options}
             onDone={async () => {

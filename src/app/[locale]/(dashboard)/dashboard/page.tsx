@@ -2,6 +2,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { ChevronRight, CircleAlert, MessageCircleReply, MessagesSquare, Plus, Reply } from 'lucide-react';
 import { AddBot } from '@/components/bot/add-bot';
 import { BotCard } from '@/components/bot/bot-card';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader, StatCard, StatGrid } from '@/components/ui/page';
@@ -39,7 +40,7 @@ export default async function DashboardPage() {
   const replied = week('replied');
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
         title={t('title')}
         description={t('description')}
@@ -91,7 +92,8 @@ export default async function DashboardPage() {
                   className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <span className="w-28 shrink-0 truncate font-medium sm:w-40">{thread.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{thread.last.text}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{thread.last.from === 'them' ? thread.last.text : t(thread.last.from === 'bot' ? 'byBot' : 'byOwner', { text: thread.last.text })}</span>
+                  <Badge variant="warning" className="shrink-0">{t(`reason.${thread.waiting ?? 'new'}`)}</Badge>
                   {items.length > 1 ? <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">{bot.name}</span> : null}
                   <ShortTime value={thread.last.at} className="shrink-0 text-xs tabular-nums text-muted-foreground" />
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

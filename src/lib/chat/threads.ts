@@ -2,8 +2,11 @@ import { listChatPauses } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import { OWNER_MESSAGE } from './owner-message';
+import { listWaiting, type WaitingReason } from './waiting';
 
 const MAX_THREADS = 200;
+/** 刚说的话机器人可能正在回，先不算没人回 */
+const JUST_NOW_MS = 20_000;
 
 export type ChatThread = {
   type: PeerType;
@@ -12,15 +15,15 @@ export type ChatThread = {
   last: { text: string; at: number; from: 'them' | 'bot' | 'owner' };
   /** 正在由主人接手，到这个时间为止 */
   pausedUntil: number | null;
-  /** 私聊里最后一句是对方说的，还没有人回 */
-  waiting: boolean;
+  /** 要主人来回的原因；new：私聊里最后一句是对方说的，还没有人回 */
+  waiting: WaitingReason | 'new' | null;
 };
 
 type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string; name: string | null };
 
 /** 聊过的会话，最近的在前 */
 export async function listThreads(bot: { id: string; platform: string }): Promise<ChatThread[]> {
-  const [rows, pauses] = await Promise.all([
+  const [rows, pauses, marks] = await Promise.all([
     db.query<Row>(
       `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at, COALESCE(g.name, c.name) AS name
        FROM messages m
@@ -36,6 +39,7 @@ export async function listThreads(bot: { id: string; platform: string }): Promis
       [bot.platform, bot.id, bot.platform, bot.id],
     ),
     listChatPauses(bot.id).catch(() => []),
+    listWaiting(bot.id).catch(() => null),
   ]);
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const threads = new Map<string, ChatThread>();
@@ -44,13 +48,17 @@ export async function listThreads(bot: { id: string; platform: string }): Promis
     const from = row.role !== 'bot' ? 'them' : row.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE) ? 'owner' : 'bot';
     // 同一毫秒里有两条时，以回复为准
     if (threads.has(key) && from === 'them') continue;
+    const at = new Date(row.created_at).getTime();
+    const mark = marks?.get(key);
+    const unseen = mark?.reason !== 'done' || at > mark.at;
+    const isNew = row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
     threads.set(key, {
       type: row.peer_type,
       id: row.peer_id,
       name: row.name || row.peer_id,
-      last: { text: row.content.slice(0, 200), at: new Date(row.created_at).getTime(), from },
+      last: { text: row.content.slice(0, 200), at, from },
       pausedUntil: paused.get(key) ?? null,
-      waiting: row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start'),
+      waiting: mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null,
     });
   }
   return [...threads.values()];

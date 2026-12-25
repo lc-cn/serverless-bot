@@ -9,7 +9,7 @@ import { eventsFor, mergeOf, nextOf, type Out } from '@/lib/canvas/graph';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
 import { lookOf, useDescribe } from './kinds';
-import { AddStep, BranchLabel, cardClass, StepIcon, StepSummary } from './step-card';
+import { AddStep, BranchLabel, cardClass, EmptyOut, StepIcon, StepSummary } from './step-card';
 import { StepFields } from './step-fields';
 
 function Line({ from, out }: { from: string; out: Out }) {
@@ -56,7 +56,7 @@ export function StepList() {
                     <BranchLabel out={out} />
                   </span>
                   <Line from={id} out={out} />
-                  {walk(next, merge ?? stop)}
+                  {next ? walk(next, merge ?? stop) : <EmptyOut from={id} out={out} />}
                 </div>
               );
             })}

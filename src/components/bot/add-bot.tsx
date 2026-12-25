@@ -135,7 +135,7 @@ export function AddBot({
   const extra = platform.fields.filter((f) => !f.required);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
+    <div className="mx-auto w-full max-w-3xl space-y-6">
       <PageHeader title={t('title')} description={t('description')} />
 
       <Card className="gap-3 p-5">

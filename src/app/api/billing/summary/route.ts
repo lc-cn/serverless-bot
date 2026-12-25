@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { apiRequireAuth } from '@/lib/auth/permissions';
 import { getPurchaseUrl } from '@/lib/billing/accesshub-events';
 import { getAccessHubSettings } from '@/lib/billing/accesshub-settings';
-import { getUserMonthlyUsageStats, listUserUsageLedger } from '@/lib/billing/credits';
+import { getOwnModelUsage, getUserMonthlyUsageStats, listUserUsageLedger } from '@/lib/billing/credits';
 import { listManagedModels } from '@/lib/billing/managed-chat';
 import { getUserActivePlan } from '@/lib/billing/plan';
 import { getCurrentBillingMonth } from '@/lib/billing/usage-totals';
@@ -14,12 +14,13 @@ export async function GET() {
 
   const userId = session!.user.id;
   const billingMonth = getCurrentBillingMonth();
-  const [accessHub, models, plan, aiUsage, ledger, bots, flows, scheduledTasks, accounts, purchaseUrl] =
+  const [accessHub, models, plan, aiUsage, ownUsage, ledger, bots, flows, scheduledTasks, accounts, purchaseUrl] =
     await Promise.all([
       getAccessHubSettings(),
       listManagedModels(userId),
       getUserActivePlan(userId),
       getUserMonthlyUsageStats(userId, billingMonth),
+      getOwnModelUsage(userId, billingMonth),
       listUserUsageLedger(userId, 30),
       storage.countOwned('bots', userId),
       storage.countOwned('flows', userId),
@@ -35,6 +36,7 @@ export async function GET() {
     plan,
     resourceCounts: { bots, flows, scheduledTasks },
     aiUsage,
+    ownUsage,
     models,
     purchaseUrl,
     ledger,
