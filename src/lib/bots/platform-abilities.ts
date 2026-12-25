@@ -19,9 +19,13 @@ const BROADCAST_PEOPLE = ['telegram', 'qq', 'line'];
 /** 能群发；公众号只能回复，发不了 */
 const BROADCAST = [...BROADCAST_PEOPLE, 'discord'];
 /** 能把收到的消息原样转走，图片、语音、文件都带上 */
-const FORWARD = ['telegram'];
+const FORWARD = ['telegram', 'qq'];
 /** 是管理员时能删掉群里别人发的消息 */
 const RECALL = ['telegram', 'qq'];
+/** 收得到群里没有 @ 机器人的消息，要由主人决定插不插话。QQ 要群主允许后才有 */
+const HEARS_GROUP = ['telegram', 'qq', 'line'];
+/** 是管理员时能禁言、移出群里的人 */
+const MODERATE = ['qq'];
 /** 分得出群主和管理员 */
 const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
@@ -29,17 +33,14 @@ const REFUSE_REASON = ['qq'];
 /** 没有群聊 */
 const PRIVATE_ONLY = ['wechat_mp', 'web'];
 
-/** 回复里能带图片和按钮。QQ 的按钮要单独申请，写成文字；公众号的写成能点的文字 */
+/** 回复里能带图片和按钮。公众号的按钮写成能点的文字 */
 const EXTRAS = ['telegram', 'discord', 'qq', 'wechat_mp', 'line', 'web'];
-/** 群里没有 @ 机器人的消息也会发过来 */
-const HEARS_GROUP = ['telegram', 'line'];
 
 export const canSendExtras = (platform: string) => EXTRAS.includes(platform);
-/** QQ 会拒绝带有没登记过的网址的消息 */
-export const canLinkButtons = (platform: string) => platform !== 'qq';
 export const tells = (platform: string, what: Happening | 'request') => HAPPENINGS[what].includes(platform);
 export const canForward = (platform: string) => FORWARD.includes(platform);
 export const canRecall = (platform: string) => RECALL.includes(platform);
+export const canModerate = (platform: string) => MODERATE.includes(platform);
 export const knowsRoles = (platform: string) => ROLES.includes(platform);
 export const canGiveReason = (platform: string) => REFUSE_REASON.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);

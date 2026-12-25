@@ -20,11 +20,27 @@ The bot’s name is filled in for you, and you don’t need to enter an address 
 
 AI answers work on unverified accounts too. Answers ready within 14 seconds go straight to the person. For slower or very long ones, they are asked to reply “1” to see the answer or the rest. Verified accounts can add this server’s IP to the account’s IP allowlist, and slow answers are then sent automatically.
 
+### Website chat
+
+A chat window on your own website. No other account or keys needed.
+
+1. Choose “Website chat”, give it a name and connect.
+2. On the “Window” tab, copy the code and paste it before `</body>` on your page. A chat button appears in the corner.
+3. No website? Copy the “Chat link” and send it to customers, or put it in a menu or a QR code.
+
+The same tab sets the colour, icon, position and welcome message, and your business details, opening hours and contacts, with a live preview. Links on your page that point to the chat link open the window.
+
+Visitors don’t sign in. The same browser shows the earlier conversation on the next visit. Another device, or cleared browser data, counts as a new visitor. Pictures from visitors are kept for 3 days. The bot can’t message or broadcast to visitors who haven’t written.
+
 ### QQ
 
 1. Create a bot on the QQ Open Platform. Paste its AppID and AppSecret here and choose “Connect”.
 2. Copy the address on the bot page into the callback address in the platform’s development settings.
-3. Under event subscriptions, select private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE). Without them the bot receives nothing.
+3. Under event subscriptions, select the events. If unsure, select them all. Private messages (C2C_MESSAGE_CREATE) and group mentions (GROUP_AT_MESSAGE_CREATE) are required, or the bot receives nothing. The welcome message needs FRIEND_ADD.
+
+In groups the bot only receives messages that mention it. To let it hear everything, select GROUP_MESSAGE_CREATE, then ask the group owner to open the bot in the member list in QQ on a phone and allow it to receive all messages. To accept join requests, delete messages or mute people, the bot has to be a group admin. To remove people, the owner has to turn on “移除群成员” (remove members).
+
+Bots of individual developers can only join groups where the developer is the owner or an admin. Letting anyone add the bot needs a verified business account.
 
 ### LINE
 

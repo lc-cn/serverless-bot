@@ -216,9 +216,12 @@ export class LineBot extends Bot {
   }
 
   /** AI 想的时候让对方看到“正在输入”。群里没有这个功能 */
-  async showTyping(event: BotEvent): Promise<void> {
-    if (event.type !== 'message' || event.subType !== 'private') return;
-    await this.callApi('POST', '/chat/loading/start', { chatId: event.sender.userId, loadingSeconds: LOADING_SEC }).catch(() => undefined);
+  startTyping(event: BotEvent): () => void {
+    if (event.type === 'message' && event.subType === 'private') {
+      void this.callApi('POST', '/chat/loading/start', { chatId: event.sender.userId, loadingSeconds: LOADING_SEC }).catch(() => undefined);
+    }
+    // 发出回答时 LINE 会自己收起来
+    return () => undefined;
   }
 
   async openImage(data: Record<string, unknown>, signal: AbortSignal): Promise<Response | null> {

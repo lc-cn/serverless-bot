@@ -144,7 +144,18 @@ export abstract class Bot {
 
   /** 把收到的消息转给别人；平台能原样转发时重写它 */
   async forward(target: SendTarget, event: MessageEvent): Promise<SendResult> {
-    return this.sendMessage(target, event.content);
+    // 引用的是原来那个聊天里的消息，发到别处没有意义
+    return this.sendMessage(target, event.content.filter((seg) => seg.type !== 'reply' && !seg.data.quoted));
+  }
+
+  /** 在群里禁言一个人多少秒，0 是解除；办不到返回 false */
+  async muteMember(_groupId: string, _userId: string, _seconds: number): Promise<boolean> {
+    return false;
+  }
+
+  /** 把一个人移出群；办不到返回 false */
+  async removeMember(_groupId: string, _userId: string): Promise<boolean> {
+    return false;
   }
 
   /**
@@ -169,14 +180,16 @@ export abstract class Bot {
   /** 事件里没带名字、头像或群名的平台，在记下会话和运行流程之前补上（直接写进 event） */
   async completeEvent(_event: BotEvent): Promise<void> {}
 
-  /** AI 开始想的时候调用，平台支持的话让对方看到“正在输入” */
-  async showTyping(_event: BotEvent): Promise<void> {}
-
   /** 收到事件、运行流程之前调用，供平台记下之后主动发消息时要用的信息 */
   async noteIncoming(_event: BotEvent): Promise<void> {}
 
   /** 一条事件的所有流程都运行完后调用，供平台收尾（如结束“正在思考”的提示） */
   async finishEvent(_event: BotEvent): Promise<void> {}
+
+  /** AI 想答案的时候，让对方看到“正在输入”。返回的函数用来停下 */
+  startTyping(_event: BotEvent): () => void {
+    return () => undefined;
+  }
 
   /** 取收到的图片，data 是图片消息段的内容。返回 null 时直接用里面的 url */
   async openImage(_data: Record<string, unknown>, _signal: AbortSignal): Promise<Response | null> {

@@ -4,6 +4,7 @@ import { saveMessage, type PeerType } from '@/lib/persistence/chat-store';
 import { stopTyping } from '@/lib/webchat/typing';
 import type { BotEvent, Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import type { ReplyButton } from '@/lib/bots/reply-extras';
+import { withoutMarks } from '@/lib/shared/plain-marks';
 import { OWNER_MESSAGE } from './owner-message';
 import { resolveChatMemoryPeer } from './chat-memory-peer';
 
@@ -31,7 +32,9 @@ export async function recordBotMessage(
   /** owner：主人在控制台里亲自发的；broadcast：群发 */
   by: 'bot' | 'owner' | 'broadcast' = 'bot',
 ): Promise<void> {
-  const text = messageText(message);
+  const said = messageText(message);
+  // Telegram 会把这些符号显示成加粗，记录里只留文字
+  const text = bot.platform === 'telegram' ? withoutMarks(said) : said;
   if (!text) return;
   const onWeb = bot.platform === 'web';
   const save: typeof saveMessage = onWeb ? saveMessage : (params) => getChatStore().appendMessage(params);

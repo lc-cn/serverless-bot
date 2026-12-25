@@ -14,12 +14,9 @@ export class WebBot extends Bot {
     return { success: true };
   }
 
-  async showTyping(event: BotEvent): Promise<void> {
+  startTyping(event: BotEvent): () => void {
     startTyping(this.id, event.sender.userId);
-  }
-
-  async finishEvent(event: BotEvent): Promise<void> {
-    stopTyping(this.id, event.sender.userId);
+    return () => stopTyping(this.id, event.sender.userId);
   }
 
   async openImage(data: Record<string, unknown>): Promise<Response | null> {

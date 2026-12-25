@@ -89,6 +89,9 @@ const YES = new RegExp(`^\\s*(好|好的|好啊|可以|行|嗯+|哦+|收到|ok|o
 /** 平台把图片、贴纸这些写成的占位文字 */
 const STICKER = /\[贴纸[^[\]]*\]/g;
 const MEDIA = /\[(?:贴纸|图片|语音|音频|视频|文件|附件|链接)[^[\]]*\]/g;
+/** 位置里的数字不是电话；这些也都不是名字 */
+const PLACE = /^\[(?:位置|投票|清单)\]/;
+const CARD = /^\[(?:位置|投票|清单|名片)\]/;
 /** 这一项就是要对方发图片或文件 */
 const WANTS_MEDIA = /图|照片|文件|截屏|凭证|身份证|证件|简历|收据|发票|receipt|resume|语音|视频|photo|picture|image|screenshot|file|video/i;
 /** 这一项问的也可能是号码 */
@@ -108,6 +111,7 @@ function isCancel(item: AskItem, text: string): boolean {
 
 function valueFrom({ key, label, question }: AskItem, text: string): string | null {
   if (key === 'phone') {
+    if (PLACE.test(text)) return null;
     const value = text.match(/\+?\(?\d[\d\s().-]{4,22}\d/)?.[0].trim();
     const digits = value?.replace(/\D/g, '') ?? '';
     // 像手机号但少了几位
@@ -118,6 +122,7 @@ function valueFrom({ key, label, question }: AskItem, text: string): string | nu
   let value = text.replace(key === 'custom' && WANTS_MEDIA.test(label + question) ? STICKER : MEDIA, '').trim();
   if (HELLO.test(value)) return null;
   if (key === 'callName') {
+    if (CARD.test(value)) return null;
     value = value.replace(/^(你好|您好)?[，,\s]*(我的名字(是|叫)|我叫|我是|叫我|(my name is|i['’]m|i am|call me)\s)\s*/i, '').replace(/[\s。.!！~～]+$/, '');
     if (YES.test(value) || /^[\d\s+-]+$/.test(value)) return null;
   }

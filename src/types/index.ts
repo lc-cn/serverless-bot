@@ -72,7 +72,8 @@ export interface AtSegment extends MessageSegment {
 
 export interface ReplySegment extends MessageSegment {
   type: 'reply';
-  data: { messageId: string };
+  /** text 是被引用的内容，平台给了才有 */
+  data: { messageId: string; text?: string };
 }
 
 export type Message = MessageSegment[];
@@ -173,6 +174,12 @@ export interface SendTarget {
   type: 'private' | 'group';
   userId?: string;
   groupId?: string;
+  /** 群里的哪个话题 */
+  threadId?: string;
+  /** 引用哪条消息 */
+  replyTo?: string;
+  /** 是在回答对方，不是转告别人：可以把 [文字](网址) 显示成链接 */
+  answering?: boolean;
 }
 
 // ==================== Flow 相关类型 ====================

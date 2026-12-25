@@ -27,7 +27,7 @@ async function ask(text: string, platform = 'telegram', extra: object = {}) {
   const { executeLlmAgent } = await import('@/core/flow/step-handlers/llm-agent');
   const context = {
     variables: {},
-    bot: { id: 'b1', ownerId: 'alice' },
+    bot: { id: 'b1', ownerId: 'alice', startTyping: () => () => undefined },
     flow: { id: 'f1', ownerId: 'alice' },
     event: { type: 'message', platform, botId: 'b1', sender: { userId: 'u1' }, content: [], rawContent: text },
     ...extra,
