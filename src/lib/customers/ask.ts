@@ -61,17 +61,21 @@ export const withAnswers = ({ said, got }: Pick<Asking, 'said' | 'got'>) => {
 const MAX_MISSES = 3;
 const END = String.raw`[\s。.!！~～]*$`;
 /** 最后一小句是这些就不填了：“算了，不约了”“临时有事，下次吧”。“算了，还是周六吧”不是 */
-const CANCEL = /^(?:还是|[那就先我想要都])*(?:取消(?:吧|了|预约|报名){0,3}|退订|算了吧?|不(?:填|报|约|想填|想报|想约)了?吧?|不想?[来去]了吧?)$/;
+const CANCEL = /^(?:还是|[那就先我们帮想要都])*(?:取消(?:吧|了|预约|报名){0,3}|退订|算了吧?|不(?:填|报|约|想填|想报|想约)了?吧?|不想?[来去]了吧?)$/;
 /** 前面说了几位、哪天的，这些是回答的一部分：“4 位，以后再说” */
 const LATER = /^(?:还是|[那就先我想要都])*(?:下次|改天|以后)(?:吧|再(?:说|约|来)吧?)$/;
-const CANCEL_EN = /^(?:cancel(?: it)?|stop|unsubscribe|never ?mind|forget it)$/i;
+const CANCEL_EN = /^(?:please )?(?:cancel(?: it)?|stop|unsubscribe|never ?mind|forget it)$/i;
 /** 问“要停车位吗”时说“不用了”是回答 */
-const NO_NEED = /^(不用|不要|不需要)了?$/;
+const NO_NEED = /^(不用|不要|不需要|我?不[来去])了?$/;
 const POLITE = /^(谢谢(你|您|啦|了)?|多谢|不好意思|抱歉|麻烦了|thanks?|thank you|sorry)$/i;
 const SKIP = new RegExp(`^\\s*(跳过|不方便(说|给|透露)?|保密|skip|pass)${END}`, 'i');
 /** 问电话、邮箱时说“没有”就是跳过；问“有忌口吗”时说“没有”是回答 */
 const NONE = new RegExp(`^\\s*(没有|没|无|none|no|i don'?t have (one|any))${END}`, 'i');
-const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|(多少钱|怎么走|怎么卖)[\s。]*$/;
+const QUESTION = /[?？][\s~～]*$|[吗呢嘛][\s。~～]*$|[吗呢?？][，,。\s]{0,3}(?:谢谢|多谢|thanks?)/i;
+/** 没写问号的问题：“你们几点关门”“有没有停车位” */
+const ASKS = /请问|有没有|能不能|可不可以|是不是|多少钱|怎么|几点|在哪|哪里|哪儿|为什么|什么时候|^(?:how|what|where|when|why|who|which|do you|does|is there|are you|are there|can i|can you)\b/i;
+const ANY_WILL_DO = /都行|都可以|都好|随便|不知道/;
+const isQuestion = (text: string) => QUESTION.test(text) || (ASKS.test(text) && !ANY_WILL_DO.test(text));
 /** “3 位，可以吗？”“周六行吗”里前半句是回答 */
 const OK_ASK = /[\s，,]*(可以|行|好|ok)(的)?(吗|么|嘛|不|吧)?[\s?？~～]*$/i;
 const HAS_AMOUNT = /[\d二两三四五六七八九十]|一[个位人]|今天|明天|后天|(?:周|星期|礼拜)[一二三四五六日天末]/;
@@ -81,9 +85,10 @@ const YES = new RegExp(`^\\s*(好|好的|好啊|可以|行|嗯+|哦+|收到|ok|o
 const STICKER = /\[贴纸[^[\]]*\]/g;
 const MEDIA = /\[(?:贴纸|图片|语音|音频|视频|文件|附件|链接)[^[\]]*\]/g;
 /** 这一项就是要对方发图片或文件 */
-const WANTS_MEDIA = /图|照片|文件|语音|视频|photo|picture|image|screenshot|file|video/i;
+const WANTS_MEDIA = /图|照片|文件|截屏|凭证|身份证|证件|简历|收据|发票|receipt|resume|语音|视频|photo|picture|image|screenshot|file|video/i;
 /** 这一项问的也可能是号码 */
-const WANTS_NUMBER = /电话|手机|号|联系|微信|phone|mobile|number|contact|wechat|whatsapp/i;
+const WANTS_NUMBER = /电话|手机|号码|微信|账号|联系(?:人|方式)|phone|mobile|contact|wechat|whatsapp/i;
+const WRONG = /错|应该是|改成|wrong|typo/i;
 const MOBILE = /^\D{0,8}(1[3-9]\d[ -]?\d{4}[ -]?\d{4})\D{0,4}$/;
 
 function isCancel(item: AskItem, text: string): boolean {
@@ -150,18 +155,18 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   const goOn = missed.misses < MAX_MISSES;
   // 刚才的号码发错了，补发一个对的
   const old = asking.got.find((x) => x.key === 'phone');
-  const fixed = item.key !== 'phone' && !WANTS_NUMBER.test(item.label + item.question) && text.match(MOBILE)?.[1];
+  const fixed = item.key !== 'phone' && (WRONG.test(text) || !WANTS_NUMBER.test(item.label + item.question)) && text.match(MOBILE)?.[1];
   if (old && fixed && fixed !== old.value) {
     const saved = { ...old, value: fixed };
     return { do: 'ask', say: item.question, asking: { ...asking, got: asking.got.map((x) => (x === old ? saved : x)) }, saved };
   }
-  const plain = item.key === 'custom' && QUESTION.test(text) ? text.replace(OK_ASK, '') : text;
-  const answered = plain !== text && HAS_AMOUNT.test(plain) && !/[不能]/.test(plain) && !QUESTION.test(plain);
+  const plain = item.key === 'custom' && isQuestion(text) ? text.replace(OK_ASK, '') : text;
+  const answered = plain !== text && HAS_AMOUNT.test(plain) && !/[不能]/.test(plain) && !isQuestion(plain);
   const value = valueFrom(item, answered ? plain : text);
   // 问“哪天来”，正好又有一条说到“周六”的回复：再说一遍就当成回答
   const insists = item.key === 'custom' && other !== 'human' && asking.aside === text;
   if (other === 'again' && !insists) return goOn ? { do: 'ask', say: item.question, asking: missed } : { do: 'aside' };
-  const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && QUESTION.test(text);
+  const aside = other ? other === 'human' || !insists : !answered && !(strict && value) && isQuestion(text);
   if (aside) return { do: 'aside', asking: goOn ? missed : undefined };
   if (value) return next({ key: item.key, label: item.label.trim(), value });
   // 说了几次都不对，按平时的方式回答，不一直追着问
