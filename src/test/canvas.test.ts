@@ -257,17 +257,17 @@ describe('保存和运行', () => {
     const wechat = (await data.getBot('alice-wechat_mp'))!;
     const { markWebhookSeen } = await import('@/lib/bots/webhook-seen');
     await markWebhookSeen(wechat.id);
-    expect((await listBotItems([wechat]))[0].state).toBe('silent');
+    expect((await listBotItems([wechat], 'zh-CN'))[0].state).toBe('silent');
     const second = await create({ graph: graph([start(), reply('公众号')], 'n0 n1') }, wechat.id);
-    expect((await listBotItems([wechat]))[0].state).toBe('on');
+    expect((await listBotItems([wechat], 'zh-CN'))[0].state).toBe('on');
     await patch(second.body.canvas.id, { enabled: false }, wechat.id);
-    expect((await listBotItems([wechat]))[0].state).toBe('stopped');
+    expect((await listBotItems([wechat], 'zh-CN'))[0].state).toBe('stopped');
     await remove(second.body.canvas.id, wechat.id);
     // 只迎新或只按时发的机器人也算在工作
     const telegram = (await data.getBot('alice-telegram'))!;
     await markWebhookSeen(telegram.id);
     const welcome = await create({ graph: graph([start({ event: 'join' }), reply('欢迎')], 'n0 n1') });
-    expect((await listBotItems([telegram]))[0].state).toBe('on');
+    expect((await listBotItems([telegram], 'zh-CN'))[0].state).toBe('on');
     await remove(welcome.body.canvas.id);
     await remove(body.canvas.id);
   });

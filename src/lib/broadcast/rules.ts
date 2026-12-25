@@ -21,12 +21,16 @@ export const optOutLine = (text: string) =>
 
 export const withOptOut = (text: string) => `${text}\n\n${optOutLine(text)}`;
 
-const said = (words: string) => new RegExp(`^[「“"']?(?:${words})[」”"'。.!！]?$`, 'i');
-const LEAVE = said('退订|td|stop|unsubscribe');
-const RETURN = said('订阅|subscribe');
+const said = (words: string) => new RegExp(`^[「“"'/]?(?:${words})[\\s」”"'。.!！~～]*$`, 'i');
+const LEAVE = said(
+  '(?:请|我要|帮我)?(?:退订|取消订阅|取消接收|停止群发|停止发送)(?:群发|消息)?|(?:请)?(?:不要|别)再(?:给我)?(?:群)?发了?(?:消息|这种消息|这类消息)?了?|td|(?:please )?(?:stop|unsubscribe)(?: it| please| (?:sending|messaging)(?: me)?(?: (?:these|this|those))?(?: messages?)?| these messages)?',
+);
+const RETURN = said('(?:重新|恢复)?订阅|start|(?:please )?(?:re)?subscribe(?: again| please)?');
 
 /** 对方说的是不是退订或重新订阅 */
 export function optOutWord(text: string): 'leave' | 'return' | null {
   const word = text.trim();
+  // Telegram 每次重新打开聊天都会发 /start，不算重新订阅
+  if (word.length > 60 || word === '/start') return null;
   return LEAVE.test(word) ? 'leave' : RETURN.test(word) ? 'return' : null;
 }

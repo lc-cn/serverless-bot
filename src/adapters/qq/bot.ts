@@ -301,10 +301,16 @@ export class QQBot extends Bot {
     }
   }
 
-  async getUserDetail(userId: string): Promise<UserDetail | null> {
-    // QQ API v2 没有直接的用户详情接口
-    // 可通过频道接口获取 /guilds/{guild_id}/members/{user_id}
-    return null;
+  /** 只查得到加了机器人好友、私聊过的人 */
+  async getUserDetail(userId: string, groupId?: string): Promise<UserDetail | null> {
+    if (groupId) return null;
+    try {
+      const user = await this.callApi<{ username?: string; avatar?: string }>('GET', `/v2/users/${encodeURIComponent(userId)}/info`);
+      if (!user.username) return null;
+      return { id: userId, name: user.username, nickname: user.username, avatar: user.avatar || undefined, role: 'normal' };
+    } catch {
+      return null;
+    }
   }
 
   async getGroupList(): Promise<Group[]> {

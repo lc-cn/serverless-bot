@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { ArrowLeft, Check, Hand, Loader2, Search, SendHorizontal, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Hand, Loader2, Search, SendHorizontal, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -18,13 +18,14 @@ import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { Broadcast } from './broadcast';
+import { PeerAvatar } from './peer-avatar';
 import { usePoll } from './use-poll';
 
 /** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
 const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
-type Peer = Pick<ChatThread, 'type' | 'id' | 'name'>;
+type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'avatar'>;
 type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
@@ -39,14 +40,6 @@ function useDay() {
       ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
       : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' }).format(at);
   };
-}
-
-function PeerAvatar({ peer }: { peer: Peer }) {
-  return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground" aria-hidden>
-      {peer.type === 'group' ? <Users className="size-4" /> : Array.from(peer.name.trim())[0]?.toUpperCase()}
-    </span>
-  );
 }
 
 function Conversation({
@@ -116,15 +109,25 @@ function Conversation({
       if (found) found.scrollIntoView({ block: 'center' });
       else box.scrollTo({ top: box.scrollHeight });
     };
-    // 手机上只看列表时对话是藏着的，藏着不能滚动，等显示出来再滚
-    let hidden = true;
+    // 手机上只看列表时对话是藏着的，藏着不能滚动，等显示出来再滚；
+    // 弹出键盘、转屏让高度变了时，原来停在最后就还停在最后
+    let height = 0;
+    let atEnd = true;
+    const moved = () => {
+      atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    };
+    box.addEventListener('scroll', moved, { passive: true });
     const shown = new ResizeObserver(() => {
-      const was = hidden;
-      hidden = box.clientHeight === 0;
-      if (was && !hidden) settle();
+      const was = height;
+      height = box.clientHeight;
+      if (was === 0 && height > 0) settle();
+      else if (atEnd) box.scrollTo({ top: box.scrollHeight });
     });
     shown.observe(box);
-    return () => shown.disconnect();
+    return () => {
+      shown.disconnect();
+      box.removeEventListener('scroll', moved);
+    };
   }, [count, hit]);
 
   const setPaused = async (paused: boolean) => {
@@ -176,12 +179,32 @@ function Conversation({
   const clock = (at: number) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2">
-        <Button type="button" variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t('backToList')} onClick={onBack}>
+      <div className="shrink-0 short:flex short:items-center short:border-b short:border-border short:pr-3">
+      <div className="flex min-h-14 min-w-0 items-center gap-3 border-b border-border px-4 py-2 max-pad:gap-2 max-pad:px-3 short:min-h-11 short:flex-1 short:border-b-0 short:py-0.5">
+        <Button type="button" variant="ghost" size="icon" className="-ml-2 -mr-1 pad:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
+        <PeerAvatar peer={peer} className="size-9 short:size-7" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{peer.name}</p>
+          <p className="flex items-center gap-0.5">
+            <span className="truncate text-sm font-semibold">{peer.name}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="-my-2 size-8 shrink-0 text-muted-foreground max-pad:-mr-2"
+              title={t(peer.type === 'group' ? 'copyGroupId' : 'copyId', { id: peer.id })}
+              aria-label={t(peer.type === 'group' ? 'copyGroupId' : 'copyId', { id: peer.id })}
+              onClick={() =>
+                void navigator.clipboard.writeText(peer.id).then(
+                  () => toast.success(t('idCopied'), { description: peer.id }),
+                  () => toast.info(peer.id),
+                )
+              }
+            >
+              <Copy className="size-3.5" aria-hidden />
+            </Button>
+          </p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {mine || botPaused ? <Hand className="size-3.5 shrink-0 text-warning" aria-hidden /> : <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />}
             {botPaused
@@ -201,7 +224,7 @@ function Conversation({
         ) : null}
       </div>
       {waiting && canSend ? (
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning">
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-warning-soft px-4 py-2 text-[13px] text-warning short:border-b-0 short:bg-transparent short:p-0">
           <span>{t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
             <Check aria-hidden />
@@ -209,7 +232,10 @@ function Conversation({
           </Button>
         </div>
       ) : null}
-      <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted p-4">
+      </div>
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto bg-muted p-4 short:py-2">
+        {/* 宽屏上两边的话不要隔得太远 */}
+        <div className="mx-auto max-w-[52rem] space-y-3">
         {messages === null && !error ? <LoadingBlock label={t('loading')} lines={4} /> : null}
         {messages?.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p> : null}
         {messages?.map((m, i) => {
@@ -240,8 +266,10 @@ function Conversation({
             </Fragment>
           );
         })}
+        </div>
       </div>
-      <div className="space-y-2 border-t border-border p-3">
+      <div className="border-t border-border p-3 short:p-2">
+        <div className="mx-auto max-w-[52rem] space-y-2">
         {error ? <ErrorAlert error={error} /> : null}
         {canSend ? (
           <>
@@ -252,14 +280,15 @@ function Conversation({
                 placeholder={t('inputPlaceholder', { name: peer.name })}
                 onChange={(e) => setText(e.target.value)}
               />
-              <Button type="submit" className="h-10 max-md:h-12" disabled={sending || !text.trim()}>
+              <Button type="submit" className="h-auto self-stretch" disabled={sending || !text.trim()}>
                 {sending ? <Loader2 className="animate-spin" aria-hidden /> : <SendHorizontal aria-hidden />}
                 {t('send')}
               </Button>
             </form>
-            {!mine && !botPaused && peer.type === 'contact' ? <p className="text-xs text-muted-foreground">{t('pauseHint')}</p> : null}
+            {!mine && !botPaused && peer.type === 'contact' ? <p className="text-xs text-muted-foreground short:hidden">{t('pauseHint')}</p> : null}
           </>
         ) : null}
+        </div>
       </div>
     </div>
   );
@@ -274,6 +303,7 @@ export function ChatPanel({
   selected,
   onSelect,
   onThreads,
+  aside,
 }: {
   platform: string;
   botId: string;
@@ -284,6 +314,8 @@ export function ChatPanel({
   onSelect: (key: string | null) => void;
   /** 列表更新了，标签上的数字跟着变 */
   onThreads: (threads: ChatThread[]) => void;
+  /** 大屏幕上放在对话右边 */
+  aside?: React.ReactNode;
 }) {
   const t = useTranslations('ChatPanel');
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
@@ -317,7 +349,7 @@ export function ChatPanel({
   }, [load]);
   usePoll(load, POLL_MS);
 
-  // 从记录点进来的会话可能已经不在列表里，用编号当名字
+  // 从记录点进来的会话可能已经不在列表里
   const opened = selected ?? first;
   const waiting = threads?.filter((x) => x.waiting).length ?? 0;
   const words = search.trim().toLowerCase();
@@ -334,15 +366,19 @@ export function ChatPanel({
       clearTimeout(timer);
     };
   }, [words, botId]);
-  const list = (words ? (found?.words === words ? found.threads : null) : threads)?.filter((x) => show === 'all' || x.waiting);
+  const list = (words ? (found?.words === words ? found.threads : null) : threads)
+    ?.filter((x) => show === 'all' || x.waiting)
+    // 等着处理的排在前面，其余按时间
+    .toSorted((a, b) => Number(Boolean(b.waiting)) - Number(Boolean(a.waiting)));
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
     if (thread) return thread;
     const at = opened.indexOf(':');
     const type = opened.slice(0, at);
-    return type === 'group' || type === 'contact' ? { type, id: opened.slice(at + 1), name: opened.slice(at + 1) } : null;
-  }, [opened, thread]);
+    const id = opened.slice(at + 1);
+    return type === 'group' || type === 'contact' ? { type, id, name: t(type === 'group' ? 'someGroup' : 'someone', { tail: id.slice(-4) }), unnamed: true, avatar: null } : null;
+  }, [opened, thread, t]);
 
   if (error && !threads) return <ErrorAlert error={error} onRetry={() => void load()} />;
   if (threads?.length === 0 && !peer) {
@@ -354,10 +390,10 @@ export function ChatPanel({
   }
 
   return (
-    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] lg:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')}>
-      <div className={cn('flex min-h-0 flex-col border-border lg:flex lg:border-r', selected && 'max-lg:hidden')}>
-        <div className="space-y-2 border-b border-border p-3">
-          <div className="flex gap-2">
+    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:2xl:grid-cols-[20rem_minmax(0,1fr)_20rem] pad:3xl:grid-cols-[24rem_minmax(0,1fr)_22rem] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)_30rem] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
+      <div className={cn('flex min-h-0 flex-col border-border pad:flex pad:border-r', selected && 'max-pad:hidden')}>
+        <div className="space-y-2 border-b border-border p-3 short:flex short:items-center short:gap-2 short:space-y-0">
+          <div className="flex gap-2 short:flex-1">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
@@ -389,7 +425,7 @@ export function ChatPanel({
                     className={cn(
                       'flex w-full items-center gap-3 rounded-xl border border-transparent px-2.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring',
                       selected && active ? 'border-primary-line bg-primary-soft' : 'hover:bg-muted',
-                      !selected && active && 'lg:border-primary-line lg:bg-primary-soft',
+                      !selected && active && 'pad:border-primary-line pad:bg-primary-soft',
                     )}
                     onClick={() => onSelect(key)}
                   >
@@ -417,7 +453,7 @@ export function ChatPanel({
           </ul>
         </div>
       </div>
-      <div className={cn('min-h-0 min-w-0', !selected && 'max-lg:hidden')}>
+      <div className={cn('min-h-0 min-w-0', !selected && 'max-pad:hidden')}>
         {peer ? (
           <Conversation
             key={keyOf(peer)}
@@ -433,6 +469,7 @@ export function ChatPanel({
           />
         ) : null}
       </div>
+      {aside ? <div className="min-h-0 overflow-y-auto border-l border-border max-2xl:hidden">{aside}</div> : null}
     </Card>
   );
 }

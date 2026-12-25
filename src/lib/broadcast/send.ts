@@ -24,6 +24,9 @@ const LIMITED = /too many requests|rate limit|retry after|\b429\b|\b40034100\b/i
 const BLOCKED =
   /blocked by the user|user is deactivated|chat not found|bot was kicked|not a member|can't initiate|not enough rights|have no rights|write_forbidden|was deleted|was upgraded|missing (permissions|access)|unknown channel|\b(40054013|40054004)\b/i;
 
+/** 没等到平台的回应，可能已经送到 */
+const NO_ANSWER = /timeout|timed out|aborted|fetch failed|socket|ECONNRESET|terminated/i;
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Row = { bot_id: string; content: string; total: number; started_at: number };
@@ -52,7 +55,7 @@ async function send(bot: Bot, target: Target, text: string): Promise<{ state: Ta
   }
   const error = (result.error || 'send failed').slice(0, 300);
   if (LIMITED.test(error)) return { state: 'todo', error };
-  return { state: BLOCKED.test(error) ? 'blocked' : 'failed', error };
+  return { state: BLOCKED.test(error) ? 'blocked' : NO_ANSWER.test(error) ? 'unknown' : 'failed', error };
 }
 
 /** 发一次群发里还没发的，直到发完、停下或到了时间 */
@@ -89,8 +92,12 @@ export async function runBroadcast(id: string): Promise<void> {
         [id],
       );
       if (!target) {
-        // 主人点了停止时状态已经变了，这里不会改
-        await db.execute("UPDATE broadcasts SET status = 'done' WHERE id = ? AND status = 'sending'", [id]);
+        // 刚点了停止又接着发时，可能还有没发的，留给下一次
+        await db.execute(
+          `UPDATE broadcasts SET status = 'done' WHERE id = ? AND status = 'sending'
+             AND NOT EXISTS (SELECT 1 FROM broadcast_targets WHERE broadcast_id = ? AND state = 'todo')`,
+          [id, id],
+        );
         return;
       }
       const mark = (state: TargetState, error: string | null = null, from: TargetState = 'sending') =>
@@ -115,7 +122,7 @@ export async function runBroadcast(id: string): Promise<void> {
         free = Date.now() + Math.min(seconds, 3600) * 1000;
         return;
       }
-      errors = state === 'failed' ? errors + 1 : 0;
+      errors = state === 'failed' || state === 'unknown' ? errors + 1 : 0;
       if (errors >= MAX_ERRORS_IN_ROW) return void (await stopBroadcast(row.bot_id, id, 'errors'));
       await pause(gapOf(bot!.platform));
     }

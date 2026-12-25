@@ -1,4 +1,5 @@
 import type { Bot } from '@/core/bot';
+import { canBroadcastToPeople } from '@/lib/bots/platform-abilities';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { withHistory } from '@/lib/chat/record-history';
 import type { MessageEvent } from '@/types';
@@ -7,11 +8,11 @@ import { hasReceived, isOptedOut, optIn, optOut } from './store';
 
 /**
  * 对方回复「退订」或「订阅」时记下来并告诉他结果，返回 true 表示处理了。
- * 没收到过群发的人说这个词，多半是在问别的事，照常交给机器人回答。
+ * 没收到过群发的人说这个词，多半是在说别的事：以后也不给他群发，但这句照常交给机器人回答。
  */
 export async function handleOptOut(bot: Bot, event: MessageEvent): Promise<boolean> {
   const peer = resolveChatMemoryPeer(event);
-  if (peer?.peerType !== 'contact') return false;
+  if (peer?.peerType !== 'contact' || !canBroadcastToPeople(bot.platform)) return false;
   const said = messageTextFromMessageEvent(event);
   const word = optOutWord(said);
   if (!word) return false;
@@ -20,8 +21,8 @@ export async function handleOptOut(bot: Bot, event: MessageEvent): Promise<boole
   try {
     const out = await isOptedOut(bot.id, peer.peerId);
     if (word === 'leave') {
+      if (!out) await optOut(bot.id, peer.peerId);
       if (!out && !(await hasReceived(bot.id, peer.peerId))) return false;
-      await optOut(bot.id, peer.peerId);
       text = chinese ? '好的，以后不会再给你群发消息。想重新接收，回复「订阅」。' : "Done. You won't get these messages anymore. Reply SUBSCRIBE to get them again.";
     } else {
       if (!out) return false;

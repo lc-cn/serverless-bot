@@ -171,6 +171,11 @@ export abstract class Bot {
     return null;
   }
 
+  /** 消息里没有带头像时，向平台取人或群的头像；取不到返回 null */
+  async openAvatar(_peerId: string, _signal: AbortSignal): Promise<Response | null> {
+    return null;
+  }
+
   /**
    * 快速回复事件
    * @param event 原始事件

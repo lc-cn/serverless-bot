@@ -224,7 +224,7 @@ describe('我的机器人', () => {
   it('按有没有填地址、开没开、有没有回复显示状态', async () => {
     const { listBotItems } = await import('@/lib/bots/bot-list');
     const { markWebhookSeen } = await import('@/lib/bots/webhook-seen');
-    const states = async (...bots: ReturnType<typeof bot>[]) => (await listBotItems(bots)).map((b) => b.state);
+    const states = async (...bots: ReturnType<typeof bot>[]) => (await listBotItems(bots, 'zh-CN')).map((b) => b.state);
     const qq = bot('carol-qq', 'carol', 'qq');
     expect(await states(bot('bob-1', 'bob'), bot('carol-1', 'carol'), { ...bot('carol-1', 'carol'), enabled: false }, qq)).toEqual([
       'on', 'silent', 'off', 'address',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, Megaphone, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { ShortTime } from '@/components/ui/short-time';
 import { Textarea } from '@/components/ui/textarea';
 import { canBroadcastToPeople } from '@/lib/bots/platform-abilities';
 import { gapOf, MAX_BROADCAST_TEXT, withOptOut } from '@/lib/broadcast/rules';
-import type { Broadcast as Sent, Peer } from '@/lib/broadcast/store';
+import type { Broadcast as Sent, Peer, Target } from '@/lib/broadcast/store';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { generateId } from '@/lib/shared/utils';
@@ -21,6 +21,10 @@ import { usePoll } from './use-poll';
 const POLL_MS = 3_000;
 /** 名单很长时只列这么多，其余的靠搜索 */
 const LISTED = 50;
+/** 确认按钮出现后先等一下才能点，免得连点两下“下一步”就发出去了 */
+const ARM_MS = 700;
+/** 确认时最多写出这么多个名字 */
+const NAMED = 5;
 
 type Audience = { peers: Peer[]; optedOut: number };
 const keyOf = (peer: Peer) => `${peer.type}:${peer.id}`;
@@ -97,9 +101,14 @@ function ChooseAudience({
       </div>
       {listing ? (
         <div className="space-y-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input value={search} className="pl-9" aria-label={t('searchName')} placeholder={t('searchName')} onChange={(e) => setSearch(e.target.value)} />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={search} className="pl-9" aria-label={t('searchName')} placeholder={t('searchName')} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <Button type="button" variant="ghost" className="h-10 shrink-0 max-md:h-12" disabled={chosen.size === 0} onClick={() => onChange(new Set())}>
+              {t('clear')}
+            </Button>
           </div>
           <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-xl border border-border">
             {matches.slice(0, LISTED).map((x) => (
@@ -117,11 +126,7 @@ function ChooseAudience({
         <button
           type="button"
           className="py-1 text-sm font-medium text-brand underline underline-offset-4"
-          onClick={() => {
-            // 从空名单开始勾，不用先把其他人一个个去掉
-            onChange(new Set());
-            setListing(true);
-          }}
+          onClick={() => setListing(true)}
         >
           {t('pick')}
         </button>
@@ -131,7 +136,74 @@ function ChooseAudience({
   );
 }
 
-function Result({ item, busy, sending, onAct }: { item: Sent; busy: boolean; sending: boolean; onAct: (action: 'stop' | 'resume') => void }) {
+/** 谁没收到、谁收到了、谁还没发，点开才去取 */
+function Recipients({ url, item }: { url: string; item: Sent }) {
+  const t = useTranslations('Broadcast');
+  const [shown, setShown] = useState(false);
+  const [targets, setTargets] = useState<Target[] | null>(null);
+  const [error, setError] = useState('');
+  const { sent, todo } = item.counts;
+  useEffect(() => {
+    if (!shown) return;
+    let stale = false;
+    getJson<{ targets: Target[] }>(`${url}/${item.id}`, t('loadFailed'))
+      .then((data) => {
+        if (!stale) setTargets(data.targets);
+      })
+      .catch((e) => {
+        if (!stale) setError(reason(e, t('loadFailed')));
+      });
+    return () => {
+      stale = true;
+    };
+    // 数字变了就重新取
+  }, [shown, url, item.id, sent, todo, item.status, t]);
+
+  const got = targets?.filter((x) => x.state === 'sent' || x.state === 'sending') ?? [];
+  const left = targets?.filter((x) => x.state === 'todo') ?? [];
+  const missed = targets?.filter((x) => !got.includes(x) && !left.includes(x)) ?? [];
+  const why = (x: Target) =>
+    x.state === 'blocked' ? t(`whyBlocked.${x.type}`) : x.state === 'unknown' ? t('whyUnknown') : x.state === 'skipped' ? t('whySkipped') : x.error;
+  const names = (list: Target[]) => list.map((x) => x.name).join(t('separator'));
+  const { blocked, failed, unknown, skipped } = item.counts;
+  return (
+    <details className="text-[13px] text-muted-foreground" onToggle={(e) => setShown(e.currentTarget.open)}>
+      <summary className="cursor-pointer py-1">{t('recipients')}</summary>
+      <div className="max-h-56 space-y-2 overflow-y-auto break-words rounded-xl bg-muted p-3">
+        {error ? <p>{error}</p> : !targets ? <p>{t('loading')}</p> : null}
+        {missed.length ? (
+          <div>
+            <p className="font-medium text-foreground">{t('missed', { count: blocked + failed + unknown + skipped })}</p>
+            <ul>
+              {missed.map((x, i) => (
+                <li key={i}>
+                  {x.name}
+                  {t('colon')}
+                  {why(x)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {got.length ? (
+          <div>
+            <p className="font-medium text-foreground">{t('got', { count: sent + item.counts.sending })}</p>
+            <p>{names(got)}</p>
+          </div>
+        ) : null}
+        {left.length ? (
+          <div>
+            <p className="font-medium text-foreground">{t('left', { count: todo })}</p>
+            <p>{names(left)}</p>
+          </div>
+        ) : null}
+        {targets && targets.length < item.total ? <p>{t('listCut', { count: targets.length })}</p> : null}
+      </div>
+    </details>
+  );
+}
+
+function Result({ url, item, busy, sending, onAct }: { url: string; item: Sent; busy: boolean; sending: boolean; onAct: (action: 'stop' | 'resume') => void }) {
   const t = useTranslations('Broadcast');
   const { sent, blocked, failed, unknown, skipped, todo } = item.counts;
   const handled = item.total - todo - item.counts.sending;
@@ -175,20 +247,7 @@ function Result({ item, busy, sending, onAct }: { item: Sent; busy: boolean; sen
         ) : null}
       </div>
       {item.status === 'stopped' && item.reason ? <p className="text-[13px] text-warning">{t(`stopped.${item.reason}`)}</p> : null}
-      {item.missed.length ? (
-        <details className="text-[13px] text-muted-foreground">
-          <summary className="cursor-pointer py-1">{t('whoMissed')}</summary>
-          <ul className="space-y-1 pt-1">
-            {item.missed.map((x, i) => (
-              <li key={i} className="break-words">
-                {x.name}
-                {t('colon')}
-                {x.state === 'blocked' ? t('whyBlocked') : x.state === 'unknown' ? t('whyUnknown') : x.error}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
+      <Recipients url={url} item={item} />
     </div>
   );
 }
@@ -205,22 +264,34 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  /** 正在确认的这一次。编号先定下，网络不好重复点也只发一次 */
-  const [confirming, setConfirming] = useState<string | null>(null);
+  /** 正在确认：发新的，或接着发上次剩下的 */
+  const [confirming, setConfirming] = useState<'new' | Sent | null>(null);
+  const [armed, setArmed] = useState(false);
+  /** 内容和收件人不变，编号就不变：没收到回应再点一次，也只会发一遍 */
+  const attempt = useRef({ key: '', id: '' });
   const [busy, setBusy] = useState(false);
   const sending = recent?.find((x) => x.status === 'sending');
 
   const load = useCallback(async () => {
     const data = await getJson<{ broadcasts: Sent[] }>(url, '').catch(() => null);
     if (data) setRecent(data.broadcasts);
+    return data?.broadcasts;
   }, [url]);
   useEffect(() => {
     void load();
   }, [load]);
+  // 点停止时正在发的那一条还没有结果，等它
+  const unsettled = recent?.some((x) => x.status === 'sending' || x.counts.sending > 0) ?? false;
   const poll = useCallback(async () => {
-    if (sending) await load();
-  }, [sending, load]);
+    if (unsettled) await load();
+  }, [unsettled, load]);
   usePoll(poll, POLL_MS);
+  useEffect(() => {
+    setArmed(false);
+    if (!confirming) return;
+    const timer = setTimeout(() => setArmed(true), ARM_MS);
+    return () => clearTimeout(timer);
+  }, [confirming]);
 
   const loadAudience = async () => {
     setError('');
@@ -245,28 +316,41 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const act = async (id: string, action: 'stop' | 'resume') => {
     setBusy(true);
     const data = await sendJson<{ broadcasts: Sent[] }>(`${url}/${id}`, 'PATCH', { action }, t('actFailed'));
-    if (data) setRecent(data.broadcasts);
+    if (data) {
+      setRecent(data.broadcasts);
+      setConfirming(null);
+    }
     setBusy(false);
   };
 
   const to = useMemo(() => audience?.peers.filter((x) => chosen.has(keyOf(x))) ?? [], [audience, chosen]);
   const send = async () => {
     setBusy(true);
-    const body = { id: confirming, text, to: to.map(({ type, id }) => ({ type, id })) };
+    const targets = to.map(({ type, id }) => ({ type, id }));
+    const key = JSON.stringify([text.trim(), targets.map((x) => `${x.type}:${x.id}`).sort()]);
+    if (attempt.current.key !== key) attempt.current = { key, id: generateId() };
+    const body = { id: attempt.current.id, text, to: targets };
     const data = await sendJson<{ broadcasts: Sent[] }>(url, 'POST', body, t('sendFailed'));
-    if (data) {
-      setRecent(data.broadcasts);
+    // 没收到回应时可能已经在发了，看一下再决定要不要留着内容
+    const now = data?.broadcasts ?? (await load());
+    if (data) setRecent(data.broadcasts);
+    if (now?.some((x) => x.id === body.id)) {
       setConfirming(null);
       setText('');
-      setChosen(new Set());
+      setChosen(new Set(audience?.peers.filter((x) => x.type === 'contact').map(keyOf)));
+      attempt.current = { key: '', id: '' };
     }
     setBusy(false);
   };
 
   if (!recent) return null;
-  const minutes = Math.ceil((to.length * (gapOf(platform) + 300)) / 60_000);
+  const count = confirming && confirming !== 'new' ? confirming.counts.todo : to.length;
+  const minutes = Math.ceil((count * (gapOf(platform) + 300)) / 60_000);
   const handled = sending ? sending.total - sending.counts.todo - sending.counts.sending : 0;
   const people = to.some((x) => x.type === 'contact');
+  // 群一定写出名字，免得发错地方；人多时不写
+  const named = [...to.filter((x) => x.type === 'group'), ...(to.length <= NAMED ? to.filter((x) => x.type === 'contact') : [])].map((x) => x.name);
+  const names = named.slice(0, NAMED).join(t('separator'));
   const past = recent.filter((x) => x !== sending);
 
   return (
@@ -276,20 +360,25 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
         <span className="tabular-nums">{sending ? `${handled}/${sending.total}` : t('open')}</span>
         {sending ? <span className="sr-only">{t('sending')}</span> : null}
       </Button>
-      <Overlay isOpen={open} onClose={() => setOpen(false)} title={t(confirming ? 'confirmTitle' : 'title')} className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
+      <Overlay isOpen={open} onClose={() => setOpen(false)} title={t(confirming === null ? 'title' : confirming === 'new' ? 'confirmTitle' : 'resumeTitle')} className="max-w-lg">
         {confirming ? (
           <div className="space-y-4">
-            <p className="text-sm">{t('confirm', { who: countText(to) })}</p>
+            <div className="space-y-1 text-sm">
+              <p>{confirming === 'new' ? t('confirm', { who: countText(to) }) : t('confirmResume', { count })}</p>
+              {confirming === 'new' && names ? (
+                <p className="break-words text-muted-foreground">{t('names', { names: named.length > NAMED ? t('andMore', { names }) : names })}</p>
+              ) : null}
+            </div>
             <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-primary-line bg-primary-soft px-3 py-2 text-sm">
-              {people ? withOptOut(text.trim()) : text.trim()}
+              {confirming !== 'new' ? confirming.text : people ? withOptOut(text.trim()) : text.trim()}
             </p>
-            {people && to.some((x) => x.type === 'group') ? <p className="text-xs text-muted-foreground">{t('lineOnlyPeople')}</p> : null}
+            {confirming === 'new' && people && to.some((x) => x.type === 'group') ? <p className="text-xs text-muted-foreground">{t('lineOnlyPeople')}</p> : null}
             {minutes > 1 ? <p className="text-xs text-muted-foreground">{t('takes', { minutes })}</p> : null}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirming(null)}>
-                {t('back')}
+                {t(confirming === 'new' ? 'back' : 'cancel')}
               </Button>
-              <Button type="button" disabled={busy} onClick={() => void send()}>
+              <Button type="button" disabled={busy || !armed} onClick={() => void (confirming === 'new' ? send() : act(confirming.id, 'resume'))}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
                 {t('sendNow')}
               </Button>
@@ -299,7 +388,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
           <div className="space-y-5">
             {sending ? (
               <>
-                <Result item={sending} busy={busy} sending onAct={(action) => void act(sending.id, action)} />
+                <Result url={url} item={sending} busy={busy} sending onAct={(action) => void act(sending.id, action)} />
                 <p className="text-xs text-muted-foreground">{t('canLeave')}</p>
               </>
             ) : error ? (
@@ -313,7 +402,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                 className="space-y-4"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  setConfirming(generateId());
+                  setConfirming('new');
                 }}
               >
                 <div className="space-y-2">
@@ -327,11 +416,15 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                     onChange={(e) => setText(e.target.value)}
                   />
                   {text.length > MAX_BROADCAST_TEXT * 0.8 ? (
-                    <p className="text-right text-xs tabular-nums text-muted-foreground">
-                      {text.length} / {MAX_BROADCAST_TEXT}
+                    <p className="flex justify-between gap-3 text-xs text-muted-foreground">
+                      <span className="text-warning">{text.length >= MAX_BROADCAST_TEXT ? t('tooLong') : null}</span>
+                      <span className="tabular-nums">
+                        {text.length} / {MAX_BROADCAST_TEXT}
+                      </span>
                     </p>
                   ) : null}
                 </div>
+                {platform === 'discord' ? <p className="text-xs text-muted-foreground">{t('whyChannels')}</p> : null}
                 <ChooseAudience audience={audience} chosen={chosen} onChange={setChosen} platform={platform} />
                 <div className="flex justify-end">
                   <Button type="submit" disabled={!text.trim() || to.length === 0}>
@@ -346,7 +439,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                 <ul className="space-y-4">
                   {past.map((x) => (
                     <li key={x.id}>
-                      <Result item={x} busy={busy} sending={Boolean(sending)} onAct={(action) => void act(x.id, action)} />
+                      <Result url={url} item={x} busy={busy} sending={Boolean(sending)} onAct={() => setConfirming(x)} />
                     </li>
                   ))}
                 </ul>

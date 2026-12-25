@@ -23,7 +23,7 @@ export type BotFlow = { id: string; name: string; enabled: boolean; graph: Graph
 /** 说到什么词就回一句话，用简单的表单就够了，不用打开画布 */
 const SIMPLE = ['service', 'faq', 'menu', 'signup'];
 /** 一条都没有时先给几个例子 */
-const EXAMPLES = 3;
+const EXAMPLES = 4;
 
 type Dialog =
   | { type: 'pick' }
@@ -37,18 +37,22 @@ function Row({
   icon: Icon,
   children,
   actions,
+  onOpen,
 }: {
   icon: LucideIcon;
   children: React.ReactNode;
   actions: React.ReactNode;
+  /** 点这一行就打开；键盘和读屏用旁边的编辑按钮 */
+  onOpen?: () => void;
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
+    <li className="relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
+      {onOpen ? <button type="button" tabIndex={-1} aria-hidden className="absolute inset-0 rounded-xl" onClick={onOpen} /> : null}
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-brand" aria-hidden>
         <Icon className="size-4" />
       </span>
-      <div className="min-w-0 flex-1 space-y-0.5">{children}</div>
-      <div className="flex shrink-0 items-center gap-1">{actions}</div>
+      <div className="pointer-events-none relative min-w-0 flex-1 space-y-0.5 [&_a]:pointer-events-auto">{children}</div>
+      <div className="relative flex shrink-0 items-center gap-1 pointer-coarse:gap-2.5">{actions}</div>
     </li>
   );
 }
@@ -137,6 +141,7 @@ export function SpecialCases({
     return (
       <Row
         key={flow.id}
+        onOpen={canEdit ? () => (human ? setDialog({ type: 'editHuman', flow }) : router.push(flowPage(flow.id))) : undefined}
         icon={lookOf(start).icon}
         actions={
           <>
@@ -200,9 +205,9 @@ export function SpecialCases({
       {empty ? (
         <div className="space-y-2 px-5 pb-5">
         <p className="text-[13px] text-muted-foreground">{t('examples')}</p>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.slice(0, EXAMPLES).map((template) => (
-            <li key={template.id} className="sm:max-lg:last:hidden">
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-2">
+          {templates.slice(0, EXAMPLES).map((template, i) => (
+            <li key={template.id} className={i === 3 ? 'max-sm:hidden xl:max-3xl:hidden' : undefined}>
               <TemplateCard template={template} onOpen={open} compact />
             </li>
           ))}
@@ -220,6 +225,7 @@ export function SpecialCases({
             return (
               <Row
                 key={reply.id}
+                onOpen={canEdit && !advanced ? () => setDialog({ type: 'edit', reply }) : undefined}
                 icon={advanced ? Settings2 : reply.kind === 'ai' ? Sparkles : MessageSquareText}
                 actions={
                   <>
@@ -285,7 +291,7 @@ export function SpecialCases({
         isOpen={dialog !== null}
         onClose={() => setDialog(null)}
         title={dialog ? t(dialog.type === 'add' && dialog.initial?.human === 'stop' ? 'dialog.addHuman' : dialog.type === 'editHuman' && !asHumanRule(dialog.flow.graph)?.stops ? 'dialog.edit' : `dialog.${dialog.type}`) : ''}
-        className={dialog?.type === 'pick' ? 'sm:max-w-4xl' : undefined}
+        className={dialog?.type === 'pick' ? 'sm:max-w-4xl 2xl:max-w-6xl' : undefined}
       >
         {dialog?.type === 'pick' ? (
           <div className="space-y-5">

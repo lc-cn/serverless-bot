@@ -30,6 +30,7 @@ let db: typeof import('@/lib/data-layer').db;
 let list: typeof import('@/app/api/bots/[bot_id]/broadcasts/route').GET;
 let create: typeof import('@/app/api/bots/[bot_id]/broadcasts/route').POST;
 let change: typeof import('@/app/api/bots/[bot_id]/broadcasts/[id]/route').PATCH;
+let detail: typeof import('@/app/api/bots/[bot_id]/broadcasts/[id]/route').GET;
 let webhook: typeof import('@/app/api/webhook/[platform]/[bot_id]/route').POST;
 let runBroadcast: typeof import('@/lib/broadcast/send').runBroadcast;
 let resumeBroadcasts: typeof import('@/lib/broadcast/send').resumeBroadcasts;
@@ -84,7 +85,7 @@ beforeAll(async () => {
   const data = await import('@/lib/persistence/data');
   for (const bot of [config('tg', 'telegram'), config('dc', 'discord'), config('mp', 'wechat_mp')]) await data.saveBot(bot);
   ({ GET: list, POST: create } = await import('@/app/api/bots/[bot_id]/broadcasts/route'));
-  change = (await import('@/app/api/bots/[bot_id]/broadcasts/[id]/route')).PATCH;
+  ({ PATCH: change, GET: detail } = await import('@/app/api/bots/[bot_id]/broadcasts/[id]/route'));
   webhook = (await import('@/app/api/webhook/[platform]/[bot_id]/route')).POST;
   ({ runBroadcast, resumeBroadcasts } = await import('@/lib/broadcast/send'));
   ({ listThreads } = await import('@/lib/chat/threads'));
@@ -211,6 +212,27 @@ it('拉黑的人不影响其他人；平台说太快时过一会儿再发给同�
   expect(sent).toHaveLength(1);
 });
 
+it('没等到平台回应的不重发，也能看到谁没收到', async () => {
+  const id = 'timeout-broadcast';
+  respond = (to) => {
+    if (to === '2') throw new Error('The operation was aborted due to timeout');
+    return ok;
+  };
+  await post(['contact:1', 'contact:2'], { id });
+  await flush();
+  await resumeBroadcasts();
+  expect((await state()).broadcasts[0]).toMatchObject({ status: 'done', counts: { sent: 1, unknown: 1 } });
+  const { targets } = await (await detail(new NextRequest('http://t/api'), { params: Promise.resolve({ bot_id: 'tg', id }) })).json();
+  expect(targets.map((x: any) => [x.name, x.state])).toEqual([['客人2', 'unknown'], ['客人1', 'sent']]);
+  const other = await (await detail(new NextRequest('http://t/api'), { params: Promise.resolve({ bot_id: 'dc', id }) })).json();
+  expect(other.targets).toEqual([]);
+  // 可能收到了，所以他能退订
+  sent = [];
+  respond = () => ok;
+  await say(2, '退订');
+  expect(sent).toHaveLength(1);
+});
+
 it('连着出错就停下，停用的机器人不发', async () => {
   await chatted('tg', 'telegram', ['4', '5', '6', '7']);
   respond = () => refused('Unauthorized');
@@ -228,9 +250,11 @@ it('连着出错就停下，停用的机器人不发', async () => {
   await db.execute("UPDATE bots SET enabled = 1 WHERE id = 'tg'");
 });
 
-it('收到过群发的人能退订和重新订阅，没收到过的照常交给机器人', async () => {
+it('收到过群发的人能退订和重新订阅；没收到过的人也算退订，但那句话照常交给机器人', async () => {
   await say(3, '退订');
   expect(sent).toEqual([]);
+  expect((await state()).optedOut).toBe(1);
+  await db.execute("DELETE FROM broadcast_optouts WHERE bot_id = 'tg'");
   await post(['contact:1']);
   await flush();
   sent = [];
@@ -247,8 +271,9 @@ it('收到过群发的人能退订和重新订阅，没收到过的照常交给�
 });
 
 it('认得出退订的说法，不误伤普通的话', () => {
-  for (const x of ['退订', '「退订」', 'td', 'Stop!', 'UNSUBSCRIBE']) expect(optOutWord(x)).toBe('leave');
-  for (const x of ['怎么退订会员', 'stop by tomorrow', '我想订阅杂志', '']) expect(optOutWord(x)).toBeNull();
+  for (const x of ['退订', '「退订」', 'td', 'Stop!!', 'UNSUBSCRIBE', '/stop', 'STOP please', 'stop it', 'stop sending me these messages', '取消订阅', '不要再发了', '请不要再给我发消息了']) expect(optOutWord(x)).toBe('leave');
+  for (const x of ['重新订阅', 'subscribe please', 'resubscribe', 'START']) expect(optOutWord(x)).toBe('return');
+  for (const x of ['怎么退订会员', 'stop by tomorrow', '我想订阅杂志', '/start', '不要再加糖了', '']) expect(optOutWord(x)).toBeNull();
 });
 
 it('群发不会把等回复的人从列表里挤掉，聊天记录里能看到', async () => {

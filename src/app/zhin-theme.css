@@ -73,6 +73,24 @@
   --console-gradient-hero-2: linear-gradient(135deg, #e8f4fc 0%, #e9faf6 100%);
   --console-hero-overlay: rgb(255 255 255 / 0.78);
 
+  /* 柔光毛玻璃（zhin console 的 Aurora Soft Glass）：页面底色带淡淡的青绿光，面板半透明、上沿有一道高光 */
+  --console-aurora-1: #ccfbf1;
+  --console-aurora-2: #cffafe;
+  --console-aurora-3: #e0f2fe;
+  --console-aurora-4: #d1fae5;
+  --zc-glass-bg: hsl(var(--console-surface) / 0.8);
+  --zc-glass-bg-strong: hsl(var(--console-surface) / 0.88);
+  --zc-glass-bg-subtle: hsl(var(--console-surface) / 0.62);
+  --zc-glass-border: hsl(var(--console-line) / 0.78);
+  --zc-glass-border-hover: hsl(var(--console-primary-line) / 0.82);
+  --zc-glass-highlight: inset 0 1px 0 hsl(var(--console-on-primary) / 0.72);
+  --zc-aurora-canvas:
+    radial-gradient(ellipse 68% 52% at 10% -6%, color-mix(in srgb, var(--console-aurora-2) 72%, transparent), transparent 64%),
+    radial-gradient(ellipse 62% 48% at 92% -4%, color-mix(in srgb, var(--console-aurora-1) 66%, transparent), transparent 62%),
+    radial-gradient(ellipse 56% 52% at 82% 92%, color-mix(in srgb, var(--console-aurora-4) 56%, transparent), transparent 64%),
+    radial-gradient(ellipse 58% 46% at 16% 88%, color-mix(in srgb, var(--console-aurora-3) 50%, transparent), transparent 62%);
+  --zc-hero-sheen: linear-gradient(135deg, color-mix(in srgb, var(--console-aurora-2) 34%, transparent) 0%, color-mix(in srgb, var(--console-aurora-1) 24%, transparent) 52%, color-mix(in srgb, var(--console-aurora-4) 28%, transparent) 100%);
+
   --console-card-radius: var(--console-radius-4);
   --console-card-edge-radius: var(--console-radius-4);
   --console-card-border: var(--console-border-hairline);
@@ -93,7 +111,8 @@
   --console-float-elevation: 0 8px 24px -6px rgb(15 23 42 / 0.1);
 }
 
-@media (width >= 40rem) {
+/* 平板用手指点，控件保持手机上的大小 */
+@media (width >= 40rem) and (pointer: fine) {
   :root {
     --console-control-height: var(--console-size-control-md);
     --console-control-height-compact: var(--console-size-control-sm);
@@ -171,6 +190,23 @@
   --console-gradient-hero-2: linear-gradient(135deg, #10253a 0%, #0d2a28 100%);
   --console-hero-overlay: rgb(17 25 34 / 0.65);
 
+  --console-aurora-1: #083344;
+  --console-aurora-2: #064e3b;
+  --console-aurora-3: #0c4a6e;
+  --console-aurora-4: #0f2e36;
+  --zc-glass-bg: hsl(var(--console-surface) / 0.74);
+  --zc-glass-bg-strong: hsl(var(--console-surface) / 0.84);
+  --zc-glass-bg-subtle: hsl(var(--console-sunken) / 0.64);
+  --zc-glass-border: hsl(var(--console-line) / 0.85);
+  --zc-glass-border-hover: hsl(var(--console-primary-line) / 0.92);
+  --zc-glass-highlight: inset 0 1px 0 hsl(var(--console-ink) / 0.08);
+  --zc-aurora-canvas:
+    radial-gradient(ellipse 68% 52% at 10% -6%, color-mix(in srgb, var(--console-aurora-2) 48%, transparent), transparent 64%),
+    radial-gradient(ellipse 62% 48% at 92% -4%, color-mix(in srgb, var(--console-aurora-1) 42%, transparent), transparent 62%),
+    radial-gradient(ellipse 56% 52% at 82% 92%, color-mix(in srgb, var(--console-aurora-4) 38%, transparent), transparent 64%),
+    radial-gradient(ellipse 58% 46% at 16% 88%, color-mix(in srgb, var(--console-aurora-3) 34%, transparent), transparent 62%);
+  --zc-hero-sheen: linear-gradient(135deg, color-mix(in srgb, var(--console-aurora-2) 28%, transparent) 0%, color-mix(in srgb, var(--console-aurora-1) 20%, transparent) 52%, color-mix(in srgb, var(--console-aurora-4) 24%, transparent) 100%);
+
   --console-elevation-0: none;
   --console-elevation-1: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.28);
   --console-elevation-2: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 8px 24px rgb(0 0 0 / 0.42);
@@ -209,8 +245,6 @@
 }
 
 /* Crisp elevated card, list, and 100% opaque overlay surfaces */
-.console-card,
-.console-list-group,
 .console-dialog,
 .console-popover,
 .console-sheet-content,
@@ -282,18 +316,68 @@
   white-space: normal;
 }
 
-.console-stat-card {
-  border-color: hsl(var(--console-line));
-}
+.console-stat-card,
 .console-stat-card.is-danger {
-  background: hsl(var(--console-surface));
-  box-shadow: var(--console-card-elevation);
+  border-color: var(--zc-glass-border);
+  background: var(--zc-glass-bg);
+  box-shadow: var(--zc-glass-highlight), var(--console-card-elevation);
 }
 .console-nav-icon {
   border: var(--console-border-hairline) solid hsl(var(--console-line));
 }
 .console-nav-item.is-active .console-nav-icon {
   border-color: hsl(var(--console-primary-line));
+}
+
+/* 面板用柔光玻璃的底色。后面只有平缓的底色，模糊了也看不出区别，所以不加 backdrop-filter，低配手机滚动不卡；
+   真正盖在内容上面的只有画布的工具条，见 .glass-float */
+:where(.console-card, .console-list-group) {
+  border: var(--console-border-hairline) solid var(--zc-glass-border);
+  background: var(--zc-glass-bg);
+  box-shadow: var(--zc-glass-highlight), var(--console-card-elevation);
+}
+
+/* 盖在画布上的工具条和菜单：后面有步骤经过，才需要模糊；平板和手机不做模糊，就用不透明的底 */
+.glass-float {
+  border-color: var(--zc-glass-border);
+  background: hsl(var(--console-surface));
+  box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
+}
+
+@media (hover: hover) and (width >= 48rem) {
+  .glass-float {
+    background: var(--zc-glass-bg-strong);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+  }
+}
+
+/* 首页最上面的标题栏 */
+.page-hero {
+  border: var(--console-border-hairline) solid var(--zc-glass-border);
+  border-radius: var(--console-card-radius);
+  padding: var(--console-space-4) var(--console-space-5);
+  background-color: var(--zc-glass-bg-strong);
+  background-image: var(--zc-hero-sheen);
+  box-shadow: var(--zc-glass-highlight), var(--console-elevation-1);
+}
+
+/* 系统里选了“降低透明度”或“增强对比度”时，全部换回不透明 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  .dark {
+    --zc-glass-bg: hsl(var(--console-surface));
+    --zc-glass-bg-strong: hsl(var(--console-surface));
+    --zc-glass-bg-subtle: hsl(var(--console-sunken));
+    --zc-glass-border: hsl(var(--console-line));
+    --zc-aurora-canvas: none;
+    --zc-hero-sheen: none;
+  }
+
+  .glass-float {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* A group inside a panel is a sunken fill, not a second bordered card. */
@@ -306,8 +390,8 @@
 }
 
 .console-card--interactive:hover {
-  border-color: hsl(var(--console-primary-line));
-  box-shadow: var(--console-card-hover-elevation);
+  border-color: var(--zc-glass-border-hover);
+  box-shadow: var(--zc-glass-highlight), var(--console-card-hover-elevation);
 }
 
 /* Controls: sleek cyan-teal primary, cool-slate soft/outline buttons, crisp inputs, tabs & chips */
@@ -444,4 +528,20 @@
 .console-date-field-trigger:focus-visible {
   border-color: hsl(var(--console-focus));
   box-shadow: 0 0 0 3px hsl(var(--console-focus) / 0.16);
+}
+
+/* 没有头像时的底色，按编号固定。不用蓝紫色 */
+.peer-avatar {
+  --peer-hue: 45;
+  background: oklch(0.93 0.05 var(--peer-hue));
+  color: oklch(0.42 0.09 var(--peer-hue));
+}
+.peer-avatar[data-tint='1'] { --peer-hue: 85; }
+.peer-avatar[data-tint='2'] { --peer-hue: 120; }
+.peer-avatar[data-tint='3'] { --peer-hue: 155; }
+.peer-avatar[data-tint='4'] { --peer-hue: 195; }
+.peer-avatar[data-tint='5'] { --peer-hue: 15; }
+.dark .peer-avatar {
+  background: oklch(0.36 0.05 var(--peer-hue));
+  color: oklch(0.88 0.07 var(--peer-hue));
 }

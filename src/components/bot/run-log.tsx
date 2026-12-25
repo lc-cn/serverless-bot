@@ -103,7 +103,7 @@ export function RunLog({
               <>
                 <Icon className={cn('mt-0.5 size-4 shrink-0', className)} aria-hidden />
                 <span className="min-w-0 flex-1 space-y-0.5">
-                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3 xl:justify-start">
                     <span className="min-w-0 truncate font-medium">{entry.senderName || entry.sender || t(entry.type === 'notice' ? 'notice' : 'someone')}</span>
                     <span className="text-xs tabular-nums text-muted-foreground">
                       <LocalTime value={entry.timestamp} />

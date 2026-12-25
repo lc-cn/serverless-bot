@@ -90,6 +90,22 @@
       "passwordTooShort": "新密码至少 8 位",
       "noPassword": "这个账号没有密码，用关联的方式登录就好"
     },
+    "unnamed": {
+      "contact": {
+        "wechat_mp": "微信用户 · {tail}",
+        "qq": "QQ 用户 · {tail}",
+        "telegram": "Telegram 用户 · {tail}",
+        "discord": "Discord 用户 · {tail}",
+        "other": "用户 · {tail}"
+      },
+      "group": {
+        "wechat_mp": "群 · {tail}",
+        "qq": "QQ 群 · {tail}",
+        "telegram": "Telegram 群 · {tail}",
+        "discord": "Discord 频道 · {tail}",
+        "other": "群 · {tail}"
+      }
+    },
     "broadcast": {
       "unsupported": "这个平台不能群发",
       "invalid": "请写好内容，并选好发给谁",
@@ -1392,7 +1408,10 @@
       "beijing": "北京时间",
       "utc": "协调世界时（UTC）",
       "nextRun": "下次 <datetime></datetime>",
-      "off": "已停用"
+      "off": "已停用",
+      "preview": "发出去的样子",
+      "previewTo": "发给 {name}",
+      "previewNobody": "还没选的人"
     }
   },
   "FlowTemplateHint": {
@@ -1586,7 +1605,7 @@
       "failed": "没有回成功",
       "unanswered": "没有回复，没设置过怎么答",
       "manual": "机器人停着，要你来回",
-      "handled": "机器人停着，你已处理",
+      "handled": "当时机器人停着，你已处理",
       "waiting": "机器人回了，但还需要你处理"
     },
     "sent": "已发出",
@@ -1698,7 +1717,7 @@
     "answered": "已写进资料，下次就会答"
   },
   "BotStats": {
-    "hint": "群里没找机器人的闲聊不算在内。",
+    "hint": "群里只算找机器人说的话。",
     "range": "近 {days} 天",
     "loadFailed": "统计加载失败，请刷新重试",
     "received": "收到的消息",
@@ -1765,7 +1784,8 @@
       "chainedFlows": "链式流程",
       "discord": "Discord 排错",
       "audit": "审计日志"
-    }
+    },
+    "onThisPage": "本页内容"
   },
   "UserBilling": {
     "title": "套餐与用量",
@@ -1780,7 +1800,7 @@
     "expiresAt": "{date} 到期",
     "expiredAt": "付费版已于 {date} 到期",
     "bots": "机器人",
-    "flows": "回复规则和流程",
+    "flows": "回答和流程",
     "scheduledTasks": "定时消息",
     "linkFirst": "购买前请先在<link>个人设置</link>绑定 ProfileHub 账号，付款后会自动到账。",
     "aiTitle": "内置 AI 用量（{month}）",
@@ -1996,7 +2016,8 @@
       "price": "有什么要注意的？"
     },
     "saveAndSend": "保存并发送",
-    "introDirty": "当自己是对方，说一句试试。修改会先保存。"
+    "introDirty": "当自己是对方，说一句试试。修改会先保存。",
+    "noticeBy": "这条发给你选的人或群，对方看不到"
   },
   "ReplyRules": {
     "quoted": "「{word}」",
@@ -2074,16 +2095,16 @@
     "loadFailed": "加载失败，请刷新重试",
     "loading": "加载中",
     "takenOver": "现在由流程「{name}」处理所有消息。",
-    "hint": "没有遇到下面的特定情况时，就这样回答。",
+    "hint": "没有遇到特定情况时，就这样回答。",
     "modeHint": {
       "ai": "按你的要求和资料回答",
       "text": "每次都发你写好的话",
-      "none": "只处理下面的特定情况"
+      "none": "只处理特定情况"
     },
     "special": "特定情况",
     "usualUnused": "平时怎么回答（现在用不到）",
     "openFlow": "打开流程",
-    "nothing": "下面也没有开启的特定情况，现在谁来都不会回复。",
+    "nothing": "也没有开启的特定情况，现在谁来都不会回复。",
     "try": "试一试"
   },
   "RecipientPicker": {
@@ -2192,7 +2213,7 @@
     "useModel": "使用这个模型",
     "joinHint": "有人进群就开始，不用再设置。",
     "startWordsLabel": "对方说到这些词才开始",
-    "startWordsHint": "几个词用逗号隔开。不填就是每句话都处理（群里只有找机器人的），平时的回答不再用到。",
+    "startWordsHint": "几个词用逗号隔开，说到任何一个就算。不填就是每句话都这样处理，平时的回答不再用到；群里仍然只处理找机器人的话。",
     "nameHint": "写 {tag} 会换成对方的名字。",
     "promptLabel": "告诉 AI 怎么回答",
     "promptHint": "会同时参考你给机器人添加的资料。",
@@ -2318,8 +2339,8 @@
       "daily": {
         "name": "定时发消息",
         "first": "每天 09:00",
-        "example": "早上好，今天别忘了交日报。",
-        "reply": "早上好，今天别忘了交日报。"
+        "example": "早上好，新的一天开始了。",
+        "reply": "早上好，新的一天开始了。"
       },
       "write": {
         "name": "每天让 AI 写一段发出去",
@@ -2423,7 +2444,7 @@
       "addHuman": "要找真人时，叫我来"
     },
     "deleteConfirm": "删除「{name}」后不能恢复。确定删除吗？",
-    "next": "，再",
+    "next": "，然后",
     "human": "叫你来回（只在网页上提醒），先回一句「{text}」",
     "humanSends": "叫你来回，并发给「{name}」；先回一句「{text}」",
     "examples": "下面是例子，还没有生效。点一个照着改。",
@@ -2493,6 +2514,11 @@
     "mineSaid": "我：{text}",
     "botSaid": "机器人：{text}",
     "handledAndResume": "不用回了，交还给机器人",
+    "copyId": "复制用户编号：{id}",
+    "copyGroupId": "复制群编号：{id}",
+    "idCopied": "已复制编号",
+    "someone": "用户 · {tail}",
+    "someGroup": "群 · {tail}",
     "byBroadcast": "群发"
   },
   "Broadcast": {
@@ -2510,7 +2536,7 @@
       "groups": "{count} 个群",
       "channels": "{count} 个频道"
     },
-    "and": "{a}和{b}",
+    "and": "{a}和 {b}",
     "pick": "只发给其中几个",
     "searchName": "搜索名字",
     "noMatch": "没有找到",
@@ -2540,17 +2566,34 @@
       "botOff": "机器人停用了，所以停下了。",
       "incomplete": "没有开始就中断了，一个都没发。请重新群发。"
     },
-    "whoMissed": "谁没收到",
-    "whyBlocked": "对方停用或拉黑了机器人，或机器人在那里没有发言权限",
+    "whyBlocked": {
+      "contact": "对方停用或拉黑了机器人",
+      "group": "机器人不在群里，或没有发言权限"
+    },
     "whyUnknown": "发到一半中断，可能已经收到",
     "colon": "：",
     "recent": "最近群发",
     "loading": "加载中",
     "loadFailed": "加载失败，请重试",
-    "sendFailed": "没有发出，请重试",
+    "sendFailed": "没有收到回应。如果没有开始发，请再点一次",
     "actFailed": "没有成功，请重试",
     "nobody": "还没有人和机器人聊过天。有人聊过之后，就可以群发给他们。",
-    "noChannels": "机器人还没有在频道里收到过消息。在频道里和它说句话，就会出现在这里。"
+    "noChannels": "机器人还没有在频道里收到过消息。在频道里和它说句话，就会出现在这里。",
+    "confirmResume": "这条消息会接着发给剩下的 {count} 个，发出后不能撤回。",
+    "resumeTitle": "接着发剩下的",
+    "recipients": "看名单",
+    "got": "已收到（{count}）",
+    "missed": "没收到（{count}）",
+    "left": "还没发（{count}）",
+    "clear": "全部取消",
+    "tooLong": "最多 1000 字，超出的部分没有加进来",
+    "names": "发给：{names}",
+    "andMore": "{names} 等",
+    "whyChannels": "Discord 不允许机器人私信没有同意的人，所以只能发到频道。",
+    "listCut": "只列出前 {count} 个",
+    "separator": "、",
+    "cancel": "取消",
+    "whySkipped": "已退订"
   },
   "NotFoundPage": {
     "title": "找不到这个页面",
@@ -2584,5 +2627,12 @@
     "title": "这一页暂时打不开",
     "description": "你的内容没有丢。过一会儿再试一次。",
     "retry": "重试"
+  },
+  "ChatRules": {
+    "title": "机器人怎么回答",
+    "edit": "去修改",
+    "usual": "平时",
+    "special": "特定情况",
+    "none": "平时不回复"
   }
 }

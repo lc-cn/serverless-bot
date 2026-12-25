@@ -4,6 +4,7 @@ import { getBot } from '@/lib/persistence';
 import { storage } from '@/lib/persistence';
 import { type NoticeEvent } from '@/types';
 import { getChatStore, type GroupRecord } from '@/lib/persistence';
+import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
 
@@ -23,7 +24,8 @@ export async function GET(req: NextRequest) {
     const store = getChatStore();
     // Telegram 无法列出所有群，先尝试读取缓存/存储；如未来平台支持可在此调用 adapter.getGroupList()
     const groups = await store.listGroups({ platform, botId });
-    return NextResponse.json({ groups });
+    const looks = await lookOfPeers({ id: botId, platform }, groups.map((g) => ({ type: 'group', ...g })));
+    return NextResponse.json({ groups: groups.map((g) => ({ ...g, name: looks.get(keyOfPeer({ type: 'group', id: g.id }))!.name })) });
   } catch (error) {
     console.error('Failed to get groups', error);
     return NextResponse.json({ error: 'Failed to get groups' }, { status: 500 });

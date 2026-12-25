@@ -1,4 +1,4 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getLocale, getFormatter, getTranslations } from 'next-intl/server';
 import { ChevronRight, CircleAlert, MessageCircleReply, MessagesSquare, Plus, Reply } from 'lucide-react';
 import { AddBot } from '@/components/bot/add-bot';
 import { AutoRefresh } from '@/components/bot/auto-refresh';
@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader, StatCard, StatGrid } from '@/components/ui/page';
 import { ShortTime } from '@/components/ui/short-time';
 import { adapterRegistry } from '@/core';
+import { cn } from '@/lib/shared/utils';
 import { Link } from '@/i18n/navigation';
 import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
 import { listAddBotPlatforms } from '@/lib/bots/add-bot-platforms';
@@ -32,7 +33,7 @@ export default async function DashboardPage() {
   }
 
   const format = await getFormatter();
-  const items = await listBotItems(bots);
+  const items = await listBotItems(bots, await getLocale());
   const week = (key: keyof BotListItem['week']) => items.reduce((sum, bot) => sum + bot.week[key], 0);
   const waiting = items
     .flatMap((bot) => bot.waiting.map((thread) => ({ bot, thread })))
@@ -44,7 +45,7 @@ export default async function DashboardPage() {
     <div className="flex flex-col gap-6">
       <AutoRefresh />
       <PageHeader
-        className="max-md:-order-2"
+        className="page-hero max-md:-order-2"
         title={t('title')}
         description={t('description')}
         actions={
@@ -73,8 +74,9 @@ export default async function DashboardPage() {
         </StatGrid>
       ) : null}
 
+      <div className={cn('flex flex-col gap-6 max-md:contents', waiting.length > 0 && '2xl:grid 2xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:items-start 3xl:grid-cols-[minmax(0,1fr)_32rem]')}>
       {waiting.length > 0 ? (
-        <Card className="gap-0 p-2 max-md:-order-1">
+        <Card className="gap-0 p-2 max-md:-order-1 2xl:order-last">
           <h2 className="px-3 pb-1 pt-2 text-base font-semibold">{t('waitingTitle')}</h2>
           <ul>
             {waiting.slice(0, SHOWN_WAITING).map(({ bot, thread }) => (
@@ -83,14 +85,14 @@ export default async function DashboardPage() {
                   href={`/adapter/${bot.platform}/${bot.id}?tab=chat&with=${thread.type}:${encodeURIComponent(thread.id)}`}
                   className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="min-w-0 flex-1 md:flex md:items-center md:gap-3">
-                    <span className="flex min-w-0 items-baseline gap-2 md:w-60 md:shrink-0">
+                  <span className="min-w-0 flex-1 md:max-2xl:flex md:max-2xl:items-center md:max-2xl:gap-3">
+                    <span className="flex min-w-0 items-baseline gap-2 md:max-2xl:w-60 md:max-2xl:shrink-0">
                       <span className="truncate font-medium">{thread.name}</span>
                       {items.length > 1 ? <span className="truncate text-xs text-muted-foreground">{bot.name}</span> : null}
                     </span>
                     <span className="block min-w-0 flex-1 truncate text-muted-foreground">{thread.asked ?? thread.last.text}</span>
                   </span>
-                  <span className="flex shrink-0 items-center gap-3 max-md:flex-col max-md:items-end max-md:gap-1">
+                  <span className="flex shrink-0 items-center gap-3 max-md:flex-col max-md:items-end max-md:gap-1 2xl:flex-col 2xl:items-end 2xl:gap-1">
                     <Badge variant={thread.waiting === 'failed' ? 'destructive' : 'warning'}>{t(`reason.${thread.waiting ?? 'new'}`)}</Badge>
                     <ShortTime value={thread.last.at} className="text-xs tabular-nums text-muted-foreground" />
                   </span>
@@ -105,7 +107,7 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn('grid gap-4', items.length > 1 && 'md:grid-cols-2', items.length > 2 && (waiting.length > 0 ? 'min-[150rem]:grid-cols-3' : '2xl:grid-cols-3 min-[150rem]:grid-cols-4'))}>
         {items.map((bot) => (
           <BotCard
             key={bot.id}
@@ -114,6 +116,7 @@ export default async function DashboardPage() {
             canEdit={can('bots:update', 'bots:manage')}
           />
         ))}
+      </div>
       </div>
     </div>
   );

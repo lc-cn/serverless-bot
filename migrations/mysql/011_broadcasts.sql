@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS broadcasts (
   started_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB;
 
 CREATE INDEX idx_broadcasts_bot ON broadcasts(bot_id, created_at);
 CREATE INDEX idx_broadcasts_status ON broadcasts(status, lease_until);
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS broadcast_targets (
   error TEXT,
   PRIMARY KEY (broadcast_id, position),
   FOREIGN KEY (broadcast_id) REFERENCES broadcasts(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB;
 
 CREATE INDEX idx_broadcast_targets_state ON broadcast_targets(broadcast_id, state, position);
 CREATE INDEX idx_broadcast_targets_peer ON broadcast_targets(peer_id);
@@ -38,4 +38,4 @@ CREATE TABLE IF NOT EXISTS broadcast_optouts (
   created_at BIGINT NOT NULL,
   PRIMARY KEY (bot_id, peer_id),
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB;
