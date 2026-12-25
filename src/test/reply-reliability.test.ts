@@ -17,12 +17,6 @@ vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: 'alice
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
-// 路由先响应、在后台继续处理的部分
-const background = vi.hoisted(() => [] as Promise<unknown>[]);
-vi.mock('next/server', async (original) => ({
-  ...(await original<typeof import('next/server')>()),
-  after: (work: Promise<unknown> | (() => Promise<unknown>)) => background.push(typeof work === 'function' ? work() : work),
-}));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
 
 type Call = { url: string; body: any; signal: boolean };
@@ -35,6 +29,8 @@ let addReply: typeof import('@/app/api/bots/[bot_id]/replies/route').POST;
 let DiscordBot: typeof import('@/adapters/discord/bot').DiscordBot;
 let QQBot: typeof import('@/adapters/qq/bot').QQBot;
 let WechatMpBot: typeof import('@/adapters/wechat-mp/bot').WechatMpBot;
+let pipeline: typeof import('@/lib/webhook/process-webhook-flows').runWebhookFlowPipeline;
+let cacheDirectory: typeof import('@/lib/webhook/process-webhook-flows').cacheWebhookChatDirectory;
 let stats: () => Promise<{ received: number; replied: number; ai: number }>;
 let lastLog: () => Promise<any>;
 
@@ -46,32 +42,38 @@ const ok = { ok: true, result: { message_id: 1 } };
 
 let id = 1000;
 let chat = 1;
-/** 送达一条消息，平台收到响应就返回 */
-const deliver = async (message: object, updateId = ++id, chatType = 'private') => {
+const say = async (message: object) => {
+  id++;
   const res = await webhook(
     new NextRequest('http://x/api/webhook/telegram/telegram', {
       method: 'POST',
       headers: { 'x-telegram-bot-api-secret-token': 's' },
       body: JSON.stringify({
-        update_id: updateId,
-        message: { message_id: updateId, date: 1, chat: { id: chat, type: chatType }, from: { id: chat, first_name: 'C' }, ...message },
+        update_id: id,
+        message: { message_id: id, date: 1, chat: { id: chat, type: 'private' }, from: { id: chat, first_name: 'C' }, ...message },
       }),
     }),
     { params: Promise.resolve({ platform: 'telegram', bot_id: 'telegram' }) },
   );
   expect(res.status).toBe(200);
 };
-const settled = async () => {
-  while (background.length) await background.shift();
+/** 和 say 一样走完整流程，只是从 QQ 发来。QQ 会同时送来连发的几条 */
+const sayQQ = async (value: string, { at = 1000, image = false } = {}) => {
+  id++;
+  const user = String(chat);
+  const segments: Message = [...(value ? text(value) : []), ...(image ? [{ type: 'image', data: { url: 'https://img.test/a.png' } } as const] : [])];
+  const event = {
+    type: 'message', subType: 'private', platform: 'qq', botId: 'qq', id: `C2C_MESSAGE_CREATE:ROBOT1.0_${id}`, messageId: `ROBOT1.0_${id}`,
+    timestamp: at, content: segments, rawContent: value || '[图片]', sender: { userId: user, nickname: 'C', role: 'normal' },
+    raw: { t: 'C2C_MESSAGE_CREATE', d: { id: `ROBOT1.0_${id}`, author: { user_openid: user } } },
+  } as unknown as BotEvent;
+  await cacheDirectory({ platform: 'qq', botId: 'qq', event });
+  await pipeline({ platform: 'qq', botId: 'qq', event, bot: new QQBot(config('qq', { appId: '1', appSecret: 's' })), traceId: 't' });
 };
-/** 送达并等它处理完 */
-const say = async (...args: Parameters<typeof deliver>) => {
-  await deliver(...args);
-  await settled();
-};
-const setReply = async (body: object) => {
+const sentQQ = () => calls.filter((c) => c.url.endsWith('/messages')).map((c) => c.body.content);
+const setReply = async (botId: string, body: object) => {
   const res = await addReply(new NextRequest('http://t/api', { method: 'POST', body: JSON.stringify(body) }), {
-    params: Promise.resolve({ bot_id: 'telegram' }),
+    params: Promise.resolve({ bot_id: botId }),
   });
   expect(JSON.stringify(await res.json())).not.toContain("error");
   expect(res.status).toBe(200);
@@ -93,19 +95,21 @@ beforeAll(async () => {
   );
   const data = await import('@/lib/persistence/data');
   await data.saveBot(config('telegram', { accessToken: '9:t', secret: 's' }));
+  await data.saveBot(config('qq', { appId: '1', appSecret: 's' }));
   webhook = (await import('@/app/api/webhook/[platform]/[bot_id]/route')).POST;
   addReply = (await import('@/app/api/bots/[bot_id]/replies/route')).POST;
+  ({ runWebhookFlowPipeline: pipeline, cacheWebhookChatDirectory: cacheDirectory } = await import('@/lib/webhook/process-webhook-flows'));
   ({ DiscordBot } = await import('@/adapters/discord/bot'));
   ({ QQBot } = await import('@/adapters/qq/bot'));
   ({ WechatMpBot } = await import('@/adapters/wechat-mp/bot'));
   const { getBotStats } = await import('@/lib/bots/bot-stats');
   stats = async () => {
-    const { slots } = await getBotStats('telegram', 0);
+    const { slots } = await getBotStats('qq', 0);
     const sum = (k: 'received' | 'replied' | 'ai') => slots.reduce((n, s) => n + s[k], 0);
     return { received: sum('received'), replied: sum('replied'), ai: sum('ai') };
   };
   const { getEventLogs } = await import('@/lib/kv/kv-logs');
-  lastLog = async () => (await getEventLogs('telegram', 'telegram', 10)) as any;
+  lastLog = async () => (await getEventLogs('qq', 'qq', 10)) as any;
   answer();
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : null, signal: Boolean(init.signal) });
@@ -113,14 +117,16 @@ beforeAll(async () => {
     return result instanceof Response ? result : Response.json(result);
   });
   respond = () => ok;
-  await setReply({ words: ['价格'], reply: { kind: 'text', texts: ['99 元'] } });
-  await setReply({
-    reply: {
-      kind: 'ai',
-      prompt: '你是客服',
-      connection: { vendorKind: 'openai', vendorName: 'O', apiBaseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'm' },
-    },
-  });
+  for (const bot of ['telegram', 'qq']) {
+    await setReply(bot, { words: ['价格'], reply: { kind: 'text', texts: ['99 元'] } });
+    await setReply(bot, {
+      reply: {
+        kind: 'ai',
+        prompt: '你是客服',
+        connection: { vendorKind: 'openai', vendorName: 'O', apiBaseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'm' },
+      },
+    });
+  }
 });
 
 function answer(reply = (last: string) => `答:${last}`) {
@@ -135,7 +141,7 @@ beforeEach(() => {
   calls = [];
   asked = [];
   chat++;
-  respond = () => ok;
+  respond = (url) => (url.includes('getAppAccessToken') ? { access_token: 'a', expires_in: 7200 } : ok);
   safeFetch.mockReset();
   answer();
 });
@@ -181,8 +187,8 @@ it('模型临时出错再试一次；密钥不对时不试', async () => {
 
 it('连发几条合成一次回答，前面的话也看得到', async () => {
   const before = await stats();
-  await Promise.all([say({ text: '我想订房' }), pause(200).then(() => say({ text: '两个人' })), pause(400).then(() => say({ text: '明天' }))]);
-  expect(sent()).toEqual(['答:明天']);
+  await Promise.all([sayQQ('我想订房'), pause(200).then(() => sayQQ('两个人')), pause(400).then(() => sayQQ('明天'))]);
+  expect(sentQQ()).toEqual(['答:明天']);
   expect(asked).toHaveLength(1);
   expect(asked[0].filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['我想订房', '两个人', '明天']);
   const after = await stats();
@@ -192,14 +198,14 @@ it('连发几条合成一次回答，前面的话也看得到', async () => {
 });
 
 it('后一条由关键词规则回复时，前一条仍由 AI 回答；不同的人互不影响', async () => {
-  await Promise.all([say({ text: '我想订房' }), pause(200).then(() => say({ text: '价格' }))]);
-  expect(sent().sort()).toEqual(['99 元', '答:我想订房'].sort());
+  await Promise.all([sayQQ('我想订房'), pause(200).then(() => sayQQ('价格'))]);
+  expect(sentQQ().sort()).toEqual(['99 元', '答:我想订房'].sort());
 
   calls = [];
-  const first = say({ text: '甲' });
+  const first = sayQQ('甲');
   chat++;
-  await Promise.all([first, say({ text: '乙' })]);
-  expect(sent().sort()).toEqual(['答:甲', '答:乙'].sort());
+  await Promise.all([first, sayQQ('乙')]);
+  expect(sentQQ().sort()).toEqual(['答:甲', '答:乙'].sort());
 });
 
 it('有图片或语音时告诉模型看不到，不影响普通消息', async () => {
@@ -214,8 +220,8 @@ it('有图片或语音时告诉模型看不到，不影响普通消息', async (
 
 it('先发图、紧接着问一句时，也知道有图', async () => {
   await Promise.all([
-    say({ photo: [{ file_id: 'F', file_unique_id: 'u', width: 1, height: 1 }] }),
-    pause(200).then(() => say({ text: '这个多少钱' })),
+    sayQQ('', { image: true }),
+    pause(200).then(() => sayQQ('这个多少钱')),
   ]);
   expect(asked).toHaveLength(1);
   expect(asked[0].some((m) => m.role === 'system' && m.content.includes('你看不到里面的内容'))).toBe(true);
@@ -268,16 +274,16 @@ it('公众号随响应回复时不等后面的消息，模型出错也不再试'
   expect(safeFetch).toHaveBeenCalledTimes(1);
 });
 
-it('Telegram 等上一条响应后才送下一条，连发的几条仍合成一次回答', async () => {
-  for (const t of ['我想订房', '两个人', '明天']) await deliver({ text: t });
-  await settled();
-  expect(sent()).toEqual(['答:明天']);
+it('Telegram 一条一条送来，不用等后面的消息', async () => {
+  const started = Date.now();
+  await say({ text: '在吗' });
+  expect(Date.now() - started).toBeLessThan(1000);
+  expect(sent()).toEqual(['答:在吗']);
 });
 
 it('旧消息迟到或重发时，不会顶掉新消息', async () => {
-  const [old, fresh] = [++id, ++id];
-  await Promise.all([say({ text: '新问题' }, fresh), pause(300).then(() => say({ text: '旧问题' }, old))]);
-  expect(sent().sort()).toEqual(['答:新问题', '答:旧问题'].sort());
+  await Promise.all([sayQQ('新问题', { at: 5000 }), pause(300).then(() => sayQQ('旧问题', { at: 2000 }))]);
+  expect(sentQQ().sort()).toEqual(['答:新问题', '答:旧问题'].sort());
 });
 
 it('群里别人发的图，不算在提问的人头上', async () => {
