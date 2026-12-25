@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Archive, BellRing, Download, Gauge, Loader2, KeyRound, MessageSquareQuote, UserCheck, type LucideIcon } from 'lucide-react';
+import { Archive, BellRing, Download, Gauge, Loader2, KeyRound, MessageSquareQuote, UserCheck, UserRound, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { FormField } from '@/core/adapter';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { AutoReply } from '@/lib/bots/auto-reply';
+import type { BotConnection } from '@/lib/bots/telegram-connect';
 import { answersButton } from '@/lib/bots/button-answers';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { downloadFile } from '@/lib/http/download-file';
@@ -63,6 +64,8 @@ export function BotSettingsForm({
   mailReady,
   canUseImages,
   flows,
+  business,
+  allowAccount,
   children,
 }: {
   bot: PublicBot;
@@ -72,6 +75,10 @@ export function BotSettingsForm({
   mailReady: boolean;
   canUseImages: boolean;
   flows: BotFlow[];
+  /** Telegram：机器人接到了谁的个人账号 */
+  business?: BotConnection['business'];
+  /** 允许或停用一个个人账号；正在处理时没有 */
+  allowAccount?: (account: string, allowed: boolean) => void;
   /** 接收地址 */
   children?: ReactNode;
 }) {
@@ -265,6 +272,35 @@ export function BotSettingsForm({
             </div>
             {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
           </Group>
+          {business ? (
+            <Group icon={UserRound} title={t('business.title')} hint={t('business.hint')}>
+              {business.accounts.some((x) => x.allowed && x.connected) ? null : (
+                <ol className="list-decimal space-y-2 pl-5 text-sm">
+                  {business.canConnect ? null : <li>{t('business.step1')}</li>}
+                  <li>{t('business.step2')}</li>
+                  <li>{t('business.step3')}</li>
+                  <li>{t('business.step4')}</li>
+                </ol>
+              )}
+              {business.accounts.length ? (
+                <ul className="space-y-3 text-sm">
+                  {business.accounts.map(({ id, name, canReply, connected, allowed }) => (
+                    <li key={id} className="flex items-center gap-3">
+                      <p className="min-w-0 flex-1 break-words">
+                        {t(!allowed ? 'business.asks' : !connected ? 'business.gone' : canReply ? 'business.on' : 'business.noReply', { name })}
+                      </p>
+                      {canEdit ? (
+                        <Button type="button" size="sm" variant={allowed ? 'outline' : 'default'} disabled={!allowAccount} onClick={() => allowAccount?.(id, !allowed)}>
+                          {t(!allowed ? 'business.allow' : connected ? 'business.stop' : 'business.remove')}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <p className="text-xs text-muted-foreground">{t('business.note')}</p>
+            </Group>
+          ) : null}
         </div>
         <div className="grid min-w-0 gap-6 min-[140rem]:contents">
           {canEdit ? (

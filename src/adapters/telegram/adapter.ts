@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { Adapter, FormUISchema, AdapterFeature } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
+import { storage } from '@/lib/persistence';
+import { allowAccountLookup } from '@/lib/security/rate-limit';
 import { TelegramBot } from './bot';
+import { noteConnections, peerIn, personalAccounts, type BusinessConnection, type PersonalAccount } from './personal-accounts';
 import {
   BotConfig,
   BotEvent,
@@ -110,14 +113,71 @@ export class TelegramAdapter extends Adapter {
       return this.parseMessageEvent(botId, eventId, update.channel_post);
     }
     if (update.callback_query) {
-      return this.parseCallbackQueryAsMessage(botId, eventId, update.callback_query);
+      const event = this.parseCallbackQueryAsMessage(botId, eventId, update.callback_query);
+      const { message, from } = update.callback_query;
+      return event && message?.business_connection_id ? this.fromCustomer(event, message, from) : event;
     }
 
     if (update.chat_join_request) return this.parseJoinRequest(botId, eventId, update.chat_join_request);
     if (update.my_chat_member) return this.parseOwnStatus(botId, eventId, update.my_chat_member);
 
+    if (update.business_message) return this.parseBusinessMessage(botId, eventId, update.business_message);
+    if (update.business_connection) {
+      await noteConnections(botId, [update.business_connection]);
+      return null;
+    }
+
     // inline_query 等暂不映射为 BotEvent
     return null;
+  }
+
+  /** 这条消息来自谁的个人账号；主人没允许的返回 null */
+  private async accountOf(botId: string, link: string): Promise<{ account: PersonalAccount; all: PersonalAccount[] } | null> {
+    let all = await personalAccounts(botId);
+    if (!all.some((a) => a.link === link)) {
+      // 接上时的通知没收到，补查一次
+      const config = (await allowAccountLookup(botId, link)) ? await storage.getBot(botId) : null;
+      // 查不到就算了：让 Telegram 重发会把后面的消息都堵住
+      const connection = config && (await new TelegramBot(config).getConnection(link).catch(() => null));
+      if (!connection) return null;
+      await noteConnections(botId, [connection]);
+      all = await personalAccounts(botId);
+    }
+    const account = all.find((a) => a.link === link);
+    return account?.allowed && account.connected ? { account, all } : null;
+  }
+
+  /** 客人在个人账号里说的话或点的按钮；不该由机器人回的返回 null */
+  private async fromCustomer(event: MessageEvent, { chat, business_connection_id }: TelegramMessage, from?: TelegramUser): Promise<MessageEvent | null> {
+    const { botId } = event;
+    const found = await this.accountOf(botId, business_connection_id!);
+    // 两个接了机器人的账号互相说话，机器人会自己和自己聊个没完
+    if (!found || !from || from.id !== chat.id || found.all.some((a) => a.allowed && a.id === String(from.id))) return null;
+    const peer = peerIn(chat.id, found.account.id);
+    return { ...event, sender: { ...event.sender, userId: peer }, inPersonalAccount: { canReply: found.account.canReply } };
+  }
+
+  /** 机器人接到了个人账号：客人说的照常处理，账号的主人自己回的只记下来 */
+  private async parseBusinessMessage(botId: string, eventId: string, message: TelegramMessage): Promise<BotEvent | null> {
+    const { chat, from, business_connection_id: link } = message;
+    // 机器人替主人发的、系统自动发的不算；Telegram 官方号会发登录验证码，绝不能读
+    if (!link || !from || from.is_bot || message.sender_business_bot || message.is_from_offline || chat.id === TELEGRAM_OFFICIAL) return null;
+    const event = this.parseMessageEvent(botId, eventId, message);
+    if (!event) return null;
+    if (from.id === chat.id) return this.fromCustomer(event, message, from);
+    const found = await this.accountOf(botId, link);
+    if (!found || found.account.id !== String(from.id)) return null;
+    return {
+      id: eventId,
+      type: 'notice',
+      subType: 'custom',
+      platform: 'telegram',
+      botId,
+      timestamp: event.timestamp,
+      sender: event.sender,
+      ownerSaid: { userId: peerIn(chat.id, found.account.id), text: event.rawContent },
+      raw: message,
+    };
   }
 
   private parseJoinRequest(botId: string, eventId: string, request: TelegramJoinRequest): RequestEvent {
@@ -385,6 +445,9 @@ export class TelegramAdapter extends Adapter {
   }
 }
 
+/** “Telegram”官方号，发登录验证码和系统通知 */
+const TELEGRAM_OFFICIAL = 777000;
+
 function imageOf(photo: TelegramPhotoSize[], quoted = false): MessageSegment {
   return {
     type: 'image',
@@ -441,6 +504,8 @@ interface TelegramUpdate {
   inline_query?: unknown;
   chat_join_request?: TelegramJoinRequest;
   my_chat_member?: TelegramOwnStatus;
+  business_message?: TelegramMessage;
+  business_connection?: BusinessConnection;
 }
 
 /** 有人申请进群；user_chat_id 是申请人和机器人的私聊，处理之前能发消息 */
@@ -496,6 +561,11 @@ interface TelegramMessage {
   /** 只引用了那条消息里的一段 */
   quote?: { text: string };
   forum_topic_created?: unknown;
+  /** 发到了某个人的个人账号，不是直接发给机器人的 */
+  business_connection_id?: string;
+  /** 机器人替主人发出的消息 */
+  sender_business_bot?: unknown;
+  is_from_offline?: boolean;
   new_chat_members?: TelegramUser[];
   left_chat_member?: TelegramUser;
 }

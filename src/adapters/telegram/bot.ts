@@ -3,6 +3,7 @@ import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { entitiesOf, formatText, type TelegramEntity } from './format';
+import { personalAccounts, splitPeer, type BusinessConnection } from './personal-accounts';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent, MessageEvent } from '@/types';
 import {
@@ -27,6 +28,8 @@ type TelegramRaw = {
   is_topic_message?: boolean;
   reply_to_message?: { from?: { id: number }; forum_topic_created?: unknown };
   callback_query?: { id?: string | number; message?: TelegramRaw };
+  /** 客人是发给主人的个人账号的 */
+  business_connection_id?: string;
 };
 /** 相册一次最多 10 张 */
 const MAX_ALBUM = 10;
@@ -35,9 +38,15 @@ const TYPING_EVERY_MS = 4_500;
 const TYPING_MAX_MS = 2 * 60_000;
 
 const MAX_CAPTION = 1024;
-/** 申请进群、被拉进群、被停用，Telegram 默认不全发，要写明 */
-const ALLOWED_UPDATES = ['message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member'];
+/** 申请进群、被拉进群、被停用、接到个人账号这些，Telegram 默认不全发，要写明 */
+const ALLOWED_UPDATES = ['message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member', 'business_message', 'business_connection'];
 const usernames = new Map<string, string>();
+
+/** 客人是在主人的个人账号里说话的，回复也要从那里发 */
+function businessOf(event: BotEvent): string | undefined {
+  const raw = event.raw as TelegramRaw | undefined;
+  return event.type === 'message' ? (raw?.callback_query?.message ?? raw)?.business_connection_id : undefined;
+}
 
 /** 这条消息在哪个话题里。普通的引用也带 message_thread_id，那个不能用来发消息 */
 function threadOf(event: BotEvent): string | undefined {
@@ -109,7 +118,7 @@ export class TelegramBot extends Bot {
   }
 
   async openAvatar(peerId: string, signal: AbortSignal): Promise<Response | null> {
-    const chat = await this.callApi<{ photo?: { small_file_id: string } }>('getChat', { chat_id: peerId });
+    const chat = await this.callApi<{ photo?: { small_file_id: string } }>('getChat', { chat_id: splitPeer(peerId).chatId });
     return chat.photo ? this.openFile(chat.photo.small_file_id, signal) : null;
   }
 
@@ -133,7 +142,7 @@ export class TelegramBot extends Bot {
         entities.push(...part.entities.map((e) => ({ ...e, offset: e.offset + text.length })));
         text += part.text;
       } else if (segment.type === 'at') {
-        const id = Number(segment.data.userId);
+        const id = Number(splitPeer(String(segment.data.userId)).chatId);
         const mention = `@${segment.data.name || segment.data.userId}`;
         // 没有用户名的人只能按编号提到
         if (id) entities.push({ type: 'text_mention', offset: text.length, length: mention.length, user: { id } });
@@ -173,7 +182,7 @@ export class TelegramBot extends Bot {
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
-      const chatId = target.type === 'private' ? target.userId : target.groupId;
+      const { chatId, accountId } = target.type === 'private' ? splitPeer(target.userId ?? '') : { chatId: target.groupId };
       if (!this.accessToken) {
         return { success: false, error: 'Telegram access token missing' };
       }
@@ -181,11 +190,14 @@ export class TelegramBot extends Bot {
         return { success: false, error: 'chat_id not resolved' };
       }
 
+      const link = accountId ? await this.linkOf(accountId) : undefined;
+
       let messageId = '';
       let replyTo = target.replyTo ?? (message.find((s) => s.type === 'reply')?.data.messageId as string | undefined);
       const send = async (method: string, params: Record<string, unknown>) => {
         console.debug('[Telegram] send', { method, targetType: target.type });
         const result = await this.callApi<{ message_id: number } | { message_id: number }[]>(method, {
+          business_connection_id: link,
           chat_id: chatId,
           message_thread_id: target.threadId ? Number(target.threadId) : undefined,
           // 引用的消息已经删掉时照样发出去；分成几条发时只引用一次
@@ -279,7 +291,7 @@ export class TelegramBot extends Bot {
   }
 
   startTyping(event: BotEvent): () => void {
-    const chatId = event.type === 'message' ? event.groupId || event.sender.userId : undefined;
+    const chatId = event.type === 'message' ? event.groupId || splitPeer(event.sender.userId).chatId : undefined;
     if (!chatId || !this.accessToken) return () => undefined;
     const threadId = threadOf(event);
     const show = () =>
@@ -288,7 +300,7 @@ export class TelegramBot extends Bot {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, action: 'typing', message_thread_id: threadId ? Number(threadId) : undefined }),
+          body: JSON.stringify({ business_connection_id: businessOf(event), chat_id: chatId, action: 'typing', message_thread_id: threadId ? Number(threadId) : undefined }),
         },
         outboundFetch,
         // 只是个提示，没显示出来不要紧
@@ -328,6 +340,17 @@ export class TelegramBot extends Bot {
     return name;
   }
 
+  /** 客人在谁的个人账号里说话，就从那个账号发。查不到时不能改用机器人自己发，会发到别的聊天里 */
+  private async linkOf(accountId: string): Promise<string> {
+    const account = (await personalAccounts(this.id)).find((a) => a.id === accountId);
+    if (!account?.allowed || !account.connected) throw new Error('this personal account is no longer connected to the bot');
+    return account.link;
+  }
+
+  getConnection(id: string): Promise<BusinessConnection> {
+    return this.callApi<BusinessConnection>('getBusinessConnection', { business_connection_id: id });
+  }
+
   /** 点过按钮后要马上应答，否则按钮会一直显示加载中；等 AI 答完再应答就过期了 */
   async noteIncoming(event: BotEvent): Promise<void> {
     const id = (event.raw as TelegramRaw | undefined)?.callback_query?.id;
@@ -338,9 +361,9 @@ export class TelegramBot extends Bot {
   // ==================== 接入 ====================
 
   /** 核对 Token，成功时返回机器人资料 */
-  async getMe(): Promise<{ name: string; username?: string }> {
-    const me = await this.callApi<{ first_name: string; username?: string }>('getMe');
-    return { name: me.first_name, username: me.username };
+  async getMe(): Promise<{ name: string; username?: string; canConnect: boolean }> {
+    const me = await this.callApi<{ first_name: string; username?: string; can_connect_to_business?: boolean }>('getMe');
+    return { name: me.first_name, username: me.username, canConnect: Boolean(me.can_connect_to_business) };
   }
 
   async setWebhook(url: string, secret: string): Promise<void> {
@@ -483,12 +506,15 @@ export class TelegramBot extends Bot {
 
   async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
     if (event?.type !== 'message' || !/^\d+$/.test(messageId)) return false;
+    const link = businessOf(event);
+    if (link) return this.succeeds('deleteBusinessMessages', { business_connection_id: link, message_ids: [Number(messageId)] });
     return this.succeeds('deleteMessage', { chat_id: event.groupId ?? event.sender.userId, message_id: Number(messageId) });
   }
 
   /** 图片、语音、文件都原样带上，看得到是谁发的 */
   async forward(target: SendTarget, event: MessageEvent): Promise<SendResult> {
-    if (!/^\d+$/.test(event.messageId)) return super.forward(target, event);
+    // 个人账号里的消息，机器人没有权限原样转发
+    if (!/^\d+$/.test(event.messageId) || businessOf(event) || splitPeer(target.userId ?? '').accountId) return super.forward(target, event);
     try {
       const { message_id } = await this.callApi<{ message_id: number }>('forwardMessage', {
         chat_id: target.type === 'group' ? target.groupId : target.userId,

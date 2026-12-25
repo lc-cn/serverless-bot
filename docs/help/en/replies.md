@@ -134,6 +134,8 @@ The bot sends the message to your URL with POST, then replies with the text it r
 { "text": "order 1024", "name": "Sam", "userId": "123", "groupId": "" }
 ```
 
+When a Telegram customer messages your personal account, `userId` is the customer’s ID, then `@` and your ID, such as `123@456`.
+
 Whatever text you return is sent as the reply. Return nothing to stay silent. The URL must be reachable from the internet and answer within 15 seconds.
 
 

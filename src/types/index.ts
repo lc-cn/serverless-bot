@@ -143,6 +143,8 @@ export interface MessageEvent extends BaseEvent {
   /** Discord 服务器编号；groupId 是频道编号 */
   guildId?: string;
   messageId: string;
+  /** 是发到主人个人账号的。没有回复权限时只收下，等主人看 */
+  inPersonalAccount?: { canReply: boolean };
 }
 
 export interface RequestEvent extends BaseEvent {
@@ -163,6 +165,8 @@ export interface NoticeEvent extends BaseEvent {
   groupName?: string;
   /** 只用来记下群，不运行任何流程：机器人自己或别的机器人进群 */
   recordOnly?: boolean;
+  /** 主人用自己的账号亲自回了客人：只记下来，机器人先停一会儿 */
+  ownerSaid?: { userId: string; text: string };
   extra?: Record<string, unknown>;
 }
 

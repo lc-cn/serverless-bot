@@ -24,8 +24,8 @@ export async function PUT(request: NextRequest, { params }: Route) {
     const keepDays = 'keepDays' in body ? parsed.data.keepDays : old.keepDays;
     // 会删记录，所以只有主人看到的就是现在的保留时间，才按这次的改
     if (keepDays !== old.keepDays && body.keepDaysWas !== old.keepDays) return null;
-    // 暂停和恢复走 auto-reply 接口，这张表单里不改
-    return { ...parsed.data, paused: old.paused, keepDays, ...('welcomeExtras' in body ? {} : { welcomeExtras: old.welcomeExtras }) };
+    // 暂停和恢复走 auto-reply 接口，个人账号走 connection 接口，这张表单里不改
+    return { ...parsed.data, paused: old.paused, personalAccounts: old.personalAccounts, keepDays, ...('welcomeExtras' in body ? {} : { welcomeExtras: old.welcomeExtras }) };
   });
   if (!result) return NextResponse.json({ error: await apiMessage('botSettingsChanged') }, { status: 409 });
   const { old, settings } = result;

@@ -28,6 +28,10 @@ export const BotSettingsSchema = z.object({
   keepDays: z.literal(KEEP_DAYS).default(0),
   /** 主人暂停了自动回复：消息照样收下，只是不回 */
   paused: z.boolean().default(false),
+  /** Telegram：谁把机器人接到了自己的个人账号；allowed 由主人在设置里点，没点的不处理 */
+  personalAccounts: z
+    .array(z.object({ id: z.string(), name: z.string(), link: z.string(), canReply: z.boolean(), connected: z.boolean(), allowed: z.boolean() }))
+    .default([]),
 });
 
 export type BotSettings = z.infer<typeof BotSettingsSchema>;

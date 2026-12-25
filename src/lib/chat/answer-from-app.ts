@@ -1,9 +1,9 @@
 import type { Bot } from '@/core/bot';
 import { getBotSettings, getChatPausedUntil, PAUSE_AFTER_MANUAL_REPLY_MS, pauseChat, type ChatPeer } from '@/lib/bots/bot-settings';
-import { getKvRedis } from '@/lib/data-layer';
+import { db, getKvRedis } from '@/lib/data-layer';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
-import type { Message, MessageEvent, SendResult, SendTarget } from '@/types';
+import type { Message, MessageEvent, NoticeEvent, SendResult, SendTarget } from '@/types';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
 import { peerOfTarget, recordBotMessage, withHistory } from './record-history';
 import { canKeep, keepReply } from './kept-replies';
@@ -63,6 +63,16 @@ export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promi
   } else await recordBotMessage(bot, peer, content, 'owner');
   await clearWaiting(bot.id, peer);
   return { success: true, messageId: result.messageId, kept, pausedUntil: await holdAutoReply(bot.id, peer) };
+}
+
+/** 主人直接在聊天软件里用自己的账号回了客人，和在控制台回的一样处理 */
+export async function noteOwnerSaid(bot: Bot, { userId, text }: NonNullable<NoticeEvent['ownerSaid']>): Promise<void> {
+  const peer: ChatPeer = { peerType: 'contact', peerId: userId };
+  // 对方还没说过话的聊天，可能是主人的私事，也可能是在和别的机器人说密码，不记内容
+  const known = await db.queryOne('SELECT peer_id FROM contacts WHERE platform = ? AND bot_id = ? AND peer_id = ?', [bot.platform, bot.id, userId]);
+  if (known) await recordBotMessage(bot, peer, [{ type: 'text', data: { text } }], 'owner');
+  await clearWaiting(bot.id, peer);
+  await holdAutoReply(bot.id, peer);
 }
 
 /** 群里还有别人，不自动停 */

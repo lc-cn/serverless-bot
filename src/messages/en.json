@@ -1681,6 +1681,22 @@
     "fix": "Check the AI model"
   },
   "BotSettings": {
+    "business": {
+      "title": "Connect to your own account",
+      "hint": "When customers message you personally, the bot answers in your name.",
+      "on": "Connected to: {name}",
+      "noReply": "Connected to {name}, but it can’t reply yet. Allow it to reply to messages in their Telegram settings.",
+      "step1": "In @BotFather, pick this bot and turn on “Business Mode” in its settings (it may be called “Secretary Mode”).",
+      "step2": "In your own Telegram settings, find “Chat Automation” or “Chatbots” and enter this bot’s username.",
+      "step3": "Choose which chats it can see. We suggest leaving out your contacts. Then allow it to reply to messages.",
+      "note": "When you answer someone yourself, the bot stays quiet in that chat for an hour. It answers the same person at most 40 times an hour. It can’t message people who have been silent for 24 hours, and broadcasts skip them.",
+      "asks": "{name} wants this bot to answer their private messages. Only allow yourself or people you know: it uses your replies and AI allowance.",
+      "gone": "{name} disconnected the bot in Telegram.",
+      "allow": "Allow",
+      "stop": "Turn off",
+      "remove": "Remove",
+      "step4": "Come back here, refresh the page and choose “Allow”."
+    },
     "loadFailed": "Couldn’t load settings. Refresh and try again.",
     "saveFailed": "Couldn’t save. Try again.",
     "saved": "Saved",
