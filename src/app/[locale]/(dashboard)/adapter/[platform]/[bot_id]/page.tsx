@@ -1,3 +1,4 @@
+import { getLocale } from 'next-intl/server';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
 import { BotNotFound } from '@/components/bot/bot-not-found';
 import { adapterRegistry } from '@/core';
@@ -24,7 +25,7 @@ export default async function BotPage({ params }: BotPageProps) {
   const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
   const canEdit = can('bots:update', 'bots:manage', 'adapters:manage');
   const [[item], replyOptions, canvases, auth, tasks] = await Promise.all([
-    listBotItems([bot]),
+    listBotItems([bot], await getLocale()),
     getReplyOptions(user),
     // 升级后还没更新数据库时没有这张表，页面照常打开
     listBotCanvases(bot.id).catch(() => []),

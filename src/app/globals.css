@@ -4,8 +4,37 @@
 @import "./zhin-bot-card.css";
 @import "tailwindcss";
 
+/* 平板以上，而且不是横过来的手机：列表和详情可以并排 */
+@custom-variant pad (@media (width >= 48rem) and (height >= 31.25rem));
+@custom-variant max-pad {
+  @media (width < 48rem) {
+    @slot;
+  }
+  @media (height < 31.25rem) {
+    @slot;
+  }
+}
+/* 放得下横向画布，而且用鼠标；平板和手机用从上到下的列表，画布缩小后字看不清、也点不准。和 canvas-editor.tsx 里的 phoneQuery 一致 */
+@custom-variant stage (@media (width >= 56.25rem) and (height >= 31.25rem) and (pointer: fine));
+@custom-variant max-stage {
+  @media (width < 56.25rem) {
+    @slot;
+  }
+  @media (height < 31.25rem) {
+    @slot;
+  }
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
+
+/* 手机横过来，高度很少 */
+@custom-variant short (@media (height < 31.25rem));
+
 /* 颜色和字号都取自 zhin console 的变量，深浅色由 .dark 切换 */
 @theme {
+  /* 1920 宽的屏幕，浏览器和系统会占掉一点 */
+  --breakpoint-3xl: 112.5rem;
   --font-sans: var(--font-dashboard), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
     ui-sans-serif, system-ui, sans-serif;
 
@@ -90,6 +119,15 @@ body {
   background-color: var(--color-background);
 }
 
+/* 手指点的设备上，小于 16px 的输入框一点就会让 iPhone 和 iPad 放大整页 */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 1rem !important;
+  }
+}
+
 ::selection {
   background-color: hsl(var(--console-primary) / 0.22);
   color: var(--color-foreground);
@@ -110,5 +148,14 @@ body {
     color: var(--color-muted-foreground);
     font-size: clamp(0.875rem, 0.3vw + 0.78rem, 1.0625rem);
     line-height: 1.6;
+  }
+}
+
+/* 手指连线：圆点看着不变，能按住的范围大一圈 */
+@media (pointer: coarse) {
+  .react-flow__handle::after {
+    position: absolute;
+    inset: -12px -4px -12px -12px;
+    content: "";
   }
 }

@@ -44,10 +44,11 @@ export async function runSandboxChatPipeline(opts: {
     updatedAt: now(),
   };
   const bot = new SandboxBot(cfg);
+  const groupId = `try-${opts.userId}`;
   const event = buildSandboxChatMessageEvent(botId, {
     text: opts.text,
     subType: opts.inGroup ? 'group' : 'private',
-    groupId: opts.inGroup ? `try-${opts.userId}` : undefined,
+    groupId: opts.inGroup ? groupId : undefined,
     // 每个用户各用一份聊天记录
     senderUserId: opts.userId,
     senderNickname: '我',
@@ -67,7 +68,7 @@ export async function runSandboxChatPipeline(opts: {
     traceId,
   });
 
-  return { traceId, event, flowResults, outbound: bot.outboundCaptures };
+  return { traceId, event, flowResults, outbound: bot.outboundCaptures.map((o) => ((o.target.type === 'group' ? o.target.groupId !== groupId : o.target.userId !== opts.userId) ? { ...o, notice: true } : o)) };
 }
 
 export function serializeFlowResultsForWire(flowResults: FlowExecutionResult[]) {

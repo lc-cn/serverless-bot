@@ -14,6 +14,7 @@ import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
 import { SandboxBot } from '@/lib/sandbox/sandbox-bot';
 import { toCron } from '@/lib/shared/schedule-time';
 import type { BotEvent, MessageEvent, NoticeEvent, SendTarget } from '@/types';
+import { platformName } from '@/lib/chat/peer-name';
 import { compileJob, pathOf } from './compile';
 import { startOf, type Graph, type Recipient } from './graph';
 import { claimTimedRun, listTimedCanvases, type Canvas } from './store';
@@ -23,7 +24,7 @@ const targetOf = ({ type, id }: Recipient): SendTarget =>
   type === 'group' ? { type, groupId: id.trim() } : { type, userId: id.trim() };
 
 /** 到点运行时没有人说话，当成收件人那边的一条空消息，AI 能接上和他的聊天记录 */
-function timedEvent(platform: string, botId: string, to: Recipient): MessageEvent {
+function timedEvent(platform: string, botId: string, to: Recipient, name: string): MessageEvent {
   const group = to.type === 'group';
   return {
     id: `${TIMED_EVENT_PREFIX}${randomUUID()}`,
@@ -33,7 +34,7 @@ function timedEvent(platform: string, botId: string, to: Recipient): MessageEven
     platform,
     botId,
     timestamp: Date.now(),
-    sender: { userId: group ? 'scheduled_task' : to.id.trim(), nickname: group ? '' : to.name, role: 'normal' },
+    sender: { userId: group ? 'scheduled_task' : to.id.trim(), nickname: name, role: 'normal' },
     groupId: group ? to.id.trim() : undefined,
     content: [],
     rawContent: '',
@@ -62,7 +63,8 @@ async function runTimed(canvas: Canvas): Promise<string | undefined> {
   const { to } = startOf(canvas.graph).data;
   const bot = adapter.getOrCreateBot(config);
   const budget = (await getPlatformSettings()).flowProcessBudgetMs;
-  const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas), replyingTo(bot, to), timedEvent(config.platform, config.id, to), {
+  const name = to.type === 'group' ? '' : await platformName(config, to.id.trim());
+  const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas), replyingTo(bot, to), timedEvent(config.platform, config.id, to, name), {
     traceId: randomUUID(),
     flowDeadlineAt: budget > 0 ? Date.now() + budget : undefined,
   });
@@ -121,7 +123,7 @@ export async function tryCanvas(input: {
     when === 'join'
       ? { ...base, type: 'notice', subType: 'group_member_increase', sender, groupId: 'try' }
       : when === 'time'
-        ? { ...timedEvent('sandbox', config.id, to), subType: 'private', groupId: undefined, sender }
+        ? { ...timedEvent('sandbox', config.id, to, name), subType: 'private', groupId: undefined, sender }
         : { ...base, type: 'message', subType: 'private', messageId: base.id, sender, content: [{ type: 'text', data: { text } }], rawContent: text };
   if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [], passed: false };
 

@@ -2,7 +2,7 @@ import { API_WIRE_VERSION, errorText } from '@/lib/http/api-wire-error';
 import { parseSandboxSseBlock, SANDBOX_SSE_EVENTS } from '@/lib/sandbox/sandbox-chat-wire';
 
 export type SandboxReply = {
-  outbound: { at: number; text: string }[];
+  outbound: { at: number; text: string; /** 发给主人的提醒，不是给对方的 */ notice?: boolean }[];
   /** 匹配到但运行出错的流程返回的原因 */
   errors: string[];
   /** 有没有流程匹配这条消息 */

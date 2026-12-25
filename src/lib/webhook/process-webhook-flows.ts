@@ -4,6 +4,7 @@ import { calledFor } from '@/lib/chat/call-owner';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { hasActed, isFailedFlowResult, isMerged, isPassed } from '@/core/flow/flow-run-policy';
 import { appendEventLog } from '@/lib/kv/kv-logs';
+import { getKvRedis } from '@/lib/data-layer';
 import { getChatStore, storage } from '@/lib/persistence';
 import type { ChatMessage } from '@/lib/persistence/chat-store';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -41,7 +42,8 @@ export async function cacheWebhookChatDirectory(params: {
       botId,
       contact: {
         id: event.sender.userId,
-        name: event.sender.nickname || event.sender.userId,
+        name: event.sender.fullName || event.sender.nickname || event.sender.userId,
+        avatar: event.sender.avatar,
         role: event.sender.role,
       },
       groupId: event.subType === 'group' ? String((event as { groupId?: string }).groupId || '') : undefined,
@@ -53,6 +55,27 @@ export async function cacheWebhookChatDirectory(params: {
       botId,
       group: { id: String(groupId), name: groupName || String(groupId) },
     });
+  }
+}
+
+const LOOK_UP_SEC = 24 * 60 * 60;
+const RETRY_LOOK_UP_SEC = 60 * 60;
+
+/** 消息里没带名字和头像的，向平台查一次；一天最多查一次 */
+export async function lookUpSender(bot: Bot, event: BotEvent): Promise<void> {
+  const { platform, id: botId } = bot;
+  if (platform !== 'qq' || event.type !== 'message' || (event as MessageEvent).subType !== 'private') return;
+  const { userId, nickname, avatar, role } = event.sender;
+  if (!userId || (nickname && avatar)) return;
+  try {
+    const key = `chat:looked-up:${botId}:${userId}`;
+    if (!(await getKvRedis().set(key, 1, { nx: true, ex: LOOK_UP_SEC }))) return;
+    const user = await bot.getUserDetail(userId);
+    // 可能只是一时没查到
+    if (!user) return void (await getKvRedis().set(key, 1, { ex: RETRY_LOOK_UP_SEC }));
+    await getChatStore().upsertContact({ platform, botId, contact: { id: userId, name: user.name, avatar: user.avatar, role } });
+  } catch (e) {
+    console.warn('[Webhook] look up sender failed', e);
   }
 }
 
@@ -76,7 +99,7 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
     timestamp: me.timestamp,
     peerId: peer.peerId,
     peerType: peer.peerType,
-    from: peer.peerType === 'group' ? me.sender?.nickname : undefined,
+    from: peer.peerType === 'group' ? me.sender?.fullName || me.sender?.nickname : undefined,
   };
   await store.appendMessage({
     platform: peer.platform,
@@ -300,7 +323,7 @@ export async function runWebhookFlowPipeline(params: {
       platform,
       botId,
       timestamp: Date.now(),
-      sender: { userId: event.sender?.userId, name: event.sender?.nickname },
+      sender: { userId: event.sender?.userId, name: event.sender?.fullName || event.sender?.nickname },
       groupId: (event as { groupId?: string }).groupId,
       summary: {
         text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,

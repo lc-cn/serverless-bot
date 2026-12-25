@@ -114,6 +114,9 @@ export interface BaseEvent {
   sender: {
     userId: string;
     nickname?: string;
+    /** 会话列表里显示的完整名字；nickname 用来在回复里称呼对方 */
+    fullName?: string;
+    avatar?: string;
     role: UserRole;
   };
   raw?: unknown;

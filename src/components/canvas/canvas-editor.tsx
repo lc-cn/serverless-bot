@@ -15,11 +15,12 @@ import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, tak
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
+import { carriedDraft, dropDraft } from './carried-draft';
 import { DRAG_TYPE, SideMenu, ViewTools } from './canvas-tools';
 import { EditorContext, type CardNodeType, type EditorState } from './editor-context';
 import { lookOf, newStep, useTags } from './kinds';
 import { Library } from './library';
-import { FLOAT, StepEdge, StepNode } from './step-card';
+import { StepEdge, StepNode } from './step-card';
 import { StepList, StepSheet } from './step-list';
 import { sampleOf, useTemplates, type Template } from './templates';
 import { TryPanel } from './try-panel';
@@ -41,7 +42,8 @@ const MANY = 6;
 /** 顶上是工具条，提示放到下面 */
 const BELOW = { position: 'bottom-center' } as const;
 
-const phoneQuery = '(max-width: 767px)';
+/** 手机、平板：横向画布看不清，默认用从上到下的列表。和 globals.css 里的 max-stage 一致 */
+const phoneQuery = '(width < 56.25rem), (height < 31.25rem), (pointer: coarse)';
 const usePhone = () =>
   useSyncExternalStore(
     (changed) => {
@@ -99,10 +101,13 @@ function Editor({
   const [models, setModels] = useState(options.models);
   const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
+  /** 从简单的表单点“再加几步”过来时，接着用那边填的 */
+  const [carried] = useState(() => carriedDraft(`${home}/flow/${initial?.id ?? `new?use=${use}`}`));
+  useEffect(dropDraft, []);
   const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
   const [saved, setSaved] = useState(initial);
-  const [name, setName] = useState((initial ?? picked ?? blank).name);
-  const [picture, setPicture] = useState<Picture>(() => toPicture((initial ?? picked ?? blank).graph));
+  const [name, setName] = useState((initial ? initial.name : carried?.name) ?? (picked ?? blank).name);
+  const [picture, setPicture] = useState<Picture>(() => toPicture(carried?.graph ?? (initial ?? picked ?? blank).graph));
   const [sample, setSample] = useState(() => (initial ? sampleOf(initial.graph, t('sample')) : picked?.sample || t('sample')));
   const [library, setLibrary] = useState(!initial && !picked);
   const [saving, setSaving] = useState(false);
@@ -123,6 +128,10 @@ function Editor({
   const [asCanvas, setAsCanvas] = useState(false);
 
   const view = phone && !asCanvas ? 'list' : 'canvas';
+  // 平板横过来放得下列表和内容，先打开第一步，右边不空着
+  useEffect(() => {
+    if (window.matchMedia(phoneQuery).matches && window.innerWidth >= 900) setSelected(startOf(toGraph(latest.current)).id);
+  }, []);
   const { nodes, links } = picture;
   const latest = useRef(picture);
   latest.current = picture;
@@ -140,7 +149,7 @@ function Editor({
   const dirty = !library && (!saved || saved.name !== name.trim() || JSON.stringify(saved.graph) !== JSON.stringify(graph));
 
   /** 只打开了一个例子、什么都没改时，离开不用问 */
-  const touched = dirty && (Boolean(saved) || past.length > 0 || ![blank, ...templates].some((x) => x.name === name.trim()));
+  const touched = dirty && (Boolean(saved) || Boolean(carried) || past.length > 0 || ![blank, ...templates].some((x) => x.name === name.trim()));
 
   // 浏览器的后退不会触发 beforeunload：有修改时多放一层记录，退到这一层先问要不要保存
   const layered = useRef(false);
@@ -180,7 +189,8 @@ function Editor({
       const all = flow.getNodesBounds(latest.current.nodes);
       if (!box || !all.width) return;
       const room = { width: box.width - 228 - right, height: box.height - 192 };
-      const zoom = Math.min(1, Math.max(smallest, Math.min(room.width / all.width, room.height / all.height)));
+      // 大屏幕上步骤少时放大一点
+      const zoom = Math.min(box.width > 1800 ? 1.25 : 1, Math.max(smallest, Math.min(room.width / all.width, room.height / all.height)));
       // 放不下时保持看得清的大小，从开头那一步看起
       const first = startOf(toGraph(latest.current));
       const x = all.width * zoom > room.width ? 228 - first.x * zoom : 228 + (room.width - all.width * zoom) / 2 - all.x * zoom;
@@ -533,7 +543,7 @@ function Editor({
       onClick={() => {
         select(null);
         setTrying(true);
-        if (view === 'canvas') fit(phone ? 64 : 390);
+        if (view === 'canvas') fit(phone ? 64 : 390, OVERVIEW);
       }}
     >
       <Play aria-hidden /> {t('try')}
@@ -542,11 +552,11 @@ function Editor({
 
   return (
     <EditorContext value={context}>
-      <div className="relative flex h-dvh flex-col overflow-hidden bg-background">
+      <div className="bot-canvas-page relative flex h-dvh flex-col overflow-hidden bg-background">
         <header
           className={cn(
-            'z-20 flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2',
-            'md:absolute md:top-3.5 md:left-3.5 md:right-3.5 md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
+            'glass-float z-20 flex flex-wrap items-center gap-2 border-b px-3 py-2 md:flex-nowrap short:py-1',
+            'stage:absolute stage:top-3.5 stage:left-3.5 stage:right-3.5 stage:flex-nowrap stage:rounded-xl stage:border',
           )}
         >
           <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (touched ? setLeaving(true) : leave())}>
@@ -554,7 +564,7 @@ function Editor({
           </Button>
           <input
             aria-label={t('name')}
-            className="min-w-0 flex-1 basis-24 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-base font-semibold text-ellipsis hover:border-border focus-visible:outline-2 focus-visible:outline-ring md:flex-initial md:basis-80"
+            className="min-w-0 flex-1 basis-24 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-base font-semibold text-ellipsis hover:border-border focus-visible:outline-2 focus-visible:outline-ring stage:flex-initial stage:basis-80"
             value={name}
             maxLength={100}
             onChange={(e) => setName(e.target.value)}
@@ -562,11 +572,11 @@ function Editor({
           {saved ? (
             <label className="flex items-center gap-2 px-1 text-sm whitespace-nowrap">
               <Switch checked={saved.enabled} disabled={saving} onCheckedChange={(on) => void save(on)} aria-label={t('enabled')} />
-              <span className="max-md:hidden">{t(saved.enabled ? 'on' : 'off')}</span>
+              <span className="max-stage:hidden">{t(saved.enabled ? 'on' : 'off')}</span>
             </label>
           ) : null}
           {phone ? (
-            <div className="order-last flex w-full flex-wrap items-center gap-1 *:shrink-0">
+            <div className="order-last flex w-full flex-wrap items-center gap-1 *:shrink-0 md:order-none md:w-auto md:flex-nowrap">
               <Segmented
                 label={t('viewAs')}
                 value={view}
@@ -587,13 +597,13 @@ function Editor({
               {tryButton}
             </div>
           ) : null}
-          <span className="flex-1 max-md:hidden" />
+          <span className="flex-1 max-stage:hidden" />
           {problems.size > 0 ? (
-            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={showProblem}>
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-stage:hidden underline-offset-4 hover:underline" onClick={showProblem}>
               {t('left', { count: problems.size })}
             </button>
           ) : loose ? (
-            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={() => select(loose.id)}>
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-stage:hidden underline-offset-4 hover:underline" onClick={() => select(loose.id)}>
               {t('looseCount', { count: nodes.length - connected.size })}
             </button>
           ) : saved?.enabled && dirty ? (
@@ -686,7 +696,7 @@ function Editor({
               )}
             </div>
           ) : (
-            <StepList />
+            <StepList side={trying} />
           )}
           {trying ? (
             <TryPanel

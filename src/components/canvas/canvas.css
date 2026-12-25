@@ -1,8 +1,12 @@
 @import '@xyflow/react/dist/base.css';
 
+/* 底色和控制台其他页面一样；步骤本身不透明，拖动时不用重算模糊 */
+.bot-canvas-page {
+  background-image: var(--zc-aurora-canvas);
+}
 /* 颜色跟随控制台，深浅色一起变 */
 .bot-canvas {
-  --xy-background-color: hsl(var(--background));
+  --xy-background-color: transparent;
   --xy-background-pattern-dots-color: hsl(var(--console-control) / 0.45);
   --xy-edge-stroke: hsl(var(--console-control));
   --xy-edge-stroke-width: 2;
@@ -52,9 +56,9 @@
 .bot-canvas .react-flow__minimap {
   margin: 14px;
   overflow: hidden;
-  border: 1px solid hsl(var(--console-line));
+  border: 1px solid var(--zc-glass-border);
   border-radius: 14px;
-  box-shadow: var(--console-elevation-2);
+  box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
 }
 .bot-canvas .minimap-plain {
   fill: hsl(var(--console-control));
@@ -73,4 +77,7 @@
   .bot-canvas .react-flow__edge-path {
     transition: none;
   }
+}
+.bot-canvas .react-flow__attribution a {
+  color: hsl(var(--console-muted));
 }

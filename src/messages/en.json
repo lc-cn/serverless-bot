@@ -89,6 +89,22 @@
       "failed": "Couldn’t delete the account. Try again.",
       "passwordTooShort": "Use at least 8 characters for the new password",
       "noPassword": "This account has no password. Sign in with a linked account"
+    },
+    "unnamed": {
+      "contact": {
+        "wechat_mp": "WeChat user · {tail}",
+        "qq": "QQ user · {tail}",
+        "telegram": "Telegram user · {tail}",
+        "discord": "Discord user · {tail}",
+        "other": "User · {tail}"
+      },
+      "group": {
+        "wechat_mp": "Group · {tail}",
+        "qq": "QQ group · {tail}",
+        "telegram": "Telegram group · {tail}",
+        "discord": "Discord channel · {tail}",
+        "other": "Group · {tail}"
+      }
     }
   },
   "Common": {
@@ -1385,7 +1401,10 @@
       "beijing": "Beijing time",
       "utc": "Coordinated Universal Time (UTC)",
       "nextRun": "Next <datetime></datetime>",
-      "off": "Off"
+      "off": "Off",
+      "preview": "How it will look",
+      "previewTo": "To {name}",
+      "previewNobody": "someone you haven’t chosen yet"
     }
   },
   "FlowTemplateHint": {
@@ -1757,7 +1776,8 @@
       "chainedFlows": "Chained flows",
       "discord": "Discord troubleshooting",
       "audit": "Audit log"
-    }
+    },
+    "onThisPage": "On this page"
   },
   "UserBilling": {
     "title": "Plan & usage",
@@ -1988,7 +2008,8 @@
       "price": "What should I know?"
     },
     "saveAndSend": "Save and send",
-    "introDirty": "Pretend to be a user and say something. Your changes are saved first."
+    "introDirty": "Pretend to be a user and say something. Your changes are saved first.",
+    "noticeBy": "Sent to the person or group you chose, not to the customer"
   },
   "ReplyRules": {
     "quoted": "“{word}”",
@@ -2066,7 +2087,7 @@
     "loadFailed": "Couldn’t load. Refresh and try again.",
     "loading": "Loading",
     "takenOver": "The flow “{name}” handles every message now.",
-    "hint": "Used whenever none of the special cases below apply.",
+    "hint": "Used whenever no special case applies.",
     "modeHint": {
       "ai": "Answers from your instructions and documents",
       "text": "Always sends what you wrote",
@@ -2075,7 +2096,7 @@
     "special": "Special case",
     "usualUnused": "Usual answer (not in use)",
     "openFlow": "Open flow",
-    "nothing": "Nothing is turned on below either, so nobody gets a reply.",
+    "nothing": "No special case is turned on either, so nobody gets a reply.",
     "try": "Try it"
   },
   "RecipientPicker": {
@@ -2184,7 +2205,7 @@
     "useModel": "Use this model",
     "joinHint": "Starts whenever someone joins the group. Nothing else to set.",
     "startWordsLabel": "Start only when they mention",
-    "startWordsHint": "Separate words with commas. Leave empty to handle every message (in groups, only those aimed at the bot). Your usual answer is then no longer used.",
+    "startWordsHint": "Separate words with commas; any one of them counts. Leave empty to handle every message, and your usual answer is no longer used. In groups, only messages aimed at the bot count.",
     "nameHint": "{tag} is replaced with the person’s name.",
     "promptLabel": "Tell the AI how to answer",
     "promptHint": "It also uses the knowledge you added to this bot.",
@@ -2310,8 +2331,8 @@
       "daily": {
         "name": "Send a message on schedule",
         "first": "Every day at 09:00",
-        "example": "Good morning! Don’t forget today’s report.",
-        "reply": "Good morning! Don’t forget today’s report."
+        "example": "Good morning! Have a great day.",
+        "reply": "Good morning! Have a great day."
       },
       "write": {
         "name": "Let AI write a daily message",
@@ -2489,7 +2510,12 @@
     "handledResumed": "Done. The bot will answer from now on",
     "mineSaid": "Me: {text}",
     "botSaid": "Bot: {text}",
-    "handledAndResume": "No reply needed, hand back"
+    "handledAndResume": "No reply needed, hand back",
+    "copyId": "Copy user ID: {id}",
+    "copyGroupId": "Copy group ID: {id}",
+    "idCopied": "ID copied",
+    "someone": "User · {tail}",
+    "someGroup": "Group · {tail}"
   },
   "NotFoundPage": {
     "title": "Page not found",
@@ -2523,5 +2549,12 @@
     "title": "This page can't be shown right now",
     "description": "Nothing was lost. Try again in a moment.",
     "retry": "Try again"
+  },
+  "ChatRules": {
+    "title": "How the bot answers",
+    "edit": "Edit",
+    "usual": "Usually",
+    "special": "Special cases",
+    "none": "No reply"
   }
 }

@@ -46,7 +46,7 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
         <div className="mx-auto flex min-h-14 max-w-6xl items-center gap-2 px-4">
           <span className="flex min-w-0 flex-1 items-center gap-2.5 text-sm font-semibold sm:text-base">
             <BrandMark />
-            <span className="leading-tight">{t('title')}</span>
+            <span className="leading-tight max-[359px]:sr-only">{t('title')}</span>
           </span>
           <span className="max-sm:hidden">
             <ThemeSwitcher />

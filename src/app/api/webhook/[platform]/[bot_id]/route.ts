@@ -7,6 +7,7 @@ import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
 import { QQAdapter } from '@/adapters/qq';
 import {
   cacheWebhookChatDirectory,
+  lookUpSender,
   runWebhookFlowPipeline,
 } from '@/lib/webhook/process-webhook-flows';
 import {
@@ -280,6 +281,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 10. 预处理：缓存联系人/群组，便于聊天面板读取
     try {
       await cacheWebhookChatDirectory({ platform, botId, event });
+      after(() => lookUpSender(bot, event));
     } catch (cacheErr) {
       console.warn(
         `[Webhook] cache contacts/groups failed${kvRestNetworkFailureHint(cacheErr)}`,
