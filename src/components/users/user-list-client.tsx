@@ -198,7 +198,7 @@ export function UserListClient({ initialUsers, roles }: UserListClientProps) {
                     <Switch
                       checked={user.isActive}
                       disabled={busy}
-                      onChange={() => handleToggleActive(user)}
+                      onCheckedChange={() => handleToggleActive(user)}
                     />
                     <Button
                       variant="ghost"

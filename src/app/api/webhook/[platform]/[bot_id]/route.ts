@@ -253,7 +253,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
     let results: Awaited<ReturnType<typeof runWebhookFlowPipeline>>;
-    if (webhookAsync) {
+    if (event.type === 'notice' && event.recordOnly) {
+      results = [];
+    } else if (webhookAsync) {
       await enqueueWebhookFlowJob({
         v: 2,
         platform,

@@ -26,9 +26,11 @@ export async function cacheWebhookChatDirectory(params: {
   event: BotEvent;
 }): Promise<void> {
   const { platform, botId, event } = params;
-  if (event.type !== 'message') return;
+  const { groupId, groupName } = event as { groupId?: string; groupName?: string };
+  // 通知里只有带群名称的才记，免得用编号盖掉原来的名称
+  if (event.type !== 'message' && !(groupName && event.subType !== 'group_member_decrease')) return;
   const store = getChatStore();
-  if (event.sender?.userId) {
+  if (event.type === 'message' && event.sender?.userId) {
     await store.upsertContact({
       platform,
       botId,
@@ -40,7 +42,6 @@ export async function cacheWebhookChatDirectory(params: {
       groupId: event.subType === 'group' ? String((event as { groupId?: string }).groupId || '') : undefined,
     });
   }
-  const { groupId, groupName } = event as { groupId?: string; groupName?: string };
   if (groupId) {
     await store.upsertGroup({
       platform,

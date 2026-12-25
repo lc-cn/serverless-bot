@@ -49,11 +49,11 @@ export function RecipientPicker({
 
   // 之前选的人可能已经不在列表里
   const options = peers && value.id && !peers.some((p) => keyOf(p) === keyOf(value)) ? [value, ...peers] : (peers ?? []);
-  const byHand = manual || (peers !== null && options.length === 0);
+  const byHand = manual || peers?.length === 0;
   return (
     <div className="space-y-2">
       <Label htmlFor="recipient">{t('label')}</Label>
-      {options.length > 0 || peers === null ? (
+      {peers === null || peers.length > 0 ? (
         <Select
           value={byHand ? MANUAL : value.id ? keyOf(value) : ''}
           disabled={peers === null}
@@ -78,7 +78,7 @@ export function RecipientPicker({
       ) : null}
       {byHand ? (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{t(options.length > 0 ? 'manualHint' : 'emptyHint')}</p>
+          <p className="text-sm text-muted-foreground">{t(peers?.length ? 'manualHint' : 'emptyHint')}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
               label={t('type')}
@@ -87,7 +87,7 @@ export function RecipientPicker({
               options={(['private', 'group'] as const).map((type) => ({ value: type, label: t(type) }))}
             />
             <Input
-              id={options.length > 0 ? 'recipient-id' : 'recipient'}
+              id={peers?.length ? 'recipient-id' : 'recipient'}
               className="min-w-0 flex-1 basis-40"
               aria-label={t('id')}
               placeholder={t('id')}

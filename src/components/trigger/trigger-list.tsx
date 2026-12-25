@@ -570,7 +570,7 @@ export function TriggerListClient({
                   <div className="flex items-center gap-2">
                     <Switch
                       checked={trigger.enabled}
-                      onChange={() => handleToggleEnabled(trigger)}
+                      onCheckedChange={() => handleToggleEnabled(trigger)}
                     />
                     <Button variant="outline" size="sm" onClick={() => openEditOverlay(trigger)}>
                       <Edit className="w-4 h-4" />

@@ -1862,6 +1862,7 @@
     "apiKey": "API 密钥",
     "apiBaseUrl": "接口地址",
     "keyFirst": "填好密钥后，在这里选模型",
+    "insecureUrl": "这个地址不是 https 开头，不会自动发送密钥查询，请自己填模型名。",
     "looking": "正在查询可用的模型",
     "modelName": "模型名称",
     "choose": "选择模型",
@@ -1900,6 +1901,7 @@
     "whenLabel": "对方说到这些词时",
     "wordsPlaceholder": "例如：地址，在哪",
     "wordsHint": "几个词用逗号隔开，说到任何一个就回复。",
+    "wordsOptionalHint": "不填就是在这里的所有消息；几个词用逗号隔开，说到任何一个就回复。",
     "whereLabel": "在哪里生效",
     "where": {
       "all": "都可以",

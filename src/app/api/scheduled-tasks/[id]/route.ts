@@ -7,6 +7,7 @@ import { validateCronExpression } from '@/lib/runtime/cron-due';
 import {
   buildMessageJob,
   deleteMessageJob,
+  isJobUsedElsewhere,
   readMessageJob,
   scheduledMessageName,
   ScheduledMessageSchema,
@@ -69,19 +70,22 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: await apiMessage('botInaccessible') }, { status: 403 });
     }
 
+    // 别处也在用这条流水线时另建一条，不改别处发的内容
+    const messageJob = message && buildMessageJob(userId, message, (await isJobUsedElsewhere(jobId, userId, id)) ? undefined : job);
+
     const updated: ScheduledTask = {
       ...existing,
       name: message ? scheduledMessageName(message.text) : body.name != null ? String(body.name).trim() : existing.name,
       description: body.description !== undefined ? (body.description != null ? String(body.description) : undefined) : existing.description,
       enabled,
-      jobId,
+      jobId: messageJob?.id ?? jobId,
       botId,
       cronExpr,
       timezone: timezone || 'UTC',
       updatedAt: Date.now(),
     };
 
-    if (message) await storage.updateJob(buildMessageJob(userId, message, job));
+    if (messageJob) await (messageJob.id === job.id ? storage.updateJob(messageJob) : storage.saveJob(messageJob));
     const ok = await storage.updateScheduledTaskForUser(updated, userId);
     if (!ok) return NextResponse.json({ error: 'Update failed' }, { status: 500 });
 

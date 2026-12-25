@@ -46,13 +46,18 @@ export function modelInput(
 type Lookup = { state: 'idle' | 'loading' | 'failed'; error?: string } | { state: 'ready'; models: string[] };
 
 /** 填好密钥后查出可选的模型 */
-function useVendorModels({ vendorId, apiBaseUrl, apiKey }: ModelDraft, active: boolean, fallback: string): Lookup {
+function useVendorModels({ vendorId, apiBaseUrl, apiKey }: ModelDraft, active: boolean, fallback: string, insecure: string): Lookup {
   const [lookup, setLookup] = useState<Lookup>({ state: 'idle' });
   const url = apiBaseUrl.trim();
   const key = apiKey.trim();
   useEffect(() => {
     if (!active || !key || !URL.canParse(url)) {
       setLookup({ state: 'idle' });
+      return;
+    }
+    // 没有加密的地址不自动发送密钥，模型名自己填
+    if (!url.startsWith('https://')) {
+      setLookup({ state: 'failed', error: insecure });
       return;
     }
     const abort = new AbortController();
@@ -77,7 +82,7 @@ function useVendorModels({ vendorId, apiBaseUrl, apiKey }: ModelDraft, active: b
       clearTimeout(timer);
       abort.abort();
     };
-  }, [active, vendorId, url, key, fallback]);
+  }, [active, vendorId, url, key, fallback, insecure]);
   return lookup;
 }
 
@@ -96,7 +101,15 @@ export function ModelPicker({
 }) {
   const t = useTranslations('ModelPicker');
   const own = value.modelId === NEW_MODEL;
-  const lookup = useVendorModels(value, own, t('lookupFailed'));
+  const fixedUrl = vendors.find((v) => v.id === value.vendorId)?.baseUrl;
+  // 自己填的地址写完才查，免得把密钥发到只写了一半的地址
+  const [finishedUrl, setFinishedUrl] = useState('');
+  const lookup = useVendorModels(
+    { ...value, apiBaseUrl: fixedUrl || (finishedUrl === value.apiBaseUrl ? finishedUrl : '') },
+    own,
+    t('lookupFailed'),
+    t('insecureUrl'),
+  );
   const set = (patch: Partial<ModelDraft>) => onChange({ ...value, ...patch });
   // 正在用的模型可能已经不在可选列表里，也要显示出来
   const items =
@@ -136,7 +149,7 @@ export function ModelPicker({
             <Select
               value={value.vendorId}
               onValueChange={(vendorId) =>
-                vendorId && set({ vendorId, apiBaseUrl: vendors.find((v) => v.id === vendorId)?.baseUrl ?? '', model: '' })
+                vendorId && set({ vendorId, apiBaseUrl: vendors.find((v) => v.id === vendorId)?.baseUrl ?? '', apiKey: '', model: '' })
               }
             >
               <SelectTrigger id={`${id}-vendor`}>
@@ -162,7 +175,7 @@ export function ModelPicker({
               onChange={(e) => set({ apiKey: e.target.value })}
             />
           </div>
-          {vendors.find((v) => v.id === value.vendorId)?.baseUrl ? null : (
+          {fixedUrl ? null : (
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor={`${id}-url`}>{t('apiBaseUrl')}</Label>
               <Input
@@ -171,6 +184,7 @@ export function ModelPicker({
                 value={value.apiBaseUrl}
                 placeholder="https://"
                 onChange={(e) => set({ apiBaseUrl: e.target.value })}
+                onBlur={() => setFinishedUrl(value.apiBaseUrl)}
               />
             </div>
           )}

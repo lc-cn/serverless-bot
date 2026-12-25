@@ -1862,6 +1862,7 @@
     "apiKey": "API key",
     "apiBaseUrl": "API address",
     "keyFirst": "Enter the key to choose a model",
+    "insecureUrl": "This address does not start with https, so the key is not sent to look up models. Enter the model name yourself.",
     "looking": "Looking up models",
     "modelName": "Model name",
     "choose": "Choose a model",
@@ -1900,6 +1901,7 @@
     "whenLabel": "When someone mentions",
     "wordsPlaceholder": "For example: address, where",
     "wordsHint": "Separate words with commas. Any one of them counts.",
+    "wordsOptionalHint": "Leave empty for every message there. Separate words with commas; any one of them counts.",
     "whereLabel": "Where",
     "where": {
       "all": "Everywhere",

@@ -159,8 +159,9 @@ export class TelegramAdapter extends Adapter {
   private parseMemberEvent(botId: string, eventId: string, message: TelegramMessage): NoticeEvent | null {
     const joined = Boolean(message.new_chat_members);
     const members = message.new_chat_members ?? [message.left_chat_member!];
-    const people = members.filter((m) => !m.is_bot);
-    if (people.length === 0) return null;
+    const humans = members.filter((m) => !m.is_bot);
+    if (humans.length === 0 && !joined) return null;
+    const people = humans.length > 0 ? humans : members;
     return {
       id: eventId,
       type: 'notice',
@@ -170,6 +171,8 @@ export class TelegramAdapter extends Adapter {
       timestamp: message.date * 1000,
       sender: { userId: String(people[0].id), nickname: people.map((m) => m.first_name).join('、'), role: 'normal' },
       groupId: String(message.chat.id),
+      groupName: message.chat.title,
+      ...(humans.length === 0 ? { recordOnly: true } : {}),
       operatorId: message.from ? String(message.from.id) : undefined,
       targetId: String(people[0].id),
       raw: message,

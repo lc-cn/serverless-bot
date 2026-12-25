@@ -73,34 +73,40 @@ export async function PATCH(request: NextRequest, route: Route) {
 
   // 改成（或重新启用）回复所有消息时，不能和已有的重复；关键词和范围变了，运行顺序也要重排
   const words = change.words ?? parts.words;
+  const where = change.where ?? parts.where;
   const all = words.length === 0;
-  const scopeChanged = all !== (parts.words.length === 0);
+  const scopeChanged = all !== (parts.words.length === 0) || (all && where !== parts.where);
   let priority: number | null = null;
   if (scopeChanged || (change.enabled && !flow.enabled)) {
     const flows = (await storage.listFlowsForUser(user.id, 'message')).filter((f) => f.id !== flow.id);
     const catchAll = await findCatchAllFlows(bot, flows);
-    if (all && catchAll.length > 0) return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
-    if (scopeChanged) priority = pickPriority(words, flows, catchAll, flow.createdAt);
+    const same = all && (change.enabled ?? flow.enabled) ? catchAll.find((c) => c.where === where) : undefined;
+    if (same) return fail(409, 'quickStart.catchAllExists', { name: same.flow.name });
+    if (scopeChanged) priority = pickPriority({ words, where }, flows, catchAll, flow.createdAt);
   }
 
-  if (connection && parts.agent) {
+  const undo: (() => Promise<unknown>)[] = [];
+  const { agent } = parts;
+  if (connection && agent) {
     if (!(await allowAiRequest(user.id))) return fail(429, 'tooManyRequests');
     try {
       await tryModel(connection);
     } catch (e) {
       return fail(400, 'quickStart.modelFailed', { reason: e instanceof Error ? e.message : String(e) });
     }
-    const undo: (() => Promise<unknown>)[] = [];
-    try {
-      change.modelId = await createModel(user.id, connection, undo);
-    } catch (e) {
-      console.error('[auto-reply] model not saved', e);
-      for (const step of undo) await step().catch((err) => console.error('[auto-reply] rollback failed', err));
-      return fail(500, 'quickStart.failed');
-    }
   }
-
-  await updateAutoReply(bot, parts, change, priority);
+  try {
+    if (connection && agent) {
+      change.modelId = await createModel(user.id, connection, undo);
+      // 新模型删掉之前，先让 AI 换回原来的
+      undo.push(() => updateAutoReply(bot, parts, { modelId: agent.configuredModelId ?? undefined, prompt: agent.presetSystemPrompt ?? '' }, null));
+    }
+    await updateAutoReply(bot, parts, change, priority);
+  } catch (e) {
+    console.error('[auto-reply] update failed', e);
+    for (const step of undo.reverse()) await step().catch((err) => console.error('[auto-reply] rollback failed', err));
+    return fail(500, 'quickStart.failed');
+  }
   await audit();
   return NextResponse.json({ success: true });
 }

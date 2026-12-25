@@ -301,7 +301,7 @@ export function FlowListClient({ eventType, title, description, initialFlows }: 
                     <div className="flex items-center gap-2">
                       <Switch
                         checked={flow.enabled}
-                        onChange={() => handleToggleEnabled(flow)}
+                        onCheckedChange={() => handleToggleEnabled(flow)}
                       />
                       <Button
                         variant="outline"

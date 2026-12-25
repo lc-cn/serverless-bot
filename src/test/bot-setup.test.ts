@@ -125,6 +125,22 @@ describe('定时消息', () => {
     expect((await ownJobs('alice')).map((j) => j.id)).toEqual(['mine']);
   });
 
+  it('流程也在用这条流水线时，改定时消息不影响流程发的内容', async () => {
+    const { body } = await create({});
+    const [flow] = await data.listFlowsForUser('alice');
+    expect(flow).toBeUndefined();
+    await data.saveFlow({
+      id: 'f', name: 'f', enabled: true, ownerId: 'alice', eventType: 'message', priority: 100, triggerIds: [], targetKind: 'job',
+      llmAgentId: null, jobIds: [body.task.jobId], haltLowerPriorityAfterMatch: false, createdAt: 1, updatedAt: 1,
+    });
+    const changed = await patch(body.task.id, { message: { ...message, text: '改过' } });
+    expect(changed.body.task.jobId).not.toBe(body.task.jobId);
+    expect((await data.getJobForUser(body.task.jobId, 'alice'))!.steps[0].config.content).toBe(message.text);
+    expect(await list()).toMatchObject([{ message: { text: '改过' } }]);
+    await data.deleteFlow('f', 'alice');
+    await remove(body.task.id);
+  });
+
   it('选的时间和 Cron 能互相转换，认不出的留给自定义', async () => {
     const { fromCron, toCron, REPEATS } = await import('@/lib/shared/schedule-time');
     for (const repeat of REPEATS) {
@@ -174,6 +190,34 @@ describe('回复', () => {
     expect(await say('(1+1)=?')).toEqual([texts[0]]);
     expect((await replies()).find((r) => r.id === first.id)).toMatchObject({ words: ['a.b', '(1+1)'], texts });
   });
+
+  it('只管私聊的“所有消息”排在平时的回复前面，同样范围不能有两条', async () => {
+    const text = (t: string) => ({ kind: 'text', texts: [t] });
+    expect((await add({ reply: text('平时') })).status).toBe(200);
+    expect(await say('随便')).toEqual(['平时']);
+    const special = await add({ where: 'private', reply: text('私聊') });
+    expect(special.status).toBe(200);
+    expect(await say('随便')).toEqual(['私聊']);
+    expect(await say('(1+1)=?')).not.toEqual(['私聊']);
+    expect((await add({ where: 'private', reply: text('重复') })).status).toBe(409);
+    expect((await add({ reply: text('重复') })).status).toBe(409);
+    expect((await change(special.body.flow.id, { where: 'all' })).status).toBe(409);
+    expect((await change(special.body.flow.id, { where: 'group' })).status).toBe(200);
+    expect(await say('随便')).toEqual(['平时']);
+  });
+
+  it('换成另一种回复方式时沿用开关，不留下旧的', async () => {
+    const before = await replies();
+    const old = before.find((r) => r.kind !== 'advanced' && r.where === 'group' && r.words.length > 0)!;
+    await change(old.id, { enabled: false });
+    const swapped = await add({ words: ['群规'], where: 'group', replaces: old.id, reply: { kind: 'text', texts: ['新的'] } });
+    expect(swapped.status).toBe(200);
+    const after = await replies();
+    expect(after).toHaveLength(before.length);
+    expect(after.find((r) => r.id === old.id)).toBeUndefined();
+    expect(after.find((r) => r.id === swapped.body.flow.id)).toMatchObject({ enabled: false, texts: ['新的'] });
+    expect((await add({ words: ['x'], replaces: old.id, reply: { kind: 'text', texts: ['y'] } })).status).toBe(404);
+  });
 });
 
 describe('我的机器人', () => {
@@ -206,7 +250,15 @@ describe('Telegram 群成员变化', () => {
       type: 'notice', subType: 'group_member_increase', groupId: '-100', sender: { userId: '7', nickname: '小李、小王' },
     });
     expect(await parse(message({ left_chat_member: person(7, '小李') }))).toMatchObject({ subType: 'group_member_decrease' });
-    expect(await parse(message({ new_chat_members: [person(9, 'x', true)] }))).toBeNull();
+    // 机器人自己进群只用来记下群
+    const added = await parse(message({ new_chat_members: [person(9, 'x', true)] }));
+    expect(added).toMatchObject({ type: 'notice', recordOnly: true, groupName: '客户群' });
+    const { cacheWebhookChatDirectory } = await import('@/lib/webhook/process-webhook-flows');
+    const { getChatStore } = await import('@/lib/persistence');
+    await cacheWebhookChatDirectory({ platform: 'telegram', botId: 'b', event: added! });
+    expect(await getChatStore().listGroups({ platform: 'telegram', botId: 'b' })).toMatchObject([{ id: '-100', name: '客户群' }]);
+    expect(await getChatStore().listContacts({ platform: 'telegram', botId: 'b' })).toEqual([]);
+    expect(await parse(message({ left_chat_member: person(9, 'x', true) }))).toBeNull();
   });
 
   it('群消息带群名称，通知的回复发到群里', async () => {

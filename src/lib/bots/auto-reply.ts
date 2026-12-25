@@ -32,6 +32,8 @@ export type ReplyWhere = z.infer<typeof WhereSchema>;
 export const AutoReplySchema = z.object({
   words: WordsSchema.default([]),
   where: WhereSchema.default('all'),
+  /** 换回复方式时填原来那条的 id：新的建好后删掉它，并沿用它的开关 */
+  replaces: required(200).optional(),
   reply: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('text'), texts: TextsSchema }),
     z.object({
@@ -85,8 +87,8 @@ export type AutoReply = { id: string; name: string; enabled: boolean } & (
     }
 );
 
-/** 数字小的先运行。控制台新建流程默认是 100，回复所有消息的要排在它们后面，否则会把它们全部拦下 */
-const PRIORITY = { keyword: 50, all: 1000 };
+/** 数字小的先运行。控制台新建流程默认是 100，回复所有消息的要排在它们后面，否则会把它们全部拦下；只管私聊或群的排在全都管的前面 */
+const PRIORITY = { keyword: 50, some: 900, all: 1000 };
 
 const escapeRegex = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
@@ -108,6 +110,7 @@ function toWords(match: MatchRule): string[] | null {
 }
 
 const environments = (where: ReplyWhere): ('private' | 'group')[] => (where === 'all' ? ['private', 'group'] : [where]);
+const toWhere = (list: ('private' | 'group')[]): ReplyWhere => (list.length > 1 ? 'all' : list[0]);
 
 /** 发送固定内容的步骤 */
 function toStep(name: string, texts: string[]): Step {
@@ -129,32 +132,49 @@ export function toTexts({ type, config }: Step): string[] | null {
   return null;
 }
 
+/** 回复所有消息的流程，以及它管私聊、群还是都管 */
+type CatchAll = { flow: Flow; where: ReplyWhere };
+
 /** 已经在回复这个机器人所有消息的流程，按运行顺序排列 */
-export async function findCatchAllFlows(bot: BotConfig, flows: Flow[]): Promise<Flow[]> {
+export async function findCatchAllFlows(bot: BotConfig, flows: Flow[]): Promise<CatchAll[]> {
   const triggers = await storage.listTriggersForUser(bot.ownerId!, 'message');
-  const event = { type: 'message', subType: 'private', platform: bot.platform, botId: bot.id } as MessageEvent;
-  const catchAll = new Set(
+  const event = { type: 'message', platform: bot.platform, botId: bot.id } as MessageEvent;
+  const catchAll = new Map(
     triggers
       .filter(
         ({ enabled, match, permission: p, scope }) =>
           enabled &&
           match.type === 'always' &&
           p.allowRoles.includes('normal') &&
-          p.allowEnvironments.includes('private') &&
+          p.allowEnvironments.length > 0 &&
           !p.allowUsers?.length &&
+          !p.allowGroups?.length &&
+          !scope?.event?.allowSubTypes?.length &&
           TriggerScopeChecker.passes(event, bot as unknown as Bot, scope),
       )
-      .map((t) => t.id),
+      .map((t) => [t.id, t.permission.allowEnvironments]),
   );
   return flows
-    .filter((f) => f.enabled && f.triggerIds.some((id) => catchAll.has(id)))
-    .sort((a, b) => a.priority - b.priority);
+    .filter((f) => f.enabled)
+    .map((flow) => ({ flow, on: new Set(flow.triggerIds.flatMap((id) => catchAll.get(id) ?? [])) }))
+    .filter(({ on }) => on.size > 0)
+    .map(({ flow, on }) => ({ flow, where: toWhere([...on]) }))
+    .sort((a, b) => a.flow.priority - b.flow.priority);
 }
 
-/** 关键词流程不能排在会拦下后续流程的“回复所有消息”后面；优先级相同时新建的先运行 */
-export function pickPriority(words: string[], flows: Flow[], catchAll: Flow[], createdAt = Infinity): number {
-  if (words.length === 0) return Math.max(PRIORITY.all, ...flows.map((f) => f.priority + 1));
-  return Math.min(PRIORITY.keyword, ...catchAll.filter((f) => f.haltLowerPriorityAfterMatch).map((f) => (f.createdAt < createdAt ? f.priority : f.priority - 1)));
+/** 范围小的不能排在会拦下后续流程的“回复所有消息”后面；优先级相同时新建的先运行 */
+export function pickPriority(
+  { words, where }: { words: string[]; where: ReplyWhere },
+  flows: Flow[],
+  catchAll: CatchAll[],
+  createdAt = Infinity,
+): number {
+  if (words.length === 0 && where === 'all') return Math.max(PRIORITY.all, ...flows.map((f) => f.priority + 1));
+  const ahead = catchAll.filter((c) => c.flow.haltLowerPriorityAfterMatch && (words.length > 0 || c.where === 'all'));
+  return Math.min(
+    words.length > 0 ? PRIORITY.keyword : PRIORITY.some,
+    ...ahead.map(({ flow: f }) => (f.createdAt < createdAt ? f.priority : f.priority - 1)),
+  );
 }
 
 /** 用一句话试一下模型，地址、密钥或模型名不对时抛出模型服务返回的原因 */
@@ -218,6 +238,7 @@ export function buildRecords(input: {
   texts: string[] | null;
   agentId: string | null;
   priority: number;
+  enabled?: boolean;
 }) {
   const now = Date.now();
   const base = { name: input.name, enabled: true, ownerId: input.userId, createdAt: now, updatedAt: now };
@@ -232,6 +253,7 @@ export function buildRecords(input: {
   const job: Job | null = input.texts && { ...base, id: `job_${generateId()}`, steps: [toStep(input.name, input.texts)] };
   const flow: Flow = {
     ...base,
+    enabled: input.enabled ?? true,
     id: generateId(),
     eventType: 'message',
     priority: input.priority,
@@ -258,6 +280,10 @@ type Parts = {
   where: ReplyWhere;
 } & ({ job: Job; texts: string[]; agent: null } | { job: null; texts: null; agent: LlmAgent });
 
+/** 机器人页面能原样存回去：太多、太长或首尾有空格的不行 */
+const fits = (schema: z.ZodType<string[]>, list: string[]) =>
+  JSON.stringify(schema.safeParse(list).data) === JSON.stringify(list);
+
 /** 只用于这个机器人、由一个触发器加固定内容或一个 Agent 组成的流程，可以在机器人页面直接改 */
 function simpleParts(
   bot: BotConfig,
@@ -269,7 +295,7 @@ function simpleParts(
   const trigger = all.triggers.find((t) => t.id === flow.triggerIds[0]);
   if (!trigger || trigger.ownerId !== bot.ownerId || others.some((f) => f.triggerIds.includes(trigger.id))) return null;
   const words = toWords(trigger.match);
-  if (!trigger.enabled || !words) return null;
+  if (!trigger.enabled || !words || !fits(WordsSchema, words)) return null;
 
   const { adapter, event } = trigger.scope ?? {};
   const onlyThisBot =
@@ -284,7 +310,7 @@ function simpleParts(
     p.allowUsers?.length || p.denyUsers?.length || p.allowGroups?.length || p.denyGroups?.length ||
     p.allowRoles.length < 3 || p.allowEnvironments.length === 0;
   if (!onlyThisBot || limited) return null;
-  const base = { flow, trigger, words, where: p.allowEnvironments.length > 1 ? 'all' : p.allowEnvironments[0] } as const;
+  const base = { flow, trigger, words, where: toWhere(p.allowEnvironments) } as const;
 
   if (flow.targetKind === 'agent') {
     const agent = all.agents.find((a) => a.id === flow.llmAgentId);
@@ -295,7 +321,7 @@ function simpleParts(
   if (!job || !job.enabled || job.ownerId !== bot.ownerId || job.steps.length !== 1) return null;
   if (others.some((f) => f.jobIds.includes(job.id)) || all.scheduledJobIds.has(job.id)) return null;
   const texts = toTexts(job.steps[0]);
-  return texts ? { ...base, job, texts, agent: null } : null;
+  return texts && fits(TextsSchema, texts) ? { ...base, job, texts, agent: null } : null;
 }
 
 const EVENT_TYPES: FlowEventType[] = ['message', 'request', 'notice'];

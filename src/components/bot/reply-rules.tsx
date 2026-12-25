@@ -64,11 +64,10 @@ function RuleForm({
     // 没动过的词原样保留，里面可能本来就有逗号
     const when = { where, ...(reply && words === oldWords ? { words: reply.words } : { words: splitWords(words) }) };
     const url = reply ? `${base}/${encodeURIComponent(reply.id)}` : base;
-    let saved = same
+    // 换了回复方式等于换一条，由接口建好新的再删旧的
+    const saved = same
       ? await sendJson(url, 'PATCH', { ...when, ...content }, t('saveFailed'))
-      : await sendJson(base, 'POST', { ...when, reply: { kind, ...content } }, t('saveFailed'));
-    // 换了回复方式等于换一条：新的建好再删旧的
-    if (saved && reply && !same) saved = await sendJson(url, 'DELETE', undefined, t('saveFailed'));
+      : await sendJson(base, 'POST', { ...when, replaces: reply?.id, reply: { kind, ...content } }, t('saveFailed'));
     if (saved) await onDone();
     setBusy(false);
   };
@@ -79,13 +78,13 @@ function RuleForm({
         <Label htmlFor="rule-words">{t('whenLabel')}</Label>
         <Input
           id="rule-words"
-          required
+          required={where === 'all'}
           value={words}
           maxLength={1000}
           placeholder={t('wordsPlaceholder')}
           onChange={(e) => setWords(e.target.value)}
         />
-        <p className="text-xs text-muted-foreground">{t('wordsHint')}</p>
+        <p className="text-xs text-muted-foreground">{t(where === 'all' ? 'wordsHint' : 'wordsOptionalHint')}</p>
       </div>
       {PRIVATE_ONLY.includes(bot.platform) ? null : (
         <div className="space-y-2">

@@ -55,6 +55,8 @@ export function BotHomeClient({
   const t = useTranslations('BotHomeClient');
   const router = useRouter();
   const [tab, setTab] = useState<BotTab>(initialTab);
+  /** 打开过的标签留在页面上，切走再回来，没保存的内容还在 */
+  const [opened, setOpened] = useState<BotTab[]>(['reply', initialTab]);
   const [switching, setSwitching] = useState(false);
   const editor = useRef<ReplyEditorHandle>(null);
   const isTelegram = bot.platform === 'telegram';
@@ -72,10 +74,13 @@ export function BotHomeClient({
 
   const changeTab = (next: string) => {
     setTab(next as BotTab);
+    setOpened((list) => [...list, next as BotTab]);
     // 刷新或分享链接时停在同一页
     window.history.replaceState(null, '', next === 'reply' ? window.location.pathname : `?tab=${next}`);
   };
 
+  const keep = (key: BotTab) =>
+    opened.includes(key) ? { forceMount: true as const, className: 'data-[state=inactive]:hidden' } : {};
   const state = !reached ? 'address' : bot.enabled ? 'on' : 'off';
   const showStart = canEdit && !bot.enabled;
   return (
@@ -127,25 +132,26 @@ export function BotHomeClient({
           ))}
         </TabsList>
 
-        {/* 切到别的标签再回来，没保存的内容还在 */}
-        <TabsContent value="reply" forceMount className="data-[state=inactive]:hidden">
+        <TabsContent value="reply" {...keep('reply')}>
           <ReplyEditor ref={editor} bot={bot} options={replyOptions} canEdit={canEditReplies} primary={!showStart} />
         </TabsContent>
-        <TabsContent value="chat">
+        <TabsContent value="chat" {...keep('chat')}>
           <ChatPanel platform={bot.platform} botId={bot.id} canSend={canEdit} />
         </TabsContent>
         <TabsContent value="log" className="space-y-4">
           <BotStats botId={bot.id} />
           <RunLog query={new URLSearchParams({ platform: bot.platform, bot_id: bot.id }).toString()} />
         </TabsContent>
-        <TabsContent value="settings" className="max-w-3xl space-y-4">
-          <BotSettingsForm bot={bot} canEdit={canEdit} />
-          {canEdit ? (
-            <BotEditForm bot={bot} fields={fields}>
-              {isTelegram || !reached ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
-            </BotEditForm>
-          ) : null}
-          {canDelete ? <DeleteBot bot={bot} /> : null}
+        <TabsContent value="settings" {...keep('settings')}>
+          <div className="max-w-3xl space-y-4">
+            <BotSettingsForm bot={bot} canEdit={canEdit} />
+            {canEdit ? (
+              <BotEditForm bot={bot} fields={fields}>
+                {isTelegram || !reached ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
+              </BotEditForm>
+            ) : null}
+            {canDelete ? <DeleteBot bot={bot} /> : null}
+          </div>
         </TabsContent>
       </Tabs>
     </div>

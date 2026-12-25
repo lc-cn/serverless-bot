@@ -144,6 +144,9 @@ export interface NoticeEvent extends BaseEvent {
   groupId?: string;
   operatorId?: string;
   targetId?: string;
+  groupName?: string;
+  /** 只用来记下群，不运行任何流程：机器人自己或别的机器人进群 */
+  recordOnly?: boolean;
   extra?: Record<string, unknown>;
 }
 

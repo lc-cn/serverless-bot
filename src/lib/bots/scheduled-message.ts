@@ -49,10 +49,14 @@ export function readMessageJob(job: Job | null | undefined): ScheduledMessage | 
   return ScheduledMessageSchema.safeParse({ ...target, text: content }).data ?? null;
 }
 
+/** 除了 taskId 这个定时任务，还有别的定时任务或流程在用这条流水线 */
+export async function isJobUsedElsewhere(jobId: string, ownerId: string, taskId?: string): Promise<boolean> {
+  const [flows, tasks] = await Promise.all([storage.listFlowsForUser(ownerId), storage.listScheduledTasksForUser(ownerId)]);
+  return flows.some((f) => f.jobIds.includes(jobId)) || tasks.some((t) => t.jobId === jobId && t.id !== taskId);
+}
+
 /** 删掉定时消息自动建立的流水线；别处也在用时留下 */
 export async function deleteMessageJob(jobId: string, ownerId: string): Promise<void> {
-  if (!jobId.startsWith(JOB_PREFIX)) return;
-  const [flows, tasks] = await Promise.all([storage.listFlowsForUser(ownerId), storage.listScheduledTasksForUser(ownerId)]);
-  if (flows.some((f) => f.jobIds.includes(jobId)) || tasks.some((t) => t.jobId === jobId)) return;
+  if (!jobId.startsWith(JOB_PREFIX) || (await isJobUsedElsewhere(jobId, ownerId))) return;
   await storage.deleteJob(jobId, ownerId);
 }

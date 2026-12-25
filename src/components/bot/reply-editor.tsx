@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -52,6 +52,7 @@ export function ReplyEditor({
   /** 和服务器上一致的内容 */
   const [saved, setSaved] = useState<Edited | null>(null);
   const [error, setError] = useState('');
+  const loaded = useRef(false);
   const [saving, setSaving] = useState(false);
 
   /** 停用的那条留着原来的内容，切回去时接着用 */
@@ -62,9 +63,13 @@ export function ReplyEditor({
     const res = await fetch(base, { cache: 'no-store' }).catch(() => null);
     const data = await res?.json().catch(() => null);
     if (!res?.ok) {
-      setError(errorText(data, t('loadFailed')));
+      const message = errorText(data, t('loadFailed'));
+      // 已经载入过时只提示，不能把正在写的内容换掉
+      if (loaded.current) toast.error(message);
+      else setError(message);
       return null;
     }
+    loaded.current = true;
     setError('');
     setReplies(data.replies);
     return data.replies;
