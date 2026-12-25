@@ -4,8 +4,7 @@ import { Fragment, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, CornerDownRight, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Segmented } from '@/components/ui/segmented';
-import { eventsFor, mergeOf, nextOf, type Out } from '@/lib/canvas/graph';
+import { mergeOf, nextOf, type Out } from '@/lib/canvas/graph';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
 import { lookOf, useDescribe } from './kinds';
@@ -53,7 +52,7 @@ export function StepList({ side = false }: { /** 右边开着“试一试” */ 
               return (
                 <div key={out} className="mt-3 flex w-full max-w-105 flex-col items-center rounded-xl bg-muted p-3">
                   <span className="self-start">
-                    <BranchLabel out={out} />
+                    <BranchLabel from={id} out={out} />
                   </span>
                   <Line from={id} out={out} />
                   {next ? walk(next, merge ?? stop) : <EmptyOut from={id} out={out} />}
@@ -92,7 +91,7 @@ export function StepList({ side = false }: { /** 右边开着“试一试” */ 
 export function StepSheet({ id }: { id: string }) {
   const t = useTranslations('Canvas');
   const describe = useDescribe();
-  const { bot, nodes, select, edit, remove, neighbor, move } = useEditor();
+  const { nodes, select, remove, neighbor, move } = useEditor();
   const data = nodes.find((n) => n.id === id)?.data;
   if (!data) return null;
   const { label } = describe(data);
@@ -105,14 +104,6 @@ export function StepSheet({ id }: { id: string }) {
           <X />
         </Button>
       </div>
-      {data.kind === 'start' && eventsFor(bot.platform).length > 1 ? (
-        <Segmented
-          label={t('whenToStart')}
-          value={data.event}
-          onChange={(event) => edit(id, { event })}
-          options={eventsFor(bot.platform).map((value) => ({ value, label: t(`eventShort.${value}`) }))}
-        />
-      ) : null}
       <StepFields key={`${id}-${data.kind}`} id={id} data={data} />
       {data.kind === 'start' ? null : (
         <div className="flex flex-wrap items-center gap-2">

@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { toMatch } from '@/lib/bots/match-words';
+import { MATCHES, toMatch } from '@/lib/bots/match-words';
 import { cleanExtras, DraftExtrasSchema, type ReplyExtras } from '@/lib/bots/reply-extras';
-import { canPush, hasGroups, tells } from '@/lib/bots/platform-abilities';
+import { canForward, canModerate, canPush, canRecall, followsByMessage, hasGroups, knowsRoles, sendsMedia, tells } from '@/lib/bots/platform-abilities';
 import { AskItemSchema, goodAsks, MAX_ASKS, type AskItem } from '@/lib/customers/ask';
 import { REPEATS } from '@/lib/shared/schedule-time';
 
@@ -13,17 +13,32 @@ const WordsSchema = z.array(z.string().trim().min(1).max(200)).max(20);
 const RecipientSchema = z.object({ type: z.enum(['private', 'group']), id: text(200), name: text(200) });
 export type Recipient = z.infer<typeof RecipientSchema>;
 
+/** 能从哪些事开始，常用的在前面。除了 message 和 time，叫法和事件的 happening 一致；有没有由 platform-abilities 决定 */
+export const EVENTS = ['message', 'follow', 'join', 'time', 'request', 'menu', 'leave', 'added', 'unfollow'] as const;
+export const COMMON_EVENTS = 4;
+/** 分两条路时看什么 */
+export const CHECKS = ['words', 'media', 'hours', 'people', 'place', 'role', 'tag', 'value'] as const;
+export const MEDIA = ['image', 'audio', 'video', 'file'] as const;
+export const PICKS = ['number', 'phone', 'email', 'link', 'after', 'regex'] as const;
+export const VALUE_OPS = ['has', 'is', 'more', 'less', 'filled'] as const;
+const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** 写在 {} 里用的名称 */
+const NameSchema = z.string().trim().max(20).regex(/^[^{}]*$/);
+
 /** 没填完也能保存，开启前由 findProblems 检查 */
 const NodeDataSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('start'),
-    event: z.enum(['message', 'join', 'time']),
+    event: z.enum(EVENTS),
     // 合成一条正则后不能超过引擎的长度上限
     words: WordsSchema.refine((words) => toMatch(words).pattern.length <= 1000),
+    match: z.enum(MATCHES).optional(),
     where: z.enum(['all', 'private', 'group']),
+    /** 只对这些人、这些群 */
+    people: z.array(RecipientSchema).max(20).optional(),
     at: z.object({
       repeat: z.enum(REPEATS),
-      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      time: TimeSchema,
       weekday: z.number().int().min(0).max(6),
       day: z.number().int().min(1).max(31),
     }),
@@ -31,18 +46,58 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
     to: RecipientSchema,
   }),
   z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10), extras: DraftExtrasSchema.optional() }),
-  z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200) }),
+  // save：先不发，记下来后面用
+  z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200), save: NameSchema.optional() }),
   // 依次问几项资料，记进客户资料；对方都答完了才走下一步
   z.object({ kind: z.literal('ask'), items: z.array(AskItemSchema).max(MAX_ASKS) }),
-  z.object({ kind: z.literal('check'), words: WordsSchema }),
+  z.object({
+    kind: z.literal('check'),
+    // 不写就是看说了什么
+    by: z.enum(CHECKS).optional(),
+    words: WordsSchema.refine((words) => toMatch(words).pattern.length <= 1000),
+    match: z.enum(MATCHES).optional(),
+    media: z.array(z.enum(MEDIA)).optional(),
+    people: z.array(RecipientSchema).max(20).optional(),
+    hours: z.object({ from: TimeSchema, to: TimeSchema, days: z.array(z.number().int().min(0).max(6)).max(7) }).optional(),
+    tag: text(20).optional(),
+    value: z.object({ name: NameSchema, op: z.enum(VALUE_OPS), to: text(200) }).optional(),
+  }),
   z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000) }),
   // 叫主人来回；to 不填就只在控制台里提醒
   z.object({ kind: z.literal('human'), to: RecipientSchema }),
-  z.object({ kind: z.literal('fetch'), url: text(2000) }),
+  z.object({
+    kind: z.literal('fetch'),
+    url: text(2000),
+    /** 不写时把对方的话按固定的格式发过去 */
+    custom: z
+      .object({
+        method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+        headers: z.array(z.object({ name: text(100), value: text(2000) })).max(10),
+        body: text(8000),
+        /** 只要返回内容里的这一项，例如 data.status */
+        path: text(200),
+        /** 同一次返回里再取几项，各自起名 */
+        more: z.array(z.object({ path: text(200), name: NameSchema })).max(8).optional(),
+      })
+      .optional(),
+    /** 访问失败时当作没有结果接着走；不写就停在这一步 */
+    goesOn: z.boolean().optional(),
+    save: NameSchema.optional(),
+  }),
+  // 从对方的话里取出一段，起个名称后面用
+  z.object({ kind: z.literal('pick'), what: z.enum(PICKS), pattern: text(200), name: NameSchema }),
+  z.object({ kind: z.literal('tag'), op: z.enum(['add', 'remove']), tag: text(20) }),
+  z.object({ kind: z.literal('forward'), to: RecipientSchema }),
+  z.object({ kind: z.literal('recall') }),
+  // 禁言几分钟，或移出群；最长 30 天
+  z.object({ kind: z.literal('moderate'), remove: z.boolean(), minutes: z.number().int().min(1).max(43_200) }),
+  z.object({ kind: z.literal('approve'), accept: z.boolean(), reason: text(200) }),
   z.object({ kind: z.literal('wait'), seconds: z.number().int().min(1).max(30) }),
 ]);
 export type NodeData = z.infer<typeof NodeDataSchema>;
 export type StartData = Extract<NodeData, { kind: 'start' }>;
+export type CheckData = Extract<NodeData, { kind: 'check' }>;
+export type CheckBy = (typeof CHECKS)[number];
 export type StepKind = Exclude<NodeData['kind'], 'start'>;
 export type CanvasEvent = StartData['event'];
 export type Out = 'out' | 'yes' | 'no';
@@ -118,9 +173,12 @@ export const passesOn = (graph: Graph) => {
 
 /** 处理所有消息，平时的回答轮不到 */
 export const takesAll = (graph: Graph) => {
-  const { event, words, where } = startOf(graph).data;
-  return event === 'message' && words.length === 0 && where === 'all' && !passesOn(graph);
+  const { event, words, where, people } = startOf(graph).data;
+  return event === 'message' && words.length === 0 && where === 'all' && !people?.length && !passesOn(graph);
 };
+
+/** 简单的表单只会填说到哪些词、在哪里说 */
+const isPlainStart = ({ event, match, people }: StartData) => event === 'message' && (match ?? 'contains') === 'contains' && !people?.length;
 
 /** 只写了“{名字}：{原话}”，没有另外写内容 */
 const isPlainNote = (note: string) => /^\{[^{}]+\}[：:] ?\{[^{}]+\}$/.test(note.trim());
@@ -131,7 +189,7 @@ const isPlainNote = (note: string) => /^\{[^{}]+\}[：:] ?\{[^{}]+\}$/.test(note
  */
 export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts: string[]; extras?: ReplyExtras; to: Recipient; stops: boolean } | null {
   const start = startOf({ nodes });
-  if (nodes.length !== 3 || links.length !== 2 || start.data.event !== 'message') return null;
+  if (nodes.length !== 3 || links.length !== 2 || !isPlainStart(start.data)) return null;
   const reply = nodes.find((n) => n.id === nextOf(links, start.id, 'out'))?.data;
   const call = nodes.find((n) => n.data.kind === 'human' || (n.data.kind === 'notify' && isPlainNote(n.data.text)))?.data;
   if (reply?.kind !== 'reply' || (call?.kind !== 'human' && call?.kind !== 'notify')) return null;
@@ -141,7 +199,7 @@ export function asHumanRule({ nodes, links }: Graph): { start: StartData; texts:
 /** “说到这些词就问几项资料”：开头 → 问 → 回一句（→ 把结果发给谁），可以用简单的表单改 */
 export function asAskRule({ nodes, links }: Graph): { start: StartData; items: AskItem[]; texts: string[]; extras?: ReplyExtras; to: Recipient | null } | null {
   const start = startOf({ nodes });
-  if (start.data.event !== 'message' || nodes.length < 3 || nodes.length > 4 || links.length !== nodes.length - 1) return null;
+  if (!isPlainStart(start.data) || nodes.length < 3 || nodes.length > 4 || links.length !== nodes.length - 1) return null;
   const [ask, reply, call] = stepsOf({ nodes, links });
   if (ask?.kind !== 'ask' || reply?.kind !== 'reply') return null;
   if (nodes.length === 4 && !(call?.kind === 'notify' && isPlainNote(call.text))) return null;
@@ -161,33 +219,146 @@ export function stepsOf({ nodes, links }: Graph): NodeData[] {
 }
 
 /** 平台做不到的不提供 */
-export const eventsFor = (platform: string): CanvasEvent[] => [
-  'message',
-  ...(tells(platform, 'join') ? (['join'] as const) : []),
-  ...(canPush(platform) ? (['time'] as const) : []),
-];
-export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
-  return [
-    'reply',
-    'ai',
-    ...(event === 'message' ? (['ask', 'check', 'human'] as const) : []),
-    // 公众号要在 5 秒内回复
-    ...(platform === 'wechat_mp' ? [] : (['wait'] as const)),
-    ...(canPush(platform) ? (['notify'] as const) : []),
-    'fetch',
-  ];
+export const eventsFor = (platform: string): CanvasEvent[] =>
+  EVENTS.filter((event) => event === 'message' || (event === 'time' ? canPush(platform) : tells(platform, event)));
+
+/** 对方发来的是一条私聊或群聊消息，可以接着问、叫人来回 */
+const talks = (platform: string, event: CanvasEvent) => event === 'message' || (event === 'follow' && followsByMessage(platform));
+/** 有对方写的字：说的话，或申请进群时写的理由 */
+const writes = (event: CanvasEvent) => event === 'message' || event === 'request';
+/** 只关系到一个人，不在群里 */
+const isPersonal = (event: CanvasEvent) => ['message', 'follow', 'menu', 'unfollow'].includes(event);
+
+/** 回复会发到哪里：已经走了的人收不到；QQ 不能私聊还没进群的人 */
+export function repliesTo(platform: string, event: CanvasEvent): 'person' | 'group' | null {
+  if (event === 'unfollow' || (event === 'request' && platform === 'qq')) return null;
+  return ['join', 'leave', 'added'].includes(event) ? 'group' : 'person';
 }
 
-export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'ask' | 'private' | 'step' | 'unsupported';
+/** 最常用的放在前面，后面几种收在“更多”里 */
+export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
+  const can: Record<StepKind, boolean> = {
+    reply: repliesTo(platform, event) !== null,
+    ai: true,
+    ask: talks(platform, event),
+    approve: event === 'request',
+    check: true,
+    human: talks(platform, event),
+    // 公众号要在 5 秒内回复
+    wait: platform !== 'wechat_mp',
+    notify: canPush(platform),
+    fetch: true,
+    pick: writes(event),
+    tag: isPersonal(event),
+    forward: event === 'message' && canForward(platform),
+    recall: event === 'message' && canRecall(platform),
+    moderate: event === 'message' && canModerate(platform),
+  };
+  return (Object.keys(can) as StepKind[]).filter((kind) => can[kind]);
+}
+
+export function checksFor(platform: string, event: CanvasEvent): CheckBy[] {
+  const can: Record<CheckBy, boolean> = {
+    words: writes(event),
+    media: event === 'message' && sendsMedia(platform),
+    hours: true,
+    people: event !== 'time',
+    place: event === 'message' && hasGroups(platform),
+    role: event === 'message' && hasGroups(platform) && knowsRoles(platform),
+    tag: isPersonal(event),
+    value: true,
+  };
+  return CHECKS.filter((by) => can[by]);
+}
+
+/** 前面几步记下来、后面能用 {名称} 写进内容的 */
+export const namesOf = (nodes: Pick<CanvasNode, 'data'>[]): string[] => [
+  ...new Set(
+    nodes
+      .flatMap(({ data: d }) => {
+        if (d.kind === 'pick') return [d.name];
+        if (d.kind === 'fetch') return [d.save ?? '', ...(d.custom?.more ?? []).map((x) => x.name)];
+        if (d.kind === 'ai') return [d.save ?? ''];
+        return d.kind === 'ask' ? d.items.map((x) => x.label) : [];
+      })
+      .map((x) => x.trim())
+      .filter(Boolean),
+  ),
+];
+
+/** 不用前面记下就能写的 */
+const TAGS = ['名字', 'name', '原话', 'message', '群名', 'group', '日期', 'date', '时间', 'time'];
+const isTag = (tag: string, names: string[]) => TAGS.includes(tag.trim()) || names.includes(tag.trim());
+/** 写了却认不出来的 {名称}，会原样发出去 */
+export function strangeTags(d: NodeData, names: string[]): string[] {
+  const texts =
+    d.kind === 'reply' ? d.texts : d.kind === 'notify' ? [d.text] : d.kind === 'approve' ? [d.reason] : d.kind === 'fetch' ? [d.url, d.custom?.body ?? '', ...(d.custom?.headers ?? []).map((h) => h.value)] : [];
+  return [...new Set(texts.flatMap((x) => [...x.matchAll(/\{([^{}$"'\n:]{1,20})\}/g)].map((m) => m[1])))].filter((x) => x.trim() && !isTag(x, names));
+}
+/** 看着像 JSON 的，换掉 {名称} 以后要读得出来 */
+const isBody = (body: string, names: string[]) => {
+  if (!/^\s*[{[]/.test(body)) return true;
+  try {
+    JSON.parse(body.replaceAll(/\{([^{}$]{1,40})\}/g, (whole, tag: string) => (isTag(tag, names) ? '0' : whole)));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export type ProblemCode =
+  | 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'ask' | 'private' | 'step' | 'unsupported'
+  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body' | 'json' | 'number';
 export type Problem = { id: string; code: ProblemCode };
 
 export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
+
+/** 自己写的规则能不能用；引擎不支持前后查找和引用前面的分组 */
+const isPattern = (pattern: string) => {
+  if (/\(\?<?[=!]|(?<!\\)(?:\\\\)*\\[1-9]/.test(pattern)) return false;
+  try {
+    return Boolean(new RegExp(pattern));
+  } catch {
+    return false;
+  }
+};
+const needsPattern = ({ match, words }: { match?: string; words: string[] }) => match === 'regex' && words.length > 0 && !isPattern(words[0]);
+
+/** “1,024”“99 元”都算数字 */
+export const numberOf = (text: string): number | null => {
+  const n = Number.parseFloat(text.trim().replaceAll(/[,，]/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
+
+function checkProblem(d: CheckData, graph: Graph, platform: string, event: CanvasEvent): ProblemCode | null {
+  const by = d.by ?? 'words';
+  if (!checksFor(platform, event).includes(by)) return 'unsupported';
+  switch (by) {
+    case 'words':
+      return !d.words.length ? 'words' : needsPattern(d) ? 'pattern' : null;
+    case 'media':
+      return d.media?.length ? null : 'media';
+    case 'hours':
+      return d.hours?.days.length ? null : 'days';
+    case 'people':
+      return d.people?.length ? null : 'people';
+    case 'tag':
+      return d.tag?.trim() ? null : 'tag';
+    case 'value':
+      if (!d.value || !namesOf(graph.nodes).includes(d.value.name)) return 'value';
+      if (d.value.op === 'more' || d.value.op === 'less') return numberOf(d.value.to) === null ? 'number' : null;
+      return d.value.op === 'filled' || d.value.to.trim() ? null : 'value';
+    default:
+      return null;
+  }
+}
 
 function problemOf(node: CanvasNode, graph: Graph, platform: string, event: CanvasEvent): ProblemCode | null {
   const d = node.data;
   if (d.kind === 'start') {
     if (!eventsFor(platform).includes(d.event) || (d.where !== 'all' && !hasGroups(platform))) return 'unsupported';
     if (d.event === 'time' && !d.to.id.trim()) return 'to';
+    if (d.event === 'message' && needsPattern(d)) return 'pattern';
     return nextOf(graph.links, node.id, 'out') ? null : 'step';
   }
   if (!kindsFor(platform, event).includes(d.kind)) return 'unsupported';
@@ -196,16 +367,34 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
       if (!d.texts.some((x) => x.trim()) && !d.extras?.image) return 'text';
       return cleanExtras(d.extras) ? null : 'button';
     case 'ai':
-      return d.modelId ? null : 'model';
+      // 没有人能收到时，写好的内容只能留给后面用
+      return !d.modelId ? 'model' : repliesTo(platform, event) || d.save?.trim() ? null : 'name';
     case 'ask':
       if (!goodAsks(d.items)) return 'ask';
-      return hasGroups(platform) && startOf(graph).data.where !== 'private' ? 'private' : null;
+      return hasGroups(platform) && event === 'message' && startOf(graph).data.where !== 'private' ? 'private' : null;
     case 'check':
-      return d.words.length ? null : 'words';
+      return checkProblem(d, graph, platform, event);
     case 'notify':
       return !d.to.id.trim() ? 'to' : d.text.trim() ? null : 'text';
     case 'fetch':
-      return isWebUrl(d.url) ? null : 'url';
+      if (!isWebUrl(d.url)) return 'url';
+      if (d.custom?.headers.some((h) => !/^[\w!#$%&'*+.^`|~-]+$/.test(h.name.trim()))) return 'body';
+      if (d.custom && d.custom.method !== 'GET' && !isBody(d.custom.body, namesOf(graph.nodes))) return 'json';
+      if (d.custom?.more?.some((x) => !x.name.trim() || !x.path.trim())) return 'name';
+      return repliesTo(platform, event) || d.save?.trim() ? null : 'name';
+    case 'pick':
+      if (d.what === 'after' && !d.pattern.trim()) return 'words';
+      if (d.what === 'regex' && !(d.pattern.trim() && isPattern(d.pattern))) return 'pattern';
+      return d.name.trim() ? null : 'name';
+    case 'tag':
+      if (!d.tag.trim()) return 'tag';
+      return startOf(graph).data.event === 'message' && startOf(graph).data.where === 'group' ? 'private' : null;
+    case 'forward':
+      return d.to.id.trim() ? null : 'to';
+    case 'recall':
+    case 'moderate':
+      return startOf(graph).data.where === 'group' ? null : 'group';
+    case 'approve':
     case 'wait':
     case 'human':
       return null;

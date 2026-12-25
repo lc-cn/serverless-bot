@@ -13,14 +13,14 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { useRouter } from '@/i18n/navigation';
 import { hasGroups } from '@/lib/bots/platform-abilities';
-import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { canLink, checksFor, eventsFor, findProblems, kindsFor, MAX_NODES, nextOf, reach, repliesTo, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { carriedDraft, dropDraft } from './carried-draft';
 import { DRAG_TYPE, SideMenu, ViewTools } from './canvas-tools';
 import { EditorContext, type CardNodeType, type EditorState } from './editor-context';
-import { lookOf, newStep, useTags } from './kinds';
+import { lookOf, newStep, useDescribe, useTags, type StepDefaults } from './kinds';
 import { Library } from './library';
 import { StepEdge, StepNode } from './step-card';
 import { StepList, StepSheet } from './step-list';
@@ -96,18 +96,19 @@ function Editor({
   const phone = usePhone();
   const tags = useTags();
   const askItem = useAskItem();
+  const describe = useDescribe();
   const f = useTranslations('ReplyFields');
   const defaultPrompt = usualPrompt || f('defaultPrompt');
   const home = `/adapter/${bot.platform}/${bot.id}`;
   const base = `/api/bots/${encodeURIComponent(bot.id)}/canvases`;
 
   const [models, setModels] = useState(options.models);
-  const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
+  const { templates, blank, from } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
   /** 从简单的表单点“再加几步”过来时，接着用那边填的 */
   const [carried] = useState(() => carriedDraft(`${home}/flow/${initial?.id ?? `new?use=${use}`}`));
   useEffect(dropDraft, []);
-  const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
+  const [picked] = useState(() => (initial ? undefined : [blank, ...templates, ...eventsFor(bot.platform).map(from)].find((x) => x.id === use)));
   const [saved, setSaved] = useState(initial);
   const [name, setName] = useState((initial ? initial.name : carried?.name) ?? (picked ?? blank).name);
   const [picture, setPicture] = useState<Picture>(() => toPicture(carried?.graph ?? (initial ?? picked ?? blank).graph));
@@ -215,12 +216,35 @@ function Editor({
       const top = Math.min(...all.map((r) => r.top));
       const right = Math.max(...all.map((r) => r.right));
       const bottom = Math.max(...all.map((r) => r.bottom));
-      const edge = { left: box.left + 212, top: box.top + 80, right: box.right - 24, bottom: box.bottom - 24 };
+      // 左下角是缩放按钮，别压在上面
+      const edge = { left: box.left + 212, top: box.top + 80, right: box.right - 24, bottom: box.bottom - (left < box.left + 430 ? 78 : 24) };
       const dx = left < edge.left ? edge.left - left : right > edge.right ? Math.max(edge.right - right, edge.left - left) : 0;
       const dy = top < edge.top ? edge.top - top : bottom > edge.bottom ? Math.max(edge.bottom - bottom, edge.top - top) : 0;
       const { x, y, zoom } = flow.getViewport();
       if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 250 });
     }, 80);
+
+  const again = useRef(reveal);
+  useEffect(() => {
+    again.current = reveal;
+  });
+  // 编辑框里展开了更多内容，变高以后也要看得全
+  useEffect(() => {
+    if (!selected) return;
+    let height = 0;
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      if (height && contentRect.height > height) again.current();
+      height = contentRect.height;
+    });
+    const wait = setTimeout(() => {
+      const panel = canvas.current?.querySelector('[data-reveal]:has([data-step-fields])');
+      if (panel) observer.observe(panel);
+    }, 120);
+    return () => {
+      clearTimeout(wait);
+      observer.disconnect();
+    };
+  }, [selected]);
 
   /** 重新排列以后：放得下就让整张图都看得见，再给打开的编辑框让出位置 */
   const settle = () =>
@@ -240,12 +264,16 @@ function Editor({
     editing.current = null;
   };
   const change = (next: Picture) => {
-    const asks = (list: CardNodeType[]) => list.filter((n) => n.data.kind === 'ask').length;
-    // 资料只能在私聊里问，加上这一步时把开头也改好
-    const privately = asks(next.nodes) > asks(latest.current.nodes) && hasGroups(bot.platform);
+    const more = (kind: StepKind) => {
+      const count = (list: CardNodeType[]) => list.filter((n) => n.data.kind === kind).length;
+      return count(next.nodes) > count(latest.current.nodes);
+    };
+    // 资料只能在私聊里问，删消息只在群里有用，加上这一步时把开头也改好
+    const where = !hasGroups(bot.platform) ? undefined : more('ask') ? 'private' : more('recall') || more('moderate') ? 'group' : undefined;
+    if (where && where !== start.data.where && start.data.event === 'message') toast.info(t(`whereChanged.${where}`), BELOW);
     remember();
     setRun(null);
-    setPicture(privately ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where: 'private' } } : n)) } : next);
+    setPicture(where ? { ...next, nodes: next.nodes.map((n) => (n.data.kind === 'start' ? { ...n, data: { ...n.data, where } } : n)) } : next);
   };
   const travel = (from: Picture[], setFrom: typeof setPast, setTo: typeof setPast) => {
     const to = from.at(-1);
@@ -281,12 +309,21 @@ function Editor({
     setPicture((p) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n, selected: n.id === id })) }));
     if (id) reveal();
   };
+  const stepDefaults = (): StepDefaults => ({
+    modelId: models[0]?.id ?? '',
+    prompt: defaultPrompt,
+    tags: { ...tags, note: start.data.event === 'message' ? tags.note : t(`noteFor.${start.data.event}`, tags) },
+    asks: [askItem('callName'), askItem('phone')],
+    by: checksFor(bot.platform, start.data.event)[0],
+    pickName: t('defaultName.pick'),
+    keepAs: repliesTo(bot.platform, start.data.event) ? undefined : t('defaultName.result'),
+  });
   const added = (kind: StepKind, position = { x: 0, y: 0 }): CardNodeType | null => {
     if (latest.current.nodes.length >= MAX_NODES) {
       toast.error(t('tooMany', { max: MAX_NODES }), BELOW);
       return null;
     }
-    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags, asks: [askItem('callName'), askItem('phone')] });
+    const data = newStep(kind, stepDefaults());
     return { id: `n${crypto.randomUUID().slice(0, 8)}`, type: 'card', position, data, selected: true };
   };
   const show = (id: string) => {
@@ -390,9 +427,9 @@ function Editor({
     setPicture(arrange({ nodes, links: [...rest, { ...hit, to: id }, { from: id, out: 'out', to: hit.to }] }));
     settle();
   };
-  const swap = (id: string) => {
+  const swap = (id: string, patch?: Partial<NodeData>) => {
     const { nodes, links } = latest.current;
-    change({ nodes, links: links.map((l) => (l.from === id ? { ...l, out: l.out === 'yes' ? 'no' : 'yes' } : l)) });
+    change({ nodes: patch ? nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } as NodeData } : n)) : nodes, links: links.map((l) => (l.from === id ? { ...l, out: l.out === 'yes' ? 'no' : 'yes' } : l)) });
   };
   /** 换成别的做法，位置和前后的连线不变 */
   const convert = (id: string, kind: StepKind) => {
@@ -400,7 +437,7 @@ function Editor({
     const after = firstNext(links, id);
     const next = links.filter((l) => l.from !== id);
     if (after) next.push({ from: id, out: kind === 'check' ? 'yes' : 'out', to: after });
-    const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags, asks: [askItem('callName'), askItem('phone')] });
+    const data = newStep(kind, stepDefaults());
     change({ nodes: nodes.map((n) => (n.id === id ? { ...n, data } : n)), links: next });
     reveal();
   };
@@ -506,9 +543,11 @@ function Editor({
     const enabled = turnOn ?? saved?.enabled ?? ready;
     setSaving(true);
     // 没起名字的，用说到的词当名字，多几个也分得清
-    const { event, words } = start.data;
+    const { event, words, match } = start.data;
     const title = name.trim() || blank.name;
-    const body = { name: title === blank.name && event === 'message' && words.length ? words.slice(0, 3).join(t('comma')) : title, enabled, graph };
+    const check = nodes.find((n) => n.data.kind === 'check' && connected.has(n.id));
+    const firstCheck = (check && describe(check.data).text.slice(0, 60)) || title;
+    const body = { name: title !== blank.name ? title : event === 'message' && words.length && match !== 'regex' ? words.slice(0, 3).join(t('comma')) : event === 'message' ? firstCheck : t(`event.${event}`), enabled, graph };
     const result = await sendJson<{ canvas: SavedCanvas }>(saved ? `${base}/${saved.id}` : base, saved ? 'PATCH' : 'POST', body, t('saveFailed'));
     setSaving(false);
     if (!result) return false;
@@ -672,7 +711,7 @@ function Editor({
                 maxZoom={1.6}
               >
                 <Background gap={22} size={1.6} />
-                {phone || trying || nodes.length <= MANY ? null : (
+                {phone || trying || selected || nodes.length <= MANY ? null : (
                   <MiniMap position="bottom-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
                 )}
               </ReactFlow>
@@ -720,7 +759,7 @@ function Editor({
           ) : null}
         </div>
       </div>
-      {library ? <Library templates={templates} blank={blank} onOpen={open} onClose={() => (initial || saved || past.length > 0 || nodes.length > 1 ? setLibrary(false) : leave())} /> : null}
+      {library ? <Library templates={templates} from={from} onOpen={open} platform={bot.platform} onClose={() => (initial || saved || past.length > 0 || nodes.length > 1 ? setLibrary(false) : leave())} /> : null}
       <Overlay isOpen={leaving} onClose={() => setLeaving(false)} title={t('leaveTitle')}>
         <div className="space-y-5">
           <p className="text-sm">{t('leaveText')}</p>

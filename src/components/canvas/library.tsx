@@ -1,13 +1,12 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Overlay } from '@/components/ui/overlay';
 import { cn } from '@/lib/shared/utils';
 import { lookOf, TONE_CLASS } from './kinds';
+import { EventPicker } from './event-picker';
 import type { Template } from './templates';
-import { startOf } from '@/lib/canvas/graph';
+import { startOf, type CanvasEvent } from '@/lib/canvas/graph';
 
 /** 一件能做的事，用一来一回说明效果；和真的聊天一样，对方在左边 */
 export function TemplateCard({ template, onOpen, compact = false }: { template: Template; onOpen: (template: Template) => void; compact?: boolean }) {
@@ -39,11 +38,15 @@ export function TemplateCard({ template, onOpen, compact = false }: { template: 
 }
 
 /** 从能做的事里挑一个，打开就是连好的图 */
-export function Library({ templates, blank, onOpen, onClose }: { templates: Template[]; blank: Template; onOpen: (template: Template) => void; onClose: () => void }) {
+export function Library({ templates, from, platform, onOpen, onClose }: { templates: Template[]; from: (event: CanvasEvent) => Template; platform: string; onOpen: (template: Template) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
   return (
     <Overlay isOpen onClose={onClose} title={t('libraryTitle')} className="sm:max-w-4xl 2xl:max-w-6xl">
       <div className="space-y-5">
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">{t('blank')}</h3>
+          <EventPicker wide platform={platform} onPick={(event) => onOpen(from(event))} />
+        </section>
         {(['answer', 'manage'] as const).map((group) => {
           const list = templates.filter((x) => x.group === group);
           return list.length === 0 ? null : (
@@ -57,9 +60,6 @@ export function Library({ templates, blank, onOpen, onClose }: { templates: Temp
             </section>
           );
         })}
-        <Button type="button" variant="outline" onClick={() => onOpen(blank)}>
-          <Plus aria-hidden /> {t('blank')}
-        </Button>
       </div>
     </Overlay>
   );

@@ -1,4 +1,5 @@
-import { startOf, takesAll, type Graph } from '@/lib/canvas/graph';
+import { startOf, takesAll, type Graph, type StartData } from '@/lib/canvas/graph';
+import type { Match } from './match-words';
 import type { AutoReply } from './auto-reply';
 
 type Flow = { id: string; enabled: boolean; graph: Graph };
@@ -8,9 +9,20 @@ type Flow = { id: string; enabled: boolean; graph: Graph };
  * from：按钮写在哪一条里；words：那一条自己的词
  */
 export function answersButton(text: string, { replies, flows }: { replies: AutoReply[]; flows: Flow[] }, from: { id?: string; words?: string[] } = {}): boolean {
-  const said = (words: string[]) => words.some((w) => text.toLowerCase().includes(w.toLowerCase()));
+  const said = (words: string[], how: Match = 'contains') => {
+    const it = text.trim().toLowerCase();
+    if (how === 'regex') {
+      try {
+        return words.some((w) => new RegExp(w, 'i').test(it));
+      } catch {
+        return false;
+      }
+    }
+    return words.some((w) => (how === 'exact' ? it === w.toLowerCase() : how === 'prefix' ? it.startsWith(w.toLowerCase()) : it.includes(w.toLowerCase())));
+  };
+  const starts = ({ event, words, match }: StartData) => event === 'message' && said(words, match);
   const on = replies.filter((r) => r.enabled && r.id !== from.id);
-  if (flows.some((flow) => flow.enabled && flow.id !== from.id && (takesAll(flow.graph) || (startOf(flow.graph).data.event === 'message' && said(startOf(flow.graph).data.words))))) return true;
+  if (flows.some((flow) => flow.enabled && flow.id !== from.id && (takesAll(flow.graph) || starts(startOf(flow.graph).data)))) return true;
   // 看不出复杂配置会怎么答，不提醒
   if (on.some((r) => r.kind === 'advanced' || said(r.words))) return true;
   if (said(from.words ?? [])) return false;

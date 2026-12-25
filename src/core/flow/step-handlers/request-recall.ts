@@ -34,6 +34,16 @@ export async function executeHandleRequest(
   return { type: 'handle_request', success, approved: config.approve };
 }
 
+/** 把刚才说话的人禁言一段时间，或移出群；没办成时算出错 */
+export async function executeModerateMember(action: FlowAction, { bot, event }: JobContext): Promise<unknown> {
+  const { remove, minutes } = action.config as { remove: boolean; minutes: number };
+  if (event.type !== 'message' || !event.groupId) throw new Error('Can only moderate members of a group');
+  const { userId } = event.sender;
+  const success = remove ? await bot.removeMember(event.groupId, userId) : await bot.muteMember(event.groupId, userId, minutes * 60);
+  if (!success) throw new Error('moderate_member failed: the bot may not be an admin of this group');
+  return { type: 'moderate_member', success };
+}
+
 export async function executeRecallMessage(
   action: FlowAction,
   context: JobContext

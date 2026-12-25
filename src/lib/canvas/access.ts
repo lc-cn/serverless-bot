@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/lib/auth/permissions';
 import { listReplyModels } from '@/lib/bots/reply-options';
 import { apiMessage } from '@/lib/i18n/api-message';
-import { findProblems, GraphSchema, type Graph } from './graph';
+import { receiveEverything } from '@/lib/bots/telegram-connect';
+import { SafeRegex } from '@/lib/shared/safe-regex';
+import type { BotConfig } from '@/types';
+import { findProblems, GraphSchema, startOf, type Graph } from './graph';
 
 export const CanvasInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -27,6 +30,24 @@ export async function requireCanvasBot(botId: string, action: 'create' | 'update
   return { user, bot: access.bot! };
 }
 
+const patternsOf = (graph: Graph) =>
+  graph.nodes.flatMap(({ data: d }) => ((d.kind === 'start' || d.kind === 'check') && d.match === 'regex' ? d.words.slice(0, 1) : d.kind === 'pick' && d.what === 'regex' ? [d.pattern] : []));
+/** 引擎支持的写法比浏览器少一些，例如没有前后查找 */
+const isSafe = (pattern: string) => {
+  try {
+    return Boolean(new SafeRegex(pattern, 'i'));
+  } catch {
+    return false;
+  }
+};
+
+/** 以前接入的 Telegram 机器人收不到进群申请这些事，开启前让它发过来 */
+export async function checkReceiving(bot: BotConfig, graph: Graph): Promise<NextResponse | null> {
+  const { event } = startOf(graph).data;
+  if (bot.platform !== 'telegram' || !['request', 'added', 'unfollow'].includes(event)) return null;
+  return (await receiveEverything(bot)) === 'unknown' ? fail(502, 'canvas.telegramUnreachable') : null;
+}
+
 /** 用到 AI 时要有权限；ready 时还要全部填好、模型能用 */
 export async function checkGraph(graph: Graph, platform: string, userId: string, ready: boolean): Promise<NextResponse | null> {
   const models = graph.nodes.flatMap(({ data }) => (data.kind === 'ai' ? [data.modelId] : []));
@@ -36,6 +57,7 @@ export async function checkGraph(graph: Graph, platform: string, userId: string,
   }
   if (!ready) return null;
   if (findProblems(graph, platform).length > 0) return fail(400, 'canvas.unfinished');
+  if (!patternsOf(graph).every(isSafe)) return fail(400, 'canvas.badPattern');
   const used = models.filter(Boolean);
   if (used.length > 0) {
     const known = new Set((await listReplyModels(userId)).map((m) => m.id));

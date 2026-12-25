@@ -103,6 +103,14 @@ export class SandboxBot extends Bot {
     return true;
   }
 
+  async muteMember(): Promise<boolean> {
+    return true;
+  }
+
+  async removeMember(): Promise<boolean> {
+    return true;
+  }
+
   async recallMessage(messageId: string): Promise<boolean> {
     console.info('[SandboxBot] recallMessage', { botId: this.id, messageId });
     return true;

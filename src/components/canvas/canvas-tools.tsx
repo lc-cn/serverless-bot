@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useReactFlow, useViewport } from '@xyflow/react';
 import {
+  ChevronDown,
   ChevronLeft,
   Hand,
   LayoutGrid,
@@ -32,6 +33,9 @@ export function SideMenu({ onAdd, onTidy, onLibrary }: { onAdd: (kind: StepKind)
   const t = useTranslations('Canvas');
   const { kinds } = useEditor();
   const [open, setOpen] = useState(true);
+  // 屏幕够高就全部列出来
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(window.innerHeight >= 960), []);
   if (!open) {
     return (
       <button
@@ -56,10 +60,17 @@ export function SideMenu({ onAdd, onTidy, onLibrary }: { onAdd: (kind: StepKind)
       </div>
       {GROUPS.map(({ key, kinds: all }) => {
         const shown = all.filter((kind) => kinds.includes(kind));
+        const folded = key === 'more' && !more;
         return shown.length === 0 ? null : (
           <section key={key} className="space-y-1.5 border-b border-border py-2">
-            <h2 className="px-2 text-[13px] text-muted-foreground">{t(`group.${key}`)}</h2>
-            {shown.map((kind) => {
+            {key === 'more' ? (
+              <button type="button" className="flex min-h-7 w-full items-center gap-1 rounded-md px-2 text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11" aria-expanded={more} onClick={() => setMore(!more)}>
+                {t('group.more')} <ChevronDown className={cn('size-3.5 transition-transform', folded && '-rotate-90')} aria-hidden />
+              </button>
+            ) : (
+              <h2 className="px-2 text-[13px] text-muted-foreground">{t(`group.${key}`)}</h2>
+            )}
+            {folded ? null : shown.map((kind) => {
               const { icon: Icon } = KINDS[kind];
               return (
                 <button

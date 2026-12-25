@@ -66,7 +66,9 @@
     "canvas": {
       "invalid": "流程内容不对，请刷新页面再试",
       "missing": "这个流程不存在，可能已经删除",
-      "unfinished": "还有步骤没填好，填完才能开启"
+      "unfinished": "还有步骤没填好，填完才能开启",
+      "badPattern": "规则写得不对，或者太复杂，换个简单的写法",
+      "telegramUnreachable": "Telegram 暂时没有回应，流程没有开启。过一会儿再试"
     },
     "autoReply": {
       "missing": "这条回复不存在，可能已经删除",
@@ -1552,7 +1554,8 @@
       "handle_request": "处理请求",
       "ask_human": "叫主人来回",
       "ask_customer": "问几项资料",
-      "customer_tag": "给客人贴标签"
+      "customer_tag": "给客人贴标签",
+      "moderate_member": "禁言或移出群"
     },
     "descriptions": {
       "send_message": "向用户或群组发送消息",
@@ -1580,7 +1583,8 @@
       "url_decode": "decodeURIComponent，还原编码后的查询值",
       "ask_human": "会话标成要找主人，私聊里机器人先停下",
       "ask_customer": "依次问客人几项资料，答完再往下走。在画布里使用",
-      "customer_tag": "给客人贴上或去掉一个标签，也能看有没有这个标签。在画布里使用"
+      "customer_tag": "给客人贴上或去掉一个标签，也能看有没有这个标签。在画布里使用",
+      "moderate_member": "把群里说话的人禁言一段时间，或移出群。在画布里使用"
     }
   },
   "LlmAssetForms": {
@@ -2304,25 +2308,27 @@
     "tag": {
       "name": "名字",
       "message": "原话",
-      "colon": "："
+      "colon": "：",
+      "group": "群名",
+      "date": "日期",
+      "time": "时间"
     },
     "wherePrefix": {
       "private": "只在私聊，",
       "group": "只在群里，"
     },
-    "startWords": "对方说到{words}",
     "startAny": "不管对方说什么",
-    "startJoin": "每来一个新人",
     "startHourly": "每小时的第 {minute} 分钟",
     "event": {
       "message": "收到消息时",
       "join": "有新人进群时",
-      "time": "到了时间"
-    },
-    "eventShort": {
-      "message": "收到消息",
-      "join": "新人进群",
-      "time": "到了时间"
+      "time": "到了时间",
+      "follow": "第一次来找我时",
+      "request": "有人申请进群时",
+      "menu": "点了菜单时",
+      "leave": "有人退群时",
+      "added": "机器人被拉进群时",
+      "unfollow": "有人不再关注时"
     },
     "kind": {
       "reply": {
@@ -2334,16 +2340,16 @@
         "hint": "按你的要求和资料现场回答"
       },
       "check": {
-        "label": "看他说了什么",
-        "hint": "说到和没说到，分两条路走"
+        "label": "看情况分两路",
+        "hint": "按他说了什么、几点、是谁，走不同的路"
       },
       "notify": {
         "label": "通知某个人",
-        "hint": "把对方的话转给你或同事"
+        "hint": "发一条消息给你或同事"
       },
       "fetch": {
         "label": "查自己的系统",
-        "hint": "例如订单、库存：把对方的话发到你的网址，回复查到的内容"
+        "hint": "例如订单、库存：访问你的网址，用它返回的内容"
       },
       "wait": {
         "label": "等一会儿",
@@ -2356,19 +2362,43 @@
       "ask": {
         "label": "问几项资料",
         "hint": "依次问称呼、电话等，记进客户资料"
+      },
+      "approve": {
+        "label": "同意或拒绝申请",
+        "hint": "替你处理进群申请"
+      },
+      "pick": {
+        "label": "从话里取出一段",
+        "hint": "例如订单号、电话，后面的步骤能用"
+      },
+      "tag": {
+        "label": "贴标签",
+        "hint": "记在客户资料里，群发时能按标签选人"
+      },
+      "forward": {
+        "label": "原样转发",
+        "hint": "连图片、语音、文件一起转给别人"
+      },
+      "recall": {
+        "label": "删掉这条消息",
+        "hint": "例如群里的广告"
+      },
+      "moderate": {
+        "label": "禁言或移出群",
+        "hint": "处理群里乱发消息的人"
       }
     },
     "group": {
       "answer": "回复",
       "decide": "判断",
-      "act": "办事"
+      "act": "办事",
+      "more": "更多"
     },
     "quoted": "「{word}」",
     "or": "或",
     "randomOf": "{count} 句里随机发一句：{text}",
     "noPrompt": "没有写要求",
-    "checkWords": "有没有说到{words}",
-    "notifyTo": "把这句话转给「{name}」",
+    "notifyTo": "发消息给「{name}」",
     "waitFor": "等 {seconds} 秒再继续",
     "problem": {
       "text": "点开写要说的话",
@@ -2381,7 +2411,18 @@
       "stepBelow": "还没有下一步，点下面的加号",
       "button": "按钮还没填好",
       "ask": "点开写要问什么",
-      "private": "只能在私聊里问：点开第一步，选「只在私聊」"
+      "private": "只能在私聊里问：点开第一步，选「只在私聊」",
+      "pattern": "规则写得不对，或用了不支持的写法，点开改一下",
+      "media": "点开选是哪几种",
+      "days": "点开选哪几天",
+      "people": "点开选人或群",
+      "tag": "点开写标签",
+      "name": "点开起个名称",
+      "value": "点开选要看哪一项",
+      "group": "只能在群里用：点开第一步，选「只在群里」",
+      "body": "请求头的名称不对，点开改一下",
+      "json": "发过去的内容不是正确的 JSON，点开改一下",
+      "number": "点开填一个数字，用来比大小"
     },
     "addStep": "加一步",
     "addHere": "在这里加一步",
@@ -2394,16 +2435,13 @@
     "wordsPlaceholder": "例如：地址，在哪",
     "modelFailed": "没有连上这个模型，请检查后重试",
     "useModel": "使用这个模型",
-    "joinHint": "有人进群就开始，不用再设置。",
     "startWordsLabel": "对方说到这些词才开始",
-    "startWordsHint": "几个词用逗号隔开，说到任何一个就算。不填就是每句话都这样处理，平时的回答不再用到；群里仍然只处理找机器人的话。",
-    "nameHint": "写 {tag} 会换成对方的名字。",
+    "startWordsHint": "几个词用逗号隔开，对上任何一个就算。不填就是每句话都这样处理，平时的回答不再用到；群里仍然只处理找机器人的话。",
     "promptLabel": "告诉 AI 怎么回答",
     "promptHint": "会同时参考你给机器人添加的资料。",
     "checkLabel": "看他有没有说到",
     "checkHint": "只看这一次说的那句话。几个词用逗号隔开，说到任何一个就走「说到了」那边。",
     "notifyLabel": "发什么",
-    "notifyHint": "{name} 会换成对方的名字，{message} 会换成对方说的话。",
     "urlLabel": "你的网址",
     "urlHint": "机器人把对方说的话发给它，再把它返回的文字发给对方。",
     "waitLabel": "等几秒",
@@ -2461,7 +2499,6 @@
     "begin": "开始",
     "running": "正在执行",
     "tryFailed": "没有试成功，请重试",
-    "joined": "{name} 加入了群",
     "timeCame": "到了 {time}",
     "notMatched": "没有说到开头设定的词，这个流程不会开始。",
     "sentTo": "发给「{name}」：{text}",
@@ -2476,7 +2513,7 @@
       "answer": "回答客户",
       "manage": "管群和提醒"
     },
-    "blank": "都不合适，从空白开始搭",
+    "blank": "自己搭：先选什么时候开始",
     "templates": {
       "service": {
         "name": "要找真人时，叫我来",
@@ -2532,6 +2569,33 @@
         "first": "每天 09:00",
         "example": "早安！今天也是值得认真过的一天。",
         "prompt": "写一段简短的早安问候，每天换个说法，不超过两句话。"
+      },
+      "offhours": {
+        "name": "下班后自动留言",
+        "first": "在吗？",
+        "example": "现在下班了，明早 9 点回复你。",
+        "reply": "现在下班了，明早 9 点回复你。急事请留电话。"
+      },
+      "follow": {
+        "name": "第一次来就打招呼",
+        "first": "小李 第一次来",
+        "example": "你好，可以直接问我价格和地址。",
+        "reply": "你好{name}，可以直接问我价格和地址。",
+        "tag": "新客户"
+      },
+      "request": {
+        "name": "自动处理进群申请",
+        "first": "小李 申请进群：朋友介绍",
+        "example": "已同意他进群",
+        "words": "朋友|介绍|客户|订单",
+        "note": "{name}申请进{group}，理由：{message}"
+      },
+      "clean": {
+        "name": "群里有广告就删掉",
+        "first": "加我微信，日赚三千",
+        "example": "群里请不要发广告。",
+        "words": "加我微信|日赚|兼职刷单",
+        "reply": "群里请不要发广告。"
       }
     },
     "needsAi": "需要一个 AI 模型",
@@ -2543,12 +2607,12 @@
     "waited": "这里会等 {seconds} 秒",
     "change": "换成别的",
     "swap": "把两边对调",
-    "humanText": "机器人在这个会话里先停下，会话标成「要找你」。你交还，或过一天，它再接着回。",
+    "humanText": "机器人在这个会话里先停下，会话标成「要找你」。你交还，或过一天，它再接着回。对方看不到提示，想告诉他就在前面加一步「回复一句话」。",
     "asked": "会话会标成「要找你」，机器人先停下",
     "passed": "这边没有下一步，会接着按平时的方式回答",
     "humanTo": "机器人先停下，把原话发给「{name}」",
     "humanHere": "机器人先停下，在「会话」里提醒你",
-    "asUsual": "没有下一步，按平时回答",
+    "asUsual": "没有下一步，和平时一样处理",
     "noLinkLoop": "这样会绕成一圈。先断开反方向的那条线，再连。",
     "noLinkStart": "开头前面不能再接步骤",
     "moveBack": "往前",
@@ -2564,7 +2628,263 @@
     "movedDown": "已往后移一步",
     "takesAllHintPlain": "「平时怎么回答」不再用到。想让它继续工作，在开头写上要说到的词。",
     "withExtras": "{text}（带{extras}）",
-    "askFor": "依次问{items}"
+    "askFor": "依次问{items}",
+    "onlyFor": "只对{names}，",
+    "startMatch": {
+      "contains": "对方说到{words}",
+      "exact": "对方只说{words}",
+      "prefix": "对方的话以{words}开头",
+      "regex": "对方的话符合规则{words}"
+    },
+    "startMenu": "点了菜单{words}",
+    "startText": {
+      "follow": "打开聊天、加好友或关注时",
+      "join": "每来一个新人",
+      "request": "每收到一个申请",
+      "menu": "点了哪个都算",
+      "leave": "每走一个人",
+      "added": "进了新的群就开始",
+      "unfollow": "发不了消息给他了，可以记录或通知别人"
+    },
+    "moreEvents": "更多（{count} 种）",
+    "limited": {
+      "wechat_mp": "公众号没有群，也不能主动给人发消息，所以没有进群、定时这几种。",
+      "discord": "Discord 只把命令和按钮发给机器人，所以收不到普通聊天、进出服务器这些事。",
+      "web": "网页聊天只有一对一的对话，由访客先开口，所以没有进群、定时这几种。"
+    },
+    "eventHint": {
+      "follow": "对方第一次打开聊天、加好友或关注时开始。「欢迎语」会换成这里写的。",
+      "join": "有人进群就开始。",
+      "request": "有人申请进群就开始，可以看他写的理由，再同意或拒绝。",
+      "menu": "对方点了公众号聊天框下面的菜单就开始。",
+      "leave": "有人退群就开始，消息发在群里。",
+      "added": "机器人进了新的群就开始，可以先介绍自己。",
+      "unfollow": "对方取消关注、删除或停用机器人时开始。这时已经发不了消息给他。"
+    },
+    "needs": {
+      "telegram": "先把机器人设成群管理员，并允许它「邀请用户」，否则收不到申请。",
+      "qq": "在 QQ 开放平台的「事件订阅」里勾上这类事件，机器人才收得到。",
+      "qqRequest": "在 QQ 开放平台的「事件订阅」里勾上进群申请，再把机器人设成群管理员，才收得到。"
+    },
+    "onlyPeople": "只对某些人或群",
+    "peopleLabel": "选人或群",
+    "peopleHint": "不选就是对所有人。只选群，就是这些群里的每个人；人和群都选，就是这些群里的这几个人。",
+    "checkPeopleHint": "是其中一个人，或在其中一个群里，就走「是」那边。",
+    "addOne": "加上",
+    "removeOne": "去掉「{name}」",
+    "menuKeys": "点了哪个菜单才开始",
+    "menuKeysHint": "填公众号后台里这个菜单的 KEY，几个用逗号隔开。不填就是点哪个都开始。",
+    "matchLabel": "怎么算说到",
+    "match": {
+      "contains": "话里有就算",
+      "exact": "整句话一样才算",
+      "prefix": "以它开头才算",
+      "regex": "自己写规则（正则表达式）"
+    },
+    "patternPlaceholder": "例如：订单\\s*\\d+",
+    "patternHint": "不分大小写，不支持 (?=…) (?!…) 这类前后查找。不会写正则的话，用上面几种就够了。",
+    "checkReasonHint": "看他申请进群时写的理由。几个词用逗号隔开，说到任何一个就走「说到了」那边。",
+    "moreSteps": "更多：{names}",
+    "byLabel": "看什么",
+    "by": {
+      "words": "他说了什么",
+      "media": "发的是不是图片、语音等",
+      "hours": "现在几点、星期几",
+      "people": "是不是这些人或群",
+      "place": "在群里还是私聊",
+      "role": "是不是群管理员",
+      "tag": "有没有这个标签",
+      "value": "前面记下的内容"
+    },
+    "checkMatch": {
+      "contains": "有没有说到{words}",
+      "exact": "是不是只说了{words}",
+      "prefix": "是不是以{words}开头",
+      "regex": "符不符合规则{words}"
+    },
+    "checkText": {
+      "media": "发的是不是{kinds}",
+      "hours": "现在是不是{days} {from} 到 {to}",
+      "people": "是不是{names}",
+      "place": "是不是在群里",
+      "role": "是不是群主或管理员",
+      "tag": "有没有标签「{tag}」"
+    },
+    "valueText": {
+      "filled": "有没有「{name}」",
+      "has": "「{name}」里有没有「{to}」",
+      "is": "「{name}」是不是「{to}」",
+      "more": "「{name}」是不是大于 {to}",
+      "less": "「{name}」是不是小于 {to}"
+    },
+    "everyDay": "每天",
+    "media": {
+      "image": "图片",
+      "audio": "语音",
+      "video": "视频",
+      "file": "文件"
+    },
+    "mediaLabel": "发的是这些就算",
+    "hoursLabel": "从几点到几点",
+    "until": "到",
+    "hoursEnd": "结束时间",
+    "daysLabel": "哪几天",
+    "checkTagHint": "看私聊里这位客人的资料。",
+    "noNames": "前面还没有记下什么。先加一步「从话里取出一段」「问几项资料」，或让「查自己的系统」「AI 回答」把结果记下来。",
+    "valueLabel": "看哪一项",
+    "opLabel": "怎么比",
+    "op": {
+      "filled": "有内容",
+      "has": "里面有",
+      "is": "等于",
+      "more": "大于",
+      "less": "小于"
+    },
+    "opValue": "和什么比",
+    "placeHint": "在群里走「是」，在私聊走「否」。",
+    "roleHint": "群主和管理员走「是」，其他人走「否」。私聊算「否」。",
+    "outPlain": {
+      "yes": "是",
+      "no": "否"
+    },
+    "tagLabel": "标签",
+    "tagPlaceholder": "例如：新客户",
+    "tagOpLabel": "做什么",
+    "tagOp": {
+      "add": "贴上",
+      "remove": "去掉"
+    },
+    "tagText": {
+      "add": "贴上标签「{tag}」",
+      "remove": "去掉标签「{tag}」"
+    },
+    "tagHint": "在「会话」里能看到，群发时能按它选人。",
+    "tagHintGroups": "只给私聊的人贴。在「会话」里能看到，群发时能按它选人。",
+    "requestLabel": "怎么访问",
+    "request": {
+      "simple": "把对方的话发过去",
+      "custom": "自己设置"
+    },
+    "methodLabel": "方式",
+    "headersLabel": "请求头",
+    "headerName": "名称",
+    "headerValue": "内容",
+    "removeHeader": "去掉这一项",
+    "addHeader": "加一项，例如密钥",
+    "bodyLabel": "发过去的内容",
+    "pathLabel": "只取返回内容里的哪一项",
+    "pathHint": "返回 JSON 时用，例如 data.status。不填就用全部。",
+    "resultLabel": "结果",
+    "result": {
+      "send": "直接发给对方",
+      "keep": "先记下来，后面用"
+    },
+    "nameLabel": "起个名称",
+    "nameUse": "后面写 {tag}，就会换成它。",
+    "defaultName": {
+      "result": "结果",
+      "answer": "回答",
+      "pick": "编号"
+    },
+    "keepAs": "结果记为「{name}」",
+    "pickLabel": "取出什么",
+    "pick": {
+      "number": "数字",
+      "phone": "电话",
+      "email": "邮箱",
+      "link": "网址",
+      "after": "某个词后面的内容",
+      "regex": "按自己写的规则"
+    },
+    "pickPattern": {
+      "after": "哪个词后面",
+      "regex": "规则（正则表达式）"
+    },
+    "pickPlaceholder": {
+      "after": "例如：订单号",
+      "regex": "例如：[A-Z]\\d+"
+    },
+    "pickAs": "取出{what}，记为「{name}」",
+    "pickHint": "没有找到就是空的。后面可以加一步「看情况分两路」，看它有没有内容。",
+    "tagsHint": "点一下就写进去，发送时换成真的内容：",
+    "forwardTo": "转给「{name}」",
+    "forwardHint": "对方能看到是谁发的，图片、语音和文件都在。",
+    "recallText": "删掉引发这次流程的那条消息",
+    "recallHint": "删掉引发这次流程的那条群消息。先把机器人设成群管理员，并允许它删除消息。",
+    "recallHintQq": "删掉引发这次流程的那条群消息，只能删两分钟内的。先把机器人设成群管理员。",
+    "approveLabel": "怎么处理",
+    "approve": {
+      "yes": "同意",
+      "no": "拒绝"
+    },
+    "accepts": "同意他进群",
+    "refuses": "拒绝他的申请",
+    "reasonLabel": "拒绝的理由（可以不写）",
+    "approveHint": "不加这一步，申请会一直等你自己处理。",
+    "happened": {
+      "follow": "{name} 第一次来",
+      "join": "{name} 加入了群",
+      "request": "{name} 申请进群",
+      "menu": "{name} 点了菜单",
+      "leave": "{name} 退出了群",
+      "added": "机器人被拉进了群",
+      "unfollow": "{name} 不再关注"
+    },
+    "sampleGroup": "客户群",
+    "reasonText": "申请时写的理由",
+    "did": {
+      "accept": "已同意他进群",
+      "refuse": "已拒绝他的申请",
+      "tag": "给他贴上标签「{tag}」",
+      "untag": "去掉他的标签「{tag}」",
+      "forward": "原样转给「{name}」",
+      "recall": "删掉这条消息",
+      "mute": "把他禁言了",
+      "remove": "把他移出了群"
+    },
+    "moderateLabel": "做什么",
+    "moderate": {
+      "mute": "禁言",
+      "remove": "移出群"
+    },
+    "muteLabel": "多久",
+    "minutes": "{count} 分钟",
+    "hours": "{count} 小时",
+    "days": "{count} 天",
+    "moderateText": {
+      "mute": "禁言这个人 {time}",
+      "remove": "把这个人移出群"
+    },
+    "muteHint": "先把机器人设成群管理员。管不了群主和别的管理员。",
+    "removeHint": "先把机器人设成群管理员，并允许它移除成员。管不了群主和别的管理员。",
+    "dayRange": "{from}到{to}",
+    "strangeTags": "{tags} 认不出来，会原样发出去。检查名称写对没有。",
+    "endsHere": "没有下一步，到这里结束",
+    "whereChanged": {
+      "private": "开头改成「只在私聊」了，资料不在群里问",
+      "group": "开头改成「只在群里」了，这一步在私聊里用不上"
+    },
+    "noteFor": {
+      "follow": "{name}第一次来找你",
+      "join": "{name}进了{group}",
+      "request": "{name}申请进{group}，理由：{message}",
+      "leave": "{name}退出了{group}",
+      "added": "机器人进了{group}",
+      "menu": "{name}点了菜单",
+      "unfollow": "{name}不再关注了",
+      "time": "到了 {time}，记得看一下"
+    },
+    "moreFields": "同时再取几项",
+    "addField": "再取一项",
+    "failLabel": "访问失败时",
+    "fail": {
+      "stop": "停在这里，并提醒我",
+      "goOn": "当作没有结果，接着走"
+    },
+    "failHint": "后面可以加一步「看情况分两路」，看结果有没有内容。",
+    "startPatternLabel": "对方的话符合这个规则才开始",
+    "pretend": "假装是这样",
+    "now": "按现在"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -2619,7 +2939,6 @@
       "answer": "回答客户",
       "manage": "管群和提醒"
     },
-    "blank": "都不合适，自己搭",
     "dialog": {
       "pick": "想让它做什么？",
       "add": "说到某些词，就回一句话",
@@ -2645,7 +2964,8 @@
     "saved": "已保存，可以在“试一试”里看效果",
     "greet": "欢迎第一次来的人",
     "asks": "依次问{items}，记进客户资料",
-    "asksSends": "依次问{items}，记进客户资料，并发给「{name}」"
+    "asksSends": "依次问{items}，记进客户资料，并发给「{name}」",
+    "forkOn": "看{question}，分两路"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",

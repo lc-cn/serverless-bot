@@ -269,6 +269,7 @@ export type StepType =
   | 'send_message'     // 发送消息
   | 'ask_human'        // 叫主人来回，机器人在这个会话里先停下
   | 'customer_tag'     // 给客人加、去掉标签，或看有没有，只在画布里用
+  | 'moderate_member'  // 禁言或移出群里说话的人，只在画布里用
   | 'ask_customer'     // 依次问几项资料，等对方回答，只在画布里用
   | 'hardcode'         // 硬编码内容
   | 'log'              // 记录日志

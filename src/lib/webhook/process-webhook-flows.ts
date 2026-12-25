@@ -1,6 +1,6 @@
 import { flowProcessor } from '@/core';
 import { Matcher } from '@/core/flow/matcher';
-import { toWords } from '@/lib/bots/match-words';
+import { isWhole, toWords } from '@/lib/bots/match-words';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
 import { noteOwnerSaid, passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
@@ -177,7 +177,7 @@ function isAnotherAsk(event: MessageEvent, { flows, jobs, triggers }: Snapshot):
     return triggers.some((x) => {
       const bots = x.scope?.adapter?.allowBotIds;
       if (!flow.enabled || !x.enabled || x.eventType !== 'message' || !flow.triggerIds.includes(x.id) || (bots?.length && !bots.includes(event.botId))) return false;
-      return human && x.match.type !== 'always' ? Matcher.match(event, x.match) : (toWords(x.match) ?? []).some((w) => w.toLowerCase() === said);
+      return (human && x.match.type !== 'always') || isWhole(x.match) ? Matcher.match(event, x.match) : (toWords(x.match) ?? []).some((w) => w.toLowerCase() === said);
     });
   });
   return hits(true) ? 'human' : hits(false) ? 'word' : undefined;
@@ -275,6 +275,11 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] noteIncoming failed`, e);
   }
 
+  const loadCanvases = async () =>
+    owner ? loadCanvasFlows(owner, { id: botId, platform }, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [] };
+  /** 专门为刚关注、刚加好友搭了流程的，由流程来欢迎 */
+  const hasOwnGreeting = async () => (await loadCanvases()).triggers.some((x) => x.scope?.event?.allowHappenings?.includes('follow'));
+
   /** 配置错误、次数上限这类失败不会重试 */
   const willRetry = (r: FlowExecutionResult[]) => Boolean(params.willRetry) && r.some(isFailedFlowResult);
   let results: Awaited<ReturnType<typeof flowProcessor.process>> = [];
@@ -299,7 +304,7 @@ export async function runWebhookFlowPipeline(params: {
       handledBy = 'off';
     } else if (await isPaused(event, true)) {
       handledBy = 'paused';
-    } else if ((settings.welcome || settings.welcomeExtras.image) && bot.isGreeting(event)) {
+    } else if ((settings.welcome || settings.welcomeExtras.image) && bot.isGreeting(event) && !(await hasOwnGreeting())) {
       const started = Date.now();
       const sent = await withHistory(bot).reply(event, addExtras([{ type: 'text', data: { text: settings.welcome } }], settings.welcomeExtras));
       handledBy = 'welcome';
@@ -318,7 +323,7 @@ export async function runWebhookFlowPipeline(params: {
     } else {
       const [saved, canvases] = await Promise.all([
         storage.getWebhookFlowRuntimeSnapshot(owner),
-        owner ? loadCanvasFlows(owner, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [] },
+        loadCanvases(),
       ]);
       chatter =
         // QQ 的群主可以打开“接收全部消息”，这时也只插关键词的话

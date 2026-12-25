@@ -1,11 +1,16 @@
 import type { Flow } from '@/types';
 import type { FlowExecutionResult } from './types';
 
-const ACTIONS = ['send_message', 'random_reply', 'call_api', 'ask_human', 'ask_customer', 'forward_message', 'handle_request', 'recall_message', 'customer_tag'];
+const ACTIONS = ['send_message', 'random_reply', 'call_api', 'ask_human', 'ask_customer', 'forward_message', 'handle_request', 'recall_message', 'moderate_member', 'customer_tag'];
 
 /** 已经发出过消息、叫过主人或请求过外部网址 */
 export const hasActed = (r: FlowExecutionResult) =>
-  r.jobs.some((j) => j.steps.some(({ success, data }) => success && ACTIONS.includes((data as { type?: string } | undefined)?.type ?? '')));
+  r.jobs.some((j) =>
+    j.steps.some(({ success, data }) => {
+      const { type = '', maybeSent } = (data ?? {}) as { type?: string; maybeSent?: boolean };
+      return (success || maybeSent) && ACTIONS.includes(type);
+    }),
+  );
 
 /** 对方接着又发了一条，这条由后一条一起回答 */
 export const isMerged = (r: FlowExecutionResult) =>

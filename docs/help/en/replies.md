@@ -126,15 +126,29 @@ When one reply isn’t enough, connect several steps: check what someone said, t
 
 On a phone, the same steps appear as a list from top to bottom.
 
-A flow can start when a message arrives, when someone joins a group, or at a set time. Platforms differ, and options that don’t work on yours are not shown:
+First choose when it starts. Platforms tell the bot about different things, and options that don’t work on yours are not shown:
 
-| | Telegram | LINE | Discord | QQ | WeChat |
+| Starts when | Telegram | LINE | Discord | QQ | WeChat |
 | --- | --- | --- | --- | --- | --- |
-| Start when someone joins a group | Yes | Yes | | | |
-| Start at a set time, notify someone | Yes | Yes | Yes | | |
-| Wait a moment | Yes | Yes | Yes | Yes | |
+| A message arrives, someone’s first visit, someone unfollows | Yes | Yes | Yes | Yes | Yes |
+| At a set time | Yes | Yes | Yes | Yes | |
+| Someone joins or leaves a group | Yes | Yes | | Yes | |
+| The bot is added to a group | Yes | Yes | Yes | Yes | |
+| Someone asks to join | Yes | | | Yes | |
+| A menu item is tapped | | | | | Yes |
 
-A check splits into two sides. If a side has no next step, the bot answers as usual there.
+On Telegram, the bot only receives requests to join if it is a group admin that can invite users. On QQ, tick the matching events under event subscriptions on the QQ Open Platform. Web chat only starts from messages.
+
+Then add steps one after another. Besides replying, AI answers, asking for details and calling you, you can:
+
+- **Choose a path**: by what they said, whether it’s a picture, the time, who they are, whether they’re a group admin, a tag, or something noted earlier.
+- **Pick something out**: an order number or phone, for example. Give it a name and write `{name}` in later steps to use it.
+- **Tag the customer**: saved with the customer. Broadcasts can pick people by tag.
+- **Look after a group**: accept or decline requests, delete ads, mute or remove people, forward messages to you. What works depends on the platform, and the bot has to be a group admin.
+
+If a side of “Choose a path” has no next step, the message is handled as usual. If the bot has already replied by then, it ends there.
+
+In “Try it”, you can pretend that it’s night, that they’re an admin or that they have a tag, without waiting for the real thing.
 
 Flows with starting words run before the simple word replies. Flows without words handle every message: they run after the word replies and replace the usual answer, unless they reach a side with no next step.
 
@@ -149,6 +163,8 @@ The bot sends the message to your URL with POST, then replies with the text it r
 When a Telegram customer messages your personal account, `userId` is the customer’s ID, then `@` and your ID, such as `123@456`.
 
 Whatever text you return is sent as the reply. Return nothing to stay silent. The URL must be reachable from the internet and answer within 15 seconds.
+
+Set “How to call it” to “Set it up myself” to use GET and other methods, add headers, write the body, and use only some parts of the answer, such as `data.status`. Set “Result” to “Note it for later steps” to choose a path by it or write it in a later reply. If the call fails, the flow stops there and alerts you. You can also choose “Go on without a result”.
 
 
 ## More complex needs

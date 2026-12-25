@@ -4,7 +4,7 @@ import { executeAskHuman } from './step-handlers/ask-human';
 import type { FlowAction, Step } from '@/types';
 import type { JobContext, StepResult } from './types';
 import { runToolImplementationSteps as runToolStepsImpl } from './step-tool-implementation';
-import { executeCallApi, executeCallBot } from './step-handlers/network';
+import { executeCallApi, executeCallBot, MaybeSentError } from './step-handlers/network';
 import {
   executeSendMessage,
   executeHardcode,
@@ -14,7 +14,7 @@ import {
 } from './step-handlers/messaging';
 import { executeLog, executeGetUserInfo, executeGetGroupInfo } from './step-handlers/log-users';
 import { executeSetVariable, executeConditional, executeDelay } from './step-handlers/control';
-import { executeHandleRequest, executeRecallMessage } from './step-handlers/request-recall';
+import { executeHandleRequest, executeModerateMember, executeRecallMessage } from './step-handlers/request-recall';
 import { executeExtractData } from './step-handlers/extract';
 import {
   executeParseJson,
@@ -62,6 +62,9 @@ export class StepExecutor {
           break;
         case 'ask_human':
           data = await executeAskHuman(action, context);
+          break;
+        case 'moderate_member':
+          data = await executeModerateMember(action, context);
           break;
         case 'customer_tag':
           data = await executeCustomerTag(action, context);
@@ -146,6 +149,7 @@ export class StepExecutor {
         stepId: step.id,
         success: false,
         error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof MaybeSentError ? { data: { type: 'call_api', maybeSent: true } } : {}),
         ...(error instanceof FlowRateError ? { rateLimited: error.scope } : {}),
         duration: Date.now() - startTime,
       };
