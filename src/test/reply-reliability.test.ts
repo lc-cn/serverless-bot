@@ -153,8 +153,8 @@ afterAll(() => {
 
 it('Telegram 说发得太快时，等一会儿重发，不道歉', async () => {
   let n = 0;
-  respond = () =>
-    n++ === 0 ? Response.json({ ok: false, description: 'Too Many Requests', parameters: { retry_after: 0.05 } }, { status: 429 }) : ok;
+  respond = (url) =>
+    url.includes('sendMessage') && n++ === 0 ? Response.json({ ok: false, description: 'Too Many Requests', parameters: { retry_after: 0.05 } }, { status: 429 }) : ok;
   await say({ text: '要退款' });
   expect(sent()).toEqual(['答:要退款', '答:要退款']);
 });
