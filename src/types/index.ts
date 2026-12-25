@@ -81,8 +81,8 @@ export interface SendResult {
   success: boolean;
   messageId?: string;
   error?: string;
-  /** 分几条发、中途失败时，还没发出的部分 */
-  unsent?: string;
+  /** 分几条发、中途失败时，已经发出和还没发出的部分 */
+  partial?: { sent: string; unsent: string };
 }
 
 // ==================== 事件相关类型 ====================

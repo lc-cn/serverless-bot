@@ -29,11 +29,21 @@ export async function canKeep(bot: Pick<Bot, 'platform'>, peer: ChatPeer, error:
 export async function keepReply(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, text: string): Promise<void> {
   // 排在刚发出的前一段后面
   const now = Date.now() + 1;
-  for (const [i, part] of splitText(text, MAX_PASSIVE_BYTES, utf8Bytes).entries()) await keepPart(bot, peer, part, now + i);
+  const rowIds: string[] = [];
+  try {
+    for (const [i, part] of splitText(text, MAX_PASSIVE_BYTES, utf8Bytes).entries()) {
+      const id = `${OWNER_MESSAGE}${crypto.randomUUID()}`;
+      rowIds.push(messageRowId(bot.platform, bot.id, peer.peerType, peer.peerId, id));
+      await keepPart(bot, peer, id, part, now + i);
+    }
+  } catch (e) {
+    // 主人会看到没发出去、再发一次，所以不能留下前面几条
+    for (const rowId of rowIds) await db.execute('DELETE FROM messages WHERE id = ?', [rowId]).catch(() => undefined);
+    throw e;
+  }
 }
 
-async function keepPart(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, text: string, timestamp: number): Promise<void> {
-  const id = `${OWNER_MESSAGE}${crypto.randomUUID()}`;
+async function keepPart(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, id: string, text: string, timestamp: number): Promise<void> {
   await getChatStore().appendMessage({
     platform: bot.platform,
     botId: bot.id,
@@ -41,8 +51,9 @@ async function keepPart(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, text:
     message: { id, role: 'bot', text, timestamp, ...peer },
     cap: 500,
   });
-  const { changes } = await db.execute('UPDATE messages SET raw_data = ? WHERE id = ?', [
+  const { changes } = await db.execute('UPDATE messages SET raw_data = ?, created_at = ? WHERE id = ?', [
     WAITING,
+    new Date(timestamp).toISOString(),
     messageRowId(bot.platform, bot.id, peer.peerType, peer.peerId, id),
   ]);
   if (changes !== 1) throw new Error('reply was not kept');

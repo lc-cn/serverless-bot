@@ -75,6 +75,10 @@ export const takeLate = (botId: string, openid: string) =>
     }),
   );
 
+/** 响应里请对方回复「1」看后面的部分 */
+export const askToFetch = (botId: string, openid: string) =>
+  quietly<unknown>(null, () => change(botId, openid, (pending) => void (pending.asked = true)));
+
 /** 请对方稍后来取答案 */
 export const startWorking = (botId: string, openid: string, messageKey: string) =>
   quietly<unknown>(null, () =>

@@ -19,7 +19,7 @@ import {
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { MAX_PASSIVE_BYTES, wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
-import { fetchLate, saveLate, takeLate } from '@/lib/runtime/wechat-mp-late';
+import { askToFetch, fetchLate, saveLate, takeLate } from '@/lib/runtime/wechat-mp-late';
 import { getBotSettings, getChatPausedUntil } from '@/lib/bots/bot-settings';
 import { putBackReplies, takeKeptReplies, type KeptReply } from '@/lib/chat/kept-replies';
 import { utf8Bytes } from '@/lib/shared/split-text';
@@ -297,8 +297,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const { taken, more } = await takeKeptReplies(botId, delivery.openid, MAX_PASSIVE_BYTES - (rest ? utf8Bytes(rest) + 1 : 0));
       kept = taken;
       // 由人来回的会话里，“好”“1”也是对主人说的，要照常记下来
-      gotRest = asksForRest && (expected || kept.length > 0) && !(await isAnsweredByPerson(botId, delivery.openid));
-      if (more && inbound) inbound.hint = 'more';
+      gotRest = asksForRest && expected && !(await isAnsweredByPerson(botId, delivery.openid));
+      if (more && inbound) {
+        inbound.hint = 'more';
+        await askToFetch(botId, delivery.openid);
+      }
       for (const text of [rest, ...kept.map((x) => x.text)]) {
         if (text) await bot.reply(event, [{ type: 'text', data: { text } }]);
       }

@@ -192,3 +192,13 @@ it('同一个人在另一个机器人那里说话，不会带上这边的回复'
   expect((await takeKeptReplies('other', openid, 1898)).taken).toEqual([]);
   expect(await say('在吗')).toBe('这边的回复');
 });
+
+it('没有请对方回复「1」时，对方说「1」照常处理', async () => {
+  await answer('好了');
+  await pause(false);
+  const flows = await import('@/lib/webhook/process-webhook-flows');
+  const run = vi.spyOn(flows, 'runWebhookFlowPipeline');
+  expect(await say('1')).toBe('好了');
+  expect(run).toHaveBeenCalledOnce();
+  run.mockRestore();
+});

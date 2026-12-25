@@ -123,7 +123,7 @@ export class WechatMpBot extends Bot {
   }
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
-    let unsent: string | undefined;
+    let partial: SendResult['partial'];
     try {
       if (target.type !== 'private' || !target.userId) {
         return { success: false, error: 'WeChat MP only supports replying by user openid (private)' };
@@ -152,8 +152,8 @@ export class WechatMpBot extends Bot {
       try {
         while (parts.length > 0) {
           await this.sendCustomText(target.userId, parts[0]);
-          parts.shift();
-          unsent = parts.join('\n');
+          const sent = parts.shift()!;
+          partial = { sent: partial ? `${partial.sent}\n${sent}` : sent, unsent: parts.join('\n') };
         }
         if (inbound) await rememberCanSend(this.id, 'yes');
       } catch (e) {
@@ -167,7 +167,7 @@ export class WechatMpBot extends Bot {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error('[WechatMp] sendMessage failed', msg);
-      return { success: false, error: msg, unsent };
+      return { success: false, error: msg, partial };
     }
   }
 
