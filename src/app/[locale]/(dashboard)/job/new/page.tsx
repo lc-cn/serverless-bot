@@ -57,7 +57,7 @@ export default function NewJobPage() {
       <div className="mb-6">
         <Link href="/job">
           <Button variant="ghost" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" />
+            <ArrowLeft className="w-4 h-4" />
             {ui('back')}
           </Button>
         </Link>
@@ -104,7 +104,7 @@ export default function NewJobPage() {
               </div>
               <Switch
                 checked={formData.enabled}
-                onChange={(checked) => setFormData({ ...formData, enabled: checked })}
+                onCheckedChange={(checked) => setFormData({ ...formData, enabled: checked })}
               />
             </div>
 

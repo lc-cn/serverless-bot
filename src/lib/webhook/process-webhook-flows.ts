@@ -40,12 +40,12 @@ export async function cacheWebhookChatDirectory(params: {
       groupId: event.subType === 'group' ? String((event as { groupId?: string }).groupId || '') : undefined,
     });
   }
-  const groupId = (event as { groupId?: string }).groupId;
+  const { groupId, groupName } = event as { groupId?: string; groupName?: string };
   if (groupId) {
     await store.upsertGroup({
       platform,
       botId,
-      group: { id: String(groupId), name: String(groupId) },
+      group: { id: String(groupId), name: groupName || String(groupId) },
     });
   }
 }

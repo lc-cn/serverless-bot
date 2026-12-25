@@ -63,7 +63,7 @@ export function DeleteAccount({ name, hasPassword }: { name: string; hasPassword
               {t('cancel')}
             </Button>
             <Button type="submit" variant="destructive" disabled={busy || !confirm}>
-              {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
               {t('submit')}
             </Button>
           </div>

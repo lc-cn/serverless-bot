@@ -27,7 +27,7 @@ const bot = (id: string, ownerId: string) => ({
 });
 const answer = (content: string) => () => Promise.resolve(Response.json({ choices: [{ message: { content } }] }));
 const connection = { vendorKind: 'openai', vendorName: 'OpenAI', apiBaseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'm' };
-const text = (value = '你好呀') => ({ kind: 'text', text: value });
+const text = (value = '你好呀') => ({ kind: 'text', texts: [value] });
 
 async function counts(owner: string) {
   const [flows, triggers, jobs, agents, models, profiles] = await Promise.all([
@@ -91,7 +91,7 @@ beforeEach(() => {
 
 it('固定内容：只回复选中的机器人，关键词排在回复所有消息前面', async () => {
   expect((await start({ botId: 'alice-1', reply: text('都回') })).status).toBe(200);
-  expect((await start({ botId: 'alice-1', keyword: '价格', reply: text('99 元') })).status).toBe(200);
+  expect((await start({ botId: 'alice-1', words: ['价格'], reply: text('99 元') })).status).toBe(200);
 
   const say = async (content: string, botId?: string) =>
     (await sandbox({ userId: 'alice', text: content, botId })).outbound.map((o) => o.text);
@@ -138,8 +138,8 @@ it('AI 回答：模型不通时不保存任何内容，超过上限时全部撤�
   expect(failed.body.error).toContain('bad key');
   expect(await counts('carol')).toEqual([0, 0, 0, 0, 0, 0]);
 
-  await start({ botId: 'carol-1', keyword: 'a', reply: text() });
-  await start({ botId: 'carol-1', keyword: 'b', reply: text() });
+  await start({ botId: 'carol-1', words: ['a'], reply: text() });
+  await start({ botId: 'carol-1', words: ['b'], reply: text() });
   safeFetch.mockImplementation(answer('OK'));
   expect((await start({ botId: 'carol-1', reply: { kind: 'ai', connection } })).status).toBe(403);
   expect(await counts('carol')).toEqual([2, 2, 2, 0, 0, 0]);
@@ -170,16 +170,16 @@ it('不影响已有的流程，名称过长时截短', async () => {
     (await sandbox({ userId: 'erin', text: content, botId })).outbound.map((o) => o.text);
 
   // 控制台新建的流程默认优先级 100
-  await add({ ...own('erin-1'), keyword: '/f1', text: '旧流程', priority: 100 });
+  await add({ ...own('erin-1'), words: ['/f1'], texts: ['旧流程'], priority: 100 });
   expect((await start({ botId: 'erin-1', reply: text('都回') })).status).toBe(200);
   expect(await say('/f1', 'erin-1')).toEqual(['旧流程']);
   expect(await say('你好', 'erin-1')).toEqual(['都回']);
 
   const { savePlatformSettings, DEFAULT_PLATFORM_SETTINGS } = await import('@/lib/platform-settings');
   await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS, maxFlowsPerUser: 0 });
-  await add({ ...own('erin-2'), keyword: '', text: '拦下', priority: 10 });
+  await add({ ...own('erin-2'), words: [], texts: ['拦下'], priority: 10 });
   const long = '长'.repeat(200);
-  expect((await start({ botId: 'erin-2', keyword: long, reply: text('关键词') })).status).toBe(200);
+  expect((await start({ botId: 'erin-2', words: [long], reply: text('关键词') })).status).toBe(200);
   expect(await say(long, 'erin-2')).toEqual(['关键词']);
   const names = (await data.listFlowsForUser('erin')).map((f) => f.name.length);
   expect(Math.max(...names)).toBe(200);
@@ -210,22 +210,22 @@ it('在机器人页面改关键词、内容、停用和删除', async () => {
   await savePlatformSettings({ ...DEFAULT_PLATFORM_SETTINGS });
   const say = async (content: string) =>
     (await sandbox({ userId: 'frank', text: content, botId: 'frank-1' })).outbound.map((o) => o.text);
-  await start({ botId: 'frank-1', keyword: '价格', reply: text('99 元') });
+  await start({ botId: 'frank-1', words: ['价格'], reply: text('99 元') });
   await start({ botId: 'frank-1', reply: text('都回') });
   const [keyword, all] = await replies('frank-1');
-  expect([keyword, all]).toMatchObject([{ kind: 'text', keyword: '价格', text: '99 元' }, { keyword: '', text: '都回' }]);
+  expect([keyword, all]).toMatchObject([{ kind: 'text', words: ['价格'], texts: ['99 元'] }, { words: [], texts: ['都回'] }]);
   expect(await replies('frank-2')).toEqual([]);
 
-  expect((await change('frank-1', keyword.id, { keyword: '多少钱', text: '88 元' })).status).toBe(200);
+  expect((await change('frank-1', keyword.id, { words: ['多少钱'], texts: ['88 元'] })).status).toBe(200);
   expect(await say('多少钱')).toEqual(['88 元']);
   expect(await say('价格')).toEqual(['都回']);
   expect((await replies('frank-1'))[0].name).toContain('多少钱');
 
   // 已经有一条回复所有消息
-  expect((await change('frank-1', keyword.id, { keyword: '' })).status).toBe(409);
+  expect((await change('frank-1', keyword.id, { words: [] })).status).toBe(409);
   // 改成关键词后要排到前面
-  expect((await change('frank-1', all.id, { keyword: '地址' })).status).toBe(200);
-  expect((await change('frank-1', keyword.id, { keyword: '' })).status).toBe(200);
+  expect((await change('frank-1', all.id, { words: ['地址'] })).status).toBe(200);
+  expect((await change('frank-1', keyword.id, { words: [] })).status).toBe(200);
   expect(await say('地址')).toEqual(['都回']);
   expect(await say('随便')).toEqual(['88 元']);
 
@@ -237,7 +237,7 @@ it('在机器人页面改关键词、内容、停用和删除', async () => {
   expect((await change('frank-1', all.id, null)).status).toBe(403);
   expect((await change('dave-1', all.id, null)).status).toBe(404);
   state.user = { id: 'frank', permissions: SYSTEM_ROLES.VIEWER.permissions };
-  expect((await change('frank-1', all.id, { text: 'x' })).status).toBe(403);
+  expect((await change('frank-1', all.id, { texts: ['x'] })).status).toBe(403);
 
   state.user = { id: 'frank', permissions: member };
   await change('frank-1', all.id, null);

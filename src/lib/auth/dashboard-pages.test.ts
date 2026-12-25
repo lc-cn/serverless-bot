@@ -20,6 +20,8 @@ vi.mock('@/lib/persistence', () => {
   const api = {
     getBot: async (id: string) => BOTS.find((b) => b.id === id) ?? null,
     listBotsForConsole: async (owner: string) => BOTS.filter((b) => b.ownerId === owner),
+    listFlowsForUser: async () => [],
+    listTriggersForUser: async () => [],
     hasPermission: (have: string[], need: string[]) => need.every((p) => have.includes(p)),
     hasAnyPermission: (have: string[], need: string[]) => need.some((p) => have.includes(p)),
   };
@@ -46,7 +48,6 @@ const render = async (file: string, params: Record<string, string> = {}) => {
 };
 const params = (bot_id: string) => ({ platform: 'telegram', bot_id });
 const BOT = 'adapter/[platform]/[bot_id]/page.tsx';
-const EDIT = 'adapter/[platform]/[bot_id]/edit/page.tsx';
 
 beforeEach(() => {
   h.session = { user: { id: 'viewer', permissions: ['bots:read', 'adapters:read'], roleIds: ['viewer'] } };
@@ -62,15 +63,21 @@ describe('控制台页面权限', () => {
   });
 
   it('列表只含自己的机器人，不含凭据', async () => {
-    const html = await render('adapter/[platform]/page.tsx', params('own'));
+    const html = await render('dashboard/page.tsx');
     expect(html).toContain('bot-own');
     expect(html).not.toMatch(/bot-other|bot-legacy|TOKEN_VALUE/);
     expect(await render('qq/settings/page.tsx')).not.toContain(SECRET);
   });
 
-  it.each([BOT, EDIT])('不能打开别人的或无主的机器人：%s', async (file) => {
+  it('不能打开别人的或无主的机器人', async () => {
     for (const id of ['other', 'legacy']) {
-      expect(await render(file, params(id))).not.toMatch(/bot-other|bot-legacy|TOKEN_VALUE/);
+      expect(await render(BOT, params(id))).not.toMatch(/bot-other|bot-legacy|TOKEN_VALUE/);
     }
+  });
+
+  it('旧的编辑地址转到机器人的设置页', async () => {
+    await expect(render('adapter/[platform]/[bot_id]/edit/page.tsx', params('own'))).rejects.toThrow(
+      'REDIRECT /adapter/telegram/own?tab=settings',
+    );
   });
 });

@@ -32,13 +32,14 @@ export function isValidWebhookSecret(secret: string): boolean {
   return SECRET_PATTERN.test(secret);
 }
 
-/** Token 是否有效。只有 Telegram 明确拒绝时才算无效，网络不通时返回 unknown */
-export async function checkTelegramToken(bot: BotConfig): Promise<'valid' | 'invalid' | 'unknown'> {
+/** Token 是否有效，以及机器人在 Telegram 上的名称。只有 Telegram 明确拒绝时才算无效，网络不通时返回 unknown */
+export async function checkTelegramToken(
+  bot: BotConfig,
+): Promise<{ state: 'valid'; name: string } | { state: 'invalid' | 'unknown' }> {
   try {
-    await new TelegramBot(bot).getMe();
-    return 'valid';
+    return { state: 'valid', name: (await new TelegramBot(bot).getMe()).name };
   } catch (e) {
-    return /unauthorized|not found/i.test(errorMessage(e)) ? 'invalid' : 'unknown';
+    return { state: /unauthorized|not found/i.test(errorMessage(e)) ? 'invalid' : 'unknown' };
   }
 }
 

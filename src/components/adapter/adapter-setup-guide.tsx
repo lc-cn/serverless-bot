@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Lightbulb, AlertTriangle } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import type {
   AdapterSetupGuideDefinition,
@@ -28,10 +27,10 @@ const PORTAL_BY_NS: Record<string, string> = {
 
 function GuideStep({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="border-l-2 border-primary/60 pl-4">
+    <li className="pl-1 marker:font-semibold marker:text-muted-foreground">
       <p className="font-medium">{title}</p>
       <div className="mt-1">{children}</div>
-    </div>
+    </li>
   );
 }
 
@@ -69,15 +68,6 @@ function StepBody({ ns, body, t }: { ns: string; body: SetupGuideBody; t: GuideT
   if (body.kind === 'rich') {
     return <p className="text-sm text-muted-foreground">{tRich(body.messageKey)}</p>;
   }
-  if (body.kind === 'beforeCodeAfter') {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {tStr(body.beforeKey)}
-        <code className="mx-0.5 rounded bg-muted px-2 py-1 text-xs">{body.codeSample}</code>
-        {tStr(body.afterKey)}
-      </p>
-    );
-  }
   if (body.kind === 'paragraphAndCodeBlock') {
     return (
       <>
@@ -108,13 +98,13 @@ function SetupGuidePanel({ guide, t }: { guide: AdapterSetupGuideDefinition; t: 
   return (
     <>
       <h3 className="font-semibold">{sectionTitle}</h3>
-      <div className="space-y-3">
+      <ol className="list-decimal space-y-4 pl-5">
         {guide.steps.map((step) => (
           <GuideStep key={`${ns}-${step.titleKey}`} title={t(keyNs(ns, step.titleKey) as 'telegram.step1Title')}>
             <StepBody ns={ns} body={step.body} t={t} />
           </GuideStep>
         ))}
-      </div>
+      </ol>
       {guide.tipKey ? (
         <Alert>
           <Lightbulb className="h-4 w-4" />
@@ -123,10 +113,10 @@ function SetupGuidePanel({ guide, t }: { guide: AdapterSetupGuideDefinition; t: 
         </Alert>
       ) : null}
       {guide.warns?.map((w, i) => (
-        <Alert key={`${ns}-warn-${i}`} className="border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/80">
-          <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+        <Alert key={`${ns}-warn-${i}`} variant="warning">
+          <AlertTriangle className="h-4 w-4 text-warning" />
           <AlertTitle className="sr-only">{t('warnScreenReader')}</AlertTitle>
-          <AlertDescription className="text-amber-900 dark:text-amber-100">
+          <AlertDescription>
             <p className="font-medium">{t(keyNs(ns, w.titleKey) as 'qq.warnTitle')}</p>
             <ul className="mt-1 ml-4 list-disc">
               {w.listKeys.map((lk) => (
@@ -140,18 +130,12 @@ function SetupGuidePanel({ guide, t }: { guide: AdapterSetupGuideDefinition; t: 
   );
 }
 
-/** 单平台适配器详情页：接入步骤与「在本系统中的用法」 */
-export function AdapterSetupGuideCard({ guide }: { guide: AdapterSetupGuideDefinition }) {
+/** 某个平台的接入步骤 */
+export function AdapterSetupGuide({ guide }: { guide: AdapterSetupGuideDefinition }) {
   const t = useTranslations('AdapterSetupGuide');
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('title')}</CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4 pb-8 sm:pb-6">
-        <SetupGuidePanel guide={guide} t={t} />
-      </CardContent>
-    </Card>
+    <div className="space-y-4">
+      <SetupGuidePanel guide={guide} t={t} />
+    </div>
   );
 }

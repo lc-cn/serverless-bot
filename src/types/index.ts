@@ -122,6 +122,8 @@ export interface MessageEvent extends BaseEvent {
   subType: MessageEventSubType;
   content: Message;
   rawContent: string;
+  /** 群的名称；平台没有给出时为空 */
+  groupName?: string;
   groupId?: string;
   /** Discord 服务器编号；groupId 是频道编号 */
   guildId?: string;

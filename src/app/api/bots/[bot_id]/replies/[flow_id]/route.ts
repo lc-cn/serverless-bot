@@ -4,14 +4,17 @@ import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/li
 import { writeAuditLog } from '@/lib/audit';
 import {
   AutoReplyUpdateSchema,
+  createModel,
   deleteAutoReply,
   findAutoReply,
   findCatchAllFlows,
   pickPriority,
+  tryModel,
   updateAutoReply,
 } from '@/lib/bots/auto-reply';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { hasPermission, storage } from '@/lib/persistence';
+import { allowAiRequest } from '@/lib/security/rate-limit';
 
 type Route = { params: Promise<{ bot_id: string; flow_id: string }> };
 
@@ -35,13 +38,30 @@ async function load({ params }: Route, action: 'update' | 'delete') {
 export async function PATCH(request: NextRequest, route: Route) {
   const ctx = await load(route, 'update');
   if (ctx.error) return ctx.error;
-  const { user, bot, parts, shared } = ctx;
+  const { user, bot, flow, parts, shared } = ctx;
 
   const parsed = AutoReplyUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(400, 'quickStart.invalid');
-  const change = parsed.data;
+  const { connection, ...change } = parsed.data;
+  const audit = () =>
+    writeAuditLog({
+      actorUserId: user.id,
+      action: 'flow.update',
+      entityType: 'flow',
+      entityId: flow.id,
+      payload: { source: 'auto-reply', fields: Object.keys(change) },
+      request,
+    });
 
-  if (change.prompt !== undefined || change.modelId !== undefined) {
+  if (!parts) {
+    // 结构复杂的流程在这里只能开关
+    if (change.enabled === undefined || Object.keys(parsed.data).length > 1) return fail(400, 'quickStart.invalid');
+    await storage.updateFlow({ ...flow, enabled: change.enabled });
+    await audit();
+    return NextResponse.json({ success: true });
+  }
+
+  if (change.prompt !== undefined || change.modelId !== undefined || connection) {
     const gate = await apiRequirePermission('agents:manage');
     if (gate.error) return gate.error;
     if (shared) return fail(400, 'autoReply.sharedAgent');
@@ -52,26 +72,36 @@ export async function PATCH(request: NextRequest, route: Route) {
   }
 
   // 改成（或重新启用）回复所有消息时，不能和已有的重复；关键词和范围变了，运行顺序也要重排
-  const wasAll = parts.trigger.match.type === 'always';
-  const keyword = change.keyword ?? (wasAll ? '' : parts.trigger.match.pattern);
-  const scopeChanged = wasAll !== !keyword;
+  const words = change.words ?? parts.words;
+  const all = words.length === 0;
+  const scopeChanged = all !== (parts.words.length === 0);
   let priority: number | null = null;
-  if (scopeChanged || (change.enabled && !parts.flow.enabled)) {
-    const flows = (await storage.listFlowsForUser(user.id, 'message')).filter((f) => f.id !== parts.flow.id);
+  if (scopeChanged || (change.enabled && !flow.enabled)) {
+    const flows = (await storage.listFlowsForUser(user.id, 'message')).filter((f) => f.id !== flow.id);
     const catchAll = await findCatchAllFlows(bot, flows);
-    if (!keyword && catchAll.length > 0) return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
-    if (scopeChanged) priority = pickPriority(keyword, flows, catchAll, parts.flow.createdAt);
+    if (all && catchAll.length > 0) return fail(409, 'quickStart.catchAllExists', { name: catchAll[0].name });
+    if (scopeChanged) priority = pickPriority(words, flows, catchAll, flow.createdAt);
+  }
+
+  if (connection && parts.agent) {
+    if (!(await allowAiRequest(user.id))) return fail(429, 'tooManyRequests');
+    try {
+      await tryModel(connection);
+    } catch (e) {
+      return fail(400, 'quickStart.modelFailed', { reason: e instanceof Error ? e.message : String(e) });
+    }
+    const undo: (() => Promise<unknown>)[] = [];
+    try {
+      change.modelId = await createModel(user.id, connection, undo);
+    } catch (e) {
+      console.error('[auto-reply] model not saved', e);
+      for (const step of undo) await step().catch((err) => console.error('[auto-reply] rollback failed', err));
+      return fail(500, 'quickStart.failed');
+    }
   }
 
   await updateAutoReply(bot, parts, change, priority);
-  await writeAuditLog({
-    actorUserId: user.id,
-    action: 'flow.update',
-    entityType: 'flow',
-    entityId: parts.flow.id,
-    payload: { source: 'auto-reply', fields: Object.keys(change) },
-    request,
-  });
+  await audit();
   return NextResponse.json({ success: true });
 }
 
@@ -79,6 +109,7 @@ export async function DELETE(request: NextRequest, route: Route) {
   const ctx = await load(route, 'delete');
   if (ctx.error) return ctx.error;
   const { user, parts, shared } = ctx;
+  if (!parts) return fail(400, 'quickStart.invalid');
   await deleteAutoReply(parts, shared || !hasPermission(user.permissions || [], ['agents:manage']));
   await writeAuditLog({
     actorUserId: user.id,

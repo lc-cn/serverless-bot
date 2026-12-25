@@ -5,39 +5,54 @@ import { getLlmAdapter } from '@/llm/registry';
 import { storage } from '@/lib/persistence';
 import { generateId } from '@/lib/shared/utils';
 import { apiMessage } from '@/lib/i18n/api-message';
-import type { BotConfig, Flow, Job, LlmAgent, MessageEvent, Trigger } from '@/types';
+import type { BotConfig, BotEvent, Flow, FlowEventType, Job, LlmAgent, MatchRule, MessageEvent, Step, StepType, Trigger } from '@/types';
 
 const required = (max: number) => z.string().trim().min(1).max(max);
 
+const ModelConnectionSchema = z.object({
+  vendorKind: required(100),
+  vendorName: required(100),
+  apiBaseUrl: z.url({ protocol: /^https?$/ }).max(500),
+  apiKey: required(1000),
+  model: required(200),
+});
+export type ModelConnection = z.infer<typeof ModelConnectionSchema>;
+
+/** 说到其中任何一个就算；空数组表示所有消息。合成一条正则后不能超过引擎的长度上限 */
+const WordsSchema = z
+  .array(required(200))
+  .max(20)
+  .transform((words) => [...new Set(words)])
+  .refine((words) => toMatch(words).pattern.length <= 1000);
+/** 多于一句时每次随机发一句 */
+const TextsSchema = z.array(required(4000)).min(1).max(10);
+const WhereSchema = z.enum(['all', 'private', 'group']);
+export type ReplyWhere = z.infer<typeof WhereSchema>;
+
 export const AutoReplySchema = z.object({
-  /** 留空表示回复所有消息 */
-  keyword: z.string().trim().max(200).default(''),
+  words: WordsSchema.default([]),
+  where: WhereSchema.default('all'),
   reply: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('text'), text: required(4000) }),
+    z.object({ kind: z.literal('text'), texts: TextsSchema }),
     z.object({
       kind: z.literal('ai'),
       prompt: z.string().trim().max(8000).default(''),
       /** 已经添加过的模型；不填时用 connection 新建 */
       modelId: z.string().trim().max(200).optional(),
-      connection: z
-        .object({
-          vendorKind: required(100),
-          vendorName: required(100),
-          apiBaseUrl: z.url({ protocol: /^https?$/ }).max(500),
-          apiKey: required(1000),
-          model: required(200),
-        })
-        .optional(),
+      connection: ModelConnectionSchema.optional(),
     }),
   ]),
 });
 
 export const AutoReplyUpdateSchema = z.object({
   enabled: z.boolean().optional(),
-  keyword: z.string().trim().max(200).optional(),
-  text: required(4000).optional(),
+  words: WordsSchema.optional(),
+  where: WhereSchema.optional(),
+  texts: TextsSchema.optional(),
   prompt: z.string().trim().max(8000).optional(),
   modelId: required(200).optional(),
+  /** 换成新添加的模型 */
+  connection: ModelConnectionSchema.optional(),
 });
 
 export type AutoReplyInput = z.infer<typeof AutoReplySchema>;
@@ -46,13 +61,73 @@ type AiReply = Extract<AutoReplyInput['reply'], { kind: 'ai' }>;
 
 /** 机器人页面上的一条自动回复。结构复杂、不能在那里直接改的只有 advanced */
 export type AutoReply = { id: string; name: string; enabled: boolean } & (
-  | { kind: 'text'; keyword: string; text: string }
-  | { kind: 'ai'; keyword: string; prompt: string; modelId: string | null; agentId: string; shared: boolean }
-  | { kind: 'advanced' }
+  | { kind: 'text'; words: string[]; where: ReplyWhere; texts: string[] }
+  | {
+      kind: 'ai';
+      words: string[];
+      where: ReplyWhere;
+      prompt: string;
+      modelId: string | null;
+      agentId: string;
+      shared: boolean;
+    }
+  | {
+      kind: 'advanced';
+      /** 全局流程由管理员维护，不能在这里开关 */
+      own: boolean;
+      eventType: FlowEventType;
+      conditions: Pick<MatchRule, 'type' | 'pattern'>[];
+      /** 交给哪个 Agent；没有时按 steps 执行 */
+      agentName: string | null;
+      steps: StepType[];
+      /** 同一个人的其他机器人也在用 */
+      elsewhere: boolean;
+    }
 );
 
 /** 数字小的先运行。控制台新建流程默认是 100，回复所有消息的要排在它们后面，否则会把它们全部拦下 */
 const PRIORITY = { keyword: 50, all: 1000 };
+
+const escapeRegex = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
+/** 说到任何一个词就算匹配 */
+function toMatch(words: string[]): MatchRule {
+  if (words.length === 0) return { type: 'always', pattern: '' };
+  if (words.length === 1) return { type: 'contains', pattern: words[0], ignoreCase: true };
+  return { type: 'regex', pattern: words.map(escapeRegex).join('|'), ignoreCase: true };
+}
+
+/** toMatch 的反向；不是由它生成的规则返回 null */
+function toWords(match: MatchRule): string[] | null {
+  if (match.type === 'always') return [];
+  if (match.type === 'contains') return [match.pattern];
+  if (match.type !== 'regex' || !match.ignoreCase) return null;
+  // 没有转义的 | 才是分隔
+  const words = (match.pattern.match(/(?:\\.|[^|\\])+/g) ?? []).map((w) => w.replace(/\\(.)/g, '$1'));
+  return words.length > 1 && toMatch(words).pattern === match.pattern ? words : null;
+}
+
+const environments = (where: ReplyWhere): ('private' | 'group')[] => (where === 'all' ? ['private', 'group'] : [where]);
+
+/** 发送固定内容的步骤 */
+function toStep(name: string, texts: string[]): Step {
+  const base = { id: `step_${generateId()}`, name, order: 0 };
+  return texts.length === 1
+    ? { ...base, type: 'send_message', config: { messageType: 'text', content: texts[0] } }
+    : { ...base, type: 'random_reply', config: { messageType: 'text', replies: texts } };
+}
+
+/** toStep 的反向；带有其他设置的步骤返回 null */
+export function toTexts({ type, config }: Step): string[] | null {
+  const only = (key: string) =>
+    Object.keys(config).every((k) => k === key || (k === 'messageType' && config.messageType === 'text'));
+  if (type === 'send_message' && typeof config.content === 'string' && only('content')) return [config.content];
+  const { replies } = config;
+  if (type === 'random_reply' && Array.isArray(replies) && replies.length > 0 && only('replies')) {
+    return replies.every((x) => typeof x === 'string') ? replies : null;
+  }
+  return null;
+}
 
 /** 已经在回复这个机器人所有消息的流程，按运行顺序排列 */
 export async function findCatchAllFlows(bot: BotConfig, flows: Flow[]): Promise<Flow[]> {
@@ -77,13 +152,13 @@ export async function findCatchAllFlows(bot: BotConfig, flows: Flow[]): Promise<
 }
 
 /** 关键词流程不能排在会拦下后续流程的“回复所有消息”后面；优先级相同时新建的先运行 */
-export function pickPriority(keyword: string, flows: Flow[], catchAll: Flow[], createdAt = Infinity): number {
-  if (!keyword) return Math.max(PRIORITY.all, ...flows.map((f) => f.priority + 1));
+export function pickPriority(words: string[], flows: Flow[], catchAll: Flow[], createdAt = Infinity): number {
+  if (words.length === 0) return Math.max(PRIORITY.all, ...flows.map((f) => f.priority + 1));
   return Math.min(PRIORITY.keyword, ...catchAll.filter((f) => f.haltLowerPriorityAfterMatch).map((f) => (f.createdAt < createdAt ? f.priority : f.priority - 1)));
 }
 
 /** 用一句话试一下模型，地址、密钥或模型名不对时抛出模型服务返回的原因 */
-export async function tryModel(connection: NonNullable<AiReply['connection']>): Promise<void> {
+export async function tryModel(connection: ModelConnection): Promise<void> {
   const { content } = await getLlmAdapter(connection.vendorKind).chat({
     apiKey: connection.apiKey,
     baseUrl: connection.apiBaseUrl,
@@ -94,6 +169,24 @@ export async function tryModel(connection: NonNullable<AiReply['connection']>): 
   if (!content.trim()) throw new Error('empty reply');
 }
 
+/** 保存厂商和模型，返回模型 id。每建一项就登记撤销方法 */
+export async function createModel(
+  userId: string,
+  c: ModelConnection,
+  undo: (() => Promise<unknown>)[],
+): Promise<string> {
+  const profile = await storage.saveLlmVendorProfile(userId, {
+    vendorKind: c.vendorKind,
+    name: c.vendorName,
+    apiBaseUrl: c.apiBaseUrl,
+    apiKey: c.apiKey,
+  });
+  undo.push(() => storage.deleteLlmVendorProfile(profile.id, userId));
+  const model = await storage.saveLlmVendorModel(userId, { profileId: profile.id, modelId: c.model });
+  undo.push(() => storage.deleteLlmVendorModel(model.id, userId));
+  return model.id;
+}
+
 /** 建立 AI 角色，返回 Agent id。每建一项就登记撤销方法 */
 export async function createAgent(
   userId: string,
@@ -101,20 +194,7 @@ export async function createAgent(
   name: string,
   undo: (() => Promise<unknown>)[],
 ): Promise<string> {
-  let modelId = reply.modelId;
-  if (!modelId) {
-    const c = reply.connection!;
-    const profile = await storage.saveLlmVendorProfile(userId, {
-      vendorKind: c.vendorKind,
-      name: c.vendorName,
-      apiBaseUrl: c.apiBaseUrl,
-      apiKey: c.apiKey,
-    });
-    undo.push(() => storage.deleteLlmVendorProfile(profile.id, userId));
-    const model = await storage.saveLlmVendorModel(userId, { profileId: profile.id, modelId: c.model });
-    undo.push(() => storage.deleteLlmVendorModel(model.id, userId));
-    modelId = model.id;
-  }
+  const modelId = reply.modelId ?? (await createModel(userId, reply.connection!, undo));
   const agent = await storage.saveLlmAgent(userId, {
     name,
     configuredModelId: modelId,
@@ -133,8 +213,9 @@ export function buildRecords(input: {
   bot: BotConfig;
   userId: string;
   name: string;
-  keyword: string;
-  text: string | null;
+  words: string[];
+  where?: ReplyWhere;
+  texts: string[] | null;
   agentId: string | null;
   priority: number;
 }) {
@@ -144,28 +225,11 @@ export function buildRecords(input: {
     ...base,
     id: `trigger_${generateId()}`,
     eventType: 'message',
-    match: input.keyword
-      ? { type: 'contains', pattern: input.keyword, ignoreCase: true }
-      : { type: 'always', pattern: '' },
-    permission: { allowRoles: ['normal', 'admin', 'owner'], allowEnvironments: ['private', 'group'] },
+    match: toMatch(input.words),
+    permission: { allowRoles: ['normal', 'admin', 'owner'], allowEnvironments: environments(input.where ?? 'all') },
     scope: { adapter: { allowBotIds: [input.bot.id] } },
   };
-  const job =
-    input.text === null
-      ? null
-      : {
-          ...base,
-          id: `job_${generateId()}`,
-          steps: [
-            {
-              id: `step_${generateId()}`,
-              type: 'send_message' as const,
-              name: input.name,
-              order: 0,
-              config: { messageType: 'text', content: input.text },
-            },
-          ],
-        };
+  const job: Job | null = input.texts && { ...base, id: `job_${generateId()}`, steps: [toStep(input.name, input.texts)] };
   const flow: Flow = {
     ...base,
     id: generateId(),
@@ -181,14 +245,20 @@ export function buildRecords(input: {
 }
 
 /** 名称带上机器人和关键词；数据库里名称最长 255 个字符 */
-export async function autoReplyName(bot: BotConfig, keyword: string): Promise<string> {
+export async function autoReplyName(bot: BotConfig, words: string[]): Promise<string> {
+  const keyword = words.join('、');
   const name = await apiMessage(keyword ? 'quickStart.keywordName' : 'quickStart.allName', { bot: bot.name, keyword });
   return Array.from(name).slice(0, 200).join('');
 }
 
-type Parts = { flow: Flow; trigger: Trigger; job: Job | null; agent: LlmAgent | null };
+type Parts = {
+  flow: Flow;
+  trigger: Trigger;
+  words: string[];
+  where: ReplyWhere;
+} & ({ job: Job; texts: string[]; agent: null } | { job: null; texts: null; agent: LlmAgent });
 
-/** 只用于这个机器人、由一个触发器加一段文字或一个 Agent 组成的流程，可以在机器人页面直接改 */
+/** 只用于这个机器人、由一个触发器加固定内容或一个 Agent 组成的流程，可以在机器人页面直接改 */
 function simpleParts(
   bot: BotConfig,
   flow: Flow,
@@ -198,7 +268,8 @@ function simpleParts(
   const others = all.flows.filter((f) => f.id !== flow.id);
   const trigger = all.triggers.find((t) => t.id === flow.triggerIds[0]);
   if (!trigger || trigger.ownerId !== bot.ownerId || others.some((f) => f.triggerIds.includes(trigger.id))) return null;
-  if (!trigger.enabled || (trigger.match.type !== 'always' && trigger.match.type !== 'contains')) return null;
+  const words = toWords(trigger.match);
+  if (!trigger.enabled || !words) return null;
 
   const { adapter, event } = trigger.scope ?? {};
   const onlyThisBot =
@@ -211,52 +282,63 @@ function simpleParts(
   const limited =
     event?.allowSubTypes?.length || event?.denySubTypes?.length ||
     p.allowUsers?.length || p.denyUsers?.length || p.allowGroups?.length || p.denyGroups?.length ||
-    p.allowRoles.length < 3 || p.allowEnvironments.length < 2;
+    p.allowRoles.length < 3 || p.allowEnvironments.length === 0;
   if (!onlyThisBot || limited) return null;
+  const base = { flow, trigger, words, where: p.allowEnvironments.length > 1 ? 'all' : p.allowEnvironments[0] } as const;
 
   if (flow.targetKind === 'agent') {
     const agent = all.agents.find((a) => a.id === flow.llmAgentId);
-    return agent ? { flow, trigger, job: null, agent } : null;
+    return agent ? { ...base, job: null, texts: null, agent } : null;
   }
   if (flow.jobIds.length !== 1) return null;
   const job = all.jobs.find((j) => j.id === flow.jobIds[0]);
   if (!job || !job.enabled || job.ownerId !== bot.ownerId || job.steps.length !== 1) return null;
   if (others.some((f) => f.jobIds.includes(job.id)) || all.scheduledJobIds.has(job.id)) return null;
-  const { type, config } = job.steps[0];
-  const plain =
-    type === 'send_message' &&
-    typeof config.content === 'string' &&
-    Object.keys(config).every((k) => k === 'content' || (k === 'messageType' && config.messageType === 'text'));
-  return plain ? { flow, trigger, job, agent: null } : null;
+  const texts = toTexts(job.steps[0]);
+  return texts ? { ...base, job, texts, agent: null } : null;
 }
 
-/** 会作用于这个机器人的消息流程，按运行顺序排列 */
+const EVENT_TYPES: FlowEventType[] = ['message', 'request', 'notice'];
+
+/** 会作用于这个机器人的流程，消息在前，同类按运行顺序排列 */
 async function loadReplies(bot: BotConfig) {
   const owner = bot.ownerId!;
-  const [flows, triggers, jobs, agents, tasks, toolAgentIds] = await Promise.all([
+  const [flows, triggers, jobs, agents, tasks, toolAgentIds, bots] = await Promise.all([
     storage.listFlowsForUser(owner),
     storage.listTriggersForUser(owner),
     storage.listJobsForUser(owner),
     storage.getLlmAgentsByOwner(owner),
     storage.listScheduledTasksForUser(owner),
     storage.getAgentIdsUsedByTools(owner),
+    storage.getBots(owner),
   ]);
   const all = { flows, triggers, jobs, agents, scheduledJobIds: new Set(tasks.map((t) => t.jobId)) };
   const byId = new Map(triggers.map((t) => [t.id, t]));
-  const events = (['private', 'group'] as const).map(
-    (subType) => ({ type: 'message', subType, platform: bot.platform, botId: bot.id }) as MessageEvent,
-  );
+  const triggersOf = (flow: Flow) => flow.triggerIds.flatMap((id) => byId.get(id) ?? []);
+  const reaches = (flow: Flow, { id, platform }: BotConfig) =>
+    triggersOf(flow).some(({ scope }) =>
+      TriggerScopeChecker.passes({ platform, botId: id } as BotEvent, bot as unknown as Bot, { adapter: scope?.adapter }),
+    );
   const items = flows
-    .filter(
-      (f) =>
-        f.eventType === 'message' &&
-        f.triggerIds.some((id) => {
-          const trigger = byId.get(id);
-          return trigger && events.some((e) => TriggerScopeChecker.passes(e, bot as unknown as Bot, trigger.scope));
-        }),
+    .filter((f) => reaches(f, bot))
+    .sort(
+      (a, b) =>
+        EVENT_TYPES.indexOf(a.eventType) - EVENT_TYPES.indexOf(b.eventType) ||
+        a.priority - b.priority ||
+        b.createdAt - a.createdAt,
     )
-    .sort((a, b) => a.priority - b.priority || b.createdAt - a.createdAt)
-    .map((flow) => ({ flow, parts: simpleParts(bot, flow, all) }));
+    .map((flow) => ({
+      flow,
+      parts: flow.eventType === 'message' ? simpleParts(bot, flow, all) : null,
+      describe: () => ({
+        own: flow.ownerId === owner,
+        eventType: flow.eventType,
+        conditions: triggersOf(flow).map(({ match }) => ({ type: match.type, pattern: match.pattern })),
+        agentName: flow.targetKind === 'agent' ? (agents.find((a) => a.id === flow.llmAgentId)?.name ?? '') : null,
+        steps: flow.jobIds.flatMap((id) => jobs.find((j) => j.id === id)?.steps.map((step) => step.type) ?? []),
+        elsewhere: bots.some((other) => other.id !== bot.id && reaches(flow, other)),
+      }),
+    }));
   const agentUses = (id: string) =>
     flows.filter((f) => f.llmAgentId === id).length +
     jobs.filter((j) => j.steps.some((s) => s.type === 'llm_agent' && s.config.agentId === id)).length +
@@ -266,16 +348,16 @@ async function loadReplies(bot: BotConfig) {
 
 export async function listAutoReplies(bot: BotConfig): Promise<AutoReply[]> {
   const { items, agentUses } = await loadReplies(bot);
-  return items.map(({ flow, parts }) => {
+  return items.map(({ flow, parts, describe }) => {
     const base = { id: flow.id, name: flow.name, enabled: flow.enabled };
-    if (!parts) return { ...base, kind: 'advanced' };
-    const keyword = parts.trigger.match.type === 'always' ? '' : parts.trigger.match.pattern;
-    if (parts.job) return { ...base, kind: 'text', keyword, text: parts.job.steps[0].config.content as string };
-    const agent = parts.agent!;
+    if (!parts) return { ...base, kind: 'advanced', ...describe() };
+    const { words, where, agent } = parts;
+    if (!agent) return { ...base, kind: 'text', words, where, texts: parts.texts };
     return {
       ...base,
       kind: 'ai',
-      keyword,
+      words,
+      where,
       prompt: agent.presetSystemPrompt ?? '',
       modelId: agent.configuredModelId ?? null,
       agentId: agent.id,
@@ -284,30 +366,33 @@ export async function listAutoReplies(bot: BotConfig): Promise<AutoReply[]> {
   });
 }
 
-export async function findAutoReply(bot: BotConfig, flowId: string): Promise<{ parts: Parts; shared: boolean } | null> {
+/** parts 为 null 表示结构复杂，只能开关 */
+export async function findAutoReply(
+  bot: BotConfig,
+  flowId: string,
+): Promise<{ flow: Flow; parts: Parts | null; shared: boolean } | null> {
   const { items, agentUses } = await loadReplies(bot);
-  const parts = items.find((i) => i.flow.id === flowId)?.parts;
-  if (!parts) return null;
-  return { parts, shared: parts.agent ? agentUses(parts.agent.id) > 1 : false };
+  const item = items.find((i) => i.flow.id === flowId);
+  if (!item || item.flow.ownerId !== bot.ownerId) return null;
+  const { flow, parts } = item;
+  return { flow, parts, shared: parts?.agent ? agentUses(parts.agent.id) > 1 : false };
 }
 
 /** 保存修改。先改内容，最后改流程，中途失败时重新保存一次即可 */
 export async function updateAutoReply(
   bot: BotConfig,
-  { flow, trigger, job, agent }: Parts,
+  { flow, trigger, job, agent, words: oldWords, where: oldWhere }: Parts,
   change: AutoReplyUpdate,
   priority: number | null,
 ): Promise<void> {
-  const oldKeyword = trigger.match.type === 'always' ? '' : trigger.match.pattern;
-  const keyword = change.keyword ?? oldKeyword;
+  const words = change.words ?? oldWords;
+  const where = change.where ?? oldWhere;
+  const wordsChanged = words.join('\n') !== oldWords.join('\n');
   // 用户自己起的名称不动
-  const autoNamed = flow.name === (await autoReplyName(bot, oldKeyword));
-  const name = autoNamed ? await autoReplyName(bot, keyword) : flow.name;
+  const autoNamed = flow.name === (await autoReplyName(bot, oldWords));
+  const name = autoNamed ? await autoReplyName(bot, words) : flow.name;
 
-  if (job && change.text !== undefined) {
-    const [step] = job.steps;
-    await storage.updateJob({ ...job, name, steps: [{ ...step, config: { ...step.config, content: change.text } }] });
-  }
+  if (job && change.texts) await storage.updateJob({ ...job, name, steps: [toStep(name, change.texts)] });
   // Agent 的名称和流程一致，说明是一起建的，继续保持一致
   const agentName = agent?.name === flow.name ? name : agent?.name;
   if (agent && (change.prompt !== undefined || change.modelId !== undefined || agentName !== agent.name)) {
@@ -319,11 +404,12 @@ export async function updateAutoReply(
       extraJson: agent.extraJson,
     });
   }
-  if (keyword !== oldKeyword) {
+  if (wordsChanged || where !== oldWhere) {
     await storage.updateTrigger({
       ...trigger,
       name,
-      match: keyword ? { type: 'contains', pattern: keyword, ignoreCase: true } : { type: 'always', pattern: '' },
+      match: wordsChanged ? toMatch(words) : trigger.match,
+      permission: { ...trigger.permission, allowEnvironments: environments(where) },
     });
   }
   await storage.updateFlow({

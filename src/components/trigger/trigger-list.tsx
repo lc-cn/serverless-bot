@@ -514,7 +514,7 @@ export function TriggerListClient({
       <div className="mb-6">
         <Link href="/trigger">
           <Button variant="ghost" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" />
+            <ArrowLeft className="w-4 h-4" />
             {ui('back')}
           </Button>
         </Link>
@@ -529,7 +529,7 @@ export function TriggerListClient({
               setShowCreateOverlay(true);
             }}
           >
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {ui('overlayNewTrigger')}
           </Button>
         </div>
@@ -547,7 +547,7 @@ export function TriggerListClient({
                 setShowCreateOverlay(true);
               }}
             >
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="w-4 h-4" />
               {ui('createFirstTrigger')}
             </Button>
           </CardContent>
@@ -573,7 +573,7 @@ export function TriggerListClient({
                       onChange={() => handleToggleEnabled(trigger)}
                     />
                     <Button variant="outline" size="sm" onClick={() => openEditOverlay(trigger)}>
-                      <Edit className="w-4 h-4 mr-2" />
+                      <Edit className="w-4 h-4" />
                       {ui('edit')}
                     </Button>
                     <Button
@@ -584,7 +584,7 @@ export function TriggerListClient({
                         setShowDeleteOverlay(true);
                       }}
                     >
-                      <Trash2 className="w-4 h-4 mr-2" />
+                      <Trash2 className="w-4 h-4" />
                       {ui('delete')}
                     </Button>
                   </div>
@@ -659,7 +659,7 @@ export function TriggerListClient({
             <div className="flex items-center gap-2 pt-6">
               <Switch
                 checked={formData.enabled ?? true}
-                onChange={(checked) => setFormData({ ...formData, enabled: checked })}
+                onCheckedChange={(checked) => setFormData({ ...formData, enabled: checked })}
               />
               <span className="text-sm text-muted-foreground">{te('enabledLabel')}</span>
             </div>

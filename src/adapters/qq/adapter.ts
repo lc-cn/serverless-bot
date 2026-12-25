@@ -65,14 +65,7 @@ export class QQAdapter extends Adapter {
         { titleKey: 'step1Title', body: { kind: 'rich', messageKey: 'step1Body' } },
         { titleKey: 'step2Title', body: { kind: 'plain', messageKey: 'step2Body' } },
         { titleKey: 'step3Title', body: { kind: 'rich', messageKey: 'step3Body' } },
-        {
-          titleKey: 'step4Title',
-          body: {
-            kind: 'paragraphAndCodeBlock',
-            paragraphKey: 'step4Body',
-            codeBlockMessageKey: 'step4ExampleUrl',
-          },
-        },
+        { titleKey: 'step4Title', body: { kind: 'plain', messageKey: 'step4Body' } },
         {
           titleKey: 'step5Title',
           body: {

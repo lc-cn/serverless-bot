@@ -1,38 +1,12 @@
-import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
+'use client';
 
-import { cn } from "@/lib/shared/utils"
+import type { ComponentProps } from 'react';
+import { Badge as UiBadge } from '@zhin.js/ui';
 
-const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
-  {
-    variants: {
-      variant: {
-        default:
-          "border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80",
-        secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        destructive:
-          "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
-        outline: "text-foreground",
-        success:
-          "border-transparent bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
+type UiProps = ComponentProps<typeof UiBadge>;
+export type BadgeProps = Omit<UiProps, 'variant'> & { variant?: UiProps['variant'] };
 
-export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof badgeVariants> {}
-
-function Badge({ className, variant, ...props }: BadgeProps) {
-  return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
-  )
+/** @zhin.js/ui 的徽标；不写 variant 时是主色实心，用于需要注意的标记 */
+export function Badge({ variant = 'solid', ...props }: BadgeProps) {
+  return <UiBadge variant={variant} {...props} />;
 }
-
-export { Badge, badgeVariants }

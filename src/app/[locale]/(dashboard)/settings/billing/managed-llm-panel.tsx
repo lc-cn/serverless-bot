@@ -398,7 +398,7 @@ export function ManagedLlmPanel() {
                 ])
               }
             >
-              <Plus className="mr-1 size-4" />
+              <Plus className="size-4" />
               {t('addModel')}
             </Button>
           </div>
@@ -496,11 +496,11 @@ export function ManagedLlmPanel() {
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy !== null}>
-          {busy === 'save' ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+          {busy === 'save' ? <Loader2 className="size-4 animate-spin" /> : null}
           {t('save')}
         </Button>
         <Button type="button" variant="outline" onClick={() => void test()} disabled={busy !== null}>
-          {busy === 'test' ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+          {busy === 'test' ? <Loader2 className="size-4 animate-spin" /> : null}
           {t('test')}
         </Button>
         {msg && (

@@ -259,7 +259,7 @@ export default function JobEditPage() {
       <div className="mb-6">
         <Link href="/job">
           <Button variant="ghost" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" />
+            <ArrowLeft className="w-4 h-4" />
             {ui('back')}
           </Button>
         </Link>
@@ -269,7 +269,7 @@ export default function JobEditPage() {
             <p className="text-muted-foreground mt-1">{tj('editSubtitle')}</p>
           </div>
           <Button onClick={handleSave} disabled={saving}>
-            <Save className="w-4 h-4 mr-2" />
+            <Save className="w-4 h-4" />
             {saving ? ui('saving') : ui('saveChanges')}
           </Button>
         </div>
@@ -314,7 +314,7 @@ export default function JobEditPage() {
               </div>
               <Switch
                 checked={formData.enabled}
-                onChange={(checked) => setFormData({ ...formData, enabled: checked })}
+                onCheckedChange={(checked) => setFormData({ ...formData, enabled: checked })}
               />
             </div>
           </CardContent>
@@ -326,7 +326,7 @@ export default function JobEditPage() {
             <div className="flex items-center justify-between">
               <CardTitle>{tj('stepsTitle', { count: job.steps.length })}</CardTitle>
               <Button onClick={openAddStepOverlay}>
-                <Plus className="w-4 h-4 mr-2" />
+                <Plus className="w-4 h-4" />
                 {tj('addStep')}
               </Button>
             </div>
@@ -336,7 +336,7 @@ export default function JobEditPage() {
               <div className="text-center py-12">
                 <p className="text-muted-foreground mb-4">{tj('noSteps')}</p>
                 <Button variant="outline" onClick={openAddStepOverlay}>
-                  <Plus className="w-4 h-4 mr-2" />
+                  <Plus className="w-4 h-4" />
                   {tj('addFirstStep')}
                 </Button>
               </div>

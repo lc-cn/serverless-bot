@@ -13,8 +13,8 @@ type EventType = 'message' | 'request' | 'notice';
 
 const eventIcons = {
   message: { icon: MessageSquare, color: 'text-primary' },
-  request: { icon: UserPlus, color: 'text-green-500' },
-  notice: { icon: Bell, color: 'text-orange-500' },
+  request: { icon: UserPlus, color: 'text-success' },
+  notice: { icon: Bell, color: 'text-primary' },
 };
 
 export default function FlowPage() {
@@ -67,7 +67,7 @@ export default function FlowPage() {
       </div>
 
       <div className="flex gap-2 mb-6">
-        <Button variant={filter === 'all' ? 'default' : 'outline'} size="sm" onClick={() => setFilter('all')}>
+        <Button variant={filter === 'all' ? 'secondary' : 'outline'} aria-pressed={filter === 'all'} size="sm" onClick={() => setFilter('all')}>
           {t('all')} ({flows.length})
         </Button>
         {(Object.keys(eventTypeConfig) as EventType[]).map((type) => {
@@ -77,7 +77,8 @@ export default function FlowPage() {
           return (
             <Button
               key={type}
-              variant={filter === type ? 'default' : 'outline'}
+              variant={filter === type ? 'secondary' : 'outline'}
+              aria-pressed={filter === type}
               size="sm"
               onClick={() => setFilter(type)}
             >

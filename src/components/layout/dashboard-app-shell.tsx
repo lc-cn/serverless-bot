@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useLocale, useTranslations } from 'next-intl';
 import { signOut } from 'next-auth/react';
 import { Link } from '@/i18n/navigation';
@@ -17,8 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { HeartHandshake, LogOut, Menu, PanelLeft, PanelLeftClose, User } from 'lucide-react';
+import { HeartHandshake, LogOut, Menu, PanelLeftClose, PanelLeftOpen, User } from 'lucide-react';
 
 export type DashboardShellUser = {
   name: string;
@@ -51,25 +51,17 @@ function UserMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
+        <button
           type="button"
-          variant="ghost"
-          className="relative size-9 shrink-0 rounded-full p-0"
+          className="size-8 shrink-0 overflow-hidden rounded-full bg-primary-soft text-xs font-semibold text-brand outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label={t('userMenu')}
         >
           {user.image ? (
-            <img
-              src={user.image}
-              alt=""
-              className="size-9 rounded-full object-cover"
-              referrerPolicy="no-referrer"
-            />
+            <img src={user.image} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
           ) : (
-            <span className="flex size-9 items-center justify-center rounded-full bg-muted text-xs font-medium">
-              {initial}
-            </span>
+            initial
           )}
-        </Button>
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="font-normal">
@@ -103,7 +95,8 @@ function UserMenu({
         ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+          variant="danger"
+          className="cursor-pointer"
           onClick={() => void signOut({ callbackUrl: `/${locale}/sign-in` })}
         >
           <LogOut className="size-4" />
@@ -131,9 +124,7 @@ export function DashboardAppShell({
 
   useEffect(() => {
     try {
-      if (typeof window !== 'undefined' && localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1') {
-        setCollapsed(true);
-      }
+      if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1') setCollapsed(true);
     } catch {
       /* ignore */
     }
@@ -141,82 +132,69 @@ export function DashboardAppShell({
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((c) => {
-      const next = !c;
       try {
-        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, c ? '0' : '1');
       } catch {
         /* ignore */
       }
-      return next;
+      return !c;
     });
   }, []);
 
+  const CollapseIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
-    <div className="relative flex h-dvh max-h-dvh min-h-0 overflow-hidden bg-transparent">
-      <aside
-        className={cn(
-          'dashboard-glass-panel hidden h-full min-h-0 shrink-0 flex-col border-r transition-[width] duration-200 ease-out md:flex',
-          collapsed ? 'w-[4.5rem]' : 'w-64',
-        )}
-        aria-label={t('sidebarLabel')}
-      >
+    <div className="console-app-shell flex h-dvh min-h-0 overflow-hidden">
+      <aside className={cn('console-sidebar max-md:hidden', collapsed && 'is-collapsed')} aria-label={t('sidebarLabel')}>
         <SidebarNav collapsed={collapsed} sponsorPrimaryUrl={sponsorPrimaryUrl} />
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="dashboard-glass-header flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b px-3 py-2.5 sm:min-h-[3.25rem] sm:gap-x-3 sm:px-5 sm:py-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="shrink-0 md:hidden"
-            aria-label={t('openMenu')}
-            onClick={() => setMobileOpen(true)}
-          >
-            <Menu className="size-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden shrink-0 md:inline-flex"
-            aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
-            aria-expanded={!collapsed}
-            onClick={toggleCollapsed}
-          >
-            {collapsed ? <PanelLeft className="size-5" /> : <PanelLeftClose className="size-5" />}
-          </Button>
+        <div className="console-topbar-chrome">
+          <header className="console-topbar">
+            <div className="console-topbar-location flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                aria-label={t('openMenu')}
+                onClick={() => setMobileOpen(true)}
+              >
+                <Menu className="size-5" />
+              </Button>
+              <button
+                type="button"
+                className="console-sidebar-collapse max-md:hidden"
+                aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+                aria-expanded={!collapsed}
+                onClick={toggleCollapsed}
+              >
+                <CollapseIcon aria-hidden />
+              </button>
+              <Breadcrumb />
+            </div>
+            <div className="console-topbar-actions">
+              <ThemeSwitcher />
+              <LanguageSwitcher />
+              <UserMenu user={user} sponsorPrimaryUrl={sponsorPrimaryUrl} />
+            </div>
+          </header>
+        </div>
 
-          <div className="min-w-0 flex-1 py-0.5">
-            <Breadcrumb className="mb-0" />
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
-            <ThemeSwitcher />
-            <LanguageSwitcher />
-            <UserMenu user={user} sponsorPrimaryUrl={sponsorPrimaryUrl} />
-          </div>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-transparent px-4 pb-6 pt-4 sm:px-6 sm:pb-6 sm:pt-5">
-          {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-10 pt-5 sm:px-6 sm:pt-6">
+          <div className="mx-auto w-full max-w-6xl">{children}</div>
         </div>
       </main>
 
-      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent
-          side="left"
-          className="flex h-full w-[min(20rem,calc(100vw-1.5rem))] max-w-[20rem] flex-col gap-0 border-r border-border p-0 sm:max-w-sm"
-        >
-          <SheetTitle className="sr-only">{t('navigationMenu')}</SheetTitle>
-          <SidebarNav
-            collapsed={false}
-            onLinkClick={() => setMobileOpen(false)}
-            className="border-0 shadow-none"
-            sponsorPrimaryUrl={sponsorPrimaryUrl}
-          />
-        </SheetContent>
-      </Sheet>
+      <DialogPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="console-dialog-overlay" />
+          <DialogPrimitive.Content className="console-sidebar is-mobile outline-none" aria-describedby={undefined}>
+            <DialogPrimitive.Title className="sr-only">{t('navigationMenu')}</DialogPrimitive.Title>
+            <SidebarNav collapsed={false} onLinkClick={() => setMobileOpen(false)} sponsorPrimaryUrl={sponsorPrimaryUrl} />
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </div>
   );
 }

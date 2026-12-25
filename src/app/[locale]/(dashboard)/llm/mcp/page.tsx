@@ -55,7 +55,7 @@ export default function LlmMcpPage() {
         </div>
         <Link href="/llm/mcp/new">
           <Button>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {tm('newMcp')}
           </Button>
         </Link>

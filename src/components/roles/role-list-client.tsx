@@ -124,7 +124,7 @@ export function RoleListClient({
       {canManage ? (
         <div className="flex justify-end mb-6">
           <Button onClick={() => setShowCreateOverlay(true)}>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {t('addRole')}
           </Button>
         </div>

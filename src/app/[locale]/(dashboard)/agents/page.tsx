@@ -55,7 +55,7 @@ export default function AgentsPage() {
         </div>
         <Link href="/agents/new">
           <Button>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" />
             {ta('newAgent')}
           </Button>
         </Link>
