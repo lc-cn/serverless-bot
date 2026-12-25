@@ -7,6 +7,7 @@ import { SatoriAdapter } from './satori';
 import { MilkyAdapter } from './milky';
 import { WechatMpAdapter } from './wechat-mp';
 import { LineAdapter } from './line';
+import { WebAdapter } from './web';
 
 /**
  * 默认只注册走平台官方接口的适配器。
@@ -18,6 +19,7 @@ export function registerAdapters(): void {
   adapterRegistry.register(new QQAdapter());
   adapterRegistry.register(new WechatMpAdapter());
   adapterRegistry.register(new LineAdapter());
+  adapterRegistry.register(new WebAdapter());
 
   if (process.env.ENABLE_BRIDGE_ADAPTERS === 'true') {
     adapterRegistry.register(new OneBot11Adapter());
@@ -38,3 +40,4 @@ export { SatoriAdapter } from './satori';
 export { MilkyAdapter } from './milky';
 export { WechatMpAdapter } from './wechat-mp';
 export { LineAdapter } from './line';
+export { WebAdapter } from './web';

@@ -22,7 +22,7 @@ export type PeerLook = {
   avatar: string | null;
 };
 
-const NAMED = ['telegram', 'discord', 'qq', 'wechat_mp', 'line'];
+const NAMED = ['telegram', 'discord', 'qq', 'wechat_mp', 'line', 'web'];
 const MAX_IDS = 200;
 export const keyOfPeer = (peer: Peer) => `${peer.type}:${peer.id}`;
 

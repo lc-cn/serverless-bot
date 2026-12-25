@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { askingKey } from '@/lib/customers/asking-key';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { ReplyExtrasSchema } from './reply-extras';
+import { WebChatSchema } from '@/lib/webchat/look';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
 /** 聊天记录可以选的保留天数；0 表示一直保留 */
@@ -32,6 +33,8 @@ export const BotSettingsSchema = z.object({
   personalAccounts: z
     .array(z.object({ id: z.string(), name: z.string(), link: z.string(), canReply: z.boolean(), connected: z.boolean(), allowed: z.boolean() }))
     .default([]),
+  /** 网页聊天窗口的外观和窗口里写的信息 */
+  webChat: WebChatSchema.prefault({}),
 });
 
 export type BotSettings = z.infer<typeof BotSettingsSchema>;

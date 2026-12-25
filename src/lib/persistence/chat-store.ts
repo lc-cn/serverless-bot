@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { db, getKvRedis, isRelationalDatabaseConfigured } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { getPlatformSettings } from '@/lib/platform-settings';
+import type { Message } from '@/types';
 
 export type PeerType = 'group' | 'contact';
 
@@ -18,6 +19,8 @@ export interface ChatMessage {
   broadcast?: boolean;
   /** 主人的回复没能马上发出：等对方下次说话时带上、已经带上、一直没有机会带上 */
   delivery?: 'waiting' | 'sent' | 'lost';
+  /** 带图片和按钮的原样内容。只有网页聊天存，访客的窗口照着显示 */
+  content?: Message;
 }
 
 export interface ContactRecord {
@@ -163,6 +166,9 @@ export function storedMessageId(id: string): string {
   return id.length > 100 ? createHash('sha256').update(id).digest('hex') : id;
 }
 
+/** 去掉会话前缀（16 位摘要和冒号） */
+export const plainMessageId = (rowId: string) => rowId.slice(17);
+
 /** 这条消息在 messages 表里的编号 */
 export const messageRowId = (platform: string, botId: string, peerType: PeerType, peerId: string, id: string) =>
   rowIdPrefix(platform, botId, peerType, peerId) + storedMessageId(id);
@@ -179,6 +185,13 @@ function deliveryOf(raw: unknown, sentAt: number): ChatMessage['delivery'] {
   return sentAt < Date.now() - KEEP_REPLY_MS ? 'lost' : 'waiting';
 }
 
+const rawOf = ({ from, content }: ChatMessage) => (from ? JSON.stringify({ from }) : content ? JSON.stringify({ content }) : null);
+
+export function contentOf(raw: unknown): Message | undefined {
+  if (typeof raw !== 'string' || !raw.startsWith('{"content":')) return undefined;
+  return (JSON.parse(raw) as { content: Message }).content;
+}
+
 /** raw_data 里记的群成员名字；以前存的其他内容不管 */
 function senderOf(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || !raw.startsWith('{"from":')) return undefined;
@@ -190,6 +203,11 @@ export const BROADCAST_ROLE = 'broadcast';
 
 /** 关系库（libSQL / node:sqlite / MySQL）上的聊天持久化，经统一 DbClient */
 class SqlChatStore implements ChatStore {
+  /** 消息已经存好了，旧的没删掉不算失败，下次再删 */
+  private async trim(sql: string, params: (string | number)[]): Promise<void> {
+    await db.execute(sql, params).catch((e) => console.warn('[Chat] trim failed', e));
+  }
+
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
     const pt = peerType ?? 'contact';
     const pid = peerId ?? '';
@@ -199,9 +217,9 @@ class SqlChatStore implements ChatStore {
       await db.execute(
         `INSERT IGNORE INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
+        [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      await db.execute(
+      await this.trim(
         `DELETE FROM messages WHERE id IN (
            SELECT id FROM (
              SELECT id FROM messages
@@ -217,9 +235,9 @@ class SqlChatStore implements ChatStore {
         `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO NOTHING`,
-        [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
+        [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      await db.execute(
+      await this.trim(
         `DELETE FROM messages
          WHERE rowid IN (
            SELECT rowid FROM messages
@@ -252,6 +270,7 @@ class SqlChatStore implements ChatStore {
       peerId: r.peerId || undefined,
       peerType: r.peerType || undefined,
       from: senderOf(r.raw),
+      content: contentOf(r.raw),
       delivery: deliveryOf(r.raw, new Date(r.timestamp).getTime()),
     })) as ChatMessage[];
   }
@@ -495,6 +514,9 @@ class HybridChatStore implements ChatStore {
 
 /** 只从数据库读，读不到就报错。导出时不能悄悄用缓存里不完整的内容 */
 export const listSavedMessages: ChatStore['listMessages'] = (params) => new SqlChatStore().listMessages(params);
+
+/** 只写数据库，写不进去就报错。网页聊天的回复写进去才算发出 */
+export const saveMessage: ChatStore['appendMessage'] = (params) => new SqlChatStore().appendMessage(params);
 
 let _store: ChatStore | null = null;
 export function getChatStore(): ChatStore {
