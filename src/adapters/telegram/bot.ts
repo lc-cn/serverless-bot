@@ -1,6 +1,7 @@
 import { Bot } from '@/core/bot';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { platformFetch } from '@/lib/http/platform-fetch';
+import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
 import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { entitiesOf, formatText, type TelegramEntity } from './format';
 import { personalAccounts, splitPeer, type BusinessConnection } from './personal-accounts';
@@ -40,6 +41,16 @@ const TYPING_MAX_MS = 2 * 60_000;
 const MAX_CAPTION = 1024;
 /** 申请进群、被拉进群、被停用、接到个人账号这些，Telegram 默认不全发，要写明 */
 const ALLOWED_UPDATES = ['message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member', 'business_message', 'business_connection'];
+type TelegramCommand = { command: string; description: string };
+const MENU_COMMAND = /^menu\d+$/;
+/** 不到 30 秒或超过 366 天，Telegram 都当成永久 */
+const MIN_BAN_SEC = 60;
+const MAX_BAN_SEC = 365 * 24 * 60 * 60;
+const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + Math.floor(seconds);
+/** 解除禁言：全部放开，实际还是受群本身的设置限制 */
+const ALL_PERMISSIONS = Object.fromEntries(
+  ['send_messages', 'send_audios', 'send_documents', 'send_photos', 'send_videos', 'send_video_notes', 'send_voice_notes', 'send_polls', 'send_other_messages', 'add_web_page_previews', 'react_to_messages', 'change_info', 'invite_users', 'pin_messages', 'manage_topics'].map((x) => [`can_${x}`, true]),
+);
 const usernames = new Map<string, string>();
 
 /** 客人是在主人的个人账号里说话的，回复也要从那里发 */
@@ -509,6 +520,72 @@ export class TelegramBot extends Bot {
     const link = businessOf(event);
     if (link) return this.succeeds('deleteBusinessMessages', { business_connection_id: link, message_ids: [Number(messageId)] });
     return this.succeeds('deleteMessage', { chat_id: event.groupId ?? event.sender.userId, message_id: Number(messageId) });
+  }
+
+  /** 禁言一段时间，0 秒是解除。机器人要是超级群的管理员并有“封禁用户”的权限，管不了群主和别的管理员 */
+  async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    // 变量没取到值时是空的，不能当成 0 去解除
+    const time = String(seconds).trim() ? Number(seconds) : Number.NaN;
+    if (!Number.isFinite(time) || time < 0) return false;
+    return this.succeeds('restrictChatMember', {
+      chat_id: groupId,
+      user_id: Number(userId),
+      permissions: time ? { can_send_messages: false } : ALL_PERMISSIONS,
+      until_date: time ? inSeconds(Math.min(Math.max(time, MIN_BAN_SEC), MAX_BAN_SEC)) : undefined,
+    });
+  }
+
+  /** 移出群。Telegram 只有封禁，封一分钟自动解除，以后还能再进来 */
+  async removeMember(groupId: string, userId: string): Promise<boolean> {
+    return this.succeeds('banChatMember', { chat_id: groupId, user_id: Number(userId), until_date: inSeconds(MIN_BAN_SEC) });
+  }
+
+  // ==================== 聊天菜单 ====================
+
+  /** 菜单就是命令列表。命令只能用英文，所以叫 /menu1，后面显示这一项的名字。别处加的命令不列出来，发布时原样留着 */
+  async readMenu(): Promise<ChatMenu> {
+    try {
+      const items = (await this.commands()).filter((x) => MENU_COMMAND.test(x.command)).map((x): MenuItem => ({ name: x.description, do: 'say', text: '' }));
+      return { items, canEdit: true };
+    } catch (e) {
+      return { items: [], canEdit: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  async saveMenu(items: MenuItem[]): Promise<void> {
+    const live = await this.commands();
+    // 名字没变的沿用原来的编号：对方手里的旧菜单点了还是同一项
+    const known = new Map(live.filter((x) => MENU_COMMAND.test(x.command)).map((x) => [x.description, x.command]));
+    const used = new Set(known.values());
+    const nextCommand = () => {
+      let n = 1;
+      while (used.has(`menu${n}`)) n++;
+      used.add(`menu${n}`);
+      return `menu${n}`;
+    };
+    const ours = items.map(({ name }) => {
+      const description = name.trim();
+      const command = known.get(description) ?? nextCommand();
+      known.delete(description);
+      return { command, description };
+    });
+    await this.callApi('setMyCommands', { commands: [...ours, ...live.filter((x) => !MENU_COMMAND.test(x.command))] });
+  }
+
+  private commands(): Promise<TelegramCommand[]> {
+    return this.callApi<TelegramCommand[]>('getMyCommands');
+  }
+
+  /** 点了菜单收到的是 /menu1，换成这一项的名字，后面就和对方自己说的一样 */
+  async completeEvent(event: BotEvent): Promise<void> {
+    if (event.type !== 'message' || event.inPersonalAccount) return;
+    const [, command, of] = /^\/(menu\d+)(?:@(\w+))?$/.exec(event.rawContent) ?? [];
+    // 群里可能是点了别的机器人的菜单
+    if (!command || (of && of.toLowerCase() !== (await this.getUsername()))) return;
+    const name = (await this.commands()).find((x) => x.command === command)?.description;
+    if (!name) return;
+    event.rawContent = name;
+    event.content = event.content.map((seg) => (seg.type === 'text' ? { type: 'text', data: { text: name } } : seg));
   }
 
   /** 图片、语音、文件都原样带上，看得到是谁发的 */

@@ -224,7 +224,7 @@ function MenuCard({ bot, rules }: { bot: { id: string; platform: string }; rules
     </Button>
   );
   return (
-    <SettingsGroup icon={PanelBottom} title={t('title')} hint={t('hint')}>
+    <SettingsGroup icon={PanelBottom} title={t('title')} hint={t(rules.saysName ? 'hintSay' : 'hint')}>
       {error ? (
         <>
           <ErrorAlert error={error} />

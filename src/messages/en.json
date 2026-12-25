@@ -2984,6 +2984,7 @@
   "ChatMenu": {
     "title": "Chat menu",
     "hint": "Shown at the bottom of the chat. One tap asks a question or opens a page.",
+    "hintSay": "Next to the message box. Tapping an item is the same as saying its name, and the bot answers as usual.",
     "loading": "Reading the current menu",
     "loadFailed": "Couldn’t read the menu. Refresh to try again",
     "empty": "No menu yet",
