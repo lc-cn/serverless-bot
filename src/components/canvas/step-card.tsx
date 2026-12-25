@@ -10,6 +10,7 @@ import {
   NodeToolbar,
   Position,
   useUpdateNodeInternals,
+  useViewport,
   type EdgeProps,
   type NodeProps,
 } from '@xyflow/react';
@@ -55,6 +56,7 @@ export function StepSummary({ id, data }: { id: string; data: NodeData }) {
 function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
   const { kinds, phone } = useEditor();
+  const { zoom } = useViewport();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector('button')?.focus({ preventScroll: true });
@@ -79,6 +81,8 @@ function StepMenu({ onPick, onClose }: { onPick: (kind: StepKind) => void; onClo
       aria-label={t('addStep')}
       data-reveal
       onKeyDown={move}
+      // 画布缩小时菜单保持原来的大小
+      style={phone ? undefined : { scale: Math.max(1, 1 / zoom), transformOrigin: 'top' }}
       className={cn(
         'nodrag nopan nowheel z-40 cursor-default border border-border bg-popover p-1.5 shadow-surface-lg',
         phone ? 'fixed inset-x-0 bottom-0 rounded-t-2xl p-3' : 'absolute top-8 left-1/2 w-72 -translate-x-1/2 rounded-xl',

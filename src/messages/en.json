@@ -2236,7 +2236,7 @@
   },
   "BotFlows": {
     "title": "Your own flows",
-    "hint": "Connect checks, answers, notifications and lookups. These run before the replies above.",
+    "hint": "Connect checks, answers, notifications and lookups.",
     "add": "Add",
     "library": "See what it can do",
     "starts": "{when}: {detail}",

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge } from '@xyflow/react';
-import { ArrowLeft, Loader2, Play, Undo2 } from 'lucide-react';
+import { ArrowLeft, LayoutGrid, Loader2, Play, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ReplyOptions } from '@/components/bot/reply-fields';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,9 @@ type Picture = { nodes: CardNodeType[]; links: CanvasLink[] };
 
 const nodeTypes = { card: StepNode };
 const edgeTypes = { step: StepEdge };
+
+/** 顶上是工具条，提示放到下面 */
+const BELOW = { position: 'bottom-center' } as const;
 
 const phoneQuery = '(max-width: 767px)';
 const usePhone = () =>
@@ -195,7 +198,7 @@ function Editor({
   };
   const added = (kind: StepKind, position = { x: 0, y: 0 }): CardNodeType | null => {
     if (latest.current.nodes.length >= MAX_NODES) {
-      toast.error(t('tooMany', { max: MAX_NODES }));
+      toast.error(t('tooMany', { max: MAX_NODES }), BELOW);
       return null;
     }
     const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags });
@@ -297,7 +300,7 @@ function Editor({
   };
 
   const showProblem = () => {
-    toast.error(t('unfinished'));
+    toast.error(t('unfinished'), BELOW);
     const first = problems.keys().next().value;
     if (first) select(first);
   };
@@ -319,7 +322,7 @@ function Editor({
     setName(body.name);
     // 地址换成这个流程自己的，刷新后还在这里
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
-    toast.success(t(enabled ? (saved?.enabled ? 'saved' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'));
+    toast.success(t(enabled ? (saved?.enabled ? 'saved' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
     return true;
   };
   const leave = () => {
@@ -340,6 +343,20 @@ function Editor({
   };
   const edges: Edge[] = links.map((l) => ({ id: edgeIdOf(l), source: l.from, sourceHandle: l.out, target: l.to, type: 'step', selected: edgeIdOf(l) === cut }));
 
+  const tryButton = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => {
+        select(null);
+        setTrying(true);
+        if (view === 'canvas') fit(phone ? 64 : 390);
+      }}
+    >
+      <Play aria-hidden /> {t('try')}
+    </Button>
+  );
+
   return (
     <EditorContext value={context}>
       <div className="relative flex h-dvh flex-col overflow-hidden bg-background">
@@ -354,7 +371,7 @@ function Editor({
           </Button>
           <input
             aria-label={t('name')}
-            className="min-w-0 flex-1 basis-40 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-base font-semibold text-ellipsis hover:border-border focus-visible:outline-2 focus-visible:outline-ring md:w-72 md:flex-none md:basis-auto lg:w-80"
+            className="min-w-0 flex-1 basis-24 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-base font-semibold text-ellipsis hover:border-border focus-visible:outline-2 focus-visible:outline-ring md:flex-initial md:basis-80"
             value={name}
             maxLength={100}
             onChange={(e) => setName(e.target.value)}
@@ -362,11 +379,11 @@ function Editor({
           {saved ? (
             <label className="flex items-center gap-2 px-1 text-sm whitespace-nowrap">
               <Switch checked={saved.enabled} disabled={saving} onCheckedChange={(on) => void save(on)} aria-label={t('enabled')} />
-              {t(saved.enabled ? 'on' : 'off')}
+              <span className="max-md:hidden">{t(saved.enabled ? 'on' : 'off')}</span>
             </label>
           ) : null}
           {phone ? (
-            <div className="order-last flex w-full items-center gap-2">
+            <div className="order-last flex w-full flex-wrap items-center gap-1 *:shrink-0">
               <Segmented
                 label={t('viewAs')}
                 value={view}
@@ -380,22 +397,14 @@ function Editor({
               <Button type="button" variant="ghost" size="icon" aria-label={t('undo')} disabled={past.length === 0} onClick={undo}>
                 <Undo2 />
               </Button>
-              <Button type="button" variant="outline" className="ml-auto" onClick={() => setLibrary(true)}>
-                {t('library')}
+              <Button type="button" variant="ghost" size="icon" aria-label={t('library')} onClick={() => setLibrary(true)}>
+                <LayoutGrid />
               </Button>
+              <span className="shrink! flex-1" />
+              {tryButton}
             </div>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              select(null);
-              setTrying(true);
-              if (view === 'canvas') fit(phone ? 64 : 390);
-            }}
-          >
-            <Play aria-hidden /> {t('try')}
-          </Button>
+          {phone ? null : tryButton}
           <Button type="button" disabled={saving || !dirty} onClick={() => void save()}>
             {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {t(saved ? 'save' : problems.size > 0 ? 'saveDraft' : 'saveAndStart')}
@@ -483,6 +492,7 @@ function Editor({
               onClose={() => {
                 setTrying(false);
                 setRun(null);
+                if (view === 'canvas') fit();
               }}
             />
           ) : phone && selected && !locked ? (

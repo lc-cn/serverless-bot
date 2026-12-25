@@ -1,6 +1,6 @@
 # Set up auto replies
 
-On the bot page, “Replies” has two parts: how it usually answers, and special replies.
+On the bot page, “Replies” has three parts: how it usually answers, special replies, and your own flows.
 
 ## Special replies
 
@@ -39,6 +39,38 @@ In “Settings”:
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **In groups, respond only when mentioned or replied to**: for Telegram groups. Other platforms only send messages that mention the bot.
 
+## Your own flows
+
+When one reply isn’t enough, connect several steps: check what someone said, then let the AI answer, notify a colleague or look something up in your own system.
+
+1. Choose “See what it can do” and pick the closest match from the ability library. It opens as a connected diagram.
+2. Select any step to edit it right below. Steps that still need something are highlighted. Use a plus to add a step in between, or drag one in from the left.
+3. Choose “Try it” and send a message. The steps it goes through light up. Nothing goes to the chat platform.
+4. Choose “Save and turn on”.
+
+On a phone, the same steps appear as a list from top to bottom.
+
+A flow can start when a message arrives, when someone joins a group, or at a set time. Platforms differ, and options that don’t work on yours are not shown:
+
+| | Telegram | Discord | QQ | WeChat |
+| --- | --- | --- | --- | --- |
+| Start when someone joins a group | Yes | | | |
+| Start at a set time, notify someone | Yes | Yes | | |
+| Wait a moment | Yes | Yes | Yes | |
+
+Flows with starting words run before “Special replies”. Flows without words handle every message: they run after “Special replies” and replace the usual answer.
+
+### Ask my system
+
+The bot sends the message to your URL with POST, then replies with the text it returns.
+
+```json
+{ "text": "order 1024", "name": "Sam", "userId": "123", "groupId": "" }
+```
+
+Whatever text you return is sent as the reply. Return nothing to stay silent. The URL must be reachable from the internet and answer within 15 seconds, or 5 seconds for WeChat.
+
+
 ## More complex needs
 
-To branch on conditions, call an API or set up several bots at once, turn on “Developer mode” at the bottom left. Triggers, step pipelines and event routing then appear in the sidebar. Flows you build there are also listed under the bot’s “Replies”. By default they don’t stop the replies after them, so both may reply.
+To set up several bots at once or use more kinds of triggers, turn on “Developer mode” at the bottom left. Triggers, step pipelines and event routing then appear in the sidebar. Flows you build there are also listed under the bot’s “Replies”. By default they don’t stop the replies after them, so both may reply.
