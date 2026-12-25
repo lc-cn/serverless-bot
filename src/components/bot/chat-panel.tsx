@@ -175,7 +175,7 @@ function Conversation({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2">
-        <Button type="button" variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t('backToList')} onClick={onBack}>
+        <Button type="button" variant="ghost" size="icon" className="-ml-2 pad:hidden" aria-label={t('backToList')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
         <div className="min-w-0 flex-1">
@@ -207,7 +207,9 @@ function Conversation({
           </Button>
         </div>
       ) : null}
-      <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted p-4">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto bg-muted p-4">
+        {/* 宽屏上两边的话不要隔得太远 */}
+        <div className="mx-auto max-w-4xl space-y-3">
         {messages === null && !error ? <LoadingBlock label={t('loading')} lines={4} /> : null}
         {messages?.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('noMessages')}</p> : null}
         {messages?.map((m, i) => {
@@ -238,8 +240,10 @@ function Conversation({
             </Fragment>
           );
         })}
+        </div>
       </div>
-      <div className="space-y-2 border-t border-border p-3">
+      <div className="border-t border-border p-3">
+        <div className="mx-auto max-w-4xl space-y-2">
         {error ? <ErrorAlert error={error} /> : null}
         {canSend ? (
           <>
@@ -258,6 +262,7 @@ function Conversation({
             {!mine && !botPaused && peer.type === 'contact' ? <p className="text-xs text-muted-foreground">{t('pauseHint')}</p> : null}
           </>
         ) : null}
+        </div>
       </div>
     </div>
   );
@@ -352,8 +357,8 @@ export function ChatPanel({
   }
 
   return (
-    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] lg:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')}>
-      <div className={cn('flex min-h-0 flex-col border-border lg:flex lg:border-r', selected && 'max-lg:hidden')}>
+    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[20rem_minmax(0,1fr)] 3xl:grid-cols-[26rem_minmax(0,1fr)] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] [@media(height<31.25rem)]:h-[calc(100dvh-4.25rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')}>
+      <div className={cn('flex min-h-0 flex-col border-border pad:flex pad:border-r', selected && 'max-pad:hidden')}>
         <div className="space-y-2 border-b border-border p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -384,7 +389,7 @@ export function ChatPanel({
                     className={cn(
                       'flex w-full items-center gap-3 rounded-xl border border-transparent px-2.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring',
                       selected && active ? 'border-primary-line bg-primary-soft' : 'hover:bg-muted',
-                      !selected && active && 'lg:border-primary-line lg:bg-primary-soft',
+                      !selected && active && 'pad:border-primary-line pad:bg-primary-soft',
                     )}
                     onClick={() => onSelect(key)}
                   >
@@ -412,7 +417,7 @@ export function ChatPanel({
           </ul>
         </div>
       </div>
-      <div className={cn('min-h-0 min-w-0', !selected && 'max-lg:hidden')}>
+      <div className={cn('min-h-0 min-w-0', !selected && 'max-pad:hidden')}>
         {peer ? (
           <Conversation
             key={keyOf(peer)}

@@ -23,7 +23,7 @@ export type BotFlow = { id: string; name: string; enabled: boolean; graph: Graph
 /** 说到什么词就回一句话，用简单的表单就够了，不用打开画布 */
 const SIMPLE = ['service', 'faq', 'menu', 'signup'];
 /** 一条都没有时先给几个例子 */
-const EXAMPLES = 3;
+const EXAMPLES = 4;
 
 type Dialog =
   | { type: 'pick' }
@@ -200,9 +200,9 @@ export function SpecialCases({
       {empty ? (
         <div className="space-y-2 px-5 pb-5">
         <p className="text-[13px] text-muted-foreground">{t('examples')}</p>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.slice(0, EXAMPLES).map((template) => (
-            <li key={template.id} className="sm:max-lg:last:hidden">
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-2">
+          {templates.slice(0, EXAMPLES).map((template, i) => (
+            <li key={template.id} className={i === 3 ? 'max-sm:hidden xl:max-3xl:hidden' : undefined}>
               <TemplateCard template={template} onOpen={open} compact />
             </li>
           ))}
@@ -285,7 +285,7 @@ export function SpecialCases({
         isOpen={dialog !== null}
         onClose={() => setDialog(null)}
         title={dialog ? t(dialog.type === 'add' && dialog.initial?.human === 'stop' ? 'dialog.addHuman' : dialog.type === 'editHuman' && !asHumanRule(dialog.flow.graph)?.stops ? 'dialog.edit' : `dialog.${dialog.type}`) : ''}
-        className={dialog?.type === 'pick' ? 'sm:max-w-4xl' : undefined}
+        className={dialog?.type === 'pick' ? 'sm:max-w-4xl 2xl:max-w-6xl' : undefined}
       >
         {dialog?.type === 'pick' ? (
           <div className="space-y-5">

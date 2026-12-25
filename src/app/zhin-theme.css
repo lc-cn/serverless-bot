@@ -111,7 +111,8 @@
   --console-float-elevation: 0 8px 24px -6px rgb(15 23 42 / 0.1);
 }
 
-@media (width >= 40rem) {
+/* 平板用手指点，控件保持手机上的大小 */
+@media (width >= 40rem) and (pointer: fine) {
   :root {
     --console-control-height: var(--console-size-control-md);
     --console-control-height-compact: var(--console-size-control-sm);
@@ -336,15 +337,16 @@
   box-shadow: var(--zc-glass-highlight), var(--console-card-elevation);
 }
 
-/* 盖在画布上的工具条和菜单：后面有步骤经过，才需要模糊 */
+/* 盖在画布上的工具条和菜单：后面有步骤经过，才需要模糊；平板和手机不做模糊，就用不透明的底 */
 .glass-float {
   border-color: var(--zc-glass-border);
-  background: var(--zc-glass-bg-strong);
+  background: hsl(var(--console-surface));
   box-shadow: var(--zc-glass-highlight), var(--console-elevation-2);
 }
 
 @media (hover: hover) and (width >= 48rem) {
   .glass-float {
+    background: var(--zc-glass-bg-strong);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     backdrop-filter: blur(16px) saturate(140%);
   }

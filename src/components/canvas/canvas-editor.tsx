@@ -35,13 +35,17 @@ const edgeTypes = { step: StepEdge };
 const READABLE = 0.65;
 /** 试一试时要看到走了哪条路，可以再小一点 */
 const OVERVIEW = 0.5;
+/** 手指点的屏幕上，缩得再小就点不准了 */
+const TOUCHABLE = 0.8;
+const atLeast = (zoom: number) => (window.matchMedia('(pointer: coarse)').matches ? Math.max(zoom, TOUCHABLE) : zoom);
 /** 步骤多了才需要小地图 */
 const MANY = 6;
 
 /** 顶上是工具条，提示放到下面 */
 const BELOW = { position: 'bottom-center' } as const;
 
-const phoneQuery = '(max-width: 767px)';
+/** 手机、竖着的平板、横过来的手机：横向画布看不清，默认用从上到下的列表。和 globals.css 里的 max-stage 一致 */
+const phoneQuery = '(width < 56.25rem), (height < 31.25rem)';
 const usePhone = () =>
   useSyncExternalStore(
     (changed) => {
@@ -173,14 +177,15 @@ function Editor({
   }, [touched]);
 
   /** 四周留出悬浮菜单和小地图的位置 */
-  const fit = (right = 64, smallest = OVERVIEW) =>
+  const fit = (right = 64, smallest = atLeast(OVERVIEW)) =>
     setTimeout(() => {
       if (window.matchMedia(phoneQuery).matches) return void flow.fitView({ duration: 350, padding: '24px', maxZoom: 1, minZoom: 0.15 });
       const box = canvas.current?.getBoundingClientRect();
       const all = flow.getNodesBounds(latest.current.nodes);
       if (!box || !all.width) return;
       const room = { width: box.width - 228 - right, height: box.height - 192 };
-      const zoom = Math.min(1, Math.max(smallest, Math.min(room.width / all.width, room.height / all.height)));
+      // 大屏幕上步骤少时放大一点
+      const zoom = Math.min(box.width > 1800 ? 1.25 : 1, Math.max(smallest, Math.min(room.width / all.width, room.height / all.height)));
       // 放不下时保持看得清的大小，从开头那一步看起
       const first = startOf(toGraph(latest.current));
       const x = all.width * zoom > room.width ? 228 - first.x * zoom : 228 + (room.width - all.width * zoom) / 2 - all.x * zoom;
@@ -214,7 +219,7 @@ function Editor({
     setTimeout(() => {
       const box = canvas.current?.getBoundingClientRect();
       const all = flow.getNodesBounds(latest.current.nodes);
-      if (!box || window.matchMedia(phoneQuery).matches || all.width * READABLE > box.width - 292 || all.height * READABLE > box.height - 192) return void reveal();
+      if (!box || window.matchMedia(phoneQuery).matches || all.width * atLeast(READABLE) > box.width - 292 || all.height * atLeast(READABLE) > box.height - 192) return void reveal();
       fit();
       setTimeout(reveal, 450);
     }, 60);
@@ -533,7 +538,7 @@ function Editor({
       onClick={() => {
         select(null);
         setTrying(true);
-        if (view === 'canvas') fit(phone ? 64 : 390);
+        if (view === 'canvas') fit(phone ? 64 : 390, OVERVIEW);
       }}
     >
       <Play aria-hidden /> {t('try')}
@@ -546,7 +551,7 @@ function Editor({
         <header
           className={cn(
             'glass-float z-20 flex flex-wrap items-center gap-2 border-b px-3 py-2',
-            'md:absolute md:top-3.5 md:left-3.5 md:right-3.5 md:flex-nowrap md:rounded-xl md:border',
+            'stage:absolute stage:top-3.5 stage:left-3.5 stage:right-3.5 stage:flex-nowrap stage:rounded-xl stage:border',
           )}
         >
           <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (touched ? setLeaving(true) : leave())}>
@@ -554,7 +559,7 @@ function Editor({
           </Button>
           <input
             aria-label={t('name')}
-            className="min-w-0 flex-1 basis-24 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-base font-semibold text-ellipsis hover:border-border focus-visible:outline-2 focus-visible:outline-ring md:flex-initial md:basis-80"
+            className="min-w-0 flex-1 basis-24 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-base font-semibold text-ellipsis hover:border-border focus-visible:outline-2 focus-visible:outline-ring stage:flex-initial stage:basis-80"
             value={name}
             maxLength={100}
             onChange={(e) => setName(e.target.value)}
@@ -562,7 +567,7 @@ function Editor({
           {saved ? (
             <label className="flex items-center gap-2 px-1 text-sm whitespace-nowrap">
               <Switch checked={saved.enabled} disabled={saving} onCheckedChange={(on) => void save(on)} aria-label={t('enabled')} />
-              <span className="max-md:hidden">{t(saved.enabled ? 'on' : 'off')}</span>
+              <span className="max-stage:hidden">{t(saved.enabled ? 'on' : 'off')}</span>
             </label>
           ) : null}
           {phone ? (
@@ -587,13 +592,13 @@ function Editor({
               {tryButton}
             </div>
           ) : null}
-          <span className="flex-1 max-md:hidden" />
+          <span className="flex-1 max-stage:hidden" />
           {problems.size > 0 ? (
-            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={showProblem}>
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-stage:hidden underline-offset-4 hover:underline" onClick={showProblem}>
               {t('left', { count: problems.size })}
             </button>
           ) : loose ? (
-            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={() => select(loose.id)}>
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-stage:hidden underline-offset-4 hover:underline" onClick={() => select(loose.id)}>
               {t('looseCount', { count: nodes.length - connected.size })}
             </button>
           ) : saved?.enabled && dirty ? (
@@ -686,7 +691,7 @@ function Editor({
               )}
             </div>
           ) : (
-            <StepList />
+            <StepList side={trying} />
           )}
           {trying ? (
             <TryPanel

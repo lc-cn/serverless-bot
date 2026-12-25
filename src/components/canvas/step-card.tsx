@@ -27,7 +27,7 @@ export const FLOAT = 'rounded-xl border border-border bg-card shadow-surface-sm'
 /** 固定在画布四周的工具条；步骤会从后面经过，用毛玻璃 */
 export const BAR = 'glass-float rounded-xl border';
 export const TOOL =
-  'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary-soft aria-pressed:font-medium aria-pressed:text-brand';
+  'inline-flex h-9 min-w-9 pointer-coarse:h-11 pointer-coarse:min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary-soft aria-pressed:font-medium aria-pressed:text-brand';
 
 export function StepIcon({ icon: Icon, tone }: { icon: React.ComponentType<{ className?: string }>; tone: Tone }) {
   return (
@@ -132,7 +132,7 @@ export function AddStep({ from, out }: { from: string; out: Out }) {
         aria-label={t('addHere')}
         aria-haspopup="menu"
         aria-expanded={menu === key}
-        className="grid size-6 place-items-center rounded-full border border-input bg-card text-muted-foreground after:absolute after:-inset-2 hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:border-primary aria-expanded:bg-primary aria-expanded:text-primary-foreground"
+        className="grid size-6 place-items-center rounded-full border border-input bg-card text-muted-foreground after:absolute after:-inset-2 pointer-coarse:after:-inset-3.5 hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:border-primary aria-expanded:bg-primary aria-expanded:text-primary-foreground"
         onClick={(e) => {
           e.stopPropagation();
           setMenu(menu === key ? null : key);

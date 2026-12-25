@@ -36,6 +36,14 @@
     width: var(--zc-sidebar-collapsed-width);
   }
 
+  /* 平板上默认只留图标，把宽度让给内容；页面刚打开、还不知道用户选过什么时先按这个宽度排 */
+  @media (width < 75rem) {
+    .console-sidebar[data-auto]:not(.is-mobile) {
+      width: var(--zc-sidebar-collapsed-width);
+      overflow: hidden;
+    }
+  }
+
   .console-sidebar.is-mobile {
     position: fixed;
     inset: 0 auto 0 0;
@@ -400,7 +408,7 @@
   }
 
   .console-main-inner {
-    max-width: 120rem;
+    max-width: 160rem;
     margin-inline: auto;
     padding: var(--console-space-4) var(--console-space-4) var(--console-space-6);
   }
@@ -428,6 +436,25 @@
   }
 }
 
+/* 手机横过来时高度很少，顶栏压低，边距也收小 */
+@media (height < 31.25rem) {
+  .console-app-shell {
+    --zc-topbar-height: 2.75rem;
+  }
+
+  .console-app-shell .console-topbar-chrome {
+    padding: var(--console-space-1) var(--console-space-2) 0;
+  }
+
+  .console-app-shell .console-sidebar:not(.is-mobile) {
+    margin: var(--console-space-1) 0 var(--console-space-1) var(--console-space-1);
+  }
+
+  .console-app-shell .console-main-inner {
+    padding: var(--console-space-2);
+  }
+}
+
 /* 页面标题比组件库默认的小一号、粗一些，和 zhin 控制台一致 */
 .console-page-title {
   font-size: 1.375rem;
@@ -448,4 +475,11 @@
   background-image: var(--zc-aurora-canvas);
   pointer-events: none;
   content: "";
+}
+
+/* 正好四个数字时要么一行四个，要么两行两个，不要剩一个单独占一行 */
+@container (min-width: 38rem) {
+  .console-app-shell .console-stat-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

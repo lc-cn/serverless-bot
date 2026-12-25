@@ -1385,7 +1385,10 @@
       "beijing": "北京时间",
       "utc": "协调世界时（UTC）",
       "nextRun": "下次 <datetime></datetime>",
-      "off": "已停用"
+      "off": "已停用",
+      "preview": "发出去的样子",
+      "previewTo": "发给 {name}",
+      "previewNobody": "还没选的人"
     }
   },
   "FlowTemplateHint": {
@@ -1751,7 +1754,8 @@
       "chainedFlows": "链式流程",
       "discord": "Discord 排错",
       "audit": "审计日志"
-    }
+    },
+    "onThisPage": "本页内容"
   },
   "UserBilling": {
     "title": "套餐与用量",

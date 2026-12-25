@@ -42,7 +42,7 @@ export function TemplateCard({ template, onOpen, compact = false }: { template: 
 export function Library({ templates, blank, onOpen, onClose }: { templates: Template[]; blank: Template; onOpen: (template: Template) => void; onClose: () => void }) {
   const t = useTranslations('Canvas');
   return (
-    <Overlay isOpen onClose={onClose} title={t('libraryTitle')} className="sm:max-w-4xl">
+    <Overlay isOpen onClose={onClose} title={t('libraryTitle')} className="sm:max-w-4xl 2xl:max-w-6xl">
       <div className="space-y-5">
         {(['answer', 'manage'] as const).map((group) => {
           const list = templates.filter((x) => x.group === group);

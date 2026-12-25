@@ -165,8 +165,8 @@ export function BotSettingsForm({
           </Button>
         </Group>
       ) : null}
-      <fieldset disabled={!canEdit || busy} className="space-y-6">
-        <div className="space-y-6">
+      <fieldset disabled={!canEdit || busy} className="grid items-start gap-6 xl:grid-cols-2 min-[140rem]:grid-cols-3">
+        <div className="grid min-w-0 gap-6 min-[140rem]:contents">
           <Group icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
             {canGreet(bot.platform) ? area('welcome', 2000) : null}
             {area('failureReply', 500)}
@@ -197,7 +197,7 @@ export function BotSettingsForm({
             {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
           </Group>
         </div>
-        <div className="space-y-6">
+        <div className="grid min-w-0 gap-6 min-[140rem]:contents">
           {canEdit ? (
             <Group icon={KeyRound} title={a('configTitle')}>
               {bot.configUnreadable ? (

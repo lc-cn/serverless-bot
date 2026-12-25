@@ -1,5 +1,6 @@
 'use client';
 
+import { headingId } from './heading-id';
 import { Link } from '@/i18n/navigation';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -11,7 +12,7 @@ const mdComponents: Components = {
     </h1>
   ),
   h2: ({ children }) => (
-    <h2 className="text-xl font-semibold tracking-tight mt-9 mb-3 pb-2 border-b border-border">
+    <h2 id={typeof children === 'string' ? headingId(children) : undefined} className="scroll-mt-4 text-xl font-semibold tracking-tight mt-9 mb-3 pb-2 border-b border-border">
       {children}
     </h2>
   ),

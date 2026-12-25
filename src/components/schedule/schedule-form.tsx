@@ -15,6 +15,7 @@ import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
 import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
 import { RecipientPicker, type Recipient } from './recipient-picker';
+import { useWhenText } from './use-when-text';
 import { TimeFields } from './time-fields';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { TimeZoneSelect } from './time-zone';
@@ -53,6 +54,7 @@ export function ScheduleForm({
   /** 执行自己写的流水线，没有收件人和内容 */
   const isJob = Boolean(task && !task.message);
   const bot = bots.find((b) => b.id === botId);
+  const whenText = useWhenText();
 
   useEffect(() => {
     // 新建时用浏览器所在的时区
@@ -82,6 +84,7 @@ export function ScheduleForm({
   };
 
   return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
     <Card className="p-5">
       <form onSubmit={submit} className="space-y-6">
         {isJob ? <p className="text-sm text-muted-foreground">{t('jobNote', { name: jobName ?? '' })}</p> : null}
@@ -146,5 +149,19 @@ export function ScheduleForm({
         </div>
       </form>
     </Card>
+    {/* 宽屏右边看发出去的样子 */}
+    {isJob ? null : (
+      <Card className="gap-0 overflow-hidden p-0 max-xl:hidden" aria-live="polite">
+        <div className="border-b border-border px-5 py-3">
+          <h2 className="text-base font-semibold">{t('preview')}</h2>
+          <p className="truncate text-xs text-muted-foreground">{t('previewTo', { name: to.name || to.id || t('previewNobody') })}</p>
+        </div>
+        <div className="min-h-56 space-y-3 bg-muted p-4">
+          <p className="text-center text-xs text-muted-foreground">{whenText(custom ? cron : toCron(at))}</p>
+          <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl border border-border bg-card px-3 py-2 text-sm">{text.trim() || t('textPlaceholder')}</p>
+        </div>
+      </Card>
+    )}
+    </div>
   );
 }

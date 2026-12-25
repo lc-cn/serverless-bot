@@ -45,7 +45,7 @@ export function SideMenu({ onAdd, onTidy, onLibrary }: { onAdd: (kind: StepKind)
       </button>
     );
   }
-  const item = 'flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring';
+  const item = 'flex min-h-9 pointer-coarse:min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring';
   return (
     <aside className={cn(BAR, 'absolute top-1/2 left-3.5 z-10 max-h-[calc(100%-11rem)] w-44 -translate-y-1/2 overflow-auto p-2')} aria-label={t('addStep')}>
       <div className="flex items-center justify-between pl-2">

@@ -87,11 +87,11 @@ export function TryChat({
 
   return (
       <div
-        className={cn('lg:sticky lg:top-4', open ? 'max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/40' : 'max-lg:hidden')}
+        className={cn('lg:sticky lg:top-4', open ? 'max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:flex max-lg:items-end max-lg:bg-black/40 md:max-lg:justify-end' : 'max-lg:hidden')}
         onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
       >
-        <Card className="flex w-full flex-col gap-0 overflow-hidden p-0 max-lg:h-[80dvh] max-lg:rounded-b-none lg:h-[min(38rem,calc(100dvh-12rem))]">
+        <Card className="flex w-full flex-col gap-0 overflow-hidden bg-card! p-0 max-md:h-[80dvh] max-md:rounded-b-none md:max-lg:h-dvh md:max-lg:w-96 md:max-lg:rounded-r-none lg:h-[min(38rem,calc(100dvh-12rem))] 3xl:h-[min(52rem,calc(100dvh-12rem))]">
           <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">
             <div>
               <h2 className="text-base font-semibold">{t('title')}</h2>

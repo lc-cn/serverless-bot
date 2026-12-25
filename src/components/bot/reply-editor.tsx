@@ -221,7 +221,7 @@ export function ReplyEditor({
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
-      <div className="min-w-0 space-y-4">
+      <div className="grid min-w-0 items-start gap-4 3xl:grid-cols-2">
         <Card className="gap-4 p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -276,7 +276,7 @@ export function ReplyEditor({
           }}
         />
 
-        <SaveBar dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
+        <SaveBar className="3xl:col-span-2" dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
       </div>
       <TryChat bot={bot} dirty={dirty} onSave={save} nameOf={nameOf} ready={mode !== null || rules.length > 0} open={trying} setOpen={setTrying} />
     </div>

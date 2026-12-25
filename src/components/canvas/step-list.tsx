@@ -21,7 +21,7 @@ function Line({ from, out }: { from: string; out: Out }) {
 }
 
 /** 手机上用的样子：同一张图从上到下排成一列 */
-export function StepList() {
+export function StepList({ side = false }: { /** 右边开着“试一试” */ side?: boolean }) {
   const t = useTranslations('Canvas');
   const describe = useDescribe();
   const { nodes, links, select, selected, run, connected } = useEditor();
@@ -81,14 +81,14 @@ export function StepList() {
 
   const loose = nodes.length - connected.size;
   return (
-    <div className="flex h-full flex-col items-center overflow-auto px-4 pt-5 pb-32">
+    <div className={cn('flex h-full flex-col items-center overflow-auto px-4 pt-5 pb-32', (selected || side) && 'sm:mr-88 sm:pb-8')}>
       {walk(nodes.find((n) => n.data.kind === 'start')?.id)}
       {loose > 0 ? <p className="py-4 text-sm text-warning">{t('looseCount', { count: loose })}</p> : null}
     </div>
   );
 }
 
-/** 手机上点一步，从底部弹出它的内容 */
+/** 手机上点一步，从底部弹出它的内容；平板上放在列表右边 */
 export function StepSheet({ id }: { id: string }) {
   const t = useTranslations('Canvas');
   const describe = useDescribe();
@@ -97,7 +97,7 @@ export function StepSheet({ id }: { id: string }) {
   if (!data) return null;
   const { label } = describe(data);
   return (
-    <section aria-label={label} className="absolute inset-x-0 bottom-0 z-30 max-h-[78%] space-y-4 overflow-auto rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg">
+    <section aria-label={label} className="absolute inset-x-0 bottom-0 z-30 max-h-[78%] space-y-4 overflow-auto rounded-t-2xl sm:inset-y-0 sm:left-auto sm:max-h-none sm:w-88 sm:rounded-none sm:border-y-0 sm:border-r-0 border border-border bg-card p-4 shadow-surface-lg">
       <div className="flex items-center gap-3">
         <StepIcon {...lookOf(data)} />
         <h2 className="flex-1 text-base font-semibold">{data.kind === 'start' ? t('whenToStart') : label}</h2>

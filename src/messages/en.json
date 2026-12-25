@@ -1385,7 +1385,10 @@
       "beijing": "Beijing time",
       "utc": "Coordinated Universal Time (UTC)",
       "nextRun": "Next <datetime></datetime>",
-      "off": "Off"
+      "off": "Off",
+      "preview": "How it will look",
+      "previewTo": "To {name}",
+      "previewNobody": "someone you haven’t chosen yet"
     }
   },
   "FlowTemplateHint": {
@@ -1751,7 +1754,8 @@
       "chainedFlows": "Chained flows",
       "discord": "Discord troubleshooting",
       "audit": "Audit log"
-    }
+    },
+    "onThisPage": "On this page"
   },
   "UserBilling": {
     "title": "Plan & usage",
