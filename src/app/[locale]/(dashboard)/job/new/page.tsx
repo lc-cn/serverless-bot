@@ -61,7 +61,7 @@ export default function NewJobPage() {
             {ui('back')}
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold mt-4">{tj('newTitle')}</h1>
+        <h1 className="text-[22px] font-semibold mt-4">{tj('newTitle')}</h1>
         <p className="text-muted-foreground mt-1">{tj('newSubtitle')}</p>
       </div>
 

@@ -6,15 +6,19 @@ export const BotSettingsSchema = z.object({
   /** 对方第一次打开聊天或关注公众号时发送；空表示不发 */
   welcome: z.string().trim().max(2000).default(''),
   /** 自动回复出错时发给对方；空表示不发 */
+  /** 每日次数按这个时区的零点重新计算 */
+  timezone: z.string().max(64).default('Asia/Shanghai'),
   failureReply: z.string().trim().max(500).default(''),
   /** 每个人每天最多问几次 AI；0 表示不限 */
   aiDailyLimit: z.number().int().min(0).max(10_000).default(0),
   /** 次数用完时发给对方；空表示不发 */
   aiLimitReply: z.string().trim().max(500).default(''),
-  /** 群里只有被 @ 或被回复时才处理 */
+  /** 群里没有 @ 机器人、也不是回复它的消息，只处理说到了关键词的，不插话 */
   groupMentionOnly: z.boolean().default(false),
   /** 自动回复出错时发邮件给机器人的主人 */
   alertEmail: z.boolean().default(true),
+  /** 主人暂停了自动回复：消息照样收下，只是不回 */
+  paused: z.boolean().default(false),
 });
 
 export type BotSettings = z.infer<typeof BotSettingsSchema>;
@@ -43,12 +47,25 @@ export async function saveBotSettings(botId: string, settings: BotSettings): Pro
   ]);
 }
 
+export async function setBotPaused(botId: string, paused: boolean): Promise<void> {
+  await saveBotSettings(botId, { ...(await getBotSettings(botId)), paused });
+}
+
+/** 还没执行数据库迁移时没有这张表，按没有暂停处理 */
+export const isBotPaused = (botId: string): Promise<boolean> =>
+  getBotSettings(botId).then(
+    (s) => s.paused,
+    () => false,
+  );
+
 export type ChatPeer = { peerType: PeerType; peerId: string };
 
 /** 一直暂停，直到手动恢复 */
 export const PAUSE_FOREVER = 253402300799000;
 /** 在控制台手动回复后，自动回复暂停多久 */
 export const PAUSE_AFTER_MANUAL_REPLY_MS = 60 * 60 * 1000;
+/** 对方要找真人时，自动回复最多等这么久；主人一直没来，机器人再接着回 */
+export const PAUSE_FOR_HUMAN_MS = 24 * 60 * 60 * 1000;
 
 /** 自动回复恢复的时间（毫秒）；没有暂停时返回 null */
 export async function getChatPausedUntil(botId: string, peer: ChatPeer): Promise<number | null> {
@@ -75,4 +92,13 @@ export async function resumeChat(botId: string, peer: ChatPeer): Promise<void> {
     peer.peerType,
     peer.peerId,
   ]);
+}
+
+/** 正由主人接手的会话 */
+export async function listChatPauses(botId: string): Promise<(ChatPeer & { until: number })[]> {
+  const rows = await db.query<{ peer_type: PeerType; peer_id: string; resume_at: number }>(
+    'SELECT peer_type, peer_id, resume_at FROM paused_chats WHERE bot_id = ? AND resume_at > ?',
+    [botId, Date.now()],
+  );
+  return rows.map((r) => ({ peerType: r.peer_type, peerId: r.peer_id, until: Number(r.resume_at) }));
 }

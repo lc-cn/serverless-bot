@@ -5,6 +5,7 @@ import {
   Group,
   GroupDetail,
   Message,
+  MessageEvent,
   SendResult,
   SendTarget,
   User,
@@ -65,6 +66,11 @@ export class SandboxBot extends Bot {
       textPreview: text.slice(0, 500),
     });
     return result;
+  }
+
+  /** 在群里试的时候，写了 @ 才算叫机器人 */
+  override async isAddressed(event: BotEvent): Promise<boolean> {
+    return event.type === 'message' && (event as MessageEvent).rawContent.includes('@');
   }
 
   async getUserList(_groupId?: string): Promise<User[]> {

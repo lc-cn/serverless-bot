@@ -6,7 +6,6 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,23 +16,39 @@ import { sendJson } from '@/lib/http/send-json';
 import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
 import { RecipientPicker, type Recipient } from './recipient-picker';
 import { TimeFields } from './time-fields';
+import { localTimeZone } from '@/lib/shared/time-zone';
+import { TimeZoneSelect } from './time-zone';
 
 export type ScheduleBot = { id: string; name: string; platform: string };
 const MORNING: ScheduleTime = { repeat: 'daily', time: '09:00', weekday: 1, day: 1 };
 
 /** 新建和编辑定时消息共用；以前绑定流水线的定时任务也能在这里改时间 */
-export function ScheduleForm({ bots, task, jobName }: { bots: ScheduleBot[]; task?: ScheduledItem; jobName?: string }) {
+export function ScheduleForm({
+  bots,
+  task,
+  jobName,
+  botId: firstBot,
+  example,
+}: {
+  bots: ScheduleBot[];
+  task?: ScheduledItem;
+  jobName?: string;
+  /** 新建时先选好的机器人 */
+  botId?: string;
+  /** 从例子新建时先填好的时间和内容 */
+  example?: { at: ScheduleTime; text: string };
+}) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [botId, setBotId] = useState(task?.botId ?? bots[0]?.id ?? '');
+  const [botId, setBotId] = useState(task?.botId ?? firstBot ?? bots[0]?.id ?? '');
   const [to, setTo] = useState<Recipient>(task?.message ?? { type: 'private', id: '', name: '' });
-  const [text, setText] = useState(task?.message?.text ?? '');
-  const parsed = task ? fromCron(task.cronExpr) : MORNING;
+  const [text, setText] = useState(task?.message?.text ?? example?.text ?? '');
+  const parsed = task ? fromCron(task.cronExpr) : (example?.at ?? MORNING);
   const [at, setAt] = useState(parsed ?? MORNING);
   const [custom, setCustom] = useState(parsed === null);
-  const [cron, setCron] = useState(task?.cronExpr ?? toCron(MORNING));
+  const [cron, setCron] = useState(task?.cronExpr ?? toCron(example?.at ?? MORNING));
   const [timezone, setTimezone] = useState(task?.timezone ?? '');
   /** 执行自己写的流水线，没有收件人和内容 */
   const isJob = Boolean(task && !task.message);
@@ -41,7 +56,7 @@ export function ScheduleForm({ bots, task, jobName }: { bots: ScheduleBot[]; tas
 
   useEffect(() => {
     // 新建时用浏览器所在的时区
-    setTimezone((zone) => zone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    setTimezone((zone) => zone || localTimeZone());
   }, []);
 
   const submit = async (e: FormEvent) => {
@@ -67,7 +82,7 @@ export function ScheduleForm({ bots, task, jobName }: { bots: ScheduleBot[]; tas
   };
 
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <form onSubmit={submit} className="space-y-6">
         {isJob ? <p className="text-sm text-muted-foreground">{t('jobNote', { name: jobName ?? '' })}</p> : null}
         <div className="space-y-2">
@@ -115,13 +130,10 @@ export function ScheduleForm({ bots, task, jobName }: { bots: ScheduleBot[]; tas
 
         <fieldset className="space-y-2">
           <Label htmlFor="task-repeat">{t('when')}</Label>
-          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }} />
+          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }}>
+            <TimeZoneSelect value={timezone} onChange={setTimezone} />
+          </TimeFields>
         </fieldset>
-
-        <details>
-          <summary className="w-fit cursor-pointer text-sm text-muted-foreground">{t('zone', { zone: timezone })}</summary>
-          <Input className="mt-3 max-w-xs" required aria-label={t('timezone')} value={timezone} placeholder="Asia/Shanghai" onChange={(e) => setTimezone(e.target.value)} />
-        </details>
 
         <div className="flex justify-end gap-2">
           <Button asChild variant="outline">

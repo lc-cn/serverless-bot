@@ -1,158 +1,218 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Loader2, Pause, Play } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
+import { ExternalLink, History, MessagesSquare, Reply, Settings2, TriangleAlert } from 'lucide-react';
+import { PageCrumb } from '@/components/layout/page-crumb';
+import { Card } from '@/components/ui/card';
+import { LocalTime } from '@/components/ui/local-time';
+import { StatusBadge } from '@/components/ui/page';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FormField } from '@/core/adapter';
-import { useRouter } from '@/i18n/navigation';
+import type { BotListItem } from '@/lib/bots/bot-list';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
-import type { BotFailure } from '@/lib/bots/failure-alert';
-import { sendJson } from '@/lib/http/send-json';
+import type { ChatThread } from '@/lib/chat/threads';
+import { getJson } from '@/lib/http/get-json';
+import { cn } from '@/lib/shared/utils';
+import { AutoReplySwitch } from './auto-reply-switch';
+import { BotAvatar } from './bot-avatar';
+import { STATE_TONE } from './bot-card';
 import { AddressNotice, TelegramNotice, useTelegramConnection, WebhookAddress } from './bot-connection';
-import { BotEditForm } from './bot-edit-form';
 import { BotSettingsForm } from './bot-settings-form';
 import { BotStats } from './bot-stats';
 import { ChatPanel } from './chat-panel';
 import { DeleteBot } from './delete-bot';
-import { FailureNotice } from './failure-notice';
-import type { BotFlow } from './bot-flows';
-import { ReplyEditor, type ReplyEditorHandle } from './reply-editor';
+import { FailureText } from './failure-notice';
+import { ReplyEditor } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
+import type { BotFlow } from './special-cases';
+import { usePlatformText } from './platform-text';
+import { usePoll } from './use-poll';
 
-const TABS = ['reply', 'chat', 'log', 'settings'] as const;
-export type BotTab = (typeof TABS)[number];
+const TABS = [
+  { key: 'reply', icon: Reply },
+  { key: 'chat', icon: MessagesSquare },
+  { key: 'log', icon: History },
+  { key: 'settings', icon: Settings2 },
+] as const;
+type BotTab = (typeof TABS)[number]['key'];
+const WAITING_POLL_MS = 8_000;
+const keyOf = (thread: Pick<ChatThread, 'type' | 'id'>) => `${thread.type}:${thread.id}`;
 
 export function BotHomeClient({
   bot,
-  platformName,
+  item,
+  platformName: ownName,
   fields,
-  reached,
   token,
-  failure,
   replyOptions,
   flows,
+  schedules,
+  mailReady,
   canEdit,
   canEditReplies,
   canDelete,
-  initialTab,
 }: {
   bot: PublicBot;
+  /** 状态和近期的数字，和“我的机器人”里的一致 */
+  item: BotListItem;
   platformName: string;
   fields: FormField[];
-  /** 平台已经能把消息发过来；Telegram 由接入时自动完成 */
-  reached: boolean;
   /** 微信公众号要和地址一起填的 Token，填好以后不再给出 */
   token?: string;
-  failure: BotFailure | null;
   replyOptions: ReplyOptions;
   flows: BotFlow[];
+  /** 用这个机器人的定时消息有几条 */
+  schedules: number;
+  mailReady: boolean;
   canEdit: boolean;
   canEditReplies: boolean;
   canDelete: boolean;
-  initialTab: BotTab;
 }) {
   const t = useTranslations('BotHomeClient');
-  const router = useRouter();
-  const [tab, setTab] = useState<BotTab>(initialTab);
+  const c = useTranslations('BotCard');
+  const platformName = usePlatformText().name(bot.platform, ownName);
+  const search = useSearchParams();
+  const tab: BotTab = TABS.find((x) => x.key === search.get('tab'))?.key ?? 'reply';
   /** 打开过的标签留在页面上，切走再回来，没保存的内容还在 */
-  const [opened, setOpened] = useState<BotTab[]>(['reply', initialTab]);
-  const [switching, setSwitching] = useState(false);
-  const editor = useRef<ReplyEditorHandle>(null);
+  const [opened, setOpened] = useState<BotTab[]>([tab]);
+  if (!opened.includes(tab)) setOpened([...opened, tab]);
   const isTelegram = bot.platform === 'telegram';
   const telegram = useTelegramConnection(bot.id, isTelegram && bot.enabled);
+  const broken = telegram.connection && !['connected', 'unknown'].includes(telegram.connection.state);
 
-  const setEnabled = async (enabled: boolean) => {
-    setSwitching(true);
-    // 刚写好还没保存就点开始，先保存
-    if (!enabled || !editor.current || (await editor.current.save())) {
-      const saved = await sendJson(`/api/adapters/${bot.platform}/bots/${bot.id}`, 'PUT', { enabled }, t('switchFailed'));
-      if (saved) router.refresh();
-    }
-    setSwitching(false);
+  /** 当前位置写在网址里：刷新还在这里，浏览器的后退也能回到上一个标签 */
+  const go = (next: BotTab, extra: Record<string, string> = {}) => {
+    const query = new URLSearchParams({ ...(next === 'reply' ? {} : { tab: next }), ...extra }).toString();
+    window.history.pushState(null, '', query ? `?${query}` : window.location.pathname);
   };
+  const openChat = (key: string | null) => go('chat', key ? { with: key } : {});
 
-  const changeTab = (next: string) => {
-    setTab(next as BotTab);
-    setOpened((list) => [...list, next as BotTab]);
-    // 刷新或分享链接时停在同一页
-    window.history.replaceState(null, '', next === 'reply' ? window.location.pathname : `?tab=${next}`);
+  /** 谁在等：停在别的标签上也会更新，新来的提醒一下 */
+  const [waiting, setWaiting] = useState(() => item.waiting.map(keyOf));
+  const known = useRef(new Set(item.waiting.filter((x) => x.waiting !== 'new').map(keyOf)));
+  const onThreads = (threads: ChatThread[]) => {
+    const now = threads.filter((x) => x.waiting);
+    // 只是没人回的不弹出来：平时选了“不回复”的，每句话都会这样
+    const fresh = now.find((x) => x.waiting !== 'new' && !known.current.has(keyOf(x)));
+    known.current = new Set(now.filter((x) => x.waiting !== 'new').map(keyOf));
+    setWaiting(now.map(keyOf));
+    if (!fresh || tab === 'chat') return;
+    const say = c(fresh.waiting === 'human' ? 'wantsYou' : 'needsReply', { name: fresh.name });
+    toast.info(say, { duration: 10_000, description: fresh.asked, action: { label: t('openChat'), onClick: () => openChat(keyOf(fresh)) } });
   };
+  const latestThreads = useRef(onThreads);
+  latestThreads.current = onThreads;
+  const poll = useCallback(async () => {
+    const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(bot.id)}`, '').catch(() => null);
+    if (data) latestThreads.current(data.threads);
+  }, [bot.id]);
+  usePoll(poll, WAITING_POLL_MS);
+  // 用浏览器的后退回到这里时，页面带来的可能是离开前的数字
+  useEffect(() => void poll(), [poll]);
 
+  const gap = search.get('with') && tab === 'chat' ? 'mt-4 max-lg:mt-0' : 'mt-4';
   const keep = (key: BotTab) =>
-    opened.includes(key) ? { forceMount: true as const, className: 'data-[state=inactive]:hidden' } : {};
-  const state = !reached ? 'address' : bot.enabled ? 'on' : 'off';
-  const showStart = canEdit && !bot.enabled;
+    opened.includes(key) ? { forceMount: true as const, className: cn('data-[state=inactive]:hidden', gap) } : { className: gap };
+  const { state, failure } = item;
+  const chatWith = tab === 'chat' ? search.get('with') : null;
+  /** 手机上打开一个会话时，上面的内容先收起来 */
+  const aside = chatWith ? 'max-lg:hidden' : undefined;
+  const username = telegram.connection?.username;
+
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 basis-60">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="min-w-0 truncate text-2xl font-semibold">{bot.name}</h1>
-            <Badge variant={state === 'on' ? 'success' : state === 'address' ? 'warning' : 'secondary'}>{t(`state.${state}`)}</Badge>
+    <div className={cn('space-y-6', chatWith && 'max-lg:space-y-0')}>
+      <PageCrumb label={bot.name} />
+      <header className={cn('flex items-center gap-x-3 sm:gap-x-4', aside)}>
+        <BotAvatar name={bot.name} platform={bot.platform} className="!size-12 [--badge:1.125rem]" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="console-page-title min-w-0 truncate">{bot.name}</h1>
+            <StatusBadge status={broken ? 'danger' : STATE_TONE[state]}>{broken ? t('noMessages') : c(`state.${state}`)}</StatusBadge>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {bot.name === platformName ? null : platformName}
-            {telegram.connection?.username ? (
-              <>
-                {' · '}
-                <a
-                  href={`https://t.me/${telegram.connection.username}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand underline-offset-4 hover:underline"
-                >
-                  @{telegram.connection.username}
-                </a>
-              </>
+          <p className="console-page-description flex flex-wrap items-center gap-x-2">
+            {platformName}
+            {username ? (
+              <a
+                href={`https://t.me/${username}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-brand underline-offset-4 hover:underline"
+              >
+                @{username}
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
             ) : null}
           </p>
         </div>
-        {canEdit ? (
-          <Button type="button" variant={bot.enabled ? 'outline' : 'default'} disabled={switching} onClick={() => void setEnabled(!bot.enabled)}>
-            {switching ? <Loader2 className="animate-spin" aria-hidden /> : bot.enabled ? <Pause aria-hidden /> : <Play aria-hidden />}
-            {t(bot.enabled ? 'stop' : 'start')}
-          </Button>
-        ) : null}
+        {canEdit && state !== 'address' ? <AutoReplySwitch bot={bot} on={state !== 'off'} waiting={waiting.length} label /> : null}
       </header>
 
-      {!reached ? (
-        <AddressNotice platform={bot.platform} platformName={platformName} botId={bot.id} token={token} />
-      ) : (
-        <TelegramNotice {...telegram} canEdit={canEdit} />
-      )}
-      {failure ? <FailureNotice failure={failure} /> : null}
+      <div className={cn('empty:hidden', aside)}>
+        {state === 'address' ? (
+          <AddressNotice platform={bot.platform} platformName={platformName} botId={bot.id} token={token} />
+        ) : (
+          <TelegramNotice {...telegram} canEdit={canEdit} />
+        )}
+      </div>
+      {failure ? (
+        <Card className={cn('flex flex-row items-start gap-4 p-4', aside)} role="status">
+          <TriangleAlert className="size-5 shrink-0 text-destructive" aria-hidden />
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 className="text-sm font-semibold">{t('failing')} <LocalTime value={failure.at} /></h2>
+            <FailureText error={failure.error} href={`/adapter/${bot.platform}/${bot.id}`} />
+          </div>
+        </Card>
+      ) : null}
 
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList>
-          {TABS.map((key) => (
-            <TabsTrigger key={key} value={key}>
+      <Tabs value={tab} onValueChange={(next) => go(next as BotTab)}>
+        <TabsList className={cn('max-w-full overflow-x-auto', aside)}>
+          {TABS.map(({ key, icon: Icon }) => (
+            <TabsTrigger key={key} value={key} className="gap-1.5 max-[359px]:px-2">
+              <Icon className="size-4 max-sm:hidden" aria-hidden />
               {t(`tab.${key}`)}
+              {key === 'chat' && waiting.length > 0 ? (
+                <span className="rounded-full bg-warning-soft px-1.5 text-[11px] font-medium leading-5 tabular-nums text-warning" aria-label={c('waiting', { count: waiting.length })}>
+                  {waiting.length}
+                </span>
+              ) : null}
             </TabsTrigger>
           ))}
         </TabsList>
 
         <TabsContent value="reply" {...keep('reply')}>
-          <ReplyEditor ref={editor} bot={bot} flows={flows} options={replyOptions} canEdit={canEditReplies} primary={!showStart} />
+          <ReplyEditor bot={bot} flows={flows} schedules={schedules} options={replyOptions} canEdit={canEditReplies} />
         </TabsContent>
         <TabsContent value="chat" {...keep('chat')}>
-          <ChatPanel platform={bot.platform} botId={bot.id} canSend={canEdit} />
+          {opened.includes('chat') ? (
+            <ChatPanel
+              platform={bot.platform}
+              botId={bot.id}
+              botPaused={state === 'off'}
+              canSend={canEdit}
+              selected={chatWith}
+              onSelect={openChat}
+              onThreads={onThreads}
+            />
+          ) : null}
         </TabsContent>
-        <TabsContent value="log" className="space-y-4">
-          <BotStats botId={bot.id} />
-          <RunLog query={new URLSearchParams({ platform: bot.platform, bot_id: bot.id }).toString()} />
+        <TabsContent value="log" className="mt-4 space-y-4">
+          <BotStats botId={bot.id} waiting={waiting.length} />
+          <RunLog
+            query={new URLSearchParams({ platform: bot.platform, bot_id: bot.id }).toString()}
+            initialShow={search.get('show') === 'failed' ? 'failed' : 'all'}
+            waiting={waiting}
+            onOpenChat={(peer) => openChat(`${peer.type}:${peer.id}`)}
+          />
         </TabsContent>
         <TabsContent value="settings" {...keep('settings')}>
-          <div className="max-w-3xl space-y-4">
-            <BotSettingsForm bot={bot} canEdit={canEdit} />
-            {canEdit ? (
-              <BotEditForm bot={bot} fields={fields}>
-                {isTelegram || !reached ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
-              </BotEditForm>
-            ) : null}
+          <div className="max-w-3xl space-y-6">
+            <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady}>
+              {isTelegram || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
+            </BotSettingsForm>
             {canDelete ? <DeleteBot bot={bot} /> : null}
           </div>
         </TabsContent>

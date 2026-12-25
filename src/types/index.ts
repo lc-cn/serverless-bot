@@ -234,6 +234,7 @@ export type StepType =
   | 'call_api'         // 调用外部 API
   | 'call_bot'         // 调用 Bot 方法
   | 'send_message'     // 发送消息
+  | 'ask_human'        // 叫主人来回，机器人在这个会话里先停下
   | 'hardcode'         // 硬编码内容
   | 'log'              // 记录日志
   | 'get_user_info'    // 获取用户信息

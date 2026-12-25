@@ -1,3 +1,5 @@
+import { howToAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
+import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import type { FlowAction, MessageEvent } from '@/types';
 import type { JobContext } from '../types';
 import { buildMessage } from '../step-message-build';
@@ -21,9 +23,16 @@ export async function executeSendMessage(
       id: string;
     };
     replyToEvent?: boolean;
+    /** 发给主人的提醒，说的是这条消息的发送人 */
+    aboutSender?: boolean;
   };
 
   const message = buildMessage(config, context);
+  const peer = config.aboutSender && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
+  if (peer && config.target) {
+    const said = messageTextFromMessageEvent(context.event as MessageEvent);
+    message.push({ type: 'text', data: { text: await howToAnswer(context.bot, config.target.type, peer, said) } });
+  }
 
   let sendResult;
   if (config.target) {
@@ -33,6 +42,7 @@ export async function executeSendMessage(
         ? { type: 'group' as const, groupId: targetId }
         : { type: 'private' as const, userId: targetId };
     sendResult = await context.bot.sendMessage(target, message);
+    if (peer) await rememberNotice(context.bot, target, sendResult, { peerType: peer.peerType, peerId: peer.peerId, name: context.event.sender?.nickname || peer.peerId });
   } else {
     sendResult = await context.bot.reply(context.event, message);
   }

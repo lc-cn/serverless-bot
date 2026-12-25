@@ -1,33 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
-import {
-  getChatPausedUntil,
-  PAUSE_AFTER_MANUAL_REPLY_MS,
-  pauseChat,
-  type ChatPeer,
-} from '@/lib/bots/bot-settings';
-import { recordBotMessage } from '@/lib/chat/record-history';
+import { sendAsOwner } from '@/lib/chat/answer-from-app';
+import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { ChatMessage } from '@/lib/persistence';
 import { allowBotAction } from '@/lib/security/rate-limit';
-import type { Message, SendTarget } from '@/types';
 
 import '@/adapters';
-
-/** 人工回复私聊后，自动回复先停一会儿，避免两边同时答。群里还有别人，不自动停 */
-async function holdAutoReply(botId: string, peer: ChatPeer): Promise<number | null> {
-  try {
-    const current = await getChatPausedUntil(botId, peer);
-    const until = Date.now() + PAUSE_AFTER_MANUAL_REPLY_MS;
-    if (peer.peerType === 'group' || (current && current > until)) return current;
-    await pauseChat(botId, peer, until);
-    return until;
-  } catch (e) {
-    console.warn('[Chat] pause auto reply failed', e);
-    return null;
-  }
-}
 
 /** 在控制台里以机器人的身份发一条消息。只发送，不触发流程 */
 export async function POST(req: NextRequest) {
@@ -51,19 +31,13 @@ export async function POST(req: NextRequest) {
     }
 
     const bot = adapter.getOrCreateBot(botConfig!);
-    const target: SendTarget =
-      peerType === 'group' ? { type: 'group', groupId: peerId } : { type: 'private', userId: peerId };
-    const content: Message = [{ type: 'text', data: { text } }];
-    const result = await bot.sendMessage(target, content);
+    const { pausedUntil, ...result } = await sendAsOwner(bot, { peerType, peerId }, text);
     if (!result.success) {
-      const reason = result.error ?? '';
-      return NextResponse.json({ error: await apiMessage('sendFailed', { reason }) }, { status: 502 });
+      return NextResponse.json({ error: await apiMessage('sendFailed', { reason: result.error ?? '' }) }, { status: 502 });
     }
-    await recordBotMessage(bot, { peerType, peerId }, content);
-    const pausedUntil = await holdAutoReply(bot.id, { peerType, peerId });
 
     const message: ChatMessage = {
-      id: result.messageId || crypto.randomUUID(),
+      id: `${OWNER_MESSAGE}${crypto.randomUUID()}`,
       role: 'bot',
       text,
       timestamp: Date.now(),

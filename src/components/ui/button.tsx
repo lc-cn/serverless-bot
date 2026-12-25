@@ -20,8 +20,8 @@ export type ButtonProps = Omit<ComponentPropsWithoutRef<typeof UiButton>, 'varia
   variant?: keyof typeof VARIANT;
 };
 
-/** default 是主色实心，一屏最多一个 */
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ variant = 'default', className, ...props }, ref) => (
-  <UiButton ref={ref} variant={VARIANT[variant]} className={cn(variant === 'link' && 'text-brand', className)} {...props} />
+/** default 是主色实心，一屏最多一个。平时用 36px 的 sm，手机上自动变成 44px；首页和登录页的大按钮写 size="lg" */
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ variant = 'default', size = 'sm', className, ...props }, ref) => (
+  <UiButton ref={ref} variant={VARIANT[variant]} size={size} className={cn(variant === 'link' && 'text-brand', className)} {...props} />
 ));
 Button.displayName = 'Button';

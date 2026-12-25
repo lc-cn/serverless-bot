@@ -2,6 +2,7 @@ import type { Bot } from '@/core/bot';
 import { getChatStore } from '@/lib/persistence';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import type { BotEvent, Message, SendResult, SendTarget } from '@/types';
+import { OWNER_MESSAGE } from './owner-message';
 import { resolveChatMemoryPeer } from './chat-memory-peer';
 
 const CAP: Record<PeerType, number> = { contact: 500, group: 1000 };
@@ -23,6 +24,8 @@ export async function recordBotMessage(
   bot: Pick<Bot, 'id' | 'platform'>,
   peer: { peerType: PeerType; peerId: string },
   message: Message,
+  /** 主人在控制台里亲自发的 */
+  byOwner = false,
 ): Promise<void> {
   const text = messageText(message);
   if (!text) return;
@@ -31,7 +34,7 @@ export async function recordBotMessage(
       platform: bot.platform,
       botId: bot.id,
       ...peer,
-      message: { id: `bot-${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer },
+      message: { id: `${byOwner ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer },
       cap: CAP[peer.peerType],
     });
   } catch (e) {
@@ -42,6 +45,14 @@ export async function recordBotMessage(
 export function peerOfTarget(target: SendTarget): { peerType: PeerType; peerId: string } | null {
   const id = target.type === 'group' ? target.groupId : target.userId;
   return id ? { peerType: target.type === 'group' ? 'group' : 'contact', peerId: String(id) } : null;
+}
+
+/** 新人进群这类通知没有会话，但回复会发到群里 */
+function peerOfReply(event: BotEvent): { peerType: PeerType; peerId: string } | null {
+  const peer = resolveChatMemoryPeer(event);
+  if (peer) return { peerType: peer.peerType, peerId: peer.peerId };
+  const { groupId } = event as { groupId?: string };
+  return event.type === 'notice' && groupId ? { peerType: 'group', peerId: String(groupId) } : null;
 }
 
 /** 包装机器人：流程发送成功的每条消息都写进聊天记录，供控制台查看和大模型记忆使用 */
@@ -60,9 +71,9 @@ export function withHistory(bot: Bot): Bot {
       if (prop === 'reply') {
         return async (event: BotEvent, message: Message): Promise<SendResult> => {
           const result = await target.reply(event, message);
-          const peer = resolveChatMemoryPeer(event);
+          const peer = peerOfReply(event);
           if (result.success && peer) {
-            await recordBotMessage(target, { peerType: peer.peerType, peerId: peer.peerId }, message);
+            await recordBotMessage(target, peer, message);
           }
           return result;
         };

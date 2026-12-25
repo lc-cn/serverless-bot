@@ -12,6 +12,8 @@ export interface ChatMessage {
   timestamp: number;
   peerId?: string;
   peerType?: PeerType;
+  /** 群里是谁说的 */
+  from?: string;
 }
 
 export interface ContactRecord {
@@ -149,6 +151,12 @@ export function storedMessageId(id: string): string {
   return id.length > 100 ? createHash('sha256').update(id).digest('hex') : id;
 }
 
+/** raw_data 里记的群成员名字；以前存的其他内容不管 */
+function senderOf(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.startsWith('{"from":')) return undefined;
+  return (JSON.parse(raw) as { from: string }).from;
+}
+
 /** 关系库（libSQL / node:sqlite / MySQL）上的聊天持久化，经统一 DbClient */
 class SqlChatStore implements ChatStore {
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
@@ -158,9 +166,9 @@ class SqlChatStore implements ChatStore {
     const now = new Date().toISOString();
     if (getSqlDialect() === 'mysql') {
       await db.execute(
-        `INSERT IGNORE INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, platform, botId, pid, pt, message.role, message.text, now]
+        `INSERT IGNORE INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, platform, botId, pid, pt, message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
       );
       await db.execute(
         `DELETE FROM messages WHERE id IN (
@@ -175,10 +183,10 @@ class SqlChatStore implements ChatStore {
       );
     } else {
       await db.execute(
-        `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO NOTHING`,
-        [id, platform, botId, pid, pt, message.role, message.text, now]
+        [id, platform, botId, pid, pt, message.role, message.text, message.from ? JSON.stringify({ from: message.from }) : null, now]
       );
       await db.execute(
         `DELETE FROM messages
@@ -198,7 +206,7 @@ class SqlChatStore implements ChatStore {
     const pid = peerId ?? '';
     const prefix = rowIdPrefix(platform, botId, pt, pid);
     const rows = await db.query<any>(
-      `SELECT id, role, content as text, created_at as timestamp, peer_id as peerId, peer_type as peerType
+      `SELECT id, role, content as text, raw_data as raw, created_at as timestamp, peer_id as peerId, peer_type as peerType
        FROM messages
        WHERE platform = ? AND bot_id = ? AND peer_type = ? AND peer_id = ?
        ORDER BY created_at DESC
@@ -212,6 +220,7 @@ class SqlChatStore implements ChatStore {
       timestamp: new Date(r.timestamp).getTime(),
       peerId: r.peerId || undefined,
       peerType: r.peerType || undefined,
+      from: senderOf(r.raw),
     })) as ChatMessage[];
   }
 

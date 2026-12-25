@@ -25,7 +25,7 @@ export function DeleteBot({ bot }: { bot: { id: string; platform: string; name: 
   };
 
   return (
-    <Card className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+    <Card className="flex flex-row flex-wrap items-center justify-between gap-3 p-5">
       <div className="min-w-0 flex-1 basis-60">
         <h2 className="text-base font-semibold">{t('title')}</h2>
         <p className="text-sm text-muted-foreground">{t('hint')}</p>

@@ -15,13 +15,18 @@ vi.mock('@/i18n/server-redirect', () => ({
     throw new Error(`REDIRECT ${href}`);
   },
 }));
-vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key, getLocale: async () => 'zh-CN' }));
+vi.mock('next-intl/server', () => ({ getFormatter: async () => ({ number: String }), getTranslations: async () => (key: string) => key, getLocale: async () => 'zh-CN' }));
 vi.mock('@/lib/persistence', () => {
   const api = {
     getBot: async (id: string) => BOTS.find((b) => b.id === id) ?? null,
     listBotsForConsole: async (owner: string) => BOTS.filter((b) => b.ownerId === owner),
     listFlowsForUser: async () => [],
     listTriggersForUser: async () => [],
+    listJobsForUser: async () => [],
+    getLlmAgentsByOwner: async () => [],
+    listScheduledTasksForUser: async () => [],
+    getAgentIdsUsedByTools: async () => [],
+    getBots: async () => [],
     hasPermission: (have: string[], need: string[]) => need.every((p) => have.includes(p)),
     hasAnyPermission: (have: string[], need: string[]) => need.some((p) => have.includes(p)),
   };

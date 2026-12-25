@@ -7,17 +7,20 @@ export type SandboxReply = {
   errors: string[];
   /** 有没有流程匹配这条消息 */
   matched: boolean;
+  /** 处理了这条消息的流程 */
+  flowIds: string[];
 };
 
 export type SandboxTexts = { networkError: string; unknownError: string };
 
-type FlowResult = { matched: boolean; error?: string };
+type FlowResult = { flowId: string; matched: boolean; error?: string };
 
 /** 在浏览器里试运行一条消息；失败时抛出可以直接显示的原因 */
 export async function runSandboxMessage(
   content: string,
   botId: string | undefined,
   texts: SandboxTexts,
+  inGroup = false,
 ): Promise<SandboxReply> {
   const response = await fetch('/api/chat/sandbox', {
     method: 'POST',
@@ -25,7 +28,7 @@ export async function runSandboxMessage(
     body: JSON.stringify({
       schemaVersion: API_WIRE_VERSION,
       message: { type: 'text', content },
-      meta: { clientRequestId: crypto.randomUUID(), ...(botId ? { botId } : {}) },
+      meta: { clientRequestId: crypto.randomUUID(), ...(botId ? { botId } : {}), ...(inGroup ? { inGroup } : {}) },
     }),
   }).catch(() => {
     throw new Error(texts.networkError);
@@ -48,6 +51,7 @@ export async function runSandboxMessage(
       return {
         outbound: (payload.outbound ?? []) as SandboxReply['outbound'],
         matched: flows.some((f) => f.matched),
+        flowIds: flows.flatMap((f) => (f.matched ? [f.flowId] : [])),
         errors: flows.flatMap((f) => (f.matched && f.error ? [f.error] : [])),
       };
     }

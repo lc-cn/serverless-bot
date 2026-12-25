@@ -2,53 +2,149 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { ChevronRight, CircleAlert, CircleCheck, CircleMinus, Hand } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { LocalTime } from '@/components/ui/local-time';
+import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
+import { Segmented } from '@/components/ui/segmented';
 import { getJson, reason } from '@/lib/http/get-json';
 import type { RunLogEntry } from '@/lib/kv/run-log';
-import { RunLogList } from './run-log-list';
+import { cn } from '@/lib/shared/utils';
+import { FailureText } from './failure-notice';
+import { usePoll } from './use-poll';
 
-/** 最近收到的消息和处理结果 */
-export function RunLog({ query }: { query: string }) {
-  const t = useTranslations('BotHomeClient');
+const POLL_MS = 10_000;
+type Outcome = 'replied' | 'failed' | 'unanswered' | 'manual';
+const SHOWS = ['all', 'waiting', 'failed'] as const;
+export type RunLogShow = (typeof SHOWS)[number];
+
+const outcomeOf = ({ runs, handledBy }: RunLogEntry): Outcome => {
+  if (runs.some((r) => r.error)) return 'failed';
+  if (handledBy === 'limited') return 'unanswered';
+  if (handledBy === 'off' || handledBy === 'paused') return 'manual';
+  return runs.length > 0 || handledBy === 'welcome' || handledBy === 'passed' ? 'replied' : 'unanswered';
+};
+const LOOK = {
+  replied: { icon: CircleCheck, className: 'text-success' },
+  failed: { icon: CircleAlert, className: 'text-destructive' },
+  unanswered: { icon: CircleMinus, className: 'text-muted-foreground' },
+  manual: { icon: Hand, className: 'text-warning' },
+} as const;
+
+/** 最近收到的消息，以及机器人有没有回复 */
+export function RunLog({
+  query,
+  initialShow,
+  waiting,
+  onOpenChat,
+}: {
+  query: string;
+  initialShow: RunLogShow;
+  /** 还在等主人回的会话，写成 contact:编号 */
+  waiting: readonly string[];
+  /** 打开这条消息所在的会话 */
+  onOpenChat: (peer: NonNullable<RunLogEntry['peer']>) => void;
+}) {
+  const t = useTranslations('RunLog');
   const [entries, setEntries] = useState<RunLogEntry[] | null>(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [show, setShow] = useState<RunLogShow>(initialShow);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await getJson<{ logs: RunLogEntry[] }>(`/api/logs/events?${query}&limit=50`, t('loadFailed'));
-      setEntries(data.logs);
-    } catch (e) {
-      setError(reason(e, t('loadFailed')));
-    } finally {
-      setLoading(false);
-    }
-  }, [query, t]);
-
+  const load = useCallback(
+    async (quiet = false) => {
+      try {
+        const data = await getJson<{ logs: RunLogEntry[] }>(`/api/logs/events?${query}&limit=100`, t('loadFailed'));
+        setEntries(data.logs);
+        setError('');
+      } catch (e) {
+        if (!quiet) setError(reason(e, t('loadFailed')));
+      }
+    },
+    [query, t],
+  );
   useEffect(() => {
     void load();
   }, [load]);
+  usePoll(load, POLL_MS);
+
+  /** 自动起的名称里有机器人名，这里不用再写一遍 */
+  const shortName = (name: string) =>
+    /：自动回复$|: auto reply$/.test(name) ? t('usual') : (/(?:：关键词|: keyword )[「"](.*)[」"]$/.exec(name)?.[1] ?? name);
+  /** 机器人停着时来的，主人回过或说不用回了就算处理好了 */
+  const isLeft = ({ peer }: RunLogEntry) => Boolean(peer && waiting.includes(`${peer.type}:${peer.id}`));
+  /** 每个在等的会话只列最近一条，和“会话”里的数字一致 */
+  const latest = new Set(waiting.map((key) => entries?.find(({ peer }) => peer && `${peer.type}:${peer.id}` === key)));
+  const list = entries?.filter((entry) => show === 'all' || (show === 'waiting' ? latest.has(entry) : outcomeOf(entry) === show));
 
   return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">{t('logHint')}</p>
-          <Button type="button" variant="outline" size="sm" disabled={loading} onClick={load}>
-            {t('refresh')}
-          </Button>
+    <Card className="gap-0 p-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-5">
+        <div>
+          <h2 className="text-base font-semibold">{t('title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('hint')}</p>
         </div>
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription className="break-words">{error}</AlertDescription>
-          </Alert>
+        <Segmented label={t('show')} value={show} onChange={setShow} options={SHOWS.map((value) => ({ value, label: t(`shows.${value}`) }))} />
+      </div>
+      <div className="px-2 pb-3">
+        {error ? <ErrorAlert error={error} onRetry={() => void load()} /> : null}
+        {!list && !error ? (
+          <div className="px-3">
+            <LoadingBlock label={t('loading')} lines={5} />
+          </div>
         ) : null}
-        {entries ? <RunLogList entries={entries} /> : null}
-      </CardContent>
+        {list?.length === 0 ? <EmptyState compact illustration="logs" title={t(show === 'all' ? 'empty' : `emptyShow.${show}`)} /> : null}
+        <ul>
+          {list?.map((entry) => {
+            const outcome = outcomeOf(entry);
+            const { icon: Icon, className } = LOOK[outcome];
+            const by = entry.handledBy === 'welcome' ? t('welcomeName') : entry.runs.map((run) => run.name).find(Boolean);
+            const { peer } = entry;
+            const said = (
+              <>
+                <Icon className={cn('mt-0.5 size-4 shrink-0', className)} aria-hidden />
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="min-w-0 truncate font-medium">{entry.senderName || entry.sender || t(entry.type === 'notice' ? 'notice' : 'someone')}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      <LocalTime value={entry.timestamp} />
+                    </span>
+                  </span>
+                  {entry.text ? <span className="line-clamp-2 break-words">{entry.text}</span> : null}
+                  <span className={cn('block text-[13px]', outcome === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
+                    {entry.handledBy === 'limited'
+                      ? t('limited')
+                      : outcome === 'replied' && entry.type === 'notice'
+                        ? t('sent')
+                      : outcome === 'replied' && by && !latest.has(entry)
+                        ? t('repliedBy', { name: shortName(by) })
+                        : outcome === 'replied' && peer && latest.has(entry)
+                        ? t('outcome.waiting')
+                        : t(outcome === 'manual' && !isLeft(entry) ? 'outcome.handled' : `outcome.${outcome}`)}
+                  </span>
+                </span>
+              </>
+            );
+            const row = 'flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left text-sm';
+            return (
+              <li key={`${entry.id}-${entry.timestamp}`}>
+                {peer ? (
+                  <button type="button" className={cn(row, 'hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring')} title={t('openChat')} onClick={() => onOpenChat(peer)}>
+                    {said}
+                    <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </button>
+                ) : (
+                  <div className={row}>{said}</div>
+                )}
+                {outcome === 'failed' ? (
+                  <div className="pb-2 pl-10 pr-3">
+                    <FailureText error={entry.runs.find((r) => r.error)!.error!} />
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </Card>
   );
 }

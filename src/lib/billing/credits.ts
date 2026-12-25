@@ -163,12 +163,12 @@ export async function listUserUsageLedger(userId: string, limit = 30): Promise<U
   }
 }
 
-async function ledgerTotals(where: string, params: unknown[]) {
+async function ledgerTotals(where: string, params: unknown[], own = false) {
   const row = await db.queryOne<Record<'requests' | 'input' | 'output', number | string | null>>(
     `SELECT COUNT(*) AS requests,
             COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS input,
             COALESCE(SUM(output_tokens), 0) AS output
-     FROM llm_usage_ledger WHERE source = 'managed' AND ${where}`,
+     FROM llm_usage_ledger WHERE source ${own ? '<>' : '='} 'managed' AND ${where}`,
     params,
   );
   return {
@@ -177,6 +177,10 @@ async function ledgerTotals(where: string, params: unknown[]) {
     totalOutputTokens: Number(row?.output ?? 0),
   };
 }
+
+/** 用户本月用自己的模型回答了多少 */
+export const getOwnModelUsage = (userId: string, billingMonth = getCurrentBillingMonth()) =>
+  ledgerTotals('user_id = ? AND billing_month = ?', [userId, billingMonth], true).catch(() => null);
 
 /** 用户本月用掉的内置 AI 额度和明细合计 */
 export async function getUserMonthlyUsageStats(userId: string, billingMonth = getCurrentBillingMonth()) {

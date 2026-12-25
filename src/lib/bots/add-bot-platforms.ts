@@ -1,8 +1,8 @@
 import { adapterRegistry } from '@/core';
 import '@/adapters';
 
-/** 在机器人页面自动生成、接入时不必填写的字段 */
-const GENERATED: Record<string, string[]> = { wechat_mp: ['token'] };
+/** 系统会自动生成的字段，接入时不问；以后可以在机器人的设置里改 */
+const GENERATED: Record<string, string[]> = { telegram: ['secret'], wechat_mp: ['token'] };
 /** 常用的排在前面，其余按注册顺序 */
 const ORDER = ['telegram', 'wechat_mp', 'qq', 'discord'];
 
@@ -16,9 +16,7 @@ export function listAddBotPlatforms() {
       return {
         platform,
         name,
-        fields: adapter
-          .getBotConfigUISchema()
-          .fields.map((f) => (GENERATED[platform]?.includes(f.name) ? { ...f, required: false } : f)),
+        fields: adapter.getBotConfigUISchema().fields.filter((f) => !GENERATED[platform]?.includes(f.name)),
         guide: adapter.getSetupGuide(),
       };
     })

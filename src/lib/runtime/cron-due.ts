@@ -1,5 +1,17 @@
 import CronExpressionParser from 'cron-parser';
 
+/** 从某个时间往后，下一次该运行的时间；写法不对时返回 null */
+export function nextRunAt(cronExpr: string, timezone: string, from: number): number | null {
+  try {
+    const opts: import('cron-parser').CronExpressionOptions = { currentDate: new Date(from) };
+    const tz = timezone?.trim();
+    if (tz && tz !== 'UTC') opts.tz = tz;
+    return CronExpressionParser.parse(cronExpr.trim(), opts).next().getTime();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 自上次运行（或创建）时间起，是否存在「应触发且已到期」的 Cron 火点。
  */
@@ -9,21 +21,8 @@ export function isScheduledTaskDue(
   lastRunAt: number | null,
   createdAt: number,
 ): boolean {
-  const now = Date.now();
-  const anchor = lastRunAt ?? createdAt;
-  try {
-    const opts: import('cron-parser').CronExpressionOptions = {
-      currentDate: new Date(anchor),
-    };
-    const tz = timezone?.trim();
-    if (tz && tz !== 'UTC') opts.tz = tz;
-
-    const expr = CronExpressionParser.parse(cronExpr.trim(), opts);
-    const next = expr.next();
-    return next.getTime() <= now;
-  } catch {
-    return false;
-  }
+  const next = nextRunAt(cronExpr, timezone, lastRunAt ?? createdAt);
+  return next !== null && next <= Date.now();
 }
 
 export function validateCronExpression(

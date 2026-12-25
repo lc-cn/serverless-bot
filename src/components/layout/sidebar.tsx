@@ -18,6 +18,8 @@ import {
   Layers,
   ListChecks,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plug,
   Shield,
   SlidersHorizontal,
@@ -27,10 +29,10 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { SponsorSidebarFooter } from '@/components/sponsor/sponsor-sidebar-footer';
-import { Switch } from '@/components/ui/switch';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/shared/utils';
+import { usePageCrumb } from './page-crumb';
 import { useDeveloperMode } from './use-developer-mode';
 
 type NavItem = {
@@ -45,7 +47,7 @@ const MAIN: NavItem[] = [
   { href: '/dashboard', labelKey: 'navBots', icon: Bot },
   { href: '/schedule', labelKey: 'navSchedule', icon: Clock },
   { href: '/billing', labelKey: 'navUsage', icon: Gauge },
-  { href: '/docs', labelKey: 'navHelp', icon: CircleHelp },
+  { href: '/help', labelKey: 'navHelp', icon: CircleHelp },
 ];
 
 const ADMIN: NavItem[] = [
@@ -80,18 +82,20 @@ const isActive = (pathname: string, href: string) =>
 export function SidebarNav({
   collapsed,
   onLinkClick,
-  sponsorPrimaryUrl,
+  onToggleCollapsed,
 }: {
   collapsed: boolean;
   onLinkClick?: () => void;
-  /** 由 dashboard layout 服务端注入；未配置则不显示 */
-  sponsorPrimaryUrl?: string | null;
+  /** 手机上的抽屉不能收起 */
+  onToggleCollapsed?: () => void;
 }) {
   const pathname = usePathname();
   const t = useTranslations('Sidebar');
+  const td = useTranslations('DashboardLayout');
+  const toggleLabel = td(collapsed ? 'expandSidebar' : 'collapseSidebar');
   const { data: session } = useSession();
   const permissions = session?.user?.permissions ?? [];
-  const [developer, setDeveloper] = useDeveloperMode();
+  const [developer] = useDeveloperMode();
   // 从链接直接进到底层页面时也要看得到自己在哪
   const showDeveloper = developer || DEVELOPER.some((item) => isActive(pathname, item.href));
 
@@ -105,11 +109,10 @@ export function SidebarNav({
     <>
       <div className="console-sidebar-header">
         <Link href="/dashboard" onClick={onLinkClick} className="console-sidebar-brand">
-          <span className="console-brand-mark" aria-hidden>
-            <span>S</span>
-          </span>
+          <BrandMark />
           <span className={cn('console-sidebar-brand-text', collapsed && 'sr-only')}>
             <strong>{t('brand')}</strong>
+            <small>{t('tagline')}</small>
           </span>
         </Link>
       </div>
@@ -146,19 +149,28 @@ export function SidebarNav({
         ))}
       </nav>
 
-      <SponsorSidebarFooter collapsed={collapsed} primaryUrl={sponsorPrimaryUrl ?? null} />
-      {collapsed ? null : (
-        <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground">
-          {t('developerMode')}
-          <Switch checked={developer} onCheckedChange={setDeveloper} />
-        </label>
+      {onToggleCollapsed ? (
+        <div className="console-sidebar-footer">
+          <button
+            type="button"
+            className="console-sidebar-collapse"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!collapsed}
+            onClick={onToggleCollapsed}
+          >
+            {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+          </button>
+        </div>
+      ) : (
+        <div className="h-3" />
       )}
     </>
   );
 }
 
 const SEGMENT_LABELS = [
-  'dashboard', 'job', 'flow', 'trigger', 'schedule', 'chat', 'step', 'agents', 'users', 'roles', 'profile', 'llm',
+  'dashboard', 'help', 'job', 'flow', 'trigger', 'schedule', 'chat', 'step', 'agents', 'users', 'roles', 'profile', 'llm',
   'vendors', 'skills', 'tools', 'mcp', 'discord', 'qq', 'settings', 'auth', 'platform', 'billing', 'message', 'request',
   'notice', 'commands', 'new', 'edit',
 ] as const;
@@ -170,12 +182,13 @@ const SEGMENTS_WITHOUT_PAGE = ['/llm', '/settings', '/discord', '/qq'];
 export function Breadcrumb() {
   const pathname = usePathname();
   const t = useTranslations('Breadcrumb');
+  const page = usePageCrumb();
   const segments = pathname.split('/').filter(Boolean);
   const crumbs =
     segments[0] === 'adapter'
       ? [
           { href: '/dashboard', label: t('dashboard') },
-          { href: pathname, label: t(segments[1] === 'new' ? 'addBot' : 'bot') },
+          { href: pathname, label: segments[1] === 'new' ? t('addBot') : (page ?? '') },
         ]
       : segments.map((segment, i) => ({
           href: `/${segments.slice(0, i + 1).join('/')}`,

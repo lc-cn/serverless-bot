@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
@@ -11,21 +13,32 @@ import { getJson } from '@/lib/http/get-json';
 export type Recipient = { type: 'private' | 'group'; id: string; name: string };
 type Peer = { id: string; name: string };
 const MANUAL = 'manual';
+const NONE = 'none';
 const keyOf = (r: Recipient) => `${r.type}:${r.id}`;
 
 /** 从和机器人说过话的人和群里选；不在里面的可以手动填编号 */
 export function RecipientPicker({
   bot,
   value,
+  optional = false,
+  label,
   onChange,
 }: {
   bot: { id: string; platform: string };
   value: Recipient;
+  /** 可以谁都不发 */
+  optional?: boolean;
+  label?: string;
   onChange: (value: Recipient) => void;
 }) {
   const t = useTranslations('RecipientPicker');
   const [peers, setPeers] = useState<Recipient[] | null>(null);
   const [manual, setManual] = useState(false);
+  const [round, setRound] = useState(0);
+  /** 点刷新后只多出来一个人，那就是刚给机器人发过话的自己 */
+  const before = useRef<{ botId: string; keys: Set<string> } | null>(null);
+  const choose = useRef(onChange);
+  choose.current = value.id ? () => undefined : onChange;
 
   useEffect(() => {
     let stale = false;
@@ -37,25 +50,30 @@ export function RecipientPicker({
       getJson<{ contacts?: Peer[] }>(`/api/chat/contacts?${query}`, '').catch(() => ({ contacts: [] })),
     ]).then(([{ groups = [] }, { contacts = [] }]) => {
       if (stale) return;
-      setPeers([
+      const list = [
         ...groups.map(({ id, name }) => ({ type: 'group' as const, id, name })),
         ...contacts.map(({ id, name }) => ({ type: 'private' as const, id, name })),
-      ]);
+      ];
+      setPeers(list);
+      const known = before.current?.botId === bot.id ? before.current.keys : null;
+      const fresh = known ? list.filter((p) => !known.has(keyOf(p))) : [];
+      if (fresh.length === 1) choose.current(fresh[0]);
+      before.current = { botId: bot.id, keys: new Set(list.map(keyOf)) };
     });
     return () => {
       stale = true;
     };
-  }, [bot.id, bot.platform]);
+  }, [bot.id, bot.platform, round]);
 
   // 之前选的人可能已经不在列表里
   const options = peers && value.id && !peers.some((p) => keyOf(p) === keyOf(value)) ? [value, ...peers] : (peers ?? []);
-  const byHand = manual || peers?.length === 0;
+  const none = peers?.length === 0;
   return (
     <div className="space-y-2">
-      <Label htmlFor="recipient">{t('label')}</Label>
+      <Label htmlFor="recipient">{label ?? t('label')}</Label>
       {peers === null || peers.length > 0 ? (
         <Select
-          value={byHand ? MANUAL : value.id ? keyOf(value) : ''}
+          value={manual ? MANUAL : value.id ? keyOf(value) : optional ? NONE : ''}
           disabled={peers === null}
           onValueChange={(key) => {
             setManual(key === MANUAL);
@@ -63,10 +81,11 @@ export function RecipientPicker({
             onChange(picked ?? { type: 'private', id: '', name: '' });
           }}
         >
-          <SelectTrigger id="recipient">
+          <SelectTrigger id="recipient" className={value.id || manual || optional ? undefined : 'text-muted-foreground'}>
             <SelectValue placeholder={t(peers === null ? 'loading' : 'choose')} />
           </SelectTrigger>
           <SelectContent>
+            {optional ? <SelectItem value={NONE}>{t('none')}</SelectItem> : null}
             {options.map((p) => (
               <SelectItem key={keyOf(p)} value={keyOf(p)}>
                 {p.type === 'group' ? t('groupName', { name: p.name || p.id }) : p.name || p.id}
@@ -76,9 +95,32 @@ export function RecipientPicker({
           </SelectContent>
         </Select>
       ) : null}
-      {byHand ? (
+      {peers?.length && !manual && !value.id ? (
+        <p className="text-xs text-muted-foreground">
+          {optional ? `${t('nobodyHint')} ` : null}
+          {t('missing')}{' '}
+          <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => setRound(round + 1)}>
+            {t('refresh')}
+          </button>
+        </p>
+      ) : null}
+      {none && !manual ? (
+        <div className="space-y-3 rounded-xl border border-border bg-sunken p-4 text-sm">
+          <p>{t('emptyHint')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setRound(round + 1)}>
+              <RefreshCw aria-hidden />
+              {t('refresh')}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setManual(true)}>
+              {t('manual')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {manual ? (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{t(peers?.length ? 'manualHint' : 'emptyHint')}</p>
+          <p className="text-sm text-muted-foreground">{t('manualHint')}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
               label={t('type')}
@@ -87,7 +129,7 @@ export function RecipientPicker({
               options={(['private', 'group'] as const).map((type) => ({ value: type, label: t(type) }))}
             />
             <Input
-              id={peers?.length ? 'recipient-id' : 'recipient'}
+              id={none ? 'recipient' : 'recipient-id'}
               className="min-w-0 flex-1 basis-40"
               aria-label={t('id')}
               placeholder={t('id')}

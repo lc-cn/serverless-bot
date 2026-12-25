@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { ScheduleForm } from '@/components/schedule/schedule-form';
 import { ScheduleRuns } from '@/components/schedule/schedule-runs';
+import { PageHeader } from '@/components/ui/page';
 import { requireAuth } from '@/lib/auth/permissions';
 import { readMessageJob } from '@/lib/bots/scheduled-message';
 import { storage } from '@/lib/persistence';
@@ -17,8 +18,8 @@ export default async function EditSchedulePage({ params }: { params: Promise<{ i
   // 停用的机器人不能选，除非这条本来就用它
   const usable = bots.filter((b) => b.enabled || b.id === task.botId);
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold">{t('editTask')}</h1>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader title={t('editTask')} />
       <ScheduleForm
         task={{ ...task, message: readMessageJob(job) }}
         jobName={job?.name}

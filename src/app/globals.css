@@ -1,6 +1,7 @@
 @import "@zhin.js/ui/styles.css";
 @import "./zhin-theme.css";
 @import "./zhin-shell.css";
+@import "./zhin-bot-card.css";
 @import "tailwindcss";
 
 /* 颜色和字号都取自 zhin console 的变量，深浅色由 .dark 切换 */
@@ -85,7 +86,6 @@ body {
   line-height: 1.6;
   padding-left: env(safe-area-inset-left, 0);
   padding-right: env(safe-area-inset-right, 0);
-  font-synthesis-weight: none;
   min-height: 100dvh;
   background-color: var(--color-background);
 }

@@ -62,6 +62,7 @@ export async function POST(req: NextRequest) {
           userId,
           text: parsed.content,
           botId: parsed.botId,
+          inGroup: parsed.inGroup,
           traceId,
         });
         controller.enqueue(

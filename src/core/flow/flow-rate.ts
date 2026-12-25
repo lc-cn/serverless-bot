@@ -57,5 +57,7 @@ export async function takeStepRequest(step: Step, context: JobContext): Promise<
   const savesOnly =
     (step.type === 'random_reply' || step.type === 'template_message') &&
     Boolean((step.config as { saveAs?: string } | undefined)?.saveAs);
+  // 没填发给谁时只在控制台里提醒，不发消息
+  if (step.type === 'ask_human' && step.config.target) return takeFlowRequest('bot', context);
   if (BOT_STEPS.has(step.type) && !savesOnly) return takeFlowRequest('bot', context);
 }

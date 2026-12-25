@@ -58,7 +58,7 @@ export function SideMenu({ onAdd, onTidy, onLibrary }: { onAdd: (kind: StepKind)
         const shown = all.filter((kind) => kinds.includes(kind));
         return shown.length === 0 ? null : (
           <section key={key} className="space-y-1.5 border-b border-border py-2">
-            <h2 className="px-2 text-xs text-muted-foreground">{t(`group.${key}`)}</h2>
+            <h2 className="px-2 text-[13px] text-muted-foreground">{t(`group.${key}`)}</h2>
             {shown.map((kind) => {
               const { icon: Icon } = KINDS[kind];
               return (

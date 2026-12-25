@@ -8,18 +8,23 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page';
 import { Overlay } from '@/components/ui/overlay';
 import { Plus, Trash2, Edit, Shield, Lock } from 'lucide-react';
 import { Role, Permission } from '@/types/auth';
 import { sendJson } from '@/lib/http/send-json';
 
 interface RoleListClientProps {
+  title: string;
+  description: string;
   initialRoles: Role[];
   availablePermissions: Permission[];
   canManage: boolean;
 }
 
 export function RoleListClient({
+  title,
+  description,
   initialRoles,
   availablePermissions,
   canManage,
@@ -120,15 +125,19 @@ export function RoleListClient({
   };
 
   return (
-    <>
-      {canManage ? (
-        <div className="flex justify-end mb-6">
-          <Button onClick={() => setShowCreateOverlay(true)}>
-            <Plus className="w-4 h-4" />
-            {t('addRole')}
-          </Button>
-        </div>
-      ) : null}
+    <div className="space-y-6">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          canManage ? (
+            <Button onClick={() => setShowCreateOverlay(true)}>
+              <Plus aria-hidden />
+              {t('addRole')}
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="grid md:grid-cols-2 gap-4">
         {roles.map((role) => (
@@ -289,6 +298,6 @@ export function RoleListClient({
           </div>
         </div>
       </Overlay>
-    </>
+    </div>
   );
 }

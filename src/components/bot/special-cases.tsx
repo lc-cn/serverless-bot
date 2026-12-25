@@ -1,0 +1,353 @@
+'use client';
+
+import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { lookOf, useDescribe } from '@/components/canvas/kinds';
+import { TemplateCard } from '@/components/canvas/library';
+import { useTemplates, type Template } from '@/components/canvas/templates';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Overlay } from '@/components/ui/overlay';
+import { Switch } from '@/components/ui/switch';
+import { Link, useRouter } from '@/i18n/navigation';
+import type { AutoReply } from '@/lib/bots/auto-reply';
+import { asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
+import { sendJson } from '@/lib/http/send-json';
+import type { ReplyOptions, SimpleReply } from './reply-fields';
+import { AdvancedText, RuleForm, useWordList } from './rule-form';
+
+export type BotFlow = { id: string; name: string; enabled: boolean; graph: Graph };
+
+/** 说到什么词就回一句话，用简单的表单就够了，不用打开画布 */
+const SIMPLE = ['service', 'faq', 'menu', 'signup'];
+/** 一条都没有时先给几个例子 */
+const EXAMPLES = 3;
+
+type Dialog =
+  | { type: 'pick' }
+  | { type: 'add'; initial?: React.ComponentProps<typeof RuleForm>['initial'] }
+  | { type: 'edit'; reply: SimpleReply }
+  | { type: 'editHuman'; flow: BotFlow }
+  | { type: 'delete'; name: string; url: string }
+  | null;
+
+function Row({
+  icon: Icon,
+  children,
+  actions,
+}: {
+  icon: LucideIcon;
+  children: React.ReactNode;
+  actions: React.ReactNode;
+}) {
+  return (
+    <li className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-brand" aria-hidden>
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-0.5">{children}</div>
+      <div className="flex shrink-0 items-center gap-1">{actions}</div>
+    </li>
+  );
+}
+
+/** 遇到特定情况时怎么做：说到某些词就回一句话，或者自己搭的几步 */
+export function SpecialCases({
+  bot,
+  replies,
+  flows,
+  schedules,
+  options,
+  canEdit,
+  onChanged,
+}: {
+  bot: { id: string; platform: string };
+  replies: AutoReply[];
+  flows: BotFlow[];
+  /** 用这个机器人的定时消息有几条，在“定时消息”里改 */
+  schedules: number;
+  options: ReplyOptions;
+  canEdit: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const t = useTranslations('SpecialCases');
+  const r = useTranslations('ReplyRules');
+  const router = useRouter();
+  const list = useWordList();
+  const describe = useDescribe();
+  const { templates } = useTemplates(bot.platform, { modelId: '', canUseAi: options.canUseAi });
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [busy, setBusy] = useState(false);
+
+  const base = `/api/bots/${encodeURIComponent(bot.id)}`;
+  const flowPage = (id: string) => `/adapter/${bot.platform}/${bot.id}/flow/${id}`;
+  const empty = replies.length === 0 && flows.length === 0 && schedules === 0;
+  if (!canEdit && empty) return null;
+
+  const run = async (request: Promise<unknown>) => {
+    setBusy(true);
+    if (await request) {
+      await onChanged();
+      setDialog(null);
+    }
+    setBusy(false);
+  };
+  const toggle = (url: string, enabled: boolean) => void run(sendJson(url, 'PATCH', { enabled }, r('saveFailed')));
+
+  const open = (template: Template) => {
+    if (template.id === 'daily') return router.push(`/schedule/new?example=morning&bot=${encodeURIComponent(bot.id)}`);
+    if (!SIMPLE.includes(template.id)) return router.push(`${flowPage('new')}?use=${template.id}`);
+    const reply = template.graph.nodes.find((n) => n.data.kind === 'reply')?.data;
+    setDialog({
+      type: 'add',
+      initial: { use: template.id, words: startOf(template.graph).data.words, text: reply?.kind === 'reply' ? reply.texts[0] : '', human: template.id === 'service' ? 'stop' : template.id === 'signup' ? 'stay' : undefined },
+    });
+  };
+
+  const deleteButton = (name: string, url: string) => (
+    <Button type="button" variant="ghost" size="icon-sm" aria-label={t('deleteNamed', { name })} title={t('delete')} onClick={() => setDialog({ type: 'delete', name, url })}>
+      <Trash2 />
+    </Button>
+  );
+
+  /** 说到某些词的流程先于关键词规则，不挑内容的排在最后；列表和运行的先后一致 */
+  const isLast = ({ graph }: BotFlow) => {
+    const { event, words } = startOf(graph).data;
+    return event !== 'message' || words.length === 0;
+  };
+  const flowRow = (flow: BotFlow) => {
+    const url = `${base}/canvases/${flow.id}`;
+    const unfinished = findProblems(flow.graph, bot.platform).length;
+    const start = startOf(flow.graph).data;
+    const { label, text } = describe(start);
+    const human = asHumanRule(flow.graph);
+    const name = human ? r(human.start.words.length ? 'when' : 'whenAny', { words: list(human.start.words) }) : flow.name;
+    const steps = stepsOf(flow.graph);
+    const fork = steps.findIndex((data) => data.kind === 'check');
+    // 分了岔就写到分岔为止，后面走哪边要看对方说什么
+    const shown = steps.slice(0, fork < 0 ? 3 : Math.min(3, fork + 1));
+    const does =
+      shown
+        .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : data.kind === 'reply' && describe(data).text ? t('replies', { text: describe(data).text }) : (describe(data).text || describe(data).label).replace(/[。.，,！!]+$/, '')))
+        .join(t('next')) + (fork < 0 && steps.length > shown.length ? t('more', { count: steps.length }) : '');
+    // 分岔后面会通知谁，也写出来
+    const told = fork < 0 ? undefined : flow.graph.nodes.map((n) => n.data).find((d) => d.kind === 'notify');
+    return (
+      <Row
+        key={flow.id}
+        icon={lookOf(start).icon}
+        actions={
+          <>
+            {canEdit ? (
+              <>
+                {human ? (
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'editHuman', flow })}>
+                    <Pencil />
+                  </Button>
+                ) : (
+                  <Button asChild variant="ghost" size="icon-sm">
+                    <Link href={flowPage(flow.id)} aria-label={t('editNamed', { name })} title={t('edit')}>
+                      <Pencil />
+                    </Link>
+                  </Button>
+                )}
+                {deleteButton(name, url)}
+              </>
+            ) : null}
+            <Switch
+              checked={flow.enabled}
+              disabled={busy || !canEdit || (unfinished > 0 && !flow.enabled)}
+              aria-label={t('toggle', { name })}
+              onCheckedChange={(on) => toggle(url, on)}
+            />
+          </>
+        }
+      >
+        <p className="flex flex-wrap items-center gap-x-2 font-medium">
+          <span className="min-w-0 break-words">{name}</span>
+          {human && human.start.where !== 'all' ? <Badge variant="secondary">{r(`where.${human.start.where}`)}</Badge> : null}
+        </p>
+        {unfinished ? (
+          <p className="text-warning">{t('unfinished', { count: unfinished })}</p>
+        ) : (
+          <p className="line-clamp-2 break-words text-muted-foreground">
+            {human
+              ? t(!human.stops ? 'humanStays' : human.to.id ? 'humanSends' : 'human', { text: human.texts[0], name: human.to.name || human.to.id })
+              : `${start.event === 'message' ? text : t('starts', { when: label, detail: text })}${t('then')}${does}${told?.kind === 'notify' ? t('tells', { name: told.to.name || told.to.id }) : ''}`}
+          </p>
+        )}
+      </Row>
+    );
+  };
+
+  return (
+    <Card className="gap-0 p-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{t('title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('hint')}</p>
+        </div>
+        {canEdit ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ type: 'pick' })}>
+            <Plus aria-hidden />
+            {t('add')}
+          </Button>
+        ) : null}
+      </div>
+
+      {empty ? (
+        <div className="space-y-2 px-5 pb-5">
+        <p className="text-[13px] text-muted-foreground">{t('examples')}</p>
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {templates.slice(0, EXAMPLES).map((template) => (
+            <li key={template.id} className="sm:max-lg:last:hidden">
+              <TemplateCard template={template} onOpen={open} compact />
+            </li>
+          ))}
+        </ul>
+        </div>
+      ) : (
+        <>
+        {replies.length + flows.length > 1 ? <p className="px-5 pb-2 text-[13px] text-muted-foreground">{t('order')}</p> : null}
+        <ul className="space-y-1 px-2 pb-3">
+          {flows.filter((flow) => !isLast(flow)).map(flowRow)}
+          {replies.map((reply) => {
+            const url = `${base}/replies/${encodeURIComponent(reply.id)}`;
+            const advanced = reply.kind === 'advanced';
+            const name = advanced ? reply.name : reply.words.length ? r('when', { words: list(reply.words) }) : r('whenAny');
+            return (
+              <Row
+                key={reply.id}
+                icon={advanced ? Settings2 : reply.kind === 'ai' ? Sparkles : MessageSquareText}
+                actions={
+                  <>
+                    {advanced ? (
+                      <Button asChild variant="ghost" size="sm">
+                        <Link href={`/flow/${reply.eventType}`}>{r('open')}</Link>
+                      </Button>
+                    ) : canEdit ? (
+                      <>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t('editNamed', { name })} title={t('edit')} onClick={() => setDialog({ type: 'edit', reply })}>
+                          <Pencil />
+                        </Button>
+                        {deleteButton(name, url)}
+                      </>
+                    ) : null}
+                    <Switch
+                      checked={reply.enabled}
+                      disabled={busy || !canEdit || (advanced && !reply.own)}
+                      aria-label={t('toggle', { name })}
+                      onCheckedChange={(on) => toggle(url, on)}
+                    />
+                  </>
+                }
+              >
+                {advanced ? (
+                  <AdvancedText reply={reply} />
+                ) : (
+                  <>
+                    <p className="flex flex-wrap items-center gap-x-2 font-medium">
+                      <span className="min-w-0 break-words">{name}</span>
+                      {reply.where !== 'all' ? <Badge variant="secondary">{r(`where.${reply.where}`)}</Badge> : null}
+                    </p>
+                    <p className="line-clamp-2 break-words text-muted-foreground">
+                      {reply.kind === 'ai'
+                        ? r('replyAi', { prompt: reply.prompt || r('noPrompt') })
+                        : reply.texts.length > 1
+                          ? r('replyRandom', { count: reply.texts.length, text: reply.texts[0] })
+                          : r('replyText', { text: reply.texts[0] })}
+                    </p>
+                  </>
+                )}
+              </Row>
+            );
+          })}
+          {flows.filter(isLast).map(flowRow)}
+          {schedules > 0 ? (
+            <Row
+              icon={CalendarClock}
+              actions={
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/schedule">{r('open')}</Link>
+                </Button>
+              }
+            >
+              <p className="font-medium">{t('schedules', { count: schedules })}</p>
+            </Row>
+          ) : null}
+        </ul>
+        </>
+      )}
+
+      <Overlay
+        isOpen={dialog !== null}
+        onClose={() => setDialog(null)}
+        title={dialog ? t(dialog.type === 'add' && dialog.initial?.human === 'stop' ? 'dialog.addHuman' : dialog.type === 'editHuman' && !asHumanRule(dialog.flow.graph)?.stops ? 'dialog.edit' : `dialog.${dialog.type}`) : ''}
+        className={dialog?.type === 'pick' ? 'sm:max-w-4xl' : undefined}
+      >
+        {dialog?.type === 'pick' ? (
+          <div className="space-y-5">
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 rounded-xl border border-primary-line bg-primary-soft p-4 text-left focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={() => setDialog({ type: 'add' })}
+            >
+              <MessageSquareText className="size-5 shrink-0 text-brand" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-brand">{t('simple')}</span>
+                <span className="block text-sm text-muted-foreground">{t('simpleHint')}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+            {(['answer', 'manage'] as const).map((group) => {
+              const items = templates.filter((x) => x.group === group);
+              return items.length === 0 ? null : (
+                <section key={group} className="space-y-2">
+                  <h3 className="text-sm font-semibold">{t(`group.${group}`)}</h3>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map((template) => (
+                      <TemplateCard key={template.id} template={template} onOpen={open} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+            <Button asChild variant="outline">
+              <Link href={`${flowPage('new')}?use=blank`}>
+                <Plus aria-hidden />
+                {t('blank')}
+              </Link>
+            </Button>
+          </div>
+        ) : dialog?.type === 'delete' ? (
+          <div className="space-y-5">
+            <p className="break-words text-sm">{t('deleteConfirm', { name: dialog.name })}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                {r('cancel')}
+              </Button>
+              <Button type="button" variant="destructive" disabled={busy} onClick={() => void run(sendJson(dialog.url, 'DELETE', undefined, r('saveFailed')))}>
+                {t('delete')}
+              </Button>
+            </div>
+          </div>
+        ) : dialog ? (
+          <RuleForm
+            bot={bot}
+            reply={dialog.type === 'edit' ? dialog.reply : undefined}
+            human={dialog.type === 'editHuman' ? dialog.flow : undefined}
+            initial={dialog.type === 'add' ? dialog.initial : undefined}
+            options={options}
+            onDone={async () => {
+              await onChanged();
+              setDialog(null);
+            }}
+            onCancel={() => setDialog(null)}
+          />
+        ) : null}
+      </Overlay>
+    </Card>
+  );
+}

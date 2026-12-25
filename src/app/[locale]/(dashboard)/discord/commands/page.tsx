@@ -10,7 +10,7 @@ export default async function DiscordCommandsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold">{t('pageTitle')}</h1>
+        <h1 className="text-[22px] font-semibold">{t('pageTitle')}</h1>
         <p className="mt-1 text-muted-foreground">{t('pageDescription')}</p>
       </div>
       {bots.length > 0 ? (

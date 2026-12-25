@@ -1,27 +1,71 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { BellRing, Gauge, KeyRound, MessageSquareQuote, UserCheck, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
+import { SaveBar } from '@/components/ui/save-bar';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import type { FormField } from '@/core/adapter';
+import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { BotSettings } from '@/lib/bots/bot-settings';
+import { canGreet } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
+import { localTimeZone } from '@/lib/shared/time-zone';
+import { usePlatformText } from './platform-text';
+import { useRefresh } from './use-refresh';
 
-/** 能识别“对方刚打开聊天”的平台 */
-const WELCOME_PLATFORMS = ['telegram', 'wechat_mp'];
+type Access = { name: string; config: Record<string, unknown> };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function BotSettingsForm({ bot, canEdit }: { bot: { id: string; platform: string }; canEdit: boolean }) {
+function Group({ icon: Icon, title, hint, children }: { icon: LucideIcon; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <Card className="gap-5 p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-brand" aria-hidden>
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+        </div>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+/** 机器人的设置和接入信息，改完一起保存 */
+export function BotSettingsForm({
+  bot,
+  fields,
+  canEdit,
+  mailReady,
+  children,
+}: {
+  bot: PublicBot;
+  fields: FormField[];
+  canEdit: boolean;
+  /** 管理员配置好了发信邮箱 */
+  mailReady: boolean;
+  /** 接收地址 */
+  children?: ReactNode;
+}) {
   const t = useTranslations('BotSettings');
+  const a = useTranslations('Dashboard.botEdit');
+  const text = usePlatformText();
+  const refresh = useRefresh();
   const url = `/api/bots/${encodeURIComponent(bot.id)}/settings`;
-  const [form, setForm] = useState<BotSettings | null>(null);
+  const [saved, setSaved] = useState<{ settings: BotSettings; access: Access } | null>(null);
+  const [form, setForm] = useState<typeof saved>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -31,46 +75,105 @@ export function BotSettingsForm({ bot, canEdit }: { bot: { id: string; platform:
       const res = await fetch(url, { cache: 'no-store' }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (stale) return;
-      if (res?.ok) setForm(data.settings);
-      else setError(errorText(data, t('loadFailed')));
+      if (res?.ok) {
+        const loaded = { settings: data.settings as BotSettings, access: { name: bot.name, config: bot.config } };
+        setSaved(loaded);
+        setForm(loaded);
+      } else setError(errorText(data, t('loadFailed')));
     })();
     return () => {
       stale = true;
     };
-  }, [url, t]);
+    // 保存后由返回值更新，不跟着页面刷新重新载入，免得盖掉正在写的内容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
 
-  if (!form) {
-    return error ? (
-      <Alert variant="destructive">
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
-    ) : null;
+  if (error) return <ErrorAlert error={error} />;
+  if (!form || !saved) {
+    return (
+      <Card className="p-5">
+        <LoadingBlock label={t('loading')} lines={6} />
+      </Card>
+    );
   }
 
-  const set = (patch: Partial<BotSettings>) => setForm({ ...form, ...patch });
+  const { settings, access } = form;
+  const set = (patch: Partial<BotSettings>) => setForm({ ...form, settings: { ...settings, ...patch } });
+  const setAccess = (patch: Partial<Access>) => setForm({ ...form, access: { ...access, ...patch } });
+  const setField = (name: string, value: string | null) => setAccess({ config: { ...access.config, [name]: value } });
+  const putAccess = (body: Record<string, unknown>) =>
+    sendJson<{ bot: PublicBot }>(`/api/adapters/${bot.platform}/bots/${bot.id}`, 'PUT', body, t('saveFailed'));
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (await sendJson(url, 'PUT', form, t('saveFailed'))) toast.success(t('saved'));
+    let next = saved;
+    let ok = true;
+    if (!same(settings, saved.settings)) {
+      ok = Boolean(await sendJson(url, 'PUT', settings, t('saveFailed')));
+      if (ok) next = { ...next, settings };
+    }
+    if (ok && !same(access, saved.access)) {
+      const result = await putAccess(access);
+      ok = Boolean(result);
+      if (result) next = { ...next, access: { name: result.bot.name, config: result.bot.config } };
+    }
+    setSaved(next);
+    if (ok) {
+      setForm(next);
+      toast.success(t('saved'));
+      refresh();
+    }
+    setBusy(false);
+  };
+  const claim = async () => {
+    setBusy(true);
+    if (await putAccess({ claim: true })) refresh();
     setBusy(false);
   };
 
-  const texts = [
-    ...(WELCOME_PLATFORMS.includes(bot.platform) ? [{ key: 'welcome', max: 2000 } as const] : []),
-    { key: 'failureReply', max: 500 } as const,
-    ...(form.aiDailyLimit > 0 ? [{ key: 'aiLimitReply', max: 500 } as const] : []),
-  ];
-  const switches = [
-    // 其他平台只会推送 @ 机器人的群消息
-    ...(bot.platform === 'telegram' ? (['groupMentionOnly'] as const) : []),
-    'alertEmail' as const,
-  ];
+  const area = (key: 'welcome' | 'failureReply' | 'aiLimitReply', max: number) => (
+    <div className="space-y-2">
+      <Label htmlFor={`set-${key}`}>{t(`${key}.label`)}</Label>
+      <Textarea
+        id={`set-${key}`}
+        rows={2}
+        maxLength={max}
+        value={settings[key]}
+        placeholder={t(`${key}.placeholder`)}
+        onChange={(e) => set({ [key]: e.target.value })}
+      />
+      <p className="text-xs text-muted-foreground">{t(`${key}.hint`)}</p>
+    </div>
+  );
+  const toggle = (key: 'groupMentionOnly' | 'alertEmail') => (
+    <div className="flex items-start justify-between gap-4">
+      <div className="space-y-1">
+        <Label htmlFor={`set-${key}`}>{t(`${key}.label`)}</Label>
+        <p className="text-xs text-muted-foreground">{t(`${key}.hint`)}</p>
+      </div>
+      <Switch id={`set-${key}`} checked={settings[key]} onCheckedChange={(on) => set({ [key]: on })} />
+    </div>
+  );
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={submit}>
-          <fieldset disabled={!canEdit || busy} className="space-y-6">
+    <form onSubmit={submit} className="space-y-6">
+      {canEdit && !bot.ownerId ? (
+        <Group icon={UserCheck} title={a('unownedTitle')} hint={a('unownedHint')}>
+          <Button type="button" variant="outline" className="w-fit" onClick={() => void claim()} disabled={busy}>
+            {a('claim')}
+          </Button>
+        </Group>
+      ) : null}
+      <fieldset disabled={!canEdit || busy} className="space-y-6">
+        <div className="space-y-6">
+          <Group icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
+            {canGreet(bot.platform) ? area('welcome', 2000) : null}
+            {area('failureReply', 500)}
+            {/* 其他平台只会推送 @ 机器人的群消息 */}
+            {bot.platform === 'telegram' ? toggle('groupMentionOnly') : null}
+          </Group>
+          <Group icon={Gauge} title={t('group.limits')} hint={t('group.limitsHint')}>
             <div className="space-y-2">
               <Label htmlFor="set-aiDailyLimit">{t('aiDailyLimit.label')}</Label>
               <Input
@@ -80,46 +183,72 @@ export function BotSettingsForm({ bot, canEdit }: { bot: { id: string; platform:
                 min={0}
                 max={10000}
                 className="max-w-40"
-                value={form.aiDailyLimit || ''}
+                value={settings.aiDailyLimit || ''}
                 placeholder={t('aiDailyLimit.placeholder')}
-                onChange={(e) => set({ aiDailyLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                onChange={(e) => {
+                  const aiDailyLimit = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                  // 第一次设上限时先写好一句，免得对方以为机器人坏了
+                  const first = aiDailyLimit > 0 && settings.aiDailyLimit === 0 && !settings.aiLimitReply;
+                  set({ aiDailyLimit, timezone: localTimeZone(), ...(first ? { aiLimitReply: t('aiLimitReply.default') } : {}) });
+                }}
               />
               <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint')}</p>
             </div>
-            {texts.map(({ key, max }) => (
-              <div key={key} className="space-y-2">
-                <Label htmlFor={`set-${key}`}>{t(`${key}.label`)}</Label>
-                <Textarea
-                  id={`set-${key}`}
-                  rows={3}
-                  maxLength={max}
-                  value={form[key]}
-                  placeholder={t(`${key}.placeholder`)}
-                  onChange={(e) => set({ [key]: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground">{t(`${key}.hint`)}</p>
+            {settings.aiDailyLimit > 0 ? area('aiLimitReply', 500) : null}
+          </Group>
+        </div>
+        <div className="space-y-6">
+          {canEdit ? (
+            <Group icon={KeyRound} title={a('configTitle')}>
+              {bot.configUnreadable ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{a('configUnreadable')}</AlertDescription>
+                </Alert>
+              ) : null}
+              <div className="space-y-2">
+                <Label htmlFor="edit-name">{a('botNameLabel')}</Label>
+                <Input id="edit-name" required maxLength={100} value={access.name} onChange={(e) => setAccess({ name: e.target.value })} />
               </div>
-            ))}
-            {switches.map((key) => (
-              <div key={key} className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <Label htmlFor={`set-${key}`}>{t(`${key}.label`)}</Label>
-                  <p className="text-xs text-muted-foreground">{t(`${key}.hint`)}</p>
-                </div>
-                <Switch id={`set-${key}`} checked={form[key]} onCheckedChange={(on) => set({ [key]: on })} />
-              </div>
-            ))}
-            {canEdit ? (
-              <div className="flex justify-end">
-                <Button type="submit">
-                  {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                  {t('save')}
-                </Button>
-              </div>
-            ) : null}
-          </fieldset>
-        </form>
-      </CardContent>
-    </Card>
+              {children}
+              {fields.map((field) => {
+                const cleared = access.config[field.name] === null;
+                const configured = bot.configuredSecrets.includes(field.name);
+                return (
+                  <div key={field.name} className="space-y-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <Label htmlFor={`edit-${field.name}`}>{text.label(bot.platform, field)}</Label>
+                      {!field.required && !cleared && configured ? (
+                        <button
+                          type="button"
+                          className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                          onClick={() => setField(field.name, null)}
+                        >
+                          {a('secretClear')}
+                        </button>
+                      ) : null}
+                    </div>
+                    <Input
+                      id={`edit-${field.name}`}
+                      type={field.type || 'text'}
+                      autoComplete={field.type === 'password' ? 'new-password' : 'off'}
+                      value={(access.config[field.name] as string) || ''}
+                      placeholder={cleared ? a('secretCleared') : configured ? a('secretSaved') : text.placeholder(bot.platform, field)}
+                      onChange={(e) => setField(field.name, e.target.value)}
+                    />
+                  </div>
+                );
+              })}
+            </Group>
+          ) : null}
+          {/* 管理员没配置发信邮箱时用不了，不显示 */}
+          {mailReady ? (
+            <Group icon={BellRing} title={t('group.alerts')}>
+              {toggle('alertEmail')}
+            </Group>
+          ) : null}
+        </div>
+      </fieldset>
+      <SaveBar dirty={canEdit && !same(form, saved)} busy={busy} onDiscard={() => setForm(saved)} />
+    </form>
   );
 }

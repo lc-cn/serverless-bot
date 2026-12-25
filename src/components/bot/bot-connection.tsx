@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, TriangleAlert } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -39,14 +40,15 @@ export function WebhookAddress({ platform, botId, token }: { platform: string; b
   );
 }
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+function Notice({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <Card className="flex gap-3 p-4 sm:p-5" role="status">
-      <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
-      <div className="min-w-0 flex-1 space-y-2">
+    <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4" role="status">
+      <TriangleAlert className="size-5 shrink-0 self-start text-warning" aria-hidden />
+      <div className="min-w-0 flex-1 basis-60 space-y-1">
         <h2 className="text-sm font-semibold">{title}</h2>
         {children}
       </div>
+      {actions}
     </Card>
   );
 }
@@ -69,17 +71,16 @@ export function AddressNotice({ platform, platformName, botId, token }: { platfo
 export function useTelegramConnection(botId: string, active: boolean) {
   const t = useTranslations('BotConnection');
   const [connection, setConnection] = useState<BotConnection | null>(null);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(
     async (method: 'GET' | 'POST') => {
       setBusy(true);
-      setError('');
       const res = await fetch(`/api/adapters/telegram/bots/${encodeURIComponent(botId)}/connection`, { method }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (res?.ok) setConnection(data?.connection ?? null);
-      else setError(errorText(data, t('checkFailed')));
+      // 自己打开页面时查不到就算了，点了重新接通要说明原因
+      else if (method === 'POST') toast.error(errorText(data, t('checkFailed')));
       setBusy(false);
     },
     [botId, t],
@@ -90,37 +91,33 @@ export function useTelegramConnection(botId: string, active: boolean) {
     else setConnection(null);
   }, [active, load]);
 
-  return { connection, error, busy, load };
+  return { connection, busy, load };
 }
 
-/** 没接通时才显示，说明原因并可以重新接通 */
-export function TelegramNotice({
-  connection,
-  error,
-  busy,
-  canEdit,
-  load,
-}: ReturnType<typeof useTelegramConnection> & { canEdit: boolean }) {
+/** 收不到消息时才显示，并可以重新接通。偶尔查不到状态不算问题，不打扰 */
+export function TelegramNotice({ connection, busy, canEdit, load }: ReturnType<typeof useTelegramConnection> & { canEdit: boolean }) {
   const t = useTranslations('BotConnection');
-  if (!error && (!connection || connection.state === 'connected')) return null;
+  if (!connection || connection.state === 'connected' || connection.state === 'unknown') return null;
   return (
-    <Notice title={connection ? t(`state.${connection.state}`) : t('state.unknown')}>
-      <p className="text-sm text-muted-foreground">{error || t(`hint.${connection!.state}`)}</p>
-      {connection?.detail ? (
-        <p className="break-words text-sm text-muted-foreground">{t('platformSays', { detail: connection.detail })}</p>
-      ) : null}
-      {connection?.pending ? <p className="text-sm text-muted-foreground">{t('pending', { count: connection.pending })}</p> : null}
-      <div className="flex flex-wrap gap-2 pt-1">
-        {canEdit && connection ? (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => load('POST')}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-            {t('reconnect')}
-          </Button>
-        ) : null}
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => load('GET')}>
-          {t('check')}
+    <Notice
+      title={t(`state.${connection.state}`)}
+      actions={
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => load(canEdit ? 'POST' : 'GET')}>
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {t(canEdit ? 'reconnect' : 'check')}
         </Button>
-      </div>
+      }
+    >
+      <p className="text-sm text-muted-foreground">
+        {t(`hint.${connection.state}`)}
+        {connection.pending ? t('pending', { count: connection.pending }) : null}
+      </p>
+      {connection.detail ? (
+        <details className="text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer">{t('detail')}</summary>
+          <p className="mt-1 break-words">{t('platformSays', { detail: connection.detail })}</p>
+        </details>
+      ) : null}
     </Notice>
   );
 }

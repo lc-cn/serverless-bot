@@ -2,14 +2,14 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, CornerDownRight, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CornerDownRight, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { eventsFor, mergeOf, nextOf, type Out } from '@/lib/canvas/graph';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
 import { lookOf, useDescribe } from './kinds';
-import { AddStep, BranchLabel, cardClass, StepIcon, StepSummary } from './step-card';
+import { AddStep, BranchLabel, cardClass, EmptyOut, StepIcon, StepSummary } from './step-card';
 import { StepFields } from './step-fields';
 
 function Line({ from, out }: { from: string; out: Out }) {
@@ -56,7 +56,7 @@ export function StepList() {
                     <BranchLabel out={out} />
                   </span>
                   <Line from={id} out={out} />
-                  {walk(next, merge ?? stop)}
+                  {next ? walk(next, merge ?? stop) : <EmptyOut from={id} out={out} />}
                 </div>
               );
             })}
@@ -83,7 +83,7 @@ export function StepList() {
   return (
     <div className="flex h-full flex-col items-center overflow-auto px-4 pt-5 pb-32">
       {walk(nodes.find((n) => n.data.kind === 'start')?.id)}
-      {loose > 0 ? <p className="py-4 text-sm text-warning">{t('loose', { count: loose })}</p> : null}
+      {loose > 0 ? <p className="py-4 text-sm text-warning">{t('looseCount', { count: loose })}</p> : null}
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function StepList() {
 export function StepSheet({ id }: { id: string }) {
   const t = useTranslations('Canvas');
   const describe = useDescribe();
-  const { bot, nodes, select, edit, remove } = useEditor();
+  const { bot, nodes, select, edit, remove, neighbor, move } = useEditor();
   const data = nodes.find((n) => n.id === id)?.data;
   if (!data) return null;
   const { label } = describe(data);
@@ -115,9 +115,18 @@ export function StepSheet({ id }: { id: string }) {
       ) : null}
       <StepFields key={`${id}-${data.kind}`} id={id} data={data} />
       {data.kind === 'start' ? null : (
-        <Button type="button" variant="danger-text" onClick={() => remove([id])}>
-          <Trash2 aria-hidden /> {t('remove')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {([[-1, ArrowUp, 'moveUp'], [1, ArrowDown, 'moveDown']] as const).map(([by, Icon, key]) =>
+            neighbor(id, by) ? (
+              <Button key={key} type="button" variant="outline" onClick={() => move(id, by)}>
+                <Icon aria-hidden /> {t(key)}
+              </Button>
+            ) : null,
+          )}
+          <Button type="button" variant="danger-text" className="ml-auto" onClick={() => remove([id])}>
+            <Trash2 aria-hidden /> {t('remove')}
+          </Button>
+        </div>
       )}
     </section>
   );

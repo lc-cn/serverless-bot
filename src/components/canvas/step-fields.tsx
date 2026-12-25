@@ -2,28 +2,30 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { ArrowLeftRight, Loader2 } from 'lucide-react';
 import { modelInput, ModelPicker, NEW_MODEL, newModelDraft } from '@/components/bot/model-picker';
 import { ReplyFields, toDraft } from '@/components/bot/reply-fields';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { TimeFields } from '@/components/schedule/time-fields';
+import { TimeZoneSelect } from '@/components/schedule/time-zone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { Textarea } from '@/components/ui/textarea';
-import { hasGroups } from '@/lib/bots/platform-abilities';
+import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import type { NodeData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
-import { useTags } from './kinds';
+import { useJoinWords, useTags } from './kinds';
 
 const splitWords = (text: string) => [...new Set(text.split(/[,，、\n]+/).map((w) => w.trim()).filter(Boolean))].slice(0, 20);
 
 function Words({ label, hint, value, onChange }: { label: string; hint: string; value: string[]; onChange: (words: string[]) => void }) {
   const t = useTranslations('Canvas');
   // 逗号还没打完时也要原样显示
-  const [text, setText] = useState(value.join('，'));
+  const joinWords = useJoinWords();
+  const [text, setText] = useState(joinWords(value));
   return (
     <div className="space-y-2">
       <Label htmlFor="step-words">{label}</Label>
@@ -87,7 +89,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
   const rules = useTranslations('ReplyRules');
   const schedule = useTranslations('Dashboard.schedule');
   const tags = useTags();
-  const { bot, models, vendors, edit } = useEditor();
+  const { bot, models, vendors, edit, swap } = useEditor();
   const set = (patch: Partial<NodeData>) => edit(id, patch);
 
   switch (data.kind) {
@@ -99,8 +101,9 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
             <RecipientPicker bot={bot} value={data.to} onChange={(to) => set({ to })} />
             <div className="space-y-2">
               <Label htmlFor="task-repeat">{schedule('when')}</Label>
-              <TimeFields at={data.at} onChange={(at) => set({ at })} />
-              <p className="text-xs text-muted-foreground">{schedule('zone', { zone: data.timezone })}</p>
+              <TimeFields at={data.at} onChange={(at) => set({ at })}>
+                <TimeZoneSelect value={data.timezone} onChange={(timezone) => set({ timezone })} />
+              </TimeFields>
             </div>
           </>
         );
@@ -117,6 +120,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
                 onChange={(where) => set({ where })}
                 options={(['all', 'private', 'group'] as const).map((value) => ({ value, label: rules(`where.${value}`) }))}
               />
+              {data.where !== 'private' && data.words.length > 0 ? <p className="text-xs text-muted-foreground">{rules('groupHint')}</p> : null}
             </div>
           ) : null}
         </>
@@ -146,7 +150,21 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
         </>
       );
     case 'check':
-      return <Words label={t('checkLabel')} hint={t('checkHint')} value={data.words} onChange={(words) => set({ words })} />;
+      return (
+        <>
+          <Words label={t('checkLabel')} hint={t('checkHint')} value={data.words} onChange={(words) => set({ words })} />
+          <Button type="button" variant="outline" size="sm" onClick={() => swap(id)}>
+            <ArrowLeftRight aria-hidden /> {t('swap')}
+          </Button>
+        </>
+      );
+    case 'human':
+      return (
+        <>
+          <p className="text-sm text-muted-foreground">{t('humanText')}</p>
+          {canPush(bot.platform) ? <RecipientPicker bot={bot} optional value={data.to} onChange={(to) => set({ to })} /> : null}
+        </>
+      );
     case 'notify':
       return (
         <>

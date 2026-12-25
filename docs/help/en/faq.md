@@ -4,11 +4,11 @@
 
 Check in this order:
 
-1. Whether “Replying” is shown next to the bot’s name. If it says “Off”, choose “Start replying”.
-2. Whether there is a notice at the top of the bot page. If it says “Not connected”, choose “Reconnect”. If it says “One step left”, enter the address on the platform’s side.
+1. Whether “Replying” is shown next to the bot’s name. If it says “Paused”, turn on the switch at the top right. If it says “No replies yet”, choose how it answers first.
+2. Whether there is a notice at the top of the bot page. If it says messages aren’t being received, choose “Reconnect”. If it says “One step left”, enter the address on the platform’s side.
 3. Whether the message is under “Activity”. If not, the platform may not have sent it, a wrong secret may have caused it to be rejected, or it was a group message that didn’t mention the bot (see step 5). If it says nothing was set up for it, the usual answer is “No reply” and none of your words came up.
-4. Whether the chat is paused.
-5. In groups, whether “respond only when mentioned or replied to” is on. By default Telegram bots can’t see ordinary group messages either. Turn off Group Privacy in `@BotFather`, then add the bot to the group again.
+4. Whether you have taken over the chat. If so, choose “Hand back to the bot”.
+5. In groups, whether “Stay quiet in groups” is on under “Settings”. When it is, messages that don’t mention the bot only get a reply when one of your words comes up. By default Telegram bots can’t see ordinary group messages either. Turn off Group Privacy in `@BotFather`, then add the bot to the group again.
 
 ## WeChat replies are slow or missing
 

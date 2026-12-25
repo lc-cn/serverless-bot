@@ -20,6 +20,9 @@ import { sendJson } from '@/lib/http/send-json';
 type Limits = { documents: number; charsPerDocument: number; charsPerBot: number };
 type Library = { documents: DocumentSummary[]; limits: Limits };
 
+/** 没写名称时，用内容的第一行 */
+const titleOf = (content: string) => (content.trim().split('\n')[0] ?? '').replace(/^(#+|问[：:]|Q[：:])\s*/i, '').slice(0, 30);
+
 function DocumentForm({
   initial,
   maxChars,
@@ -95,7 +98,7 @@ function DocumentForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await onSave(form);
+    await onSave({ ...form, name: form.name.trim() || titleOf(form.content) });
     setBusy(false);
   };
 
@@ -135,30 +138,29 @@ function DocumentForm({
         </Alert>
       ) : null}
       <div className="space-y-2">
-        <Label htmlFor="doc-name">{t('name')}</Label>
-        <Input
-          id="doc-name"
-          disabled={reading !== null}
-          required
-          maxLength={100}
-          value={form.name}
-          placeholder={t('namePlaceholder')}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-        />
-      </div>
-      <div className="space-y-2">
         <Label htmlFor="doc-content">{t('content')}</Label>
         <Textarea
           id="doc-content"
           disabled={reading !== null}
           required
-          rows={12}
+          rows={8}
           maxLength={maxChars}
           value={form.content}
           placeholder={t('contentPlaceholder')}
           onChange={(e) => setForm({ ...form, content: e.target.value })}
         />
         <p className="text-xs text-muted-foreground">{t('contentHint')}</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="doc-name">{t('name')}</Label>
+        <Input
+          id="doc-name"
+          disabled={reading !== null}
+          maxLength={100}
+          value={form.name}
+          placeholder={titleOf(form.content) || t('namePlaceholder')}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+        />
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>

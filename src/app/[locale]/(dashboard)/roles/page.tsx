@@ -13,17 +13,12 @@ export default async function RolesPage() {
   const availablePermissions = Object.values(PERMISSIONS);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <p className="text-muted-foreground">{t('description')}</p>
-      </div>
-
       <RoleListClient
+        title={t('title')}
+        description={t('description')}
         initialRoles={roles}
         availablePermissions={availablePermissions}
         canManage={hasPermission(session.user.permissions || [], ['roles:update'])}
       />
-    </div>
   );
 }

@@ -35,13 +35,6 @@ export default async function UsersPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
-        <p className="text-muted-foreground">{t('description')}</p>
-      </div>
-
-      <UserListClient initialUsers={safeUsers} roles={roles} />
-    </div>
+    <UserListClient title={t('title')} description={t('description')} initialUsers={safeUsers} roles={roles} />
   );
 }

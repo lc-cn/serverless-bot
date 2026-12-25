@@ -1,6 +1,7 @@
 import { environments, toMatch } from '@/lib/bots/match-words';
 import type { Flow, Job, Step, Trigger } from '@/types';
-import { nextOf, reach, startOf, type CanvasNode, type Graph } from './graph';
+import { PASS } from '@/core/flow/flow-run-policy';
+import { nextOf, passesOn, reach, startOf, type CanvasNode, type Graph } from './graph';
 
 /** 把画布变成引擎能运行的触发器、步骤和流程。只在运行时生成，不存进数据库 */
 
@@ -22,6 +23,10 @@ const NAME = '${event.sender.nickname || ""}';
 const SAID = '${event.rawContent || ""}';
 /** 页面上写的 {名字}、{原话}，两种语言都认 */
 const fill = (text: string) => text.replaceAll(/\{(名字|name)\}/g, () => NAME).replaceAll(/\{(原话|message)\}/g, () => SAID);
+
+/** 发给别人看时写上是哪个群说的 */
+const WHO = `${NAME}\${event.groupName ? " (" + event.groupName + ")" : ""}`;
+const fillNote = (text: string) => fill(text.replaceAll(/\{(名字|name)\}/g, () => WHO));
 
 /** 写进表达式里的文字：$ 换成转义，免得 ${ 被当成变量 */
 const literal = (value: unknown) => JSON.stringify(value).replaceAll('$', '\\u0024');
@@ -51,11 +56,18 @@ function stepsOf({ data: d }: CanvasNode, index: number, event: 'message' | 'joi
     }
     case 'ai':
       return [
-        { type: 'llm_agent', config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: ASK[event], saveAs: saved } },
+        { type: 'llm_agent', config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: ASK[event], saveAs: saved, ...(event === 'message' ? { askOwner: true } : {}) } },
         ...sendVariable(saved),
       ];
     case 'notify':
-      return [{ type: 'send_message', config: { content: fill(d.text), target: { type: d.to.type, id: d.to.id.trim() } } }];
+      return [{ type: 'send_message', config: { content: fillNote(d.text), target: { type: d.to.type, id: d.to.id.trim() }, ...(event === 'message' ? { aboutSender: true } : {}) } }];
+    case 'human':
+      return [
+        {
+          type: 'ask_human',
+          config: d.to.id.trim() ? { content: `🔔 ${WHO}: ${SAID}`, target: { type: d.to.type, id: d.to.id.trim() }, aboutSender: true } : {},
+        },
+      ];
     case 'fetch': {
       const value = (expr: string) => `\${JSON.stringify(${expr} || "")}`;
       const body = `{"text":${value('event.rawContent')},"name":${value('event.sender.nickname')},"userId":${value('event.sender.userId')},"groupId":${value('event.groupId')}}`;
@@ -94,17 +106,18 @@ function inOrder({ nodes, links }: Graph, start: string): CanvasNode[] {
 export function compileSteps(graph: Graph, options: { quick?: boolean } = {}): Step[] {
   const start = startOf(graph);
   const order = inOrder(graph, start.id);
+  const passes = passesOn(graph);
   type Item = Draft & { node: string; goto?: string | null };
   const items: Item[] = [];
   const begins = new Map<string, number>();
   order.forEach((node, i) => {
     begins.set(node.id, items.length);
-    const following = order[i + 1]?.id;
+    const following = order[i + 1]?.id ?? (passes ? PASS : undefined);
     const { data } = node;
     if (data.kind === 'check') {
       const words = literal(data.words.map((w) => w.toLowerCase()));
       const condition = `${words}.some(w => String(event.rawContent || "").toLowerCase().includes(w))`;
-      const [yes, no] = (['yes', 'no'] as const).map((out) => nextOf(graph.links, node.id, out) ?? null);
+      const [yes, no] = (['yes', 'no'] as const).map((out) => nextOf(graph.links, node.id, out) ?? (passes ? PASS : null));
       items.push({ node: node.id, type: 'conditional', config: { condition }, goto: no });
       if (yes !== following) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: yes });
       return;
@@ -113,6 +126,10 @@ export function compileSteps(graph: Graph, options: { quick?: boolean } = {}): S
     const next = nextOf(graph.links, node.id, 'out') ?? null;
     if (next !== (following ?? null)) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: next });
   });
+  if (passes) {
+    begins.set(PASS, items.length);
+    items.push({ node: PASS, type: 'conditional', config: { condition: 'true' } });
+  }
   return items.map(({ node, type, config, goto }, i) => ({
     id: `${node || 'goto'}:${i}`,
     name: node ? type : 'goto',
@@ -162,5 +179,5 @@ export function compileCanvas(canvas: CompilableCanvas): { trigger: Trigger; job
 
 /** 执行过的步骤对应画布上的哪些节点 */
 export function pathOf(steps: { stepId: string }[]): string[] {
-  return [...new Set(steps.map((s) => s.stepId.split(':')[0]).filter((id) => id !== 'goto'))];
+  return [...new Set(steps.map((s) => s.stepId.split(':')[0]).filter((id) => id !== 'goto' && id !== PASS))];
 }

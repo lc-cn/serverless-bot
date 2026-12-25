@@ -76,7 +76,7 @@ export function ReplyFields({
               <Textarea
                 id={`${id}-text-${i}`}
                 aria-label={i > 0 ? t('textN', { n: i + 1 }) : undefined}
-                rows={texts.length > 1 ? 2 : 4}
+                rows={texts.length > 1 || id === 'rule' ? 2 : 4}
                 maxLength={4000}
                 value={text}
                 placeholder={i === 0 ? t('textPlaceholder') : undefined}

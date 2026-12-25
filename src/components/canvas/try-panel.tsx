@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, X } from 'lucide-react';
+import { FailureText } from '@/components/bot/failure-notice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { startOf, type Graph } from '@/lib/canvas/graph';
@@ -13,10 +14,10 @@ import { useEditor } from './editor-context';
 
 type Line = { from: 'me' | 'bot' | 'note' | 'error'; text: string };
 const LINE_CLASS: Record<Line['from'], string> = {
-  me: 'ml-auto border border-primary-line bg-primary-soft',
-  bot: 'mr-auto border border-border bg-card',
+  me: 'mr-auto border border-border bg-card',
+  bot: 'ml-auto border border-primary-line bg-primary-soft',
   note: 'mx-auto text-center text-xs text-muted-foreground',
-  error: 'mr-auto border border-destructive/40 bg-card text-destructive',
+  error: 'ml-auto border border-destructive/40 bg-card text-destructive',
 };
 
 /** 不用保存，直接看它走哪条路、回什么 */
@@ -37,10 +38,11 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
 
   const go = async (e: FormEvent) => {
     e.preventDefault();
-    const said = event === 'message' ? text.trim() || t('sample') : '';
+    const said = text.trim();
     const first: Line =
       event === 'message' ? { from: 'me', text: said } : { from: 'note', text: event === 'join' ? t('joined', { name }) : t('timeCame', { time: at.time }) };
     setLines((l) => [...l, first]);
+    setText('');
     setRun(null);
     setBusy(true);
     const result = await sendJson<TryResult>(`/api/bots/${encodeURIComponent(bot.id)}/canvases/try`, 'POST', { graph, text: said, name }, t('tryFailed'));
@@ -51,21 +53,29 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       setLines((l) => [...l, { from: 'note', text: t('notMatched') }]);
       return;
     }
+    // 等待在这里不会真的等，写出来免得以为没有这一步
+    const waits = result.path.flatMap((id): Line[] => {
+      const data = graph.nodes.find((n) => n.id === id)?.data;
+      return data?.kind === 'wait' ? [{ from: 'note', text: t('waited', { seconds: data.seconds }) }] : [];
+    });
     const people = result.path.flatMap((id) => {
       const data = graph.nodes.find((n) => n.id === id)?.data;
-      return data?.kind === 'notify' ? [data.to.name || data.to.id] : [];
+      return data?.kind === 'notify' || (data?.kind === 'human' && data.to.id) ? [data.to.name || data.to.id] : [];
     });
+    const asked = result.path.some((id) => graph.nodes.find((n) => n.id === id)?.data.kind === 'human');
     const added = result.sent.map(({ text, elsewhere }): Line => (elsewhere ? { from: 'note', text: t('sentTo', { name: people.shift() ?? '', text }) } : { from: 'bot', text }));
+    if (asked) added.push({ from: 'note', text: t('asked') });
     if (result.error) added.push({ from: 'error', text: result.error });
+    else if (result.passed) added.push({ from: 'note', text: t('passed') });
     else if (added.length === 0) added.push({ from: 'note', text: t('nothingSent') });
-    setLines((l) => [...l, ...added]);
+    setLines((l) => [...l, ...waits, ...added]);
   };
 
   const unfinished = problems.size > 0;
   return (
     <section
       aria-label={t('try')}
-      className="absolute inset-x-0 bottom-0 z-30 flex h-[min(26rem,72%)] flex-col gap-3 rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg md:inset-x-auto md:top-48 md:right-3.5 md:bottom-3.5 md:h-auto md:max-h-[35rem] md:w-82 md:rounded-2xl"
+      className="absolute inset-x-0 bottom-0 z-30 flex h-[min(26rem,72%)] flex-col gap-3 rounded-t-2xl border border-border bg-card p-4 shadow-surface-lg md:inset-x-auto md:top-20 md:right-3.5 md:bottom-3.5 md:h-auto md:max-h-[35rem] md:w-82 md:rounded-2xl"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">{t('try')}</h2>
@@ -78,9 +88,9 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
           <p className="m-auto text-center text-xs text-muted-foreground">{t(unfinished ? 'finishFirst' : event === 'message' ? 'tryHint' : 'tryStartHint')}</p>
         ) : null}
         {lines.map((line, i) => (
-          <p key={i} className={cn('max-w-[88%] rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', LINE_CLASS[line.from])}>
-            {line.text}
-          </p>
+          <div key={i} className={cn('max-w-[88%] rounded-xl px-3 py-2 text-sm break-words whitespace-pre-wrap', LINE_CLASS[line.from])}>
+            {line.from === 'error' ? <FailureText error={line.text} /> : line.text}
+          </div>
         ))}
         {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('running')} /> : null}
       </div>
@@ -88,7 +98,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
         {event === 'message' ? (
           <Input className="min-w-0 flex-1" aria-label={t('tryText')} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         ) : null}
-        <Button type="submit" variant="outline" className={event === 'message' ? undefined : 'flex-1'} disabled={busy || unfinished}>
+        <Button type="submit" variant="outline" className={event === 'message' ? undefined : 'flex-1'} disabled={busy || unfinished || (event === 'message' && !text.trim())}>
           {t(event === 'message' ? 'send' : 'begin')}
         </Button>
       </form>

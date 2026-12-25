@@ -22,7 +22,7 @@ export function Overlay({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="min-w-0">{children}</div>
+        <div className="mt-4 min-w-0">{children}</div>
       </DialogContent>
     </Dialog>
   );

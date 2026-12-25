@@ -78,7 +78,7 @@ beforeAll(async () => {
   const { TelegramBot } = await import('@/adapters/telegram/bot');
   vi.spyOn(TelegramBot.prototype, 'sendMessage').mockImplementation(async (target, message) => {
     state.sent.push({ target, text: message.map((s) => (s.data as { text?: string }).text ?? '').join('') });
-    return { success: true };
+    return { success: true, messageId: String(state.sent.length) };
   });
 });
 afterAll(() => {
@@ -122,6 +122,8 @@ describe('连线', () => {
     const seen: string[] = [];
     const kind = (id: string) => g.nodes.find((n) => n.id === id)!.data.kind;
     for (let id = nextOf(g.links, 'n0', 'out'); id; id = nextOf(g.links, id, kind(id) === 'check' ? (answers[id] ? 'yes' : 'no') : 'out')) seen.push(id);
+    // 走到没有下一步的分支，交给平时的回答
+    if (seen.length > 0 && kind(seen.at(-1)!) === 'check') seen.push('pass');
     return seen;
   };
 
@@ -182,7 +184,7 @@ describe('试一试', () => {
     const words = '找人工 "快点" ${event.sender.userId}';
     expect((await run(g, words)).body).toEqual({
       matched: true, path: ['n1', 'n2', 'n3'],
-      sent: [{ text: '好的 小李，已经叫了同事。', elsewhere: false }, { text: `小李：${words}`, elsewhere: true }],
+      sent: [{ text: '好的 小李，已经叫了同事。', elsewhere: false }, { text: `小李：${words}`, elsewhere: true }], passed: false,
     });
     expect((await run(g, '${退款}')).body.path).toEqual(['n1', 'n2', 'n3']);
     expect((await run(g, '营业到几点')).body).toMatchObject({ path: ['n1', 'n4'], sent: [{ text: 'AI 的回答' }] });
@@ -198,13 +200,13 @@ describe('试一试', () => {
     const text = '订单 "1024"\n{x} \\';
     expect((await run(g('https://shop.test/ok'), text)).body).toEqual({
       matched: true, path: ['n1', 'n2', 'n3'],
-      sent: [{ text: '已发货 "明天" ${到}', elsewhere: false }, { text: '还有别的吗', elsewhere: false }],
+      sent: [{ text: '已发货 "明天" ${到}', elsewhere: false }, { text: '还有别的吗', elsewhere: false }], passed: false,
     });
     expect(JSON.parse(state.calls[0].body)).toEqual({ text, name: '小李', userId: 'web', groupId: '' });
     const broken = (await run(g('https://shop.test/broken'), '订单')).body;
     expect(broken).toMatchObject({ path: ['n1', 'n2'], sent: [] });
     expect(broken.error).toContain('500');
-    expect((await run(g('https://shop.test/ok'), '你好')).body).toEqual({ matched: false, path: [], sent: [] });
+    expect((await run(g('https://shop.test/ok'), '你好')).body).toEqual({ matched: false, path: [], sent: [], passed: false });
   });
 
   it('没填好、不是自己的机器人、没有 AI 权限时不运行', async () => {
@@ -258,7 +260,15 @@ describe('保存和运行', () => {
     expect((await listBotItems([wechat]))[0].state).toBe('silent');
     const second = await create({ graph: graph([start(), reply('公众号')], 'n0 n1') }, wechat.id);
     expect((await listBotItems([wechat]))[0].state).toBe('on');
+    await patch(second.body.canvas.id, { enabled: false }, wechat.id);
+    expect((await listBotItems([wechat]))[0].state).toBe('stopped');
     await remove(second.body.canvas.id, wechat.id);
+    // 只迎新或只按时发的机器人也算在工作
+    const telegram = (await data.getBot('alice-telegram'))!;
+    await markWebhookSeen(telegram.id);
+    const welcome = await create({ graph: graph([start({ event: 'join' }), reply('欢迎')], 'n0 n1') });
+    expect((await listBotItems([telegram]))[0].state).toBe('on');
+    await remove(welcome.body.canvas.id);
     await remove(body.canvas.id);
   });
 
@@ -344,5 +354,166 @@ describe('保存和运行', () => {
     expect(await say('随便')).toEqual(['平时']);
     expect(await data.countOwned('flows', 'alice')).toBe(count);
     await db.execute('ALTER TABLE gone RENAME TO bot_canvases', []);
+  });
+});
+
+describe('叫我来回', () => {
+  const receive = async (text: string, from = '77', chat: Record<string, unknown> = {}, extra: object = {}) => {
+    const { runWebhookFlowPipeline, appendInboundChatUserMessage } = await import('@/lib/webhook/process-webhook-flows');
+    const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
+    const adapter = new TelegramAdapter();
+    const bot = adapter.getOrCreateBot((await data.getBot('alice-telegram'))!);
+    const message = { message_id: Math.floor(Math.random() * 1e9), date: Math.floor(Date.now() / 1000), text, from: { id: Number(from), first_name: '小明' }, chat: { id: Number(from), type: 'private', ...chat }, ...extra };
+    const event = (await adapter.parseEvent('alice-telegram', { update_id: message.message_id, message }, {}))!;
+    await appendInboundChatUserMessage(event);
+    return runWebhookFlowPipeline({ platform: 'telegram', botId: 'alice-telegram', event, bot, traceId: event.id });
+  };
+  const marks = async () => Object.fromEntries([...(await (await import('@/lib/chat/waiting')).listWaiting('alice-telegram'))].map(([k, v]) => [k, v.reason]));
+  const human: NodeData = { kind: 'human', to: { type: 'private', id: '500', name: '店主' } };
+  const texts = () => state.sent.map((s) => s.text);
+
+  it('回一句、停下、标记、把原话发给店主；看过或交还后去掉标记', async () => {
+    const { body } = await create({ graph: graph([start({ words: ['人工'] }), reply('马上来'), human], 'n0 n1', 'n1 n2') });
+    await receive('我要人工');
+    expect(texts()).toEqual(['马上来', expect.stringContaining('我要人工')]);
+    expect((await marks())['contact:77']).toBe('human');
+    // 停下以后说的话不回，也不把原因改成没那么要紧的
+    await receive('在吗，人工');
+    // 不回对方，只把这句也转给店主
+    expect(state.sent).toHaveLength(3);
+    expect(state.sent[2]).toEqual({ target: { type: 'private', userId: '500' }, text: '🔔 小明: 在吗，人工' });
+    expect((await marks())['contact:77']).toBe('human');
+
+    const { listThreads } = await import('@/lib/chat/threads');
+    const thread = async () => (await listThreads({ id: 'alice-telegram', platform: 'telegram' })).find((x) => x.id === '77')!;
+    expect(await thread()).toMatchObject({ waiting: 'human', pausedUntil: expect.any(Number) });
+    const put = async (path: 'handled' | 'pause', extra: object = {}) => {
+      const route = path === 'handled' ? await import('@/app/api/chat/handled/route') : await import('@/app/api/chat/pause/route');
+      return (await route.PUT(request({ bot_id: 'alice-telegram', peer_id: '77', peer_type: 'contact', ...extra }))).status;
+    };
+    state.user = { ...state.user, id: 'bob' };
+    expect(await put('handled')).toBe(403);
+    state.user = { ...state.user, id: 'alice' };
+    expect(await put('handled')).toBe(200);
+    // 不用回了就接着由机器人回，也不再转给店主
+    expect(await thread()).toMatchObject({ waiting: null, pausedUntil: null });
+    state.sent.length = 0;
+    await put('pause', { paused: true });
+    await receive('再问一句');
+    expect(texts()).toEqual([]);
+    expect(await put('pause', { paused: false })).toBe(200);
+    expect((await thread()).pausedUntil).toBeNull();
+    await remove(body.canvas.id);
+  });
+
+  it('引用提醒回话就发给对方；没引用的、别人引用的不转', async () => {
+    const { body } = await create({ graph: graph([start({ words: ['人工'] }), reply('马上来'), human], 'n0 n1', 'n1 n2') });
+    state.sent.length = 0;
+    await receive('我要人工', '81');
+    expect(texts()[1]).toMatch(/^🔔 小明: 我要人工\n\n引用这条消息回复/);
+    await receive('还在吗', '81');
+    const quote = (id: string) => ({ reply_to_message: { message_id: Number(id), date: 1, chat: { id: 500, type: 'private' } } });
+    state.sent.length = 0;
+    await receive('马上处理', '500', undefined, quote('3'));
+    expect(state.sent).toEqual([
+      { target: { type: 'private', userId: '81' }, text: '马上处理' },
+      expect.objectContaining({ text: '已发给小明' }),
+    ]);
+    expect((await marks())['contact:81']).toBeUndefined();
+    // 图片转不过去，要告诉店主，不发半截
+    state.sent.length = 0;
+    await receive('', '500', undefined, { ...quote('3'), text: undefined, caption: '看这个', photo: [{ file_id: 'x', file_unique_id: 'x', width: 1, height: 1 }] });
+    expect(texts()).toEqual([expect.stringContaining('只能转发文字')]);
+    const { getChatStore } = await import('@/lib/persistence');
+    const saved = await getChatStore().listMessages({ platform: 'telegram', botId: 'alice-telegram', peerId: '81', peerType: 'contact' });
+    expect(saved).toContainEqual(expect.objectContaining({ role: 'bot', text: '马上处理' }));
+    state.sent.length = 0;
+    await receive('冒充', '82', undefined, quote('2'));
+    await receive('我要人工', '83');
+    state.sent.length = 0;
+    await receive('没引用', '500');
+    expect(texts()).toEqual([expect.stringContaining('没有发给任何人')]);
+    expect(state.sent.filter((s) => (s.target as { userId?: string }).userId === '81')).toEqual([]);
+    await remove(body.canvas.id);
+  });
+
+  it('群里只标记不停下；试一试什么都不改', async () => {
+    const g = graph([start({ words: ['人工'] }), reply('马上来'), human], 'n0 n1', 'n1 n2');
+    const { body } = await create({ graph: g });
+    const before = await marks();
+    expect((await run(g, '人工')).body).toMatchObject({ path: ['n1', 'n2'], sent: [{ text: '马上来' }, { elsewhere: true }] });
+    await say('人工');
+    expect(await marks()).toEqual(before);
+    state.sent.length = 0;
+    for (let i = 0; i < 2; i++) await receive('人工', '78', { id: -9, type: 'supergroup', title: '群' });
+    expect(texts().filter((x) => x === '马上来')).toHaveLength(2);
+    expect(await marks()).toMatchObject({ 'group:-9': 'human' });
+    const { getChatStore } = await import('@/lib/persistence');
+    const saved = await getChatStore().listMessages({ platform: 'telegram', botId: 'alice-telegram', peerId: '-9', peerType: 'group' });
+    expect(saved.filter((m) => m.role === 'user').map((m) => m.from)).toEqual(['小明', '小明']);
+    await remove(body.canvas.id);
+  });
+
+  it('走到没有下一步的分支，按平时的方式回答；做过事的不算', async () => {
+    const { takesAll } = await import('@/lib/canvas/graph');
+    const g = graph([start(), check('报名'), reply('登记了')], 'n0 n1', 'n1 yes n2');
+    expect(takesAll(g)).toBe(false);
+    expect((await run(g, '你好')).body).toMatchObject({ matched: true, passed: true, sent: [] });
+    expect((await run(g, '报名')).body).toMatchObject({ passed: false, sent: [{ text: '登记了' }] });
+    const { body } = await create({ graph: g });
+    const results = await receive('你好', '79');
+    expect(texts()).toEqual(['平时']);
+    expect(results.find((r) => r.flowId === body.canvas.id)?.matched).toBe(false);
+    state.sent.length = 0;
+    await receive('我要报名', '79');
+    expect(texts()).toEqual(['登记了']);
+    await remove(body.canvas.id);
+
+    state.sent.length = 0;
+    const after = await create({ graph: graph([start(), reply('先说一句'), check('报名')], 'n0 n1', 'n1 n2') });
+    await receive('你好', '79');
+    expect(texts()).toEqual(['先说一句']);
+    await remove(after.body.canvas.id);
+  });
+
+  it('出错时标成出错，再答上来就去掉；暂停时说的话标成没人回；主人回复后去掉', async () => {
+    const { saveBotSettings, getBotSettings } = await import('@/lib/bots/bot-settings');
+    await saveBotSettings('alice-telegram', { ...(await getBotSettings('alice-telegram')), failureReply: '出错了，稍后再试' });
+    // 已经发过话的不再重试，马上标成出错
+    const broken = await create({ graph: graph([start({ words: ['查单'] }), reply('稍等'), { kind: 'fetch', url: 'https://shop.test/broken' }], 'n0 n1', 'n1 n2') });
+    await receive('查单', '80');
+    const { markWaiting, clearWaiting } = await import('@/lib/chat/waiting');
+    const peer = { peerType: 'contact' as const, peerId: '80' };
+    expect((await marks())['contact:80']).toBe('failed');
+    // 说了“稍等”又没查到，还要告诉对方出错了
+    expect(texts()).toEqual(['稍等', '出错了，稍后再试']);
+    await receive('随便', '80');
+    expect((await marks())['contact:80']).toBeUndefined();
+    await remove(broken.body.canvas.id);
+
+    const { pauseChat, resumeChat, PAUSE_FOREVER } = await import('@/lib/bots/bot-settings');
+    await pauseChat('alice-telegram', peer, PAUSE_FOREVER);
+    await receive('有人吗', '80');
+    expect((await marks())['contact:80']).toBe('missed');
+    await markWaiting('alice-telegram', peer, 'human');
+    expect((await marks())['contact:80']).toBe('human');
+    // 列表显示对方最后说的那句；超过七天的不再算在等
+    const { listThreads } = await import('@/lib/chat/threads');
+    const thread = async () => (await listThreads({ id: 'alice-telegram', platform: 'telegram' })).find((x) => x.id === '80');
+    expect(await thread()).toMatchObject({ asked: '有人吗', waiting: 'human' });
+    // 查得到以前说过的话，不只是最后一句；% 不当通配符
+    const search = async (words: string) => (await listThreads({ id: 'alice-telegram', platform: 'telegram' }, words)).map((x) => [x.id, x.found]);
+    expect(await search('查单')).toContainEqual(['80', '查单']);
+    expect(await search('%')).toEqual([]);
+    // 交还时对方最后一句还没人回，留在“等你回复”里
+    const { PUT } = await import('@/app/api/chat/pause/route');
+    const handBack = await PUT(request({ bot_id: 'alice-telegram', peer_id: '80', peer_type: 'contact', paused: false }));
+    expect(await handBack.json()).toMatchObject({ unanswered: true });
+    expect((await marks())['contact:80']).toBe('missed');
+    await db.execute("UPDATE messages SET created_at = ? WHERE bot_id = 'alice-telegram' AND peer_id = '80'", [new Date(Date.now() - 8 * 86400_000).toISOString()]);
+    expect(await thread()).toMatchObject({ waiting: null });
+    await clearWaiting('alice-telegram', peer);
+    expect((await marks())['contact:80']).toBeUndefined();
+    await resumeChat('alice-telegram', peer);
   });
 });

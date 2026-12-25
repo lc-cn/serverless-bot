@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteBot, getBotsByPlatform, saveBot } from '@/lib/persistence';
 import { adapterRegistry } from '@/core';
+import { DEFAULT_BOT_SETTINGS, saveBotSettings } from '@/lib/bots/bot-settings';
 import { missingBotFields, toPublicBot } from '@/lib/bots/bot-secrets';
 import { connectTelegram } from '@/lib/bots/telegram-connect';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
@@ -85,6 +86,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       undo: () => deleteBot(botConfig.id),
     });
     if (limited) return limited;
+
+    // 先填好出错时的回复；群里默认不插话。没存上时按空的默认值运行，不影响接入
+    await saveBotSettings(botConfig.id, {
+      ...DEFAULT_BOT_SETTINGS,
+      failureReply: await apiMessage('autoReply.defaultFailure'),
+      groupMentionOnly: true,
+    }).catch((e) => console.warn('[bots] default settings not saved', e));
 
     const connection =
       platform === 'telegram' && botConfig.enabled ? await connectTelegram(botConfig) : null;

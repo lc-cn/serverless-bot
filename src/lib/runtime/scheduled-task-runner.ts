@@ -2,6 +2,7 @@ import { adapterRegistry, flowProcessor } from '@/core';
 import type { NoticeEvent, ScheduledTask } from '@/types';
 import { userCanAccessBot } from '@/lib/auth/permissions';
 import { getUserPermissions, storage } from '@/lib/persistence';
+import { isBotPaused } from '@/lib/bots/bot-settings';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import '@/adapters';
 
@@ -26,7 +27,7 @@ export async function runScheduledTaskExecution(
   if (!job?.enabled) return { ok: false, error: 'job_missing_or_disabled' };
 
   const botConfig = await storage.getBot(task.botId);
-  if (!botConfig?.enabled) return { ok: false, error: 'bot_missing_or_disabled' };
+  if (!botConfig?.enabled || (await isBotPaused(botConfig.id))) return { ok: false, error: 'bot_missing_or_disabled' };
 
   // 与控制台同一套规则：没有归属的机器人只有管理员的任务能用
   const owner = { id: task.ownerId, permissions: await getUserPermissions(task.ownerId) };

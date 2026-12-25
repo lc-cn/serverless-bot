@@ -41,7 +41,7 @@ export default function LlmSkillsPage() {
   if (loading) {
     return (
       <div>
-        <h1 className="text-2xl font-bold mb-6">{ts('title')}</h1>
+        <h1 className="text-[22px] font-semibold mb-6">{ts('title')}</h1>
         <p className="text-muted-foreground">{tu('loading')}</p>
       </div>
     );
@@ -51,7 +51,7 @@ export default function LlmSkillsPage() {
     <div>
       <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">{ts('title')}</h1>
+          <h1 className="text-[22px] font-semibold">{ts('title')}</h1>
           <p className="text-muted-foreground mt-1">{ts('description')}</p>
         </div>
         <Link href="/llm/skills/new">

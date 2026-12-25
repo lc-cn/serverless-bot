@@ -36,14 +36,15 @@ export function tidy(nodes: CanvasNode[], links: CanvasLink[]): CanvasNode[] {
   };
   place(startOf({ nodes }).id, 0, 0);
 
-  // 没连上的放在下面一排
-  const bottom = Math.max(...[...placed.values()].map((p) => p.y)) + NODE_HEIGHT * 2 + GAP_Y;
-  let x = 0;
-  return nodes.map((n) => {
-    const at = placed.get(n.id);
-    if (at) return { ...n, ...at };
-    const loose = { ...n, x, y: bottom };
-    x += NODE_WIDTH + 32;
-    return loose;
-  });
+  // 没连上的放在下面，几步之间还连着的保持原来的样子
+  let bottom = Math.max(...[...placed.values()].map((p) => p.y)) + NODE_HEIGHT * 2 + GAP_Y;
+  const loose = nodes.filter((n) => !placed.has(n.id));
+  const inside = new Set(links.filter((l) => !placed.has(l.from)).map((l) => l.to));
+  for (const { id } of loose.filter((n) => !inside.has(n.id))) {
+    if (placed.has(id)) continue;
+    const height = heightOf(id);
+    place(id, 0, bottom + height / 2);
+    bottom += height + GAP_Y / 2;
+  }
+  return nodes.map((n) => ({ ...n, ...placed.get(n.id)! }));
 }

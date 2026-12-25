@@ -1,12 +1,12 @@
 import { notFound } from 'next/navigation';
-import { Geist } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import { hasLocale } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
 import { AppProviders } from '@/components/providers';
 import { cn } from '@/lib/shared/utils';
 
-const fontSans = Geist({
+const fontSans = Inter({
   subsets: ['latin', 'latin-ext'],
   variable: '--font-dashboard',
   display: 'swap',

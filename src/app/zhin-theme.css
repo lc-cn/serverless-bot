@@ -277,6 +277,25 @@
   to { opacity: 0; }
 }
 
+/* 数字卡片和其他面板一样有细边；出错只把图标和数字标红，不染整张卡片 */
+.console-stat-card .console-stat-sub {
+  white-space: normal;
+}
+
+.console-stat-card {
+  border-color: hsl(var(--console-line));
+}
+.console-stat-card.is-danger {
+  background: hsl(var(--console-surface));
+  box-shadow: var(--console-card-elevation);
+}
+.console-nav-icon {
+  border: var(--console-border-hairline) solid hsl(var(--console-line));
+}
+.console-nav-item.is-active .console-nav-icon {
+  border-color: hsl(var(--console-primary-line));
+}
+
 /* A group inside a panel is a sunken fill, not a second bordered card. */
 .console-card .console-card,
 .console-card .console-stat-card {

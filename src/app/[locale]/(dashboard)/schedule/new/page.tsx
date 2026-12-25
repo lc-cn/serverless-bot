@@ -1,29 +1,39 @@
 import { getTranslations } from 'next-intl/server';
 import { ScheduleForm } from '@/components/schedule/schedule-form';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { EmptyState, PageHeader } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
+import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
-export default async function NewSchedulePage() {
+export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string; bot?: string }> }) {
   const { user } = await requireAuth();
   const t = await getTranslations('Dashboard.schedule');
-  const all = await storage.getBots(user.id);
-  const bots = all.filter((b) => b.enabled);
+  const bots = (await storage.getBots(user.id)).filter((b) => b.enabled);
+  const { example: key, bot } = await searchParams;
+  const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold">{t('newTask')}</h1>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader title={t('newTask')} />
       {bots.length > 0 ? (
-        <ScheduleForm bots={bots.map(({ id, name, platform }) => ({ id, name, platform }))} />
+        <ScheduleForm
+          bots={bots.map(({ id, name, platform }) => ({ id, name, platform }))}
+          botId={bots.some((b) => b.id === bot) ? bot : undefined}
+          example={example && { at: example.at, text: t(`examples.${example.key}.text`) }}
+        />
       ) : (
-        <Card>
-          <CardContent className="space-y-4 p-6">
-            <p>{t(all.length > 0 ? 'needBotOn' : 'needBot')}</p>
-            <Button asChild>
-              <Link href={all.length > 0 ? '/dashboard' : '/adapter/new'}>{t(all.length > 0 ? 'openBots' : 'addBot')}</Link>
-            </Button>
-          </CardContent>
+        <Card className="p-5">
+          <EmptyState
+            illustration="tasks"
+            title={t('needBot')}
+            action={
+              <Button asChild>
+                <Link href="/adapter/new">{t('addBot')}</Link>
+              </Button>
+            }
+          />
         </Card>
       )}
     </div>

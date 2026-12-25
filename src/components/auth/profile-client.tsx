@@ -6,10 +6,10 @@ import { useRouter } from '@/i18n/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sendJson } from '@/lib/http/send-json';
 import { toast } from 'sonner';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { LogOut, Github, Gitlab, Chrome, CircleUser, Shield, Fingerprint, Loader2 } from 'lucide-react';
+import { LogOut, Github, Gitlab, Chrome, CircleUser, Fingerprint, Loader2 } from 'lucide-react';
 
 const PROVIDERS = [
   { id: 'profilehub', name: 'ProfileHub', icon: CircleUser },
@@ -77,10 +77,6 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
     })();
   }, []);
 
-  const handleLogout = async () => {
-    await signOut({ callbackUrl: `/${locale}/sign-in` });
-  };
-
   const bind = async (provider: Provider) => {
     setBusy(provider);
     if (await sendJson(`/api/auth/prepare-${provider}-link`, 'POST', undefined, tProfile('bindFailed'))) {
@@ -125,120 +121,91 @@ export function ProfileClient({ user, passkeys: initialPasskeys }: ProfileClient
     setBusy(null);
   };
 
+  const row = 'flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0';
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>{tProfile('personalInfo')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4">
-            {user.image ? (
-              <img src={user.image} alt={user.name} className="w-16 h-16 rounded-full" />
-            ) : (
-              <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center text-2xl">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-            )}
-            <div>
-              <h3 className="text-xl font-semibold">{user.name}</h3>
-              {user.username && (
-                <p className="text-sm text-muted-foreground">
-                  {tProfile('username')}: {user.username}
-                </p>
-              )}
-              <p className="text-muted-foreground">{user.email || ui('noEmail')}</p>
-              <div className="flex gap-2 mt-2 flex-wrap">
-                {user.roles.map((role) => (
-                  <Badge key={role} variant="outline">
-                    <Shield className="w-3 h-3 mr-1" />
-                    {role}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          </div>
-        </CardContent>
+    <>
+      <Card className="flex flex-row items-center gap-4 p-5">
+        {user.image ? (
+          <img src={user.image} alt="" className="size-14 rounded-full max-sm:size-11" />
+        ) : (
+          <span className="flex size-14 shrink-0 items-center max-sm:size-11 justify-center rounded-full bg-primary-soft text-xl font-semibold text-brand" aria-hidden>
+            {Array.from(user.name)[0]?.toUpperCase()}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
+            <span className="min-w-0 truncate">{user.name}</span>
+            {user.roles.map((role) => (
+              <Badge key={role} variant="outline">
+                {role}
+              </Badge>
+            ))}
+          </h2>
+          <p className="truncate text-sm text-muted-foreground">
+            {[user.username && user.username !== user.name ? user.username : '', user.email || ui('noEmail')].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => void signOut({ callbackUrl: `/${locale}/sign-in` })}>
+          <LogOut aria-hidden />
+          {tCommon('signOut')}
+        </Button>
       </Card>
 
       {providers.length > 0 || showPasskeys ? (
-      <Card>
-        <CardHeader>
-          <CardTitle>{tProfile('loginMethod')}</CardTitle>
-          <CardDescription>{tProfile('loginCredentialsHint')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {providers.map(({ id, name, icon: Icon }) => {
-            const linked = user.linked.includes(id);
-            return (
-              <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="flex items-center gap-3">
-                  <Icon className="size-5" aria-hidden />
-                  <span className="font-medium">{name}</span>
-                  <Badge variant={linked ? 'success' : 'secondary'}>
-                    {tProfile(linked ? 'linked' : 'notLinked')}
-                  </Badge>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={linked ? 'ghost' : 'outline'}
-                  disabled={busy !== null}
-                  onClick={() => void (linked ? unlink(id) : bind(id))}
-                >
-                  {busy === id ? <Loader2 className="size-4 animate-spin" /> : null}
-                  {tProfile(linked ? 'unlink' : 'bind')}
-                </Button>
-              </div>
-            );
-          })}
-
-          {showPasskeys ? (
-          <div className="space-y-2 rounded-lg border p-3">
-            <div className="flex items-center gap-2 font-medium">
-              <Fingerprint className="w-5 h-5" />
-              {tProfile('passkeysTitle')}
-            </div>
-            {cfg?.passkey.enabled && cfg.passkey.allowBind && (
-              <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void addPasskey()}>
-                {busy === 'pk' ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                {tProfile('addPasskey')}
-              </Button>
-            )}
-            <ul className="text-sm space-y-1 mt-2">
-              {passkeys.length === 0 ? (
-                <li className="text-muted-foreground">{tProfile('noPasskeys')}</li>
-              ) : (
-                passkeys.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-2 py-1">
-                    <span>{p.deviceName || p.id.slice(0, 8)}</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy !== null}
-                      onClick={() => void removePasskey(p.id)}
-                    >
-                      {busy === `pk-${p.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : ui('delete')}
-                    </Button>
-                  </li>
-                ))
-              )}
-            </ul>
+        <Card className="gap-4 p-5">
+          <div>
+            <h2 className="text-base font-semibold">{tProfile('loginMethod')}</h2>
+            <p className="text-sm text-muted-foreground">{tProfile('loginCredentialsHint')}</p>
           </div>
-          ) : null}
-        </CardContent>
-      </Card>
+          <ul className="divide-y divide-border">
+            {providers.map(({ id, name, icon: Icon }) => {
+              const linked = user.linked.includes(id);
+              return (
+                <li key={id} className={row}>
+                  <Icon className="size-5" aria-hidden />
+                  <span className="text-sm font-medium">{name}</span>
+                  {linked ? <Badge variant="success">{tProfile('linked')}</Badge> : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="ml-auto"
+                    variant={linked ? 'ghost' : 'outline'}
+                    disabled={busy !== null}
+                    onClick={() => void (linked ? unlink(id) : bind(id))}
+                  >
+                    {busy === id ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                    {tProfile(linked ? 'unlink' : 'bind')}
+                  </Button>
+                </li>
+              );
+            })}
+            {showPasskeys ? (
+              <li className={row}>
+                <Fingerprint className="size-5" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{tProfile('passkeysTitle')}</span>
+                  <span className="block text-xs text-muted-foreground">{tProfile('passkeysHint')}</span>
+                </span>
+                {cfg?.passkey.enabled && cfg.passkey.allowBind ? (
+                  <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void addPasskey()}>
+                    {busy === 'pk' ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                    {tProfile('addPasskey')}
+                  </Button>
+                ) : null}
+              </li>
+            ) : null}
+            {passkeys.map((p) => (
+              <li key={p.id} className={row}>
+                <span className="min-w-0 flex-1 truncate pl-8 text-sm">{p.deviceName || p.id.slice(0, 8)}</span>
+                <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => void removePasskey(p.id)}>
+                  {busy === `pk-${p.id}` ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                  {ui('delete')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
       ) : null}
-
-      <Card>
-        <CardContent className="pt-6">
-          <Button variant="destructive" onClick={handleLogout}>
-            <LogOut className="w-4 h-4" />
-            {tCommon('signOut')}
-          </Button>
-        </CardContent>
-      </Card>
-    </div>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useTranslations } from 'next-intl';
-import { Bell, Bot, CalendarClock, Clock, GitFork, Globe, MessageCircle, MessageSquare, UserPlus, type LucideIcon } from 'lucide-react';
+import { Bell, Bot, CalendarClock, Clock, GitFork, Globe, MessageCircle, MessageSquare, UserPlus, UserRound, type LucideIcon } from 'lucide-react';
+import { localTimeZone } from '@/lib/shared/time-zone';
 import type { CanvasEvent, NodeData, StepKind } from '@/lib/canvas/graph';
 
 export type Tone = 'brand' | 'warning' | 'success' | 'plain' | 'solid';
@@ -15,6 +16,7 @@ export const KINDS: Record<StepKind, { icon: LucideIcon; tone: Tone }> = {
   reply: { icon: MessageSquare, tone: 'brand' },
   ai: { icon: Bot, tone: 'brand' },
   check: { icon: GitFork, tone: 'warning' },
+  human: { icon: UserRound, tone: 'success' },
   notify: { icon: Bell, tone: 'success' },
   fetch: { icon: Globe, tone: 'success' },
   wait: { icon: Clock, tone: 'plain' },
@@ -25,14 +27,15 @@ export const EVENTS: Record<CanvasEvent, LucideIcon> = { message: MessageCircle,
 export const GROUPS = [
   { key: 'answer', kinds: ['reply', 'ai'] },
   { key: 'decide', kinds: ['check', 'wait'] },
-  { key: 'act', kinds: ['notify', 'fetch'] },
+  { key: 'act', kinds: ['human', 'notify', 'fetch'] },
 ] as const satisfies { key: string; kinds: StepKind[] }[];
 
 export const lookOf = (data: NodeData): { icon: LucideIcon; tone: Tone } =>
   data.kind === 'start' ? { icon: EVENTS[data.event], tone: 'solid' } : KINDS[data.kind];
 
-const NOBODY = { type: 'private' as const, id: '', name: '' };
-export type Tags = { name: string; message: string };
+export const NOBODY = { type: 'private' as const, id: '', name: '' };
+/** note：转给别人时默认写的内容 */
+export type Tags = { name: string; message: string; note: string };
 
 export function newStep(kind: StepKind, defaults: { modelId: string; prompt: string; tags: Tags }): NodeData {
   switch (kind) {
@@ -43,7 +46,9 @@ export function newStep(kind: StepKind, defaults: { modelId: string; prompt: str
     case 'check':
       return { kind, words: [] };
     case 'notify':
-      return { kind, to: NOBODY, text: `${defaults.tags.name}：${defaults.tags.message}` };
+      return { kind, to: NOBODY, text: defaults.tags.note };
+    case 'human':
+      return { kind, to: NOBODY };
     case 'fetch':
       return { kind, url: '' };
     case 'wait':
@@ -57,14 +62,21 @@ export const newStart = (event: CanvasEvent, words: string[] = []): Extract<Node
   words,
   where: 'all',
   at: { repeat: 'daily', time: '09:00', weekday: 1, day: 1 },
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  timezone: localTimeZone(),
   to: NOBODY,
 });
+
+/** 输入框里几个词之间的分隔 */
+export const useJoinWords = () => {
+  const separator = useTranslations('Canvas')('comma');
+  return (words: string[]) => words.join(separator);
+};
 
 /** 写在内容里的 {名字}、{原话} */
 export function useTags(): Tags {
   const t = useTranslations('Canvas.tag');
-  return { name: `{${t('name')}}`, message: `{${t('message')}}` };
+  const [name, message] = [`{${t('name')}}`, `{${t('message')}}`];
+  return { name, message, note: `${name}${t('colon')}${message}` };
 }
 
 /** 卡片上的名称和一句话说明；没填好时 text 为空 */
@@ -85,7 +97,7 @@ export function useDescribe() {
             : at.repeat === 'hourly'
               ? t('startHourly', { minute: Number(at.time.slice(3)) })
               : [s(`preset.${at.repeat}`), day, at.time].filter(Boolean).join(' ');
-      return { label: t(`event.${event}`), text };
+      return { label: t(`event.${event}`), text: text.charAt(0).toUpperCase() + text.slice(1) };
     }
     const label = t(`kind.${data.kind}.label`);
     switch (data.kind) {
@@ -99,6 +111,8 @@ export function useDescribe() {
         return { label, text: data.words.length ? t('checkWords', { words: list(data.words) }) : '' };
       case 'notify':
         return { label, text: data.to.id ? t('notifyTo', { name: data.to.name || data.to.id }) : '' };
+      case 'human':
+        return { label, text: data.to.id ? t('humanTo', { name: data.to.name || data.to.id }) : t('humanHere') };
       case 'fetch':
         return { label, text: data.url.trim() };
       case 'wait':

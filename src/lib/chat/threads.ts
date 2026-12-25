@@ -1,0 +1,113 @@
+import { listChatPauses } from '@/lib/bots/bot-settings';
+import { db } from '@/lib/data-layer';
+import type { PeerType } from '@/lib/persistence/chat-store';
+import { OWNER_MESSAGE } from './owner-message';
+import { listWaiting, type WaitingReason } from './waiting';
+
+const MAX_THREADS = 200;
+/** 刚说的话机器人可能正在回，先不算没人回 */
+const JUST_NOW_MS = 20_000;
+/** 过了这么久还没回的，不再算在等 */
+const WAITING_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type ChatThread = {
+  type: PeerType;
+  id: string;
+  name: string;
+  last: { text: string; at: number; from: 'them' | 'bot' | 'owner' };
+  /** 正在由主人接手，到这个时间为止 */
+  pausedUntil: number | null;
+  /** 要主人来回的原因；new：私聊里最后一句是对方说的，还没有人回 */
+  waiting: WaitingReason | 'new' | null;
+  /** 对方最后说的那句 */
+  asked?: string;
+  /** 按内容查到的那句 */
+  found?: string;
+};
+
+type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string; name: string | null };
+
+/** 命中内容前后各留一点，长消息里也看得到查的词 */
+const around = (text: string, words: string) => {
+  const at = text.toLowerCase().indexOf(words.toLowerCase());
+  if (at <= 20) return text.slice(0, 200);
+  // 英文不从单词中间切开
+  const from = Math.max(at - 12, text.lastIndexOf(' ', at - 12) + 1 || at - 12);
+  const word = text.slice(from, at).search(/(?<=\s)\S/);
+  return `…${text.slice(/[a-z]/i.test(text[from - 1]) && word > 0 ? from + word : from, at + 160)}`;
+};
+
+/** 说过这些字的会话，值是最近的那句 */
+async function findSaid(bot: { id: string; platform: string }, words: string): Promise<Map<string, string>> {
+  const rows = await db.query<{ peer_type: PeerType; peer_id: string; content: string }>(
+    `SELECT peer_type, peer_id, content FROM messages
+     WHERE platform = ? AND bot_id = ? AND LOWER(content) LIKE ? ESCAPE '!' ORDER BY created_at DESC LIMIT 1000`,
+    [bot.platform, bot.id, `%${words.toLowerCase().replaceAll(/[!%_]/g, '!$&')}%`],
+  );
+  const found = new Map<string, string>();
+  for (const x of rows) {
+    const key = `${x.peer_type}:${x.peer_id}`;
+    if (!found.has(key)) found.set(key, around(x.content, words));
+  }
+  return found;
+}
+
+/** 聊过的会话，最近的在前；words：只要名字里有、或说过这些字的 */
+export async function listThreads(bot: { id: string; platform: string }, words = ''): Promise<ChatThread[]> {
+  const said = words ? await findSaid(bot, words) : null;
+  const [rows, asks, pauses, marks] = await Promise.all([
+    db.query<Row>(
+      `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at, COALESCE(g.name, c.name) AS name
+       FROM messages m
+       JOIN (
+         SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
+         WHERE platform = ? AND bot_id = ? AND peer_id <> ''
+         GROUP BY peer_type, peer_id ORDER BY last_at DESC LIMIT ${MAX_THREADS}
+       ) t ON t.peer_type = m.peer_type AND t.peer_id = m.peer_id AND t.last_at = m.created_at
+       LEFT JOIN contacts c ON m.peer_type = 'contact' AND c.peer_id = m.peer_id AND c.platform = m.platform AND c.bot_id = m.bot_id
+       LEFT JOIN \`groups\` g ON m.peer_type = 'group' AND g.group_id = m.peer_id AND g.platform = m.platform AND g.bot_id = m.bot_id
+       WHERE m.platform = ? AND m.bot_id = ?
+       ORDER BY m.created_at DESC`,
+      [bot.platform, bot.id, bot.platform, bot.id],
+    ),
+    db.query<{ peer_type: PeerType; peer_id: string; content: string }>(
+      `SELECT m.peer_type, m.peer_id, m.content FROM messages m
+       JOIN (
+         SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
+         WHERE platform = ? AND bot_id = ? AND peer_id <> '' AND role = 'user'
+         GROUP BY peer_type, peer_id ORDER BY last_at DESC LIMIT ${MAX_THREADS}
+       ) t ON t.peer_type = m.peer_type AND t.peer_id = m.peer_id AND t.last_at = m.created_at
+       WHERE m.platform = ? AND m.bot_id = ? AND m.role = 'user'`,
+      [bot.platform, bot.id, bot.platform, bot.id],
+    ),
+    listChatPauses(bot.id).catch(() => []),
+    listWaiting(bot.id).catch(() => null),
+  ]);
+  const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
+  const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
+  const threads = new Map<string, ChatThread>();
+  for (const row of rows) {
+    const key = `${row.peer_type}:${row.peer_id}`;
+    const from = row.role !== 'bot' ? 'them' : row.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE) ? 'owner' : 'bot';
+    // 同一毫秒里有两条时，以回复为准
+    if (threads.has(key) && from === 'them') continue;
+    const at = new Date(row.created_at).getTime();
+    const mark = marks?.get(key);
+    const unseen = mark?.reason !== 'done' || at > mark.at;
+    const isNew = row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
+    threads.set(key, {
+      type: row.peer_type,
+      id: row.peer_id,
+      name: row.name || row.peer_id,
+      last: { text: row.content.slice(0, 200), at, from },
+      pausedUntil: paused.get(key) ?? null,
+      asked: asked.get(key),
+      waiting: at < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null,
+    });
+  }
+  if (!said) return [...threads.values()];
+  return [...threads.entries()].flatMap(([key, thread]) => {
+    const found = said.get(key);
+    return found || thread.name.toLowerCase().includes(words.toLowerCase()) ? [{ ...thread, found }] : [];
+  });
+}

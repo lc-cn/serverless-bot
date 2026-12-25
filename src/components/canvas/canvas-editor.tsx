@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
-import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge } from '@xyflow/react';
+import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge, type OnConnectEnd, type OnReconnect } from '@xyflow/react';
 import { ArrowLeft, LayoutGrid, Loader2, Play, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ReplyOptions } from '@/components/bot/reply-fields';
@@ -11,7 +11,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { useRouter } from '@/i18n/navigation';
-import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { canLink, findProblems, kindsFor, MAX_NODES, nextOf, reach, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
@@ -30,6 +30,13 @@ type Picture = { nodes: CardNodeType[]; links: CanvasLink[] };
 
 const nodeTypes = { card: StepNode };
 const edgeTypes = { step: StepEdge };
+
+/** 再小字就看不清了 */
+const READABLE = 0.65;
+/** 试一试时要看到走了哪条路，可以再小一点 */
+const OVERVIEW = 0.5;
+/** 步骤多了才需要小地图 */
+const MANY = 6;
 
 /** 顶上是工具条，提示放到下面 */
 const BELOW = { position: 'bottom-center' } as const;
@@ -54,37 +61,45 @@ const toGraph = ({ nodes, links }: Picture): Graph => ({
 });
 const arrange = ({ nodes, links }: Picture): Picture => {
   const placed = new Map(tidy(toGraph({ nodes, links }).nodes, links).map((n) => [n.id, n]));
-  return { nodes: nodes.map((n) => ({ ...n, position: { x: placed.get(n.id)!.x, y: placed.get(n.id)!.y } })), links };
+  // 开头那一步不动，其他的跟着它排
+  const first = nodes.find((n) => n.data.kind === 'start')!;
+  const dx = first.position.x - placed.get(first.id)!.x;
+  const dy = first.position.y - placed.get(first.id)!.y;
+  return { nodes: nodes.map((n) => ({ ...n, position: { x: placed.get(n.id)!.x + dx, y: placed.get(n.id)!.y + dy } })), links };
 };
 const unselected = (list: CardNodeType[]) => list.map((n) => ({ ...n, selected: false }));
-const firstNext = (links: CanvasLink[], id: string) => nextOf(links, id, 'out') ?? nextOf(links, id, 'no') ?? nextOf(links, id, 'yes');
+const firstNext = (links: CanvasLink[], id: string) => nextOf(links, id, 'out') ?? nextOf(links, id, 'yes') ?? nextOf(links, id, 'no');
 
 function Editor({
   bot,
   saved: initial,
   use,
   options,
+  usualPrompt,
 }: {
-  bot: { id: string; platform: string };
+  bot: { id: string; platform: string; paused: boolean };
   /** 不传时先从能力库挑一个 */
   saved?: SavedCanvas;
   /** 直接打开能力库里的这一个 */
   use?: string;
   options: ReplyOptions;
+  /** 平时用 AI 回答时写的要求，新加的 AI 步骤先照着填 */
+  usualPrompt?: string;
 }) {
   const t = useTranslations('Canvas');
   const router = useRouter();
   const flow = useReactFlow<CardNodeType>();
   const phone = usePhone();
   const tags = useTags();
-  const defaultPrompt = useTranslations('ReplyFields')('defaultPrompt');
+  const f = useTranslations('ReplyFields');
+  const defaultPrompt = usualPrompt || f('defaultPrompt');
   const home = `/adapter/${bot.platform}/${bot.id}`;
   const base = `/api/bots/${encodeURIComponent(bot.id)}/canvases`;
 
   const [models, setModels] = useState(options.models);
   const { templates, blank } = useTemplates(bot.platform, { modelId: models[0]?.id ?? '', canUseAi: options.canUseAi });
 
-  const [picked] = useState(() => (initial ? undefined : templates.find((x) => x.id === use)));
+  const [picked] = useState(() => (initial ? undefined : [blank, ...templates].find((x) => x.id === use)));
   const [saved, setSaved] = useState(initial);
   const [name, setName] = useState((initial ?? picked ?? blank).name);
   const [picture, setPicture] = useState<Picture>(() => toPicture((initial ?? picked ?? blank).graph));
@@ -100,6 +115,9 @@ function Editor({
   const [menu, showMenu] = useState<string | null>(null);
   const [hand, setHand] = useState(true);
   const [locked, setLocked] = useState(false);
+  const [over, setOver] = useState<string | null>(null);
+  /** 松手时插进亮着的那条，不重新算 */
+  const overLink = useRef<CanvasLink | undefined>(undefined);
   const [trying, setTrying] = useState(false);
   const [run, setRun] = useState<string[] | null>(null);
   const [asCanvas, setAsCanvas] = useState(false);
@@ -117,17 +135,22 @@ function Editor({
   );
   const problems = useMemo(() => new Map(findProblems(graph, bot.platform).map((p) => [p.id, p.code])), [graph, bot.platform]);
   const connected = useMemo(() => reach(links, start.id), [links, start.id]);
+  /** 还没连上、不会执行的第一步 */
+  const loose = nodes.find((n) => !connected.has(n.id));
   const dirty = !library && (!saved || saved.name !== name.trim() || JSON.stringify(saved.graph) !== JSON.stringify(graph));
+
+  /** 只打开了一个例子、什么都没改时，离开不用问 */
+  const touched = dirty && (Boolean(saved) || past.length > 0 || ![blank, ...templates].some((x) => x.name === name.trim()));
 
   // 浏览器的后退不会触发 beforeunload：有修改时多放一层记录，退到这一层先问要不要保存
   const layered = useRef(false);
-  const unsaved = useRef(dirty);
+  const unsaved = useRef(touched);
   useEffect(() => {
-    unsaved.current = dirty;
-    if (!dirty || layered.current) return;
+    unsaved.current = touched;
+    if (!touched || layered.current) return;
     layered.current = true;
     window.history.pushState(window.history.state, '');
-  }, [dirty]);
+  }, [touched]);
   useEffect(() => {
     const back = () => {
       if (!layered.current) return;
@@ -143,24 +166,36 @@ function Editor({
     return () => window.removeEventListener('popstate', back);
   }, []);
   useEffect(() => {
-    if (!dirty) return;
+    if (!touched) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [touched]);
 
   /** 四周留出悬浮菜单和小地图的位置 */
-  const fit = (right = 64) =>
+  const fit = (right = 64, smallest = OVERVIEW) =>
     setTimeout(() => {
-      const padding = window.matchMedia(phoneQuery).matches ? ('24px' as const) : ({ top: '96px', left: '228px', right: `${right}px`, bottom: '96px' } as const);
-      void flow.fitView({ duration: 350, padding, maxZoom: 1, minZoom: 0.15 });
+      if (window.matchMedia(phoneQuery).matches) return void flow.fitView({ duration: 350, padding: '24px', maxZoom: 1, minZoom: 0.15 });
+      const box = canvas.current?.getBoundingClientRect();
+      const all = flow.getNodesBounds(latest.current.nodes);
+      if (!box || !all.width) return;
+      const room = { width: box.width - 228 - right, height: box.height - 192 };
+      const zoom = Math.min(1, Math.max(smallest, Math.min(room.width / all.width, room.height / all.height)));
+      // 放不下时保持看得清的大小，从开头那一步看起
+      const first = startOf(toGraph(latest.current));
+      const x = all.width * zoom > room.width ? 228 - first.x * zoom : 228 + (room.width - all.width * zoom) / 2 - all.x * zoom;
+      const y =
+        all.height * zoom > room.height
+          ? 96 + room.height / 2 - (first.y + NODE_HEIGHT / 2) * zoom
+          : 96 + (room.height - all.height * zoom) / 2 - all.y * zoom;
+      void flow.setViewport({ x, y, zoom }, { duration: 350 });
     }, 60);
 
   /** 操作条、编辑框或菜单伸到画布外面时，把画布挪过去一点 */
   const reveal = () =>
     setTimeout(() => {
       const box = canvas.current?.getBoundingClientRect();
-      const seen = canvas.current?.querySelectorAll('[data-reveal],.react-flow__node.selected');
+      const seen = canvas.current?.querySelectorAll('[data-reveal],.react-flow__node.selected,.react-flow__node.selected [data-out]');
       if (!box || !seen?.length || window.matchMedia(phoneQuery).matches) return;
       const all = [...seen].map((x) => x.getBoundingClientRect());
       const left = Math.min(...all.map((r) => r.left));
@@ -173,6 +208,16 @@ function Editor({
       const { x, y, zoom } = flow.getViewport();
       if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 250 });
     }, 80);
+
+  /** 重新排列以后：放得下就让整张图都看得见，再给打开的编辑框让出位置 */
+  const settle = () =>
+    setTimeout(() => {
+      const box = canvas.current?.getBoundingClientRect();
+      const all = flow.getNodesBounds(latest.current.nodes);
+      if (!box || window.matchMedia(phoneQuery).matches || all.width * READABLE > box.width - 292 || all.height * READABLE > box.height - 192) return void reveal();
+      fit();
+      setTimeout(reveal, 450);
+    }, 60);
 
   const editing = useRef<string | null>(null);
   const remember = () => {
@@ -241,17 +286,24 @@ function Editor({
     const { nodes, links } = latest.current;
     const after = nextOf(links, from, out);
     const next: CanvasLink[] = [...links.filter((l) => !(l.from === from && l.out === out)), { from, out, to: node.id }];
-    if (after) next.push({ from: node.id, out: kind === 'check' ? 'no' : 'out', to: after });
+    if (after) next.push({ from: node.id, out: kind === 'check' ? 'yes' : 'out', to: after });
     change(arrange({ nodes: [...unselected(nodes), node], links: next }));
     show(node.id);
+    settle();
   };
   /** 点左侧菜单：接在选中的步骤后面；没选就接在最后 */
   const append = (kind: StepKind) => {
     const { nodes, links } = latest.current;
-    const outOf = (id: string): Out => (nodes.find((n) => n.id === id)?.data.kind === 'check' ? 'no' : 'out');
-    let at = selected ?? start.id;
-    if (!selected) for (let to = nextOf(links, at, outOf(at)); to; to = nextOf(links, at, outOf(at))) at = to;
-    insert(at, outOf(at), kind);
+    const outOf = (id: string): Out => (nodes.find((n) => n.id === id)?.data.kind === 'check' ? 'yes' : 'out');
+    if (selected) return insert(selected, outOf(selected), kind);
+    // 没有选中步骤又分了岔，不知道要接在哪边
+    if (nodes.some((n) => n.data.kind === 'check')) {
+      toast.info(t('pickPlace'), BELOW);
+      return;
+    }
+    let at = start.id;
+    for (let to = nextOf(links, at, 'out'); to; to = nextOf(links, at, 'out')) at = to;
+    insert(at, 'out', kind);
   };
   /** 删掉几步，前后自动接上 */
   const remove = (ids: string[]) => {
@@ -261,15 +313,77 @@ function Editor({
       links = links.filter((l) => l.from !== id).flatMap((l) => (l.to !== id ? [l] : after ? [{ ...l, to: after }] : []));
       nodes = nodes.filter((n) => n.id !== id);
     }
-    change({ nodes, links });
+    change(arrange({ nodes, links }));
     setSelected(null);
+    settle();
+  };
+  /** 只断开连线，步骤留着 */
+  const unlink = (from: string, out: Out) => {
+    const { nodes, links } = latest.current;
+    change({ nodes, links: links.filter((l) => !(l.from === from && l.out === out)) });
+    setCut(null);
+  };
+  const pickLink = (from: string, out: Out) => {
+    select(null);
+    setCut(edgeIdOf({ from, out }));
+  };
+  /** 和前一步或后一步换位置；连着分支或开头的不能换 */
+  const neighbor = (id: string, by: -1 | 1): string | undefined => {
+    const { nodes, links } = latest.current;
+    const plain = (x: string | undefined) => (nodes.some((n) => n.id === x && n.data.kind !== 'check' && n.data.kind !== 'start') ? x : undefined);
+    const only = (x: string | undefined) => (links.filter((l) => l.to === x).length === 1 ? x : undefined);
+    return plain(id) && plain(by < 0 ? links.find((l) => l.to === only(id))?.from : only(nextOf(links, id, 'out')));
+  };
+  const move = (id: string, by: -1 | 1) => {
+    const other = neighbor(id, by);
+    if (!other) return;
+    const [a, b] = by < 0 ? [other, id] : [id, other];
+    const { nodes, links } = latest.current;
+    const next = links.flatMap((l): CanvasLink[] => {
+      if (l.from === a) return [{ ...l, from: b, to: a }];
+      if (l.from === b) return [{ ...l, from: a }];
+      return [l.to === a ? { ...l, to: b } : l];
+    });
+    change(arrange({ nodes, links: next }));
+    settle();
+    // 手机上编辑框盖住了列表，说一声换到了哪里
+    if (phone) toast.success(t(by < 0 ? 'movedUp' : 'movedDown'), { duration: 2000 });
+  };
+  /** 拖着的这一步盖住了哪条线 */
+  const under = (id: string): CanvasLink | undefined => {
+    const { nodes, links } = latest.current;
+    const node = nodes.find((n) => n.id === id);
+    const box = canvas.current?.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect();
+    if (!box || !node || node.data.kind === 'start' || node.data.kind === 'check') return;
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+    // 不用对得很准，卡片大致盖住那条线就行
+    const others = links.filter((l) => l.from !== id && l.to !== id);
+    return [0, -20, 20, -36, 36].flatMap((dy) => [0, -50, 50].map((dx) => [dx, dy])).reduce<CanvasLink | undefined>((found, [dx, dy]) => found ?? edgeAt(x + dx, y + dy, others), undefined);
+  };
+  /** 把画布上已有的一步拖到一条线上：从原来的地方取出来，插进这条线 */
+  const dropNode = (id: string) => {
+    const hit = overLink.current;
+    overLink.current = undefined;
+    setOver(null);
+    if (!hit) return;
+    const { nodes, links } = latest.current;
+    const after = nextOf(links, id, 'out');
+    const rest = links.filter((l) => l.from !== id && l !== hit).flatMap((l) => (l.to !== id ? [l] : after ? [{ ...l, to: after }] : []));
+    // 拖动前的样子已经记下，这里不再记一次
+    setRun(null);
+    setPicture(arrange({ nodes, links: [...rest, { ...hit, to: id }, { from: id, out: 'out', to: hit.to }] }));
+    settle();
+  };
+  const swap = (id: string) => {
+    const { nodes, links } = latest.current;
+    change({ nodes, links: links.map((l) => (l.from === id ? { ...l, out: l.out === 'yes' ? 'no' : 'yes' } : l)) });
   };
   /** 换成别的做法，位置和前后的连线不变 */
   const convert = (id: string, kind: StepKind) => {
     const { nodes, links } = latest.current;
     const after = firstNext(links, id);
     const next = links.filter((l) => l.from !== id);
-    if (after) next.push({ from: id, out: kind === 'check' ? 'no' : 'out', to: after });
+    if (after) next.push({ from: id, out: kind === 'check' ? 'yes' : 'out', to: after });
     const data = newStep(kind, { modelId: models[0]?.id ?? '', prompt: defaultPrompt, tags });
     change({ nodes: nodes.map((n) => (n.id === id ? { ...n, data } : n)), links: next });
     reveal();
@@ -287,17 +401,38 @@ function Editor({
     const out = (sourceHandle ?? 'out') as Out;
     change({ nodes, links: [...links.filter((l) => !(l.from === source && l.out === out)), { from: source, out, to: target }] });
   };
+  /** 拖出一条线放在空白处：在这个出口加一步 */
+  const dropLink: OnConnectEnd = (_, { fromHandle, toHandle, toNode, isValid }) => {
+    if (toNode && isValid === false && fromHandle?.type === 'source' && toNode.id !== fromHandle.nodeId) {
+      toast.info(t(toNode.id === start.id ? 'noLinkStart' : 'noLinkLoop'), BELOW);
+      return;
+    }
+    if (fromHandle?.type !== 'source' || toHandle || toNode) return;
+    setMenu(`${fromHandle.nodeId} ${fromHandle.id ?? 'out'}`);
+  };
+  /** 拖着线的一头接到别处 */
+  const reconnect: OnReconnect = (old, { source, sourceHandle, target }) => {
+    const out = (sourceHandle ?? 'out') as Out;
+    const rest = links.filter((l) => edgeIdOf(l) !== old.id && !(l.from === source && l.out === out));
+    if (!canLink(rest, source, target)) return;
+    change({ nodes, links: [...rest, { from: source, out, to: target }] });
+  };
   const drop = (e: React.DragEvent) => {
     const kind = e.dataTransfer.getData(DRAG_TYPE) as StepKind;
     if (locked || !kinds.includes(kind)) return;
     e.preventDefault();
     // 放在连线上就直接插进去
-    const edgeId = document
-      .elementsFromPoint(e.clientX, e.clientY)
-      .map((x) => x.closest<SVGElement>('.react-flow__edge')?.dataset.id)
-      .find(Boolean);
-    const hit = links.find((l) => edgeIdOf(l) === edgeId);
+    const hit = edgeAt(e.clientX, e.clientY, links);
     if (hit) return insert(hit.from, hit.out, kind);
+    // 放在还空着的出口旁边，就接在那里
+    const open = [...(canvas.current?.querySelectorAll<HTMLElement>('[data-out]') ?? [])].find((x) => {
+      const r = x.querySelector('button')?.getBoundingClientRect();
+      return r && e.clientX > r.left - 48 && e.clientX < r.right + 48 && e.clientY > r.top - 48 && e.clientY < r.bottom + 48;
+    });
+    if (open) {
+      const [from, out] = open.dataset.out!.split(' ');
+      return insert(from, out as Out, kind);
+    }
     const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
     const node = added(kind, { x: p.x - NODE_WIDTH / 2, y: p.y - NODE_HEIGHT / 2 });
     if (!node) return;
@@ -341,7 +476,6 @@ function Editor({
   };
 
   const showProblem = () => {
-    toast.error(t('unfinished'), BELOW);
     const first = problems.keys().next().value;
     if (first) select(first);
   };
@@ -349,12 +483,16 @@ function Editor({
   const save = async (turnOn?: boolean): Promise<boolean> => {
     const ready = problems.size === 0;
     if (!ready && (turnOn || (saved?.enabled && turnOn === undefined))) {
+      toast.error(t('unfinished'), BELOW);
       showProblem();
       return false;
     }
     const enabled = turnOn ?? saved?.enabled ?? ready;
     setSaving(true);
-    const body = { name: name.trim() || blank.name, enabled, graph };
+    // 没起名字的，用说到的词当名字，多几个也分得清
+    const { event, words } = start.data;
+    const title = name.trim() || blank.name;
+    const body = { name: title === blank.name && event === 'message' && words.length ? words.slice(0, 3).join(t('comma')) : title, enabled, graph };
     const result = await sendJson<{ canvas: SavedCanvas }>(saved ? `${base}/${saved.id}` : base, saved ? 'PATCH' : 'POST', body, t('saveFailed'));
     setSaving(false);
     if (!result) return false;
@@ -364,7 +502,10 @@ function Editor({
     setName((now) => (now === name ? body.name : now));
     // 地址换成这个流程自己的，刷新后还在这里
     if (!saved) window.history.replaceState(null, '', window.location.pathname.replace(/\/new$/, `/${id}`));
-    toast.success(t(enabled ? (saved?.enabled ? 'saved' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
+    const took = saved?.enabled && startOf(saved.graph).data.where === 'all' && takesAll(saved.graph);
+    if (loose) toast.warning(t('savedLoose'), { ...BELOW, description: t('looseCount', { count: nodes.length - connected.size }) });
+    else if (enabled && !took && event === 'message' && start.data.where === 'all' && takesAll(graph)) toast.warning(t('takesAll'), { ...BELOW, duration: 10_000, description: t(graph.nodes.some((n) => n.data.kind === 'check') ? 'takesAllHint' : 'takesAllHintPlain') });
+    else toast.success(t(enabled ? (saved?.enabled ? 'saved' : bot.paused ? 'savedOnPaused' : 'savedOn') : ready ? 'savedOff' : 'savedDraft'), BELOW);
     return true;
   };
   const leave = () => {
@@ -379,9 +520,9 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const context: EditorState = {
-    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, selected, menu, setMenu, phone, locked,
+    bot, nodes, links, kinds, problems, connected, models, vendors: options.vendors, run, over, selected, menu, setMenu, phone, asList: view === 'list', locked,
     addModel: (model) => setModels((list) => [...list, model]),
-    select, insert, remove, convert, edit,
+    select, insert, remove, pickLink, swap, neighbor, move, unlink, convert, edit,
   };
   const edges: Edge[] = links.map((l) => ({ id: edgeIdOf(l), source: l.from, sourceHandle: l.out, target: l.to, type: 'step', selected: edgeIdOf(l) === cut }));
 
@@ -405,10 +546,10 @@ function Editor({
         <header
           className={cn(
             'z-20 flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2',
-            'md:absolute md:top-3.5 md:left-3.5 md:max-w-[calc(100%-17rem)] md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
+            'md:absolute md:top-3.5 md:left-3.5 md:right-3.5 md:flex-nowrap md:rounded-xl md:border md:shadow-surface-sm',
           )}
         >
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (dirty ? setLeaving(true) : leave())}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (touched ? setLeaving(true) : leave())}>
             <ArrowLeft />
           </Button>
           <input
@@ -446,6 +587,18 @@ function Editor({
               {tryButton}
             </div>
           ) : null}
+          <span className="flex-1 max-md:hidden" />
+          {problems.size > 0 ? (
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={showProblem}>
+              {t('left', { count: problems.size })}
+            </button>
+          ) : loose ? (
+            <button type="button" className="min-h-9 rounded-lg px-2 text-[13px] whitespace-nowrap text-warning max-md:hidden underline-offset-4 hover:underline" onClick={() => select(loose.id)}>
+              {t('looseCount', { count: nodes.length - connected.size })}
+            </button>
+          ) : saved?.enabled && dirty ? (
+            <span className="px-1 text-[13px] whitespace-nowrap text-muted-foreground max-lg:hidden">{t('afterSaving')}</span>
+          ) : null}
           {phone ? null : tryButton}
           <Button type="button" disabled={saving || !dirty} onClick={() => void save()}>
             {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
@@ -473,6 +626,12 @@ function Editor({
                   return false;
                 }}
                 onNodeDragStart={remember}
+                onNodeDrag={(_, node) => {
+                  const hit = under(node.id);
+                  overLink.current = hit;
+                  setOver(hit ? edgeIdOf(hit) : null);
+                }}
+                onNodeDragStop={(_, node) => dropNode(node.id)}
                 onNodeClick={(_, node) => select(node.id)}
                 onEdgeClick={(_, edge) => {
                   select(null);
@@ -480,6 +639,9 @@ function Editor({
                 }}
                 onPaneClick={() => select(null)}
                 onConnect={connect}
+                onConnectEnd={dropLink}
+                onReconnect={reconnect}
+                edgesReconnectable={!locked}
                 isValidConnection={({ source, target }) => target !== start.id && canLink(links, source, target)}
                 nodesDraggable={!locked}
                 nodesConnectable={!locked}
@@ -494,8 +656,8 @@ function Editor({
                 maxZoom={1.6}
               >
                 <Background gap={22} size={1.6} />
-                {phone ? null : (
-                  <MiniMap position="top-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
+                {phone || trying || nodes.length <= MANY ? null : (
+                  <MiniMap position="bottom-right" pannable zoomable ariaLabel={t('minimap')} nodeBorderRadius={12} nodeClassName={(n: CardNodeType) => `minimap-${lookOf(n.data).tone}`} />
                 )}
               </ReactFlow>
               {phone ? null : (
@@ -518,7 +680,7 @@ function Editor({
                       setLocked(on);
                     }}
                     history={{ undo, redo, canUndo: past.length > 0 && !locked, canRedo: future.length > 0 && !locked }}
-                    fit={() => fit()}
+                    fit={() => fit(64, 0.2)}
                   />
                 </>
               )}
@@ -567,7 +729,16 @@ function Editor({
   );
 }
 
-function edgeIdOf({ from, out }: CanvasLink) {
+/** 屏幕上这个位置压着的连线 */
+function edgeAt(x: number, y: number, links: CanvasLink[]) {
+  const id = document
+    .elementsFromPoint(x, y)
+    .map((el) => el.closest<SVGElement>('.react-flow__edge')?.dataset.id)
+    .find(Boolean);
+  return links.find((l) => edgeIdOf(l) === id);
+}
+
+function edgeIdOf({ from, out }: Pick<CanvasLink, 'from' | 'out'>) {
   return `${from}-${out}`;
 }
 

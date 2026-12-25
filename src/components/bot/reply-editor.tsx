@@ -1,55 +1,55 @@
 'use client';
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Ban, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Segmented } from '@/components/ui/segmented';
-import { Link, useRouter } from '@/i18n/navigation';
+import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
+import { SaveBar } from '@/components/ui/save-bar';
+import { Link } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { startOf } from '@/lib/canvas/graph';
+import { takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
-import { BotFlows, type BotFlow } from './bot-flows';
+import { cn } from '@/lib/shared/utils';
 import { Knowledge } from './knowledge';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
-import { ReplyRules } from './reply-rules';
+import { SpecialCases, type BotFlow } from './special-cases';
 import { TryChat } from './try-chat';
+import { useRefresh } from './use-refresh';
 
 /** none：平时不回复，只按规则 */
 type Mode = ReplyKind | 'none';
-type Edited = { mode: Mode; draft: ReplyDraft };
+/** mode 为 null：还没选过 */
+type Edited = { mode: Mode | null; draft: ReplyDraft };
 
-export type ReplyEditorHandle = {
-  /** 有修改时保存；没有修改直接返回 true */
-  save: () => Promise<boolean>;
-};
+const MODES = [
+  { value: 'ai', icon: Sparkles },
+  { value: 'text', icon: MessageSquareText },
+  { value: 'none', icon: Ban },
+] as const;
 
 const isMain = (r: AutoReply): r is SimpleReply => r.kind !== 'advanced' && r.words.length === 0 && r.where === 'all';
 
-/** 机器人平时怎么回答，加上例外的规则，右边可以马上试 */
+/** 平时怎么回答，遇到特定情况怎么做，右边可以马上试 */
 export function ReplyEditor({
   bot,
   flows,
+  schedules,
   options,
   canEdit,
-  primary,
-  ref,
 }: {
   bot: { id: string; platform: string };
   flows: BotFlow[];
+  schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
-  /** 页面上没有更重要的按钮时，“保存”用主色 */
-  primary: boolean;
-  ref?: Ref<ReplyEditorHandle>;
 }) {
   const t = useTranslations('ReplyEditor');
   const f = useTranslations('ReplyFields');
-  const router = useRouter();
+  const refresh = useRefresh();
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
   const [replies, setReplies] = useState<AutoReply[] | null>(null);
   const [edited, setEdited] = useState<Edited | null>(null);
@@ -58,10 +58,12 @@ export function ReplyEditor({
   const [error, setError] = useState('');
   const loaded = useRef(false);
   const [saving, setSaving] = useState(false);
+  /** 手机上打开了“试一试” */
+  const [trying, setTrying] = useState(false);
 
   /** 停用的那条留着原来的内容，切回去时接着用 */
   const mains = (list: AutoReply[]) => list.filter(isMain).sort((a, b) => Number(b.enabled) - Number(a.enabled));
-  const mainOf = (list: AutoReply[], kind: Mode) => mains(list).find((r) => r.kind === kind);
+  const mainOf = (list: AutoReply[], kind: Mode | null) => mains(list).find((r) => r.kind === kind);
 
   const fetchReplies = useCallback(async (): Promise<AutoReply[] | null> => {
     const res = await fetch(base, { cache: 'no-store' }).catch(() => null);
@@ -85,10 +87,9 @@ export function ReplyEditor({
     if (!list) return;
     const draft = toDraft(mains(list), options, f('defaultPrompt'));
     const active = mains(list).find((r) => r.enabled);
-    const current: Edited = { mode: active?.kind ?? 'none', draft };
+    const current: Edited = { mode: active?.kind ?? (list.length > 0 || flows.length > 0 || !canEdit ? 'none' : null), draft };
     setSaved(current);
-    // 一条都没设置过时，先替他选好最省事的方式
-    setEdited(list.length > 0 || !canEdit ? current : { mode: options.canUseAi && options.models.length > 0 ? 'ai' : 'text', draft });
+    setEdited(current);
   };
 
   useEffect(() => {
@@ -97,14 +98,14 @@ export function ReplyEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base]);
 
-  const mode = edited?.mode ?? 'none';
+  const mode = edited?.mode ?? null;
   const main = replies ? mainOf(replies, mode) : undefined;
   const locked = isLocked(main, options);
   const dirty = Boolean(
     canEdit &&
       edited &&
       saved &&
-      (edited.mode !== saved.mode ||
+      ((edited.mode ?? 'none') !== (saved.mode ?? 'none') ||
         (mode === 'text' && JSON.stringify(edited.draft.texts) !== JSON.stringify(saved.draft.texts)) ||
         (mode === 'ai' &&
           !locked &&
@@ -113,7 +114,7 @@ export function ReplyEditor({
 
   const save = async (): Promise<boolean> => {
     if (!dirty || !edited || !replies) return true;
-    const content = mode === 'none' || locked ? {} : draftContent(mode, edited.draft, options.vendors);
+    const content = mode === null || mode === 'none' || locked ? {} : draftContent(mode, edited.draft, options.vendors);
     if (typeof content === 'string') {
       toast.error(f(content));
       return false;
@@ -129,7 +130,7 @@ export function ReplyEditor({
       if (!ok) break;
       stopped.push(other);
     }
-    if (ok && mode !== 'none') {
+    if (ok && mode && mode !== 'none') {
       ok = Boolean(
         main
           ? await sendJson(url(main.id), 'PATCH', { enabled: true, ...content }, t('saveFailed'))
@@ -137,65 +138,117 @@ export function ReplyEditor({
       );
     }
     if (ok) {
+      toast.success(t('saved'));
       await reload();
       // 可能新添加了模型，也要更新机器人的状态
-      router.refresh();
+      refresh();
     } else {
       for (const other of stopped) await sendJson(url(other.id), 'PATCH', { enabled: true }, t('saveFailed'));
     }
     setSaving(false);
     return ok;
   };
-  useImperativeHandle(ref, () => ({ save }));
 
-  if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
-    );
-  }
+  if (error) return <ErrorAlert error={error} onRetry={() => void reload()} />;
   if (!edited || !replies) {
-    return <Loader2 className="mx-auto my-16 size-5 animate-spin text-muted-foreground" aria-label={t('loading')} />;
+    return (
+      <Card className="p-5">
+        <LoadingBlock label={t('loading')} lines={5} />
+      </Card>
+    );
   }
 
   // 停用的“回复所有消息”是切换方式时留下的，不当成规则列出来
   const rules = replies.filter((r) => !isMain(r));
   // 不挑内容的流程会先处理所有消息，平时的回答就轮不到了
-  const taking = flows.find((flow) => {
-    const { event, words, where } = startOf(flow.graph).data;
-    return flow.enabled && event === 'message' && words.length === 0 && where === 'all';
-  });
+  const taking = flows.find((flow) => flow.enabled && takesAll(flow.graph));
+  const nothing = !rules.some((r) => r.enabled) && !flows.some((flow) => flow.enabled);
+  /** 试一试里说明是哪一条在回答 */
+  const nameOf = (id: string) =>
+    flows.find((f) => f.id === id)?.name ??
+    (replies.some((r) => r.id === id && isMain(r)) ? t('title') : replies.find((r) => r.id === id && r.kind !== 'advanced') ? t('special') : null);
+
+  const usual = (
+    <div className="space-y-5">
+      <div role="radiogroup" aria-label={t('title')} className="grid gap-2 sm:grid-cols-3">
+        {MODES.map(({ value, icon: Icon }) => {
+          const on = mode === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={!canEdit || (value === 'ai' && !options.canUseAi && !mainOf(replies, 'ai'))}
+              className={cn(
+                'flex items-start gap-3 rounded-xl border border-border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 sm:flex-col sm:gap-2',
+                on ? 'border-primary-line bg-primary-soft' : 'enabled:hover:bg-muted',
+              )}
+              onClick={() => {
+                setEdited({ ...edited, mode: value });
+                // 选好就能接着写
+                if (value !== 'none' && !on) setTimeout(() => document.getElementById(value === 'text' ? 'main-text-0' : 'main-prompt')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+              }}
+            >
+              <Icon className={cn('size-5 shrink-0 max-sm:mt-0.5', on ? 'text-brand' : 'text-muted-foreground')} aria-hidden />
+              <span className="min-w-0">
+                <span className={cn('block font-semibold', on && 'text-brand')}>{t(`mode.${value}`)}</span>
+                <span className="block text-[13px] text-muted-foreground">{t(`modeHint.${value}`)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {mode === null || mode === 'none' ? null : (
+        <ReplyFields
+          id="main"
+          kind={mode}
+          draft={edited.draft}
+          onChange={(draft) => setEdited({ ...edited, draft })}
+          options={options}
+          reply={main}
+          disabled={!canEdit}
+        />
+      )}
+      {mode === 'none' && nothing ? <p className="rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning">{t('nothing')}</p> : null}
+      {mode === 'ai' ? (
+        <div className="border-t border-border pt-5">
+          <Knowledge botId={bot.id} canEdit={canEdit} />
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
       <div className="min-w-0 space-y-4">
-        <Card className="space-y-5 p-5 sm:p-6">
-          <h2 className="text-base font-semibold">{t('title')}</h2>
-          {taking && mode !== 'none' ? (
-            <p className="rounded-xl bg-warning-soft px-3.5 py-2.5 text-sm text-warning">{t('takenOver', { name: taking.name })}</p>
-          ) : null}
-          <Segmented
-            label={t('title')}
-            value={mode}
-            onChange={(next) => setEdited({ ...edited, mode: next })}
-            options={(['ai', 'text', 'none'] as const).map((value) => ({
-              value,
-              label: t(`mode.${value}`),
-              disabled: !canEdit || (value === 'ai' && !options.canUseAi && !mainOf(replies, 'ai')),
-            }))}
-          />
-          {mode === 'none' ? (
-            <p className="text-sm text-muted-foreground">{t('noneHint')}</p>
+        <Card className="gap-4 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">{t('title')}</h2>
+              <p className="text-sm text-muted-foreground">{t('hint')}</p>
+            </div>
+            <Button type="button" variant="outline" className="shrink-0 lg:hidden" onClick={() => setTrying(true)}>
+              <FlaskConical aria-hidden />
+              {t('try')}
+            </Button>
+          </div>
+          {taking ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
+                <Workflow className="size-4 shrink-0 text-brand" aria-hidden />
+                <p className="min-w-0 flex-1 basis-52 break-words">{t('takenOver', { name: taking.name })}</p>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/adapter/${bot.platform}/${bot.id}/flow/${taking.id}`}>{t('openFlow')}</Link>
+                </Button>
+              </div>
+              <details className="group">
+                <summary className="w-fit cursor-pointer text-sm text-muted-foreground">{t('usualUnused')}</summary>
+                <div className="pt-4">{usual}</div>
+              </details>
+            </>
           ) : (
-            <ReplyFields
-              id="main"
-              kind={mode}
-              draft={edited.draft}
-              onChange={(draft) => setEdited({ ...edited, draft })}
-              options={options}
-              reply={main}
-              disabled={!canEdit}
-            />
+            usual
           )}
           {bot.platform === 'discord' ? (
             <p className="text-sm text-muted-foreground">
@@ -208,34 +261,24 @@ export function ReplyEditor({
               })}
             </p>
           ) : null}
-          {canEdit ? (
-            <div className="flex items-center gap-3">
-              <Button type="button" variant={primary ? 'default' : 'outline'} disabled={!dirty || saving} onClick={() => void save()}>
-                {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                {t(dirty ? 'save' : 'saved')}
-              </Button>
-              {main ? null : dirty ? <span className="text-xs text-muted-foreground">{t('notYet')}</span> : null}
-            </div>
-          ) : null}
-          {mode === 'ai' ? (
-            <div className="border-t border-border pt-5">
-              <Knowledge botId={bot.id} canEdit={canEdit} />
-            </div>
-          ) : null}
         </Card>
-        <ReplyRules
+
+        <SpecialCases
           bot={bot}
           replies={rules}
+          flows={flows}
+          schedules={schedules}
           options={options}
           canEdit={canEdit}
           onChanged={async () => {
             await fetchReplies();
-            router.refresh();
+            refresh();
           }}
         />
-        <BotFlows bot={bot} flows={flows} canUseAi={options.canUseAi} canEdit={canEdit} />
+
+        <SaveBar dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
       </div>
-      <TryChat botId={bot.id} dirty={dirty} onSave={save} />
+      <TryChat bot={bot} dirty={dirty} onSave={save} nameOf={nameOf} ready={mode !== null || rules.length > 0} open={trying} setOpen={setTrying} />
     </div>
   );
 }

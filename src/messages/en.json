@@ -86,7 +86,9 @@
     "account": {
       "wrongPassword": "Wrong password",
       "wrongName": "The name doesn’t match",
-      "failed": "Couldn’t delete the account. Try again."
+      "failed": "Couldn’t delete the account. Try again.",
+      "passwordTooShort": "Use at least 8 characters for the new password",
+      "noPassword": "This account has no password. Sign in with a linked account"
     }
   },
   "Common": {
@@ -239,7 +241,8 @@
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
     "goProfile": "Profile settings",
-    "userMenu": "Account menu"
+    "userMenu": "Account menu",
+    "skip": "Skip to main content"
   },
   "Sidebar": {
     "brand": "Serverless Bot",
@@ -264,10 +267,10 @@
     "navQq": "QQ settings",
     "navHelp": "Help",
     "navBots": "My bots",
-    "navUsage": "Plan & usage",
+    "navUsage": "Usage",
     "groupAdmin": "Administration",
     "groupDeveloper": "Developer",
-    "developerMode": "Developer mode"
+    "tagline": "Chatbot console"
   },
   "Breadcrumb": {
     "job": "Step pipelines",
@@ -295,7 +298,7 @@
     "settings": "Settings",
     "auth": "Auth",
     "platform": "Platform",
-    "billing": "Plan & usage",
+    "billing": "Usage",
     "dashboard": "My bots",
     "telegram": "Telegram",
     "message": "Messages",
@@ -306,7 +309,7 @@
     "edit": "Edit",
     "detail": "Details",
     "addBot": "Add a bot",
-    "bot": "Bot"
+    "help": "Help"
   },
   "UnauthorizedPage": {
     "title": "Access denied",
@@ -360,12 +363,24 @@
     "title": "My bots",
     "add": "Add a bot",
     "emptyReadOnly": "No bots yet. Your account is read-only. Ask an administrator to add one.",
-    "replied": "{platform}, {count, plural, one {# auto reply} other {# auto replies}} in the last 24 hours",
-    "state": {
-      "on": "Replying",
-      "off": "Off",
-      "address": "One step left",
-      "silent": "No replies set"
+    "replied": "Auto replies",
+    "description": "See how each bot is doing and who is waiting for you.",
+    "week": "Last 7 days",
+    "received": "Messages received",
+    "share": "{value} of received",
+    "waiting": "Waiting for you",
+    "waitingHint": "Need your reply",
+    "failed": "Failed replies",
+    "waitingTitle": "Waiting for you",
+    "waitingMore": "{count} more. Open a bot’s chats to see them",
+    "byBot": "Bot: {text}",
+    "byOwner": "Me: {text}",
+    "reason": {
+      "human": "Needs you",
+      "unsure": "Bot wasn’t sure",
+      "failed": "Failed",
+      "missed": "No answer",
+      "new": "No answer"
     }
   },
   "HomePage": {
@@ -412,14 +427,14 @@
       },
       "advanced": {
         "title": "Room to grow",
-        "desc": "Scheduled messages, conditions and calls to your own API, built from step pipelines."
+        "desc": "Branch on what people say, send on a schedule, and query your own system, all on a visual canvas."
       }
     },
     "stepsTitle": "Three steps",
     "steps": {
       "connect": {
         "title": "Connect a bot",
-        "desc": "Enter the token from your platform. Telegram connects by itself. Others need one address copied over."
+        "desc": "Enter the token from your platform. Telegram connects automatically. For other platforms, you copy one address."
       },
       "reply": {
         "title": "Choose how to reply",
@@ -427,7 +442,7 @@
       },
       "try": {
         "title": "Try it",
-        "desc": "Send messages on the web page first, then use it in real chats."
+        "desc": "Ask it a few questions in the browser first, then use it in real chats."
       }
     },
     "faqTitle": "Questions",
@@ -452,7 +467,8 @@
     "moreFaq": "See all help",
     "ctaBandTitle": "Connect your first bot",
     "ctaBandSecondary": "Have an account? Sign in",
-    "footerTagline": "Serverless Bot: automatic replies for chat platforms"
+    "footerTagline": "Serverless Bot: automatic replies for chat platforms",
+    "haveAccount": "Already have an account?"
   },
   "InstallWizard": {
     "title": "Install Serverless Bot",
@@ -504,14 +520,6 @@
     "send": "Send",
     "noBot": "No specific bot",
     "noMatch": "No flow matched this message. Check the trigger keyword and which bots it applies to."
-  },
-  "SignInPage": {
-    "title": "Sign in",
-    "subtitle": "Sign in with GitHub to access the console"
-  },
-  "SignUpPage": {
-    "title": "Sign up",
-    "subtitle": "Create an account. You'll be signed in automatically."
   },
   "AuthSettingsPage": {
     "title": "Authentication",
@@ -707,19 +715,16 @@
     "noPurchaseUrl": "The purchase page is unavailable. Try again later or contact the administrator."
   },
   "SignInUpForm": {
-    "chooseMethod": "Choose a sign-in method",
     "noAccountPrefix": "No account? ",
     "noAccountLink": "Sign up",
     "haveAccountPrefix": "Already have an account? ",
     "haveAccountLink": "Sign in",
     "identifierLabel": "Email or username",
-    "identifierPlaceholder": "you@example.com or my_account",
     "passwordLabel": "Password",
-    "passwordSubmit": "Sign in with password",
+    "passwordSubmit": "Sign in",
     "passkeySubmit": "Sign in with Passkey",
-    "signUpUsername": "Username (letters, digits, underscore)",
+    "signUpUsername": "Username",
     "signUpEmail": "Email",
-    "signUpNameOptional": "Display name (optional)",
     "signUpPassword": "Password (min 8 characters)",
     "signUpSubmit": "Sign up",
     "noDatabase": "Database is not ready. Complete the install wizard first.",
@@ -738,7 +743,6 @@
     "errPasskeyFailed": "Passkey sign-in failed",
     "github": "Sign in with GitHub",
     "or": "or",
-    "oauthFooterHint": "Third-party sign-in above may create an account on first use when your administrator allows it.",
     "errGithub": "GitHub sign-in failed",
     "google": "Sign in with Google",
     "errGoogle": "Google sign-in failed",
@@ -757,7 +761,18 @@
     "noAdminLink": "Create one",
     "errUseProfilehub": "Sign up with ProfileHub instead",
     "profilehubSignUp": "Sign up with ProfileHub",
-    "profilehubSignUpHint": "Accounts are managed by ProfileHub. You will come back here signed in."
+    "profilehubSignUpHint": "Accounts are managed by ProfileHub. You will come back here signed in.",
+    "signInTitle": "Sign in",
+    "signInHint": "Let your bot answer every message",
+    "signUpTitle": "Create an account",
+    "signUpHint": "Connect your first bot right after this",
+    "signUpUsernameHint": "Letters, numbers or underscores. You will sign in with it.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "forgot": "Forgot your password?",
+    "forgotHint": "Ask the site administrator to reset it.",
+    "forgotProfilehub": "If you signed up with ProfileHub, use “Sign in with ProfileHub” below and recover it there. Otherwise ask the site administrator.",
+    "passwordChanged": "Password changed and all devices signed out. Sign in with the new password"
   },
   "LogoutPage": {
     "signingOut": "Signing out…"
@@ -1010,22 +1025,29 @@
     },
     "profile": {
       "title": "Profile",
-      "description": "Account and security settings",
+      "description": "Your account and how you sign in.",
       "userNotFound": "User not found",
-      "personalInfo": "Profile",
-      "username": "Username",
       "loginMethod": "Sign-in methods",
-      "loginCredentialsHint": "How you access the console",
-      "passkeysTitle": "Passkeys",
-      "addPasskey": "Add passkey",
-      "noPasskeys": "No passkeys yet",
+      "loginCredentialsHint": "Link these to sign in to the same account.",
+      "passkeysTitle": "Passkey",
+      "addPasskey": "Add",
       "linked": "Linked",
-      "notLinked": "Not linked",
       "bind": "Link",
       "unlink": "Unlink",
       "bindFailed": "Could not link. Try again",
       "unlinkFailed": "Could not unlink. Try again",
-      "passkeyFailed": "Could not add the passkey. Try again"
+      "passkeyFailed": "Could not add it. Try again",
+      "passkeysHint": "Sign in with your fingerprint, face or device PIN.",
+      "password": "Password",
+      "passwordHint": "Used to sign in.",
+      "changePassword": "Change password",
+      "passwordCurrent": "Current password",
+      "passwordNext": "New password",
+      "passwordRule": "At least 8 characters.",
+      "passwordFailed": "Couldn’t change it. Please try again",
+      "cancel": "Cancel",
+      "developer": "Developer mode",
+      "developerHint": "Shows triggers, pipelines and other low-level pages in the sidebar. Most people don’t need it."
     },
     "triggerHub": {
       "title": "Triggers",
@@ -1275,18 +1297,13 @@
       "configUnreadable": "The encryption key changed, so saved values can’t be read. Enter them again.",
       "unownedTitle": "This bot has no owner",
       "unownedHint": "Claim it so the replies you set up apply. The address stays the same.",
-      "claim": "Claim",
-      "save": "Save",
-      "saved": "Saved",
-      "saveFailed": "Couldn’t save. Try again."
+      "claim": "Claim"
     },
     "schedule": {
       "title": "Scheduled messages",
       "newTask": "New scheduled message",
       "editTask": "Edit scheduled message",
-      "empty": "No scheduled messages yet. For example, remind a group every morning at 9.",
-      "needBot": "Add a bot first, then schedule messages.",
-      "needBotOn": "None of your bots is on. Open a bot and choose “Start replying” first.",
+      "needBot": "Add a bot first, then schedule messages",
       "bot": "Bot",
       "limit": {
         "qq": "QQ limits how often a bot can message first, so some may not be delivered.",
@@ -1310,9 +1327,8 @@
       "time": "Time",
       "cron": "Cron expression",
       "cronHint": "Minute, hour, day, month, weekday. For example, 30 8 * * * means every day at 8:30.",
-      "hourlyHint": "Only the minutes count. For example, 09:30 means 30 minutes past every hour.",
+      "hourlyHint": "Sent every hour at this minute.",
       "shortMonthHint": "Skipped in months without this day.",
-      "zone": "Time zone: {zone}",
       "timezone": "Time zone",
       "needRecipient": "Choose who to send it to",
       "jobNote": "This one runs your own pipeline “{name}”. You can change its time and bot here.",
@@ -1325,7 +1341,6 @@
       },
       "runsJob": "Runs “{name}”",
       "fromTo": "{bot} to {to}",
-      "lastRun": "last sent <datetime></datetime>",
       "enable": "Enable",
       "deleteTitle": "Delete scheduled message",
       "runs": "Recent runs",
@@ -1343,8 +1358,34 @@
         "5": "Friday",
         "6": "Saturday"
       },
-      "openBots": "Go to my bots",
-      "addBot": "Add a bot"
+      "addBot": "Add a bot",
+      "description": "Send messages to people or groups on a schedule.",
+      "emptyTitle": "No scheduled messages yet. Start from an example",
+      "emptyHint": "You can change the time and the text.",
+      "examples": {
+        "report": {
+          "title": "Weekdays 17:30: daily report",
+          "text": "Please send in your daily report before you leave."
+        },
+        "activity": {
+          "title": "Fridays 20:00: weekly event",
+          "text": "We meet at the south gate at 7 tomorrow morning. Bring water."
+        },
+        "bill": {
+          "title": "1st of the month 09:00: payment",
+          "text": "A new month has started. Please pay by the 5th."
+        },
+        "morning": {
+          "title": "Every day 09:00: good morning",
+          "text": "Good morning! Have a great day."
+        }
+      },
+      "hour": "Hour",
+      "minute": "Minute",
+      "beijing": "Beijing time",
+      "utc": "Coordinated Universal Time (UTC)",
+      "nextRun": "Next <datetime></datetime>",
+      "off": "Off"
     }
   },
   "FlowTemplateHint": {
@@ -1410,7 +1451,8 @@
       "conditional": "Conditional",
       "delay": "Delay",
       "log": "Log",
-      "handle_request": "Handle request"
+      "handle_request": "Handle request",
+      "ask_human": "Call the owner"
     },
     "descriptions": {
       "send_message": "Send a message to a user or group",
@@ -1435,7 +1477,8 @@
       "base64_encode": "Encode UTF-8 text as Base64",
       "base64_decode": "Decode Base64 to UTF-8 text",
       "url_encode": "encodeURIComponent for query strings and paths",
-      "url_decode": "decodeURIComponent to restore encoded values"
+      "url_decode": "decodeURIComponent to restore encoded values",
+      "ask_human": "Marks the chat for the owner and stops the bot in private chats"
     }
   },
   "LlmAssetForms": {
@@ -1480,108 +1523,96 @@
     "reconnect": "Reconnect",
     "checkFailed": "Could not check the connection. Try again later",
     "platformSays": "Telegram says: {detail}",
-    "pending": "{count} messages waiting to be delivered",
+    "pending": "{count, plural, one {# message} other {# messages}} waiting to be delivered",
     "state": {
-      "not_connected": "Not connected",
-      "elsewhere": "Connected elsewhere",
-      "failing": "Delivery failing",
-      "unknown": "Unknown"
+      "not_connected": "Not receiving messages",
+      "elsewhere": "Messages go elsewhere",
+      "failing": "Delivery is failing"
     },
     "hint": {
       "not_connected": "Telegram is not sending messages here yet. Choose Reconnect.",
       "elsewhere": "This bot's messages go to another address. If you reconnect, that address stops receiving them.",
-      "failing": "Telegram's last delivery failed. Try reconnecting. If it keeps failing, contact your administrator.",
-      "unknown": "Could not reach Telegram. Check again later."
+      "failing": "Telegram's last delivery failed. Try reconnecting. If it keeps failing, contact your administrator."
     },
     "copyToken": "Copy token",
     "addressTitle": "One step left: add this address to {platform}",
-    "addressAuto": "This notice goes away on its own once you’ve saved it there."
+    "addressAuto": "This notice goes away on its own once you’ve saved it there.",
+    "detail": "Show reason"
   },
   "BotHomeClient": {
-    "refresh": "Refresh",
-    "loadFailed": "Could not load. Try again",
-    "sendFailed": "Could not send. Try again",
-    "backToList": "Back to conversations",
-    "noMessages": "No messages yet",
-    "inputPlaceholder": "Type a message",
-    "sending": "Sending",
-    "send": "Send",
-    "emptyPeers": "Conversations appear here once someone messages the bot.",
-    "section": {
-      "group": "Groups",
-      "contact": "Direct messages"
-    },
-    "selectPeer": "Choose a conversation",
-    "pauseFailed": "That didn’t work. Try again.",
-    "autoOn": "Auto replies are on.",
-    "autoOnContact": "Auto replies are on. They pause for 1 hour after you reply here.",
-    "autoOff": "Auto replies are paused. You are replying.",
-    "autoOffUntil": "Auto replies are paused until <time></time>.",
-    "pause": "Pause auto replies",
-    "resume": "Resume auto replies",
-    "state": {
-      "on": "Replying",
-      "off": "Off",
-      "address": "One step left"
-    },
-    "start": "Start replying",
-    "stop": "Pause",
-    "switchFailed": "Couldn’t save. Try again.",
+    "noMessages": "Not receiving",
     "tab": {
       "reply": "Replies",
       "chat": "Chats",
       "log": "Activity",
       "settings": "Settings"
     },
-    "logHint": "The last 50 messages received, and whether the bot replied."
+    "failing": "A reply failed",
+    "openChat": "Open"
   },
   "RunLog": {
     "empty": "No messages received yet.",
-    "type": {
-      "message": "Message",
-      "request": "Request",
-      "notice": "Notice"
-    },
-    "from": "From {id}",
-    "noMatch": "No reply: nothing set up for it",
-    "done": "Handled",
-    "failed": "Failed",
-    "deletedFlow": "Deleted reply",
-    "seconds": "{value} s",
-    "paused": "Handled by a person, no auto reply",
-    "welcome": "Welcome message sent",
     "welcomeName": "Welcome message",
-    "limited": "This person has used up today’s AI questions"
+    "limited": "No AI answer. This person has used up today’s questions",
+    "title": "Recent messages",
+    "hint": "Open one to see the whole chat.",
+    "show": "Show",
+    "shows": {
+      "all": "All",
+      "failed": "Failed",
+      "waiting": "Waiting for you"
+    },
+    "loadFailed": "Could not load. Try again",
+    "loading": "Loading",
+    "emptyShow": {
+      "failed": "No recent failures",
+      "waiting": "Nobody is waiting"
+    },
+    "notice": "Notice",
+    "someone": "Someone",
+    "usual": "Usual answer",
+    "repliedBy": "Replied with “{name}”",
+    "openChat": "Open chat",
+    "outcome": {
+      "replied": "Replied",
+      "failed": "The reply failed",
+      "unanswered": "Not answered. Nothing is set up for it",
+      "manual": "The bot is stopped, needs your reply",
+      "handled": "The bot was stopped. You handled it",
+      "waiting": "The bot answered, but this still needs you"
+    },
+    "sent": "Sent"
   },
   "FailureNotice": {
-    "title": "A recent message was not handled",
-    "titleBot": "{name}: a recent message was not handled",
-    "open": "Open bot",
     "hint": {
       "key": "The model service rejected the API key. Check that it is correct and has not expired.",
       "quota": "Your model account is out of credit or sending too many requests. Check the balance and limits with your model provider.",
       "model": "The model service can’t find this model. Check the model name and API address.",
-      "busy": "The model service is having problems. It usually recovers after a while."
-    }
+      "busy": "The model service is having problems. It usually recovers after a while.",
+      "other": "Something went wrong while handling this message.",
+      "url": "Couldn’t reach the URL you entered. Check the address and that your system is running.",
+      "urlStatus": "The URL you entered returned an error. Check your system."
+    },
+    "raw": "Show details",
+    "fix": "Check the AI model"
   },
   "BotSettings": {
     "loadFailed": "Couldn’t load settings. Refresh and try again.",
     "saveFailed": "Couldn’t save. Try again.",
     "saved": "Saved",
-    "save": "Save",
     "welcome": {
       "label": "Welcome message",
       "placeholder": "For example: Hi, ask me about products and prices.",
-      "hint": "Sent when someone first opens the chat or follows the account. Leave empty to use auto replies."
+      "hint": "Sent when someone first opens the chat. Leave empty to use auto replies."
     },
     "failureReply": {
       "label": "Reply when something fails",
       "placeholder": "For example: Sorry, I can’t answer right now.",
-      "hint": "Sent when the AI fails or its quota runs out. Leave empty to send nothing."
+      "hint": "Sent when the AI fails, runs out of quota, or your own system can’t be reached. Leave empty to send nothing."
     },
     "groupMentionOnly": {
-      "label": "In groups, respond only when mentioned or replied to",
-      "hint": "When off, the bot handles every group message it can see."
+      "label": "Stay quiet in groups",
+      "hint": "Unless mentioned or replied to, it only answers messages containing your keywords."
     },
     "alertEmail": {
       "label": "Email me when replies fail",
@@ -1590,12 +1621,21 @@
     "aiDailyLimit": {
       "label": "AI questions per person per day",
       "placeholder": "No limit",
-      "hint": "Stops one person from running up your model bill. Resets at midnight Beijing time. Leave empty for no limit."
+      "hint": "Stops one person from running up your model bill. Resets at midnight your time. Leave empty for no limit."
     },
     "aiLimitReply": {
       "label": "Reply when the limit is reached",
       "placeholder": "For example: You’ve used today’s questions. Come back tomorrow.",
-      "hint": "Leave empty to send nothing."
+      "hint": "Leave empty to send nothing.",
+      "default": "You’ve used today’s questions. Come back tomorrow."
+    },
+    "loading": "Loading",
+    "group": {
+      "texts": "Automatic messages",
+      "textsHint": "Sent as written at these moments.",
+      "limits": "AI usage",
+      "limitsHint": "Keep spending under control.",
+      "alerts": "Alerts"
     }
   },
   "Knowledge": {
@@ -1604,10 +1644,10 @@
     "loadFailed": "Couldn’t load documents. Refresh and try again.",
     "saveFailed": "Couldn’t save. Try again.",
     "deleteFailed": "Couldn’t delete. Try again.",
-    "saved": "Saved",
+    "saved": "Document saved",
     "deleted": "Deleted",
-    "name": "Name",
-    "namePlaceholder": "For example: FAQ",
+    "name": "Name (optional)",
+    "namePlaceholder": "Leave empty to use the first line",
     "content": "Content",
     "contentPlaceholder": "Q: When do you ship?\nA: Within 24 hours of payment.",
     "contentHint": "Leave an empty line between questions or topics so the right one is easier to find.",
@@ -1624,7 +1664,7 @@
       "answer": "Add answer"
     },
     "deleteConfirm": "The AI will stop using “{name}”. Delete it?",
-    "heading": "What the AI refers to",
+    "heading": "Reference documents",
     "importFile": "Import file",
     "pageUrl": "Or paste a web address",
     "readPage": "Read",
@@ -1635,7 +1675,7 @@
       "empty": "No readable text found. Scans and images can’t be read."
     },
     "unanswered": "{count, plural, one {# question} other {# questions}} left unanswered",
-    "times": "Asked {count} times",
+    "times": "Asked {count, plural, one {once} other {# times}}",
     "answer": "Add answer",
     "ignore": "Ignore",
     "showAll": "Show all",
@@ -1644,21 +1684,30 @@
     "answered": "Added. The AI will use it next time."
   },
   "BotStats": {
-    "hint": "Messages from “Try it” aren’t counted.",
+    "hint": "Group chat that isn’t aimed at the bot is left out.",
     "range": "Last {days} days",
     "loadFailed": "Couldn’t load stats. Refresh and try again.",
-    "empty": "No messages in this period.",
     "received": "Messages received",
-    "chatters": "People",
-    "newChatters": "{count} new",
     "replied": "Auto replies",
-    "share": "{value} of messages",
-    "ai": "AI answers",
+    "share": "{value} of total",
+    "ai": "{count} by AI",
     "failed": "Failed",
     "daily": "Messages per day",
     "peak": "Busiest day: {value}",
-    "dayDetail": "{date}: {received} received, {replied} auto replies",
-    "date": "Date"
+    "dayDetail": "{date}: {received} received, {replied} replied, {failed} failed",
+    "date": "Date",
+    "rangeLabel": "Period",
+    "loading": "Loading",
+    "fromPeople": "from {count, plural, one {# person} other {# people}}",
+    "unanswered": "Bot didn’t reply",
+    "failedHint": "See why below",
+    "noneFailed": "All good",
+    "today": "Today",
+    "nobodyToday": "Nobody has written today.",
+    "nobody": "Nobody wrote in this period.",
+    "noneMissed": "Nobody right now",
+    "waiting": "Waiting for you",
+    "waitingHint": "Right now, see below"
   },
   "DeleteAccount": {
     "title": "Delete account",
@@ -1706,7 +1755,7 @@
   },
   "UserBilling": {
     "title": "Plan & usage",
-    "description": "See your plan’s limits, this month’s built-in AI usage and recent AI calls.",
+    "description": "See what is left in your plan and how much AI you used.",
     "loadFailed": "Couldn’t load this page. Refresh to try again.",
     "unlimited": "Unlimited",
     "viewPlans": "View plans",
@@ -1719,33 +1768,26 @@
     "bots": "Bots",
     "flows": "Replies and flows",
     "scheduledTasks": "Scheduled tasks",
-    "aiPerMinute": "AI requests per minute",
     "linkFirst": "Before you buy, link your ProfileHub account in <link>your profile</link>. Your plan then updates by itself after you pay.",
     "aiTitle": "Built-in AI usage ({month})",
     "aiDesc": "Your own models don’t count toward this. It starts again on the 1st of each month at 00:00 UTC.",
-    "aiOff": "Built-in AI is turned off on this site. You can use your own model.",
-    "aiNotIncluded": "Your plan doesn’t include built-in AI. You can use your own model.",
     "used": "Used this month",
     "usedCost": "Cost",
-    "requests": "Requests",
-    "inputTokens": "Input tokens",
-    "outputTokens": "Output tokens",
-    "modelsTitle": "Built-in models you can use",
-    "modelsDesc": "Choose one when you add an AI reply or create an agent. No key needed.",
+    "requests": "AI answers",
     "ledgerTitle": "Recent AI calls",
-    "ledgerDesc": "The last 30, from built-in AI and your own models. Details are kept for 90 days.",
-    "ledgerEmpty": "No AI calls yet",
-    "time": "Time",
-    "model": "Model",
-    "source": "Source",
-    "tokens": "Tokens (in / out)",
-    "latency": "Duration",
-    "status": "Result",
-    "seconds": "{value} s",
+    "ledgerDesc": "The last 30, from built-in AI and your own models.",
+    "ledgerEmpty": "No AI answers yet",
     "sourceBuiltIn": "Built-in",
     "sourceOwn": "Your own",
-    "ok": "Succeeded",
-    "failed": "Failed"
+    "failed": "Failed",
+    "loading": "Loading",
+    "limits": "Limits",
+    "ofLimit": "Up to {max}",
+    "modelsAre": "Available models: {names}",
+    "tokensOf": "{input} in · {output} out tokens",
+    "ledgerEmptyHint": "Once a bot answers with AI, each call and its tokens appear here.",
+    "titlePlain": "Usage",
+    "thisMonthTokens": "{value} tokens this month"
   },
   "Pricing": {
     "title": "Plans",
@@ -1834,13 +1876,13 @@
     }
   },
   "AddBot": {
-    "title": "Which platform is your bot on?",
-    "platform": "Platform",
+    "title": "Add a bot",
+    "platform": "Which platform is your bot on?",
     "how": {
-      "telegram": "In Telegram, message @BotFather, send /newbot, and paste the token it gives you below.",
-      "wechat_mp": "Sign in to the WeChat Official Accounts Platform. You’ll find both values under Development > Basic configuration.",
-      "qq": "Sign in to the QQ Open Platform, open your bot, and copy both values from Development settings.",
-      "discord": "Open your application in the Discord Developer Portal and copy these values.",
+      "telegram": "Send /newbot to @BotFather and pick a name. It replies with a token. Already have a bot? Send /token to see it again.",
+      "wechat_mp": "Sign in and open Development > Basic configuration to see the AppID and AppSecret.",
+      "qq": "Sign in, open your bot, and look under Development settings for the AppID and AppSecret.",
+      "discord": "The Public Key is on General Information and the token is on the Bot page.",
       "other": "Copy these values from the platform’s settings."
     },
     "open": {
@@ -1851,22 +1893,33 @@
     },
     "guide": "See detailed steps",
     "guideTitle": "Connect {platform}",
-    "more": "More settings (optional)",
-    "name": "Bot name",
-    "nameAuto": "Leave empty to use its Telegram name",
+    "name": "Name (optional)",
     "namePlaceholder": "Leave empty to call it “{platform}”",
     "submit": "Connect",
     "connecting": "Connecting",
     "failed": "Couldn’t connect. Try again.",
     "skip": "Skip for now",
     "skipFailed": "Couldn’t save. Try again.",
-    "readOnly": "Your account is read-only, so you can’t add bots. Ask an administrator."
+    "readOnly": "Your account is read-only, so you can’t add bots. Ask an administrator.",
+    "description": "Choose a platform, connect your bot, then set up the answers.",
+    "get": {
+      "telegram": "Create a bot in Telegram and get its token",
+      "wechat_mp": "Find the developer details",
+      "qq": "Find the development settings",
+      "discord": "Open your app in the Developer Portal"
+    },
+    "pasteToken": "Paste the token here",
+    "paste": "Paste them here",
+    "after": {
+      "telegram": "Your bot gets its name from Telegram and can receive messages right away.",
+      "other": "One more step after this: copy an address back to the platform. The next page walks you through it."
+    }
   },
   "DeleteBot": {
     "title": "Delete bot",
-    "hint": "Its chats, knowledge and stats are deleted too.",
+    "hint": "Its chats, documents, stats and scheduled messages are deleted too.",
     "confirmTitle": "Delete “{name}”",
-    "confirm": "Its chats, knowledge, stats and settings will be deleted. This can’t be undone.",
+    "confirm": "Its chats, documents, stats, replies and scheduled messages will be deleted. This can’t be undone.",
     "cancel": "Cancel",
     "submit": "Delete",
     "failed": "Couldn’t delete. Try again."
@@ -1877,50 +1930,67 @@
     "model": "Model",
     "manage": "Manage saved models",
     "ownKey": "Use my own key",
-    "bringKey": "With your own key, the provider bills you directly.",
-    "vendor": "Provider",
+    "bringKey": "AI answers need a model provider. Paste a key from them. They bill you directly.",
+    "vendor": "AI provider",
     "apiKey": "API key",
     "apiBaseUrl": "API address",
     "keyFirst": "Enter the key to choose a model",
     "insecureUrl": "This address does not start with https, so the key is not sent to look up models. Enter the model name yourself.",
     "looking": "Looking up models",
-    "modelName": "Model name",
+    "modelName": "Model",
     "choose": "Choose a model",
     "noModels": "No models available",
-    "typeModel": "Enter a model name"
+    "typeModel": "Enter a model name",
+    "getKey": "Get a key",
+    "modelHint": "We picked a fast, low-cost one. It is enough for everyday support."
   },
   "ReplyFields": {
     "text": "Reply",
     "textsRandom": "Sends one of these at random",
     "textN": "Reply {n}",
-    "textPlaceholder": "For example: Hi! We’re here from 9:00 to 18:00.",
+    "textPlaceholder": "For example: Hi! We’ll get back to you soon.",
     "removeText": "Remove reply {n}",
-    "addText": "Add another, sent at random",
+    "addText": "Add another (one is picked at random)",
     "prompt": "Tell the AI how to answer",
     "defaultPrompt": "You are a friendly support assistant. Answer briefly and clearly, and say so when you are not sure.",
     "shared": "This AI is also used elsewhere. Edit it on <link>its page</link>.",
     "noPermission": "Your account can’t change AI settings.",
     "needText": "Enter a reply",
-    "needModel": "Choose a model, or finish entering your key"
+    "needModel": "Enter your API key first, then pick a model"
   },
   "TryChat": {
     "title": "Try it",
-    "hint": "Tested as a private chat. Nothing is sent to the platform.",
-    "sample": "Hello",
+    "hint": "Nothing is sent to the platform",
     "failed": "No reply. Try again.",
-    "noReply": "The bot didn’t reply to this",
+    "noReply": "The bot would not reply to this",
     "waiting": "Waiting for a reply",
-    "message": "Message",
+    "message": "Say something",
     "send": "Send",
-    "saveAndSend": "Save & send"
+    "messageGroup": "Say something. Use @ to call the bot",
+    "where": "Where",
+    "private": "Private",
+    "group": "Group",
+    "close": "Close",
+    "intro": "Pretend to be a user and say something",
+    "introEmpty": "Choose how it answers first, then try it here",
+    "noReplyGroup": "In a group it stays quiet unless mentioned with @ or a keyword comes up",
+    "by": "From “{name}”",
+    "savesFirst": "You have unsaved changes. They’re saved first, and people get the new answers right away.",
+    "sample": {
+      "hello": "Hello",
+      "hours": "How do I contact you?",
+      "price": "What should I know?"
+    },
+    "saveAndSend": "Save and send",
+    "introDirty": "Pretend to be a user and say something. Your changes are saved first."
   },
   "ReplyRules": {
     "quoted": "“{word}”",
     "or": " or ",
     "and": ", then ",
-    "whenLabel": "When someone mentions",
+    "whenLabel": "When a message contains",
     "wordsPlaceholder": "For example: address, where",
-    "wordsHint": "Separate words with commas. Any one of them counts.",
+    "wordsHint": "Separate words with commas; any one counts. Add other ways to say it, such as: address, where, directions.",
     "wordsOptionalHint": "Leave empty for every message there. Separate words with commas; any one of them counts.",
     "whereLabel": "Where",
     "where": {
@@ -1931,30 +2001,19 @@
     "thenLabel": "Reply with",
     "then": {
       "text": "Fixed text",
-      "ai": "AI answer"
+      "ai": "AI answer",
+      "human": "Hand over to me"
     },
     "cancel": "Cancel",
     "save": "Save",
     "saveFailed": "Couldn’t save. Try again.",
-    "title": "Special replies",
-    "hint": "When certain words come up, reply differently from usual.",
-    "add": "Add",
-    "when": "Mentions {words}",
+    "when": "Contains {words}",
     "whenAny": "Any message",
     "replyAi": "AI answer: {prompt}",
     "replyRandom": "One of {count} at random: {text}",
     "replyText": "{text}",
     "noPrompt": "no instructions",
     "open": "View",
-    "edit": "Edit",
-    "delete": "Delete",
-    "toggle": "Enable",
-    "deleteConfirm": "After this, messages with these words get the usual answer. Delete it?",
-    "dialog": {
-      "add": "Add a special reply",
-      "edit": "Edit special reply",
-      "delete": "Delete special reply"
-    },
     "matchesRegex": "matches {pattern}",
     "says": "mentions {words}",
     "askAgent": "Handled by the AI “{name}”",
@@ -1969,7 +2028,24 @@
       "notice": "Notice"
     },
     "elsewhere": "Also used by other bots",
-    "global": "Set by an administrator"
+    "global": "Set by an administrator",
+    "humanName": "Hand over to me",
+    "openCanvas": "Add more steps",
+    "sendTo": "Forward the message to",
+    "needTo": "Choose who to forward the message to",
+    "afterCall": "After that, the bot",
+    "call": {
+      "stop": "Stops for me",
+      "stay": "Keeps replying"
+    },
+    "callHint": {
+      "stop": "The chat is marked “Needs you”. The bot resumes when you’re done, or after a day. In groups it doesn’t stop.",
+      "stay": "You just get notified. The bot keeps answering follow-up questions.",
+      "follow": "What they say next is forwarded too."
+    },
+    "groupHint": "In groups it replies to these words without being mentioned.",
+    "wordsPlaceholderHuman": "e.g. real person, refund",
+    "wordsHintHuman": "Separate words with commas; any one calls you in."
   },
   "ReplyEditor": {
     "title": "How it usually answers",
@@ -1978,41 +2054,54 @@
       "text": "Fixed text",
       "none": "No reply"
     },
-    "noneHint": "It only replies when the words set below come up.",
     "discordHint": "Discord only sends slash commands to bots. <link>Create a command</link> first.",
-    "save": "Save",
     "saved": "Saved",
     "saveFailed": "Couldn’t save. Try again.",
     "loadFailed": "Couldn’t load. Refresh and try again.",
     "loading": "Loading",
-    "notYet": "Applies after you save",
-    "takenOver": "The flow “{name}” handles every message first, so this answer is not used right now."
+    "takenOver": "The flow “{name}” handles every message now.",
+    "hint": "Used whenever none of the special cases below apply.",
+    "modeHint": {
+      "ai": "Answers from your instructions and documents",
+      "text": "Always sends what you wrote",
+      "none": "Only handles the special cases"
+    },
+    "special": "Special case",
+    "usualUnused": "Usual answer (not in use)",
+    "openFlow": "Open flow",
+    "nothing": "Nothing is turned on below either, so nobody gets a reply.",
+    "try": "Try it"
   },
   "RecipientPicker": {
     "label": "Send to",
     "loading": "Loading",
     "choose": "Choose a person or group",
     "groupName": "{name} (group)",
-    "manual": "Enter an ID",
-    "manualHint": "Enter the user or group ID from the platform.",
-    "emptyHint": "No one has talked to this bot yet. Send it a message and come back, or enter an ID.",
+    "manual": "Enter a platform user ID",
+    "manualHint": "The user or group ID on the platform. You rarely need this.",
+    "emptyHint": "Nobody has messaged this bot yet. Send it a message from your account, or add it to a group and say something, then refresh.",
     "type": "Type",
     "private": "Person",
     "group": "Group",
-    "id": "ID"
+    "id": "ID",
+    "refresh": "Refresh",
+    "none": "Nobody, I’ll check Chats",
+    "missing": "Don’t see yourself? Message the bot from your own account, then refresh. For a group, mention the bot there.",
+    "nobodyHint": "Without a recipient, you won’t get a notification."
   },
   "Canvas": {
     "tag": {
       "name": "name",
-      "message": "message"
+      "message": "message",
+      "colon": ": "
     },
     "wherePrefix": {
       "private": "In private chats, ",
       "group": "In groups, "
     },
-    "startWords": "They mention {words}",
+    "startWords": "they mention {words}",
     "startAny": "Whatever they say",
-    "startJoin": "Runs once for each new member",
+    "startJoin": "For each new member",
     "startHourly": "Minute {minute} of every hour",
     "event": {
       "message": "When a message arrives",
@@ -2027,33 +2116,31 @@
     "kind": {
       "reply": {
         "label": "Send a reply",
-        "hint": "Fixed text. Write several to send one at random",
-        "short": "Reply"
+        "hint": "Fixed text. Write several to send one at random"
       },
       "ai": {
         "label": "AI answer",
-        "hint": "Answers on the spot, using your instructions and knowledge",
-        "short": "AI"
+        "hint": "Answers on the spot, using your instructions and knowledge"
       },
       "check": {
         "label": "Check what they said",
-        "hint": "Two paths: mentioned or not mentioned",
-        "short": "Check"
+        "hint": "Two paths: mentioned or not mentioned"
       },
       "notify": {
         "label": "Notify someone",
-        "hint": "Pass their message on to you or a colleague",
-        "short": "Notify"
+        "hint": "Pass their message on to you or a colleague"
       },
       "fetch": {
         "label": "Ask my system",
-        "hint": "Send it to your URL and reply with what comes back",
-        "short": "Look up"
+        "hint": "Orders, stock: send their message to your URL and reply with the result"
       },
       "wait": {
         "label": "Wait a moment",
-        "hint": "Pause a few seconds before the next step",
-        "short": "Wait"
+        "hint": "Pause a few seconds before the next step"
+      },
+      "human": {
+        "label": "Hand over to me",
+        "hint": "The bot stops and the chat is marked “Needs you”"
       }
     },
     "group": {
@@ -2075,7 +2162,8 @@
       "to": "Open to choose who gets it",
       "url": "Open to add a URL",
       "step": "No next step yet. Use the plus on the right",
-      "unsupported": "This step does not work here. Choose another"
+      "unsupported": "This step does not work here. Choose another",
+      "stepBelow": "No next step yet. Use the plus below"
     },
     "addStep": "Add a step",
     "addHere": "Add a step here",
@@ -2090,12 +2178,12 @@
     "useModel": "Use this model",
     "joinHint": "Starts whenever someone joins the group. Nothing else to set.",
     "startWordsLabel": "Start only when they mention",
-    "startWordsHint": "Separate words with commas. Leave empty to handle every message.",
+    "startWordsHint": "Separate words with commas. Leave empty to handle every message (in groups, only those aimed at the bot). Your usual answer is then no longer used.",
     "nameHint": "{tag} is replaced with the person’s name.",
     "promptLabel": "Tell the AI how to answer",
     "promptHint": "It also uses the knowledge you added to this bot.",
     "checkLabel": "Look for these words",
-    "checkHint": "Separate words with commas. Any one of them takes the “Mentioned” path.",
+    "checkHint": "Looks only at the message that started this flow. Separate words with commas. Any one of them takes the “Mentioned” path.",
     "notifyLabel": "What to send",
     "notifyHint": "{name} becomes the person’s name and {message} becomes what they said.",
     "urlLabel": "Your URL",
@@ -2108,7 +2196,7 @@
     "openMenu": "Open menu",
     "closeMenu": "Collapse menu",
     "tidy": "Tidy up",
-    "library": "Ability library",
+    "library": "More examples",
     "canvas": "Canvas",
     "zoomOut": "Zoom out",
     "zoomIn": "Zoom in",
@@ -2162,7 +2250,7 @@
     "nothingSent": "Finished with nothing to send.",
     "goTo": "Continues at “{name}” above",
     "then": "Then",
-    "loose": "{count, plural, one {# step is} other {# steps are}} not connected and will not run. Switch to the canvas to connect.",
+    "loose": "Not linked",
     "whenToStart": "When to start",
     "libraryTitle": "What should your bot do?",
     "libraryHint": "Pick one to use right away. You can change every step.",
@@ -2173,18 +2261,11 @@
     "blank": "Start from scratch",
     "templates": {
       "service": {
-        "name": "Support: AI answers, people take over when asked",
-        "first": "I want a refund",
-        "example": "I’ve called a colleague. They’ll be right with you.",
-        "words": "human|refund|complaint",
-        "reply": "I’ve called a colleague. They’ll be right with you."
-      },
-      "contact": {
-        "name": "Support: AI answers, or asks for contact details",
-        "first": "I want a refund",
-        "example": "Please leave your phone number and we’ll get back to you.",
-        "words": "human|refund|complaint",
-        "reply": "Please leave your phone number and we’ll get back to you."
+        "name": "Hand over to me",
+        "first": "Can I talk to someone?",
+        "example": "OK, I’ve let the owner know. They’ll reply here soon.",
+        "words": "talk to someone|speak to someone|speak to somebody|real person|to a person|want a person|refund|complaint",
+        "reply": "OK, I’ve let the owner know. They’ll reply here soon."
       },
       "faq": {
         "name": "Answer common questions",
@@ -2208,7 +2289,7 @@
         "wait": "One moment, let me check."
       },
       "signup": {
-        "name": "Collect sign-ups and pass them on",
+        "name": "Send sign-ups to me",
         "first": "sign up, two people on Saturday",
         "example": "Got it, you’re on the list.",
         "words": "sign up",
@@ -2221,7 +2302,7 @@
         "reply": "Welcome, {name}! Please read the group notice first."
       },
       "daily": {
-        "name": "Daily reminder",
+        "name": "Send a message on schedule",
         "first": "Every day at 09:00",
         "example": "Good morning! Don’t forget today’s report.",
         "reply": "Good morning! Don’t forget today’s report."
@@ -2232,23 +2313,204 @@
         "example": "Good morning! Make today count.",
         "prompt": "Write a short good-morning greeting. Word it differently each day, two sentences at most."
       }
-    }
+    },
+    "needsAi": "Needs an AI model",
+    "savedOnPaused": "Saved. The bot is paused, so this runs after you resume it",
+    "left": "{count, plural, one {# step} other {# steps}} left to finish",
+    "afterSaving": "Changes apply after you save",
+    "pickPlace": "Select the step to add after, or use a plus on the canvas",
+    "unlink": "Remove this line",
+    "waited": "Waits {seconds} s here",
+    "change": "Change",
+    "swap": "Swap the two sides",
+    "humanText": "The bot stops in this chat and marks it “Needs you”. It resumes when you hand it back, or after a day.",
+    "asked": "The chat is marked “Needs you” and the bot stops",
+    "passed": "No next step here, so the bot answers as usual",
+    "humanTo": "The bot stops and sends the message to “{name}”",
+    "humanHere": "The bot stops and flags it in Chats",
+    "asUsual": "No next step: usual answer",
+    "noLinkLoop": "That would make a loop. Remove the line going the other way first.",
+    "noLinkStart": "Nothing can come before the start",
+    "moveBack": "Move earlier",
+    "moveOn": "Move later",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "comma": ", ",
+    "looseCount": "{count, plural, one {# step isn’t} other {# steps aren’t}} linked and won’t run",
+    "takesAll": "It’s on, and now answers every message",
+    "takesAllHint": "Your usual answer is no longer used. To keep it, add words to the first step or leave “Not mentioned” empty.",
+    "savedLoose": "Saved",
+    "movedUp": "Moved one step earlier",
+    "movedDown": "Moved one step later",
+    "takesAllHintPlain": "Your usual answer is no longer used. To keep it, add words to the first step."
   },
-  "BotFlows": {
-    "title": "Your own flows",
-    "hint": "Connect checks, answers, notifications and lookups.",
+  "AutoReplySwitch": {
+    "label": "Auto reply",
+    "named": "Auto reply for {name}",
+    "failed": "Could not change this. Try again.",
+    "paused": "Paused: no replies, no notifications to you and no scheduled messages. Chats wait under “Waiting for you”",
+    "resumed": "Auto reply is back on",
+    "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
+    "see": "View"
+  },
+  "BotCard": {
+    "state": {
+      "on": "Replying",
+      "off": "Paused",
+      "address": "One step left",
+      "silent": "No replies set up yet",
+      "stopped": "Replies are off"
+    },
+    "said": "{name}: {text}",
+    "noChats": "Send it a message on {platform} and it shows up here",
+    "todo": {
+      "address": "Add the address in {platform} so it can receive messages",
+      "silent": "It can receive messages. Now tell it how to answer",
+      "stopped": "Every reply is turned off, so nobody gets an answer"
+    },
+    "fix": {
+      "address": "Get the address",
+      "silent": "Set up replies",
+      "stopped": "Turn on"
+    },
+    "received": "received",
+    "replied": "replied",
+    "failed": "{count} failed",
+    "waiting": "{count} waiting for you",
+    "day": "Last 24 hours",
+    "replyTo": "To {name}: {text}",
+    "wantsYou": "{name} is asking for you",
+    "needsReply": "{name} is waiting for a reply"
+  },
+  "SpecialCases": {
+    "title": "Special cases",
+    "hint": "For certain keywords, new group members, or anything that takes several steps.",
     "add": "Add",
-    "library": "See what it can do",
-    "starts": "{when}: {detail}",
-    "unfinished": "Not finished yet. Edit to complete it",
     "edit": "Edit",
     "editNamed": "Edit {name}",
     "delete": "Delete",
     "deleteNamed": "Delete {name}",
     "toggle": "Turn on {name}",
-    "saveFailed": "Could not save. Please try again",
-    "deleteTitle": "Delete flow",
+    "unfinished": "{count} left to fill in before it can be turned on",
+    "starts": "{when}: {detail}",
+    "simple": "Reply to certain keywords",
+    "simpleHint": "The most common one. Enter keywords and a reply.",
+    "group": {
+      "answer": "Answer customers",
+      "manage": "Groups and reminders"
+    },
+    "blank": "None of these, build my own",
+    "dialog": {
+      "pick": "What should it do?",
+      "add": "Reply to certain keywords",
+      "edit": "Edit",
+      "delete": "Delete",
+      "editHuman": "Hand over to me",
+      "addHuman": "Hand over to me"
+    },
     "deleteConfirm": "“{name}” cannot be restored after deletion. Delete it?",
-    "cancel": "Cancel"
+    "next": ", then ",
+    "human": "Calls you in (shown on this website only) after replying “{text}”",
+    "humanSends": "Calls you in and tells {name}, after replying “{text}”",
+    "examples": "These are examples and aren’t active yet. Pick one to adapt it.",
+    "humanStays": "Forwards the message to {name} and replies “{text}”",
+    "schedules": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
+    "fork": "splits on whether they mention {words}",
+    "more": " ({count} steps in total)",
+    "then": " → ",
+    "tells": ", and notifies {name}",
+    "order": "If a message fits several, the one on top is used.",
+    "replies": "reply “{text}”"
+  },
+  "SaveBar": {
+    "unsaved": "Unsaved changes. They apply after you save",
+    "discard": "Discard",
+    "save": "Save",
+    "leaveTitle": "Not saved yet",
+    "leaveText": "Your latest changes will be lost if you leave.",
+    "leave": "Leave without saving",
+    "stay": "Stay"
+  },
+  "ChatPanel": {
+    "loadFailed": "Could not load. Try again",
+    "sendFailed": "Could not send. Try again",
+    "loading": "Loading",
+    "backToList": "Back to chats",
+    "noMessages": "No messages yet",
+    "inputPlaceholder": "Reply to {name}",
+    "send": "Send",
+    "emptyTitle": "No chats yet",
+    "empty": "When someone messages the bot, the chat appears here and you can take over at any time.",
+    "pauseFailed": "That did not work. Try again",
+    "autoOn": "Auto reply is on",
+    "autoOff": "Bot stopped. You reply here",
+    "autoOffUntil": "Bot stopped until {time}. You reply here",
+    "botPaused": "Auto reply is paused for this bot",
+    "resume": "Hand back",
+    "takeOver": "I’ll reply",
+    "pauseHint": "After you reply, the bot stays quiet here for 1 hour so you don’t both answer.",
+    "byOwner": "Me",
+    "byBot": "Bot",
+    "search": "Search names or messages",
+    "show": "Show",
+    "all": "All",
+    "waitingCount": "Waiting {count}",
+    "noMatch": "Nothing found",
+    "nobodyWaiting": "Nobody is waiting",
+    "waitingFor": {
+      "human": "Needs you",
+      "unsure": "Bot wasn’t sure",
+      "failed": "Failed",
+      "missed": "No answer",
+      "new": "No answer"
+    },
+    "waitingWhy": {
+      "human": "They asked for you.",
+      "unsure": "The bot couldn’t answer one of their questions.",
+      "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
+      "missed": "They wrote while the bot was stopped. Nobody has answered.",
+      "new": "Nobody has answered the last message.",
+      "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups."
+    },
+    "handled": "No reply needed",
+    "unanswered": "Their last message is still unanswered",
+    "unansweredHint": "The bot won’t go back to it, so it stays under Waiting. You can reply to {name} now.",
+    "handledResumed": "Done. The bot will answer from now on",
+    "mineSaid": "Me: {text}",
+    "botSaid": "Bot: {text}",
+    "handledAndResume": "No reply needed, hand back"
+  },
+  "NotFoundPage": {
+    "title": "Page not found",
+    "description": "The address may be wrong, or the content was deleted.",
+    "back": "Back to my bots"
+  },
+  "PlatformText": {
+    "name": {
+      "wechat_mp": "WeChat Official Account"
+    },
+    "field": {
+      "telegram": {
+        "secret": {
+          "label": "Webhook secret (usually leave as is)",
+          "placeholder": "Optional. One is generated for you"
+        }
+      },
+      "wechat_mp": {
+        "token": {
+          "label": "Server configuration token",
+          "placeholder": "Same as in the platform's server configuration"
+        },
+        "encodingAESKey": {
+          "label": "EncodingAESKey (optional)",
+          "placeholder": "43 characters. Leave empty in plain text mode"
+        }
+      }
+    }
+  },
+  "PageError": {
+    "title": "This page can't be shown right now",
+    "description": "Nothing was lost. Try again in a moment.",
+    "retry": "Try again"
   }
 }

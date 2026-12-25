@@ -34,7 +34,7 @@ export default async function TriggerPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-6">{t('title')}</h1>
+      <h1 className="text-[22px] font-semibold mb-6">{t('title')}</h1>
       <p className="text-muted-foreground mb-8">{t('description')}</p>
 
       <div className="grid md:grid-cols-3 gap-6">

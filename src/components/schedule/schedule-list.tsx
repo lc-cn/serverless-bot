@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Pencil, Trash2 } from 'lucide-react';
+import { CalendarClock, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -11,21 +11,34 @@ import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
+import { useZoneName } from './time-zone';
+import { localTimeZone } from '@/lib/shared/time-zone';
 import { useWhenText } from './use-when-text';
 
-export type ScheduleRow = ScheduledItem & { botName: string; jobName: string };
+export type ScheduleRow = Pick<ScheduledItem, 'id' | 'cronExpr' | 'timezone' | 'enabled' | 'botId' | 'message'> & {
+  botName: string;
+  jobName: string;
+  platform: string;
+  nextRunAt: number | null;
+  /** 在画布里搭的，到画布里改 */
+  canvas?: boolean;
+};
+const urlOf = (row: ScheduleRow) => (row.canvas ? `/api/bots/${encodeURIComponent(row.botId)}/canvases/${row.id}` : `/api/scheduled-tasks/${row.id}`);
 
 export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const router = useRouter();
   const whenText = useWhenText();
+  const zoneName = useZoneName();
+  const [myZone, setMyZone] = useState('Asia/Shanghai');
+  useEffect(() => setMyZone(localTimeZone()), []);
   const [removing, setRemoving] = useState<ScheduleRow | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const run = async (id: string, method: 'PATCH' | 'DELETE', body?: object) => {
+  const run = async (row: ScheduleRow, method: 'PATCH' | 'DELETE', body?: object) => {
     setBusy(true);
-    const ok = await sendJson(`/api/scheduled-tasks/${id}`, method, body, ui(method === 'DELETE' ? 'deleteFailed' : 'saveFailed'));
+    const ok = await sendJson(urlOf(row), method, body, ui(method === 'DELETE' ? 'deleteFailed' : 'saveFailed'));
     if (ok) {
       setRemoving(null);
       router.refresh();
@@ -40,30 +53,34 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
           const { message } = task;
           const to = message && (message.name || message.id);
           return (
-            <li key={task.id} className="flex items-start gap-3 px-5 py-4 sm:px-6">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="font-semibold">{whenText(task.cronExpr)}</p>
-                <p className="line-clamp-2 break-words">{message ? message.text : t('runsJob', { name: task.jobName })}</p>
-                <p className="break-words text-sm text-muted-foreground">
+            <li key={task.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-brand" aria-hidden>
+                <CalendarClock className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1 basis-48 space-y-1">
+                <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+                  {whenText(task.cronExpr)}
+                  {task.timezone === myZone ? null : <span className="text-xs font-normal text-muted-foreground">{zoneName(task.timezone)}</span>}
+                </p>
+                <p className="line-clamp-2 break-words text-sm">{message ? message.text : t('runsJob', { name: task.jobName })}</p>
+                <p className="break-words text-xs text-muted-foreground">
                   {to ? t('fromTo', { bot: task.botName, to }) : task.botName}
-                  {task.lastRunAt != null ? (
-                    <>
-                      {' · '}
-                      {t.rich('lastRun', { datetime: () => <LocalTime value={task.lastRunAt!} /> })}
-                    </>
-                  ) : null}
+                  {' · '}
+                  {task.enabled && task.nextRunAt !== null
+                    ? t.rich('nextRun', { datetime: () => <LocalTime value={task.nextRunAt!} zone={task.timezone} /> })
+                    : t('off')}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <Button asChild variant="ghost" size="icon-sm">
-                  <Link href={`/schedule/${task.id}`} aria-label={ui('edit')} title={ui('edit')}>
+                  <Link href={task.canvas ? `/adapter/${task.platform}/${task.botId}/flow/${task.id}` : `/schedule/${task.id}`} aria-label={ui('edit')} title={ui('edit')}>
                     <Pencil />
                   </Link>
                 </Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={ui('delete')} title={ui('delete')} onClick={() => setRemoving(task)}>
                   <Trash2 />
                 </Button>
-                <Switch checked={task.enabled} disabled={busy} aria-label={t('enable')} onCheckedChange={(enabled) => void run(task.id, 'PATCH', { enabled })} />
+                <Switch checked={task.enabled} disabled={busy} aria-label={t('enable')} onCheckedChange={(enabled) => void run(task, 'PATCH', { enabled })} />
               </div>
             </li>
           );
@@ -76,7 +93,7 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
             <Button type="button" variant="outline" onClick={() => setRemoving(null)}>
               {ui('cancel')}
             </Button>
-            <Button type="button" variant="destructive" disabled={busy} onClick={() => removing && void run(removing.id, 'DELETE')}>
+            <Button type="button" variant="destructive" disabled={busy} onClick={() => removing && void run(removing, 'DELETE')}>
               {ui('delete')}
             </Button>
           </div>

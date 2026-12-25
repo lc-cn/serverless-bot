@@ -1,5 +1,8 @@
 import { flowProcessor } from '@/core';
-import { isFailedFlowResult } from '@/core/flow/flow-run-policy';
+import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
+import { calledFor } from '@/lib/chat/call-owner';
+import { allowBotAction } from '@/lib/security/rate-limit';
+import { hasActed, isFailedFlowResult, isPassed } from '@/core/flow/flow-run-policy';
 import { appendEventLog } from '@/lib/kv/kv-logs';
 import { getChatStore, storage } from '@/lib/persistence';
 import type { ChatMessage } from '@/lib/persistence/chat-store';
@@ -17,6 +20,7 @@ import {
 import { recordBotStats } from '@/lib/bots/bot-stats';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
+import { clearWaiting, markWaiting } from '@/lib/chat/waiting';
 import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 
@@ -72,6 +76,7 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
     timestamp: me.timestamp,
     peerId: peer.peerId,
     peerType: peer.peerType,
+    from: peer.peerType === 'group' ? me.sender?.nickname : undefined,
   };
   await store.appendMessage({
     platform: peer.platform,
@@ -119,14 +124,8 @@ async function isPaused(event: BotEvent): Promise<boolean> {
 
 const isChatterLimited = (r: FlowExecutionResult) => r.rateLimited === 'chatter';
 
-const ACTIONS = ['send_message', 'random_reply', 'call_api'];
-
 const isAiAnswer = ({ success, data }: StepResult) =>
   success && (data as { type?: string } | undefined)?.type === 'llm_agent';
-
-/** 已经发出过消息或请求过外部网址 */
-const hasActed = (r: FlowExecutionResult) =>
-  r.jobs.some((j) => j.steps.some(({ success, data }) => success && ACTIONS.includes((data as { type?: string } | undefined)?.type ?? '')));
 
 /** 自动回复出错时告诉对方和主人；恢复正常后清除提醒。这里出错不影响已经完成的回复 */
 async function followUp(params: {
@@ -153,7 +152,9 @@ async function followUp(params: {
       return;
     }
     if (willRetry) return;
-    if (event.type === 'message' && settings.failureReply && !replied) {
+    // 先回了“稍等”、后面查询或 AI 却失败的，对方还在等结果
+    const promised = /Step '(?:call_api|llm_agent)' failed/.test(failed.error!);
+    if (event.type === 'message' && settings.failureReply && (!replied || promised)) {
       await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.failureReply } }]);
     }
     if (event.platform !== 'sandbox') {
@@ -214,12 +215,19 @@ export async function runWebhookFlowPipeline(params: {
   let results: Awaited<ReturnType<typeof flowProcessor.process>> = [];
   // 出错时的道歉不算回复
   let answered = false;
-  let handledBy: 'paused' | 'welcome' | 'limited' | undefined;
+  /** 群里的闲聊，不是对机器人说的 */
+  let chatter = false;
+  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | undefined;
   try {
-    if (await isPaused(event)) {
+    // 主人引用提醒回话，转给对方；暂停时也可以
+    if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent))) {
+      handledBy = 'passed';
+      answered = true;
+    } else if (settings.paused && platform !== 'sandbox') {
+      // “试一试”不受暂停影响
+      handledBy = 'off';
+    } else if (await isPaused(event)) {
       handledBy = 'paused';
-    } else if (event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event))) {
-      return [];
     } else if (settings.welcome && bot.isGreeting(event)) {
       const started = Date.now();
       const sent = await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.welcome } }]);
@@ -239,14 +247,18 @@ export async function runWebhookFlowPipeline(params: {
     } else {
       const [saved, canvases] = await Promise.all([
         storage.getWebhookFlowRuntimeSnapshot(owner),
-        owner ? loadCanvasFlows(owner) : { flows: [], jobs: [], triggers: [] },
+        owner ? loadCanvasFlows(owner, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [] },
       ]);
+      chatter =
+        event.type === 'message' && event.subType === 'group' && settings.groupMentionOnly && !(await bot.isAddressed(event));
       const snapshot = {
         flows: [...saved.flows, ...canvases.flows],
         jobs: [...saved.jobs, ...canvases.jobs],
-        triggers: [...saved.triggers, ...canvases.triggers],
+        triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
       results = await flowProcessor.process(event, bot, snapshot, { traceId, onlyFlowIds });
+      // 交给了后面的流程，不算是它处理的
+      results = results.map((r) => (isPassed(r) ? { ...r, matched: false } : r));
       const ofCanvas = new Set(canvases.flows.map((f) => f.id));
       results = results.map((r) => (ofCanvas.has(r.flowId) && hasActed(r) ? { ...r, noRetry: true } : r));
       answered = replied;
@@ -257,6 +269,27 @@ export async function runWebhookFlowPipeline(params: {
     await bot.finishEvent(event);
   }
 
+  const peer = event.type === 'message' && platform !== 'sandbox' ? resolveChatMemoryPeer(event) : null;
+  if (peer?.peerType === 'contact') {
+    if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
+      await markWaiting(botId, peer, 'missed');
+      const owner = handledBy === 'paused' ? await calledFor(botId, peer) : null;
+      if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
+        const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;
+        try {
+          const sent = await params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]);
+          await rememberNotice(params.bot, owner, sent, { ...peer, name: event.sender?.nickname || peer.peerId });
+        } catch (e) {
+          console.warn('[Webhook] tell owner failed', e);
+        }
+      }
+    } else if (handledBy === 'limited') await markWaiting(botId, peer, 'unsure');
+    else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');
+    else if (answered) await clearWaiting(botId, peer, 'failed');
+  }
+
+  if (chatter && !results.some((r) => r.matched)) return results;
+
   // “试一试”的结果直接显示在页面上，不写运行记录
   if (platform !== 'sandbox') try {
     await appendEventLog(platform, botId, {
@@ -266,7 +299,8 @@ export async function runWebhookFlowPipeline(params: {
       platform,
       botId,
       timestamp: Date.now(),
-      sender: { userId: (event as { sender?: { userId?: string } })?.sender?.userId },
+      sender: { userId: event.sender?.userId, name: event.sender?.nickname },
+      groupId: (event as { groupId?: string }).groupId,
       summary: {
         text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,
         handledBy,
@@ -290,7 +324,8 @@ export async function runWebhookFlowPipeline(params: {
       await recordBotStats(botId, event.sender?.userId, {
         // 重试时不重复计数
         received: onlyFlowIds ? 0 : 1,
-        replied: answered && !params.replied ? 1 : 0,
+        // 先回了“稍等”、后来出错的只算出错
+        replied: !failed && !retrying && (answered || params.replied) ? 1 : 0,
         ai: results.some((r) => !(retrying && isFailedFlowResult(r)) && r.jobs.some((j) => j.steps.some(isAiAnswer))) ? 1 : 0,
         failed: failed && !retrying ? 1 : 0,
       });

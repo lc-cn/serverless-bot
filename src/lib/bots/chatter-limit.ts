@@ -3,8 +3,15 @@ import type { BotEvent } from '@/types';
 import { getBotSettings } from './bot-settings';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** 按北京时间的零点重新计算 */
-const DAY_OFFSET_MS = 8 * 60 * 60 * 1000;
+/** 那个时区的今天，例如 2026-12-25 */
+function today(timeZone: string): string {
+  const format = (zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format(Date.now());
+  try {
+    return format(timeZone);
+  } catch {
+    return format('Asia/Shanghai');
+  }
+}
 
 /** 到点运行时合成的事件，编号都以它开头 */
 export const TIMED_EVENT_PREFIX = 'canvas:';
@@ -18,11 +25,11 @@ export async function allowChatterAi(botId: string, event: BotEvent): Promise<bo
   // 到点运行的画布不是有人提问
   if (!chatter || event.id?.startsWith(TIMED_EVENT_PREFIX)) return true;
   try {
-    const { aiDailyLimit } = await getBotSettings(botId);
+    const { aiDailyLimit, timezone } = await getBotSettings(botId);
     if (aiDailyLimit === 0) return true;
     const kv = getKvRedis();
     const ttl = DAY_MS / 1000;
-    const day = Math.floor((Date.now() + DAY_OFFSET_MS) / DAY_MS);
+    const day = today(timezone);
     const key = `bots:ai-daily:${botId}:${day}:${chatter}`;
     const seen = `bots:ai-daily-event:${botId}:${event.id}`;
     const allowed = await kv.get<number>(seen);

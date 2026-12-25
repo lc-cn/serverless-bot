@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { adapterRegistry, flowProcessor, type Bot } from '@/core';
 import type { JobResult } from '@/core/flow';
+import { isPassed } from '@/core/flow/flow-run-policy';
 import { getUserPermissions, storage } from '@/lib/persistence';
 import { userCanAccessBot } from '@/lib/auth/permissions';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { TIMED_EVENT_PREFIX } from '@/lib/bots/chatter-limit';
-import { getBotSettings, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bot-settings';
+import { getBotSettings, isBotPaused, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bot-settings';
 import { Matcher } from '@/core/flow/matcher';
 import { toMatch } from '@/lib/bots/match-words';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -52,7 +53,7 @@ const replyingTo = (bot: Bot, to: Recipient): Bot =>
 
 async function runTimed(canvas: Canvas): Promise<string | undefined> {
   const config = await storage.getBot(canvas.botId);
-  if (!config?.enabled) return 'bot_missing_or_disabled';
+  if (!config?.enabled || (await isBotPaused(config.id))) return 'bot_missing_or_disabled';
   const owner = { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) };
   if (!userCanAccessBot({ user: owner }, config)) return 'bot_owner_mismatch';
   const adapter = adapterRegistry.get(config.platform);
@@ -99,6 +100,8 @@ export type TryResult = {
   /** 走过的节点，不包括开头 */
   path: string[];
   sent: { text: string; elsewhere: boolean }[];
+  /** 走到没有下一步的分支，接着按平时的方式回答 */
+  passed: boolean;
   error?: string;
 };
 
@@ -120,7 +123,7 @@ export async function tryCanvas(input: {
       : when === 'time'
         ? { ...timedEvent('sandbox', config.id, to), subType: 'private', groupId: undefined, sender }
         : { ...base, type: 'message', subType: 'private', messageId: base.id, sender, content: [{ type: 'text', data: { text } }], rawContent: text };
-  if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [] };
+  if (when === 'message' && !Matcher.match(event, toMatch(words))) return { matched: false, path: [], sent: [], passed: false };
 
   const now = Date.now();
   const sandbox = new SandboxBot({ ...config, platform: 'sandbox', enabled: true, config: { captureOutbound: true }, createdAt: now, updatedAt: now });
@@ -144,6 +147,7 @@ export async function tryCanvas(input: {
     matched: true,
     path: pathOf(result.steps),
     sent: sandbox.outboundCaptures.map((o, i) => ({ text: o.text, elsewhere: !replies.has(i) })),
+    passed: isPassed({ flowId: canvas.id, matched: true, executed: true, jobs: [result], duration: 0 }),
     error: result.steps.find((s) => !s.success)?.error ?? result.error,
   };
 }
