@@ -2601,7 +2601,8 @@
     "undo": "Undo",
     "send": "Send",
     "blankLeft": "“{name}” still needs filling in",
-    "blankEmpty": "A 【】 is still empty"
+    "blankEmpty": "A 【】 is still empty",
+    "sendLost": "Your message to {name} wasn’t sent. Go back to the chat to try again"
   },
   "Phrases": {
     "title": "Saved replies",

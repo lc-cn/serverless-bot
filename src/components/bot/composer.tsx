@@ -89,6 +89,14 @@ export function Composer({
   const [warning, setWarning] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  /** 还在这个会话里 */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   /** 放进文字以后光标或选区停在哪里 */
   const caret = useRef<[number, number] | null>(null);
 
@@ -184,10 +192,18 @@ export function Composer({
     setSending(true);
     // 等的时候切走再回来，不能看着像还没发
     remember(key, EMPTY);
-    if (await onSend(say)) {
+    const done = await onSend(say);
+    if (!here.current) {
+      // 已经切到别处，出错提示看不到，也不能动后来写的字
+      if (done) return;
+      if (!drafts().has(key)) remember(key, now);
+      toast.error(t('sendLost', { name: peer.name }), { description: say, duration: 10_000 });
+      return;
+    }
+    if (done) {
       change(EMPTY);
       setWarning('');
-    } else if (!drafts().has(key)) remember(key, now);
+    } else remember(key, now);
     setSending(false);
     box.current?.focus();
   };
@@ -248,13 +264,13 @@ export function Composer({
           <div className={cn('flex flex-wrap items-center gap-x-1 border-b border-border py-1 pl-3 pr-1 text-[13px]', draft.unsure ? 'bg-warning-soft text-warning' : 'bg-primary-soft text-brand')}>
             <p className="min-w-40 flex-1 py-1 pr-2">{draft.unsure ? t('draftUnsure') : draft.source ? t('draftFrom', { name: draft.source }) : t('drafted')}</p>
             <span className="ml-auto flex shrink-0">
-            <Button type="button" variant="ghost" size="sm" disabled={writing || !text.trim() || text.length > MAX_REWRITE} onClick={() => void askAi('shorter')}>
+            <Button type="button" variant="ghost" size="sm" disabled={writing || sending || !text.trim() || text.length > MAX_REWRITE} onClick={() => void askAi('shorter')}>
               {t('shorter')}
             </Button>
-            <Button type="button" variant="ghost" size="sm" disabled={writing || !text.trim() || text.length > MAX_REWRITE} onClick={() => void askAi('longer')}>
+            <Button type="button" variant="ghost" size="sm" disabled={writing || sending || !text.trim() || text.length > MAX_REWRITE} onClick={() => void askAi('longer')}>
               {t('longer')}
             </Button>
-            <Button type="button" variant="ghost" size="sm" disabled={writing} onClick={undo}>
+            <Button type="button" variant="ghost" size="sm" disabled={writing || sending} onClick={undo}>
               <Undo2 aria-hidden />
               {t('undo')}
             </Button>
@@ -293,6 +309,7 @@ export function Composer({
             className="text-muted-foreground"
             aria-expanded={open}
             title={t('phrasesHint')}
+            disabled={sending}
             onClick={() => {
               setIndex(0);
               setOpen(!open);
@@ -303,7 +320,7 @@ export function Composer({
             {t('phrases')}
           </Button>
           {phrases.canAskAi ? (
-            <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" disabled={writing} onClick={() => void askAi()}>
+            <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" disabled={writing || sending} onClick={() => void askAi()}>
               {writing ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
               {writing ? t('writing') : t('draft')}
             </Button>

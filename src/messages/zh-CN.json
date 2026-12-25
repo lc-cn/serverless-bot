@@ -2601,7 +2601,8 @@
     "undo": "撤掉",
     "send": "发送",
     "blankLeft": "还有「{name}」没填，填好再发",
-    "blankEmpty": "还有一个【】没填，填好再发"
+    "blankEmpty": "还有一个【】没填，填好再发",
+    "sendLost": "发给{name}的话没有发出去，回到这个会话可以重发"
   },
   "Phrases": {
     "title": "话术",
