@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { BotSettingsSchema, getBotSettings, saveBotSettings } from '@/lib/bots/bot-settings';
+import { purgeOldChats } from '@/lib/chat/retention';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 type Route = { params: Promise<{ bot_id: string }> };
@@ -18,8 +19,12 @@ export async function PUT(request: NextRequest, { params }: Route) {
   const parsed = BotSettingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
   // 暂停和恢复走 auto-reply 接口，这张表单里不改
-  const settings = { ...parsed.data, paused: (await getBotSettings(bot!.id)).paused };
+  const old = await getBotSettings(bot!.id);
+  const settings = { ...parsed.data, paused: old.paused };
   await saveBotSettings(bot!.id, settings);
+  if (settings.keepDays && settings.keepDays !== old.keepDays) {
+    after(() => purgeOldChats(bot!).catch((e) => console.error('[retention] failed', { botId: bot!.id }, e)));
+  }
   await writeAuditLog({
     actorUserId: session!.user.id,
     action: 'bot.update',

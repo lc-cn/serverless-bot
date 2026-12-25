@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellRing, Gauge, KeyRound, MessageSquareQuote, UserCheck, type LucideIcon } from 'lucide-react';
+import { Archive, BellRing, Download, Gauge, Loader2, KeyRound, MessageSquareQuote, UserCheck, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,18 +10,24 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
+import { Overlay } from '@/components/ui/overlay';
 import { SaveBar } from '@/components/ui/save-bar';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { FormField } from '@/core/adapter';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { BotSettings } from '@/lib/bots/bot-settings';
+import { downloadFile } from '@/lib/http/download-file';
 import { canGreet } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { usePlatformText } from './platform-text';
 import { useRefresh } from './use-refresh';
+
+/** 与 bot-settings 里的 KEEP_DAYS 一致；那个文件会带上数据库代码，不能在页面里引入 */
+const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
 
 type Access = { name: string; config: Record<string, unknown> };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -68,6 +74,9 @@ export function BotSettingsForm({
   const [form, setForm] = useState<typeof saved>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  /** 保存后会删掉旧记录，先问一句 */
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     let stale = false;
@@ -104,8 +113,22 @@ export function BotSettingsForm({
   const putAccess = (body: Record<string, unknown>) =>
     sendJson<{ bot: PublicBot }>(`/api/adapters/${bot.platform}/bots/${bot.id}`, 'PUT', body, t('saveFailed'));
 
-  const submit = async (e: FormEvent) => {
+  /** 保留得比原来短，保存后会删掉一部分 */
+  const deletes = settings.keepDays > 0 && (saved.settings.keepDays === 0 || settings.keepDays < saved.settings.keepDays);
+  const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (deletes) setConfirming(true);
+    else void save();
+  };
+  const exportChats = async () => {
+    setExporting(true);
+    const query = new URLSearchParams({ timezone: localTimeZone() });
+    const day = new Date().toLocaleDateString('sv-SE');
+    await downloadFile(`/api/bots/${encodeURIComponent(bot.id)}/export?${query}`, `${saved.access.name} ${day}.csv`, t('records.exportFailed'));
+    setExporting(false);
+  };
+  const save = async () => {
+    setConfirming(false);
     setBusy(true);
     let next = saved;
     let ok = true;
@@ -240,6 +263,33 @@ export function BotSettingsForm({
               })}
             </Group>
           ) : null}
+          {canEdit ? (
+            <Group icon={Archive} title={t('group.records')}>
+              <div className="space-y-2">
+                <Label htmlFor="set-keepDays">{t('keepDays.label')}</Label>
+                <Select value={String(settings.keepDays)} onValueChange={(x) => set({ keepDays: Number(x) as BotSettings['keepDays'] })}>
+                  <SelectTrigger id="set-keepDays" className="max-w-60">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {KEEP_DAYS.map((days) => (
+                      <SelectItem key={days} value={String(days)}>
+                        {days ? t('keepDays.days', { days }) : t('keepDays.forever')}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{t(settings.keepDays ? 'keepDays.hint' : 'keepDays.capHint')}</p>
+              </div>
+              <div className="space-y-2">
+                <Button type="button" variant="outline" className="w-fit" disabled={exporting} onClick={() => void exportChats()}>
+                  {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
+                  {t(exporting ? 'records.exporting' : 'records.export')}
+                </Button>
+                <p className="text-xs text-muted-foreground">{t('records.exportHint')}</p>
+              </div>
+            </Group>
+          ) : null}
           {/* 管理员没配置发信邮箱时用不了，不显示 */}
           {mailReady ? (
             <Group icon={BellRing} title={t('group.alerts')}>
@@ -248,6 +298,19 @@ export function BotSettingsForm({
           ) : null}
         </div>
       </fieldset>
+      <Overlay isOpen={confirming} onClose={() => setConfirming(false)} title={t('keepDays.confirmTitle')}>
+        <div className="space-y-5">
+          <p className="text-sm">{t('keepDays.confirm', { days: settings.keepDays })}</p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
+              {t('keepDays.cancel')}
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => void save()}>
+              {t('keepDays.submit')}
+            </Button>
+          </div>
+        </div>
+      </Overlay>
       <SaveBar dirty={canEdit && !same(form, saved)} busy={busy} onDiscard={() => setForm(saved)} />
     </form>
   );

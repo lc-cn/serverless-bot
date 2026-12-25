@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
+/** 聊天记录可以选的保留天数；0 表示一直保留 */
+export const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
+
 export const BotSettingsSchema = z.object({
   /** 对方第一次打开聊天或关注公众号时发送；空表示不发 */
   welcome: z.string().trim().max(2000).default(''),
@@ -17,6 +20,8 @@ export const BotSettingsSchema = z.object({
   groupMentionOnly: z.boolean().default(false),
   /** 自动回复出错时发邮件给机器人的主人 */
   alertEmail: z.boolean().default(true),
+  /** 聊天记录保留多少天，过期自动删除；0 表示一直保留 */
+  keepDays: z.literal(KEEP_DAYS).default(0),
   /** 主人暂停了自动回复：消息照样收下，只是不回 */
   paused: z.boolean().default(false),
 });

@@ -63,6 +63,10 @@ function kvMessageKey(platform: string, botId: string, peerType?: PeerType | nul
   return `chat:messages:${platform}:${botId}`;
 }
 
+/** 一个会话在缓存里的键 */
+export const chatCacheKey = (platform: string, botId: string, peerType: PeerType, peerId: string) =>
+  kvMessageKey(platform, botId, peerType, peerId);
+
 function kvContactsKey(platform: string, botId: string, groupId?: string) {
   return groupId
     ? `chat:contacts:${platform}:${botId}:group:${groupId}`
