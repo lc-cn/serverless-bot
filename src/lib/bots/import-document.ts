@@ -14,7 +14,7 @@ export type ImportedDocument = { name: string; content: string };
 export const IMPORT_ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.csv,.html,.htm,text/plain';
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-const SKIP = 'script,style,noscript,template,iframe,svg,canvas,nav,footer,aside,form,button,select,dialog,[hidden],[aria-hidden="true"]';
+const SKIP = 'script,style,noscript,template,iframe,svg,canvas,nav,footer,aside,button,input,select,textarea,dialog,[hidden],[aria-hidden="true"]';
 const BLOCK = /^(ADDRESS|ARTICLE|BLOCKQUOTE|DD|DETAILS|DIV|DL|DT|FIGCAPTION|FIGURE|HEADER|HR|LI|MAIN|OL|P|PRE|SECTION|SUMMARY|TABLE|TR|UL)$/;
 
 /** 换行和空一行的位置，最后由 breakLines 合并，免得表格每行之间都空一行 */
@@ -22,7 +22,7 @@ const LINE = '\u0001';
 const GAP = '\u0002';
 
 function breakLines(text: string): string {
-  return text.replace(/[ \n\u0001\u0002]*[\u0001\u0002][ \n\u0001\u0002]*/g, (gap) => (gap.includes(GAP) ? '\n\n' : '\n'));
+  return text.replace(/[ \n\u0001\u0002]+/g, (gap) => (gap.includes(GAP) ? '\n\n' : gap.includes(LINE) ? '\n' : gap));
 }
 
 /** 一行内的文字：去掉其中的换行 */
@@ -40,6 +40,11 @@ function render(node: Node): string {
   }
   // 表格一行写成一行，价格表才对得上
   if (tag === 'TR') {
+    // 只用来排版的表格按普通段落处理
+    const filled = Array.from(node.children).filter((c) => c.textContent?.trim());
+    if (filled.length === 1 || node.querySelector('h1,h2,h3,h4,h5,h6,ul,ol,table')) {
+      return filled.map((c) => `${GAP}${render(c)}${GAP}`).join('');
+    }
     const cells = Array.from(node.children, (c) => inline(render(c)));
     return cells.some(Boolean) ? `${LINE}${cells.join(' | ')}${LINE}` : '';
   }

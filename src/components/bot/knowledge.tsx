@@ -138,6 +138,7 @@ function DocumentForm({
         <Label htmlFor="doc-name">{t('name')}</Label>
         <Input
           id="doc-name"
+          disabled={reading !== null}
           required
           maxLength={100}
           value={form.name}
@@ -149,6 +150,7 @@ function DocumentForm({
         <Label htmlFor="doc-content">{t('content')}</Label>
         <Textarea
           id="doc-content"
+          disabled={reading !== null}
           required
           rows={12}
           maxLength={maxChars}
