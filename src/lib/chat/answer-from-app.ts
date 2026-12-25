@@ -6,6 +6,7 @@ import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
 import { peerOfTarget, recordBotMessage, withHistory } from './record-history';
+import { canKeep, keepReply } from './kept-replies';
 import { clearWaiting } from './waiting';
 
 /** 在聊天软件里引用一条提醒回复，就发给提醒里说话的那个人；记这么久 */
@@ -48,14 +49,20 @@ export async function howToAnswer(bot: Bot, to: SendTarget['type'], peer: ChatPe
 }
 
 /** 以主人的身份发给对方：记进会话、不再算等着，机器人在私聊里先停一会儿，避免两边同时答 */
-export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promise<SendResult & { pausedUntil: number | null }> {
+export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promise<SendResult & { pausedUntil: number | null; kept?: boolean }> {
   const target: SendTarget = peer.peerType === 'group' ? { type: 'group', groupId: peer.peerId } : { type: 'private', userId: peer.peerId };
   const content: Message = [{ type: 'text', data: { text } }];
   const result = await bot.sendMessage(target, content);
-  if (!result.success) return { ...result, pausedUntil: null };
-  await recordBotMessage(bot, peer, content, true);
+  const kept = !result.success && (await canKeep(bot, peer, result.error));
+  if (!result.success && !kept) return { ...result, pausedUntil: null };
+  if (kept) {
+    // 长回复发到一半才失败：前面的对方已经收到，只存剩下的
+    const { sent, unsent } = result.partial ?? { sent: '', unsent: text };
+    if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], true);
+    await keepReply(bot, peer, unsent);
+  } else await recordBotMessage(bot, peer, content, true);
   await clearWaiting(bot.id, peer);
-  return { ...result, pausedUntil: await holdAutoReply(bot.id, peer) };
+  return { success: true, messageId: result.messageId, kept, pausedUntil: await holdAutoReply(bot.id, peer) };
 }
 
 /** 群里还有别人，不自动停 */
