@@ -146,6 +146,11 @@
       "invalid": "The picture is too large or not supported",
       "full": "This bot already has 30 pictures. Remove the ones you no longer use first"
     },
+    "menu": {
+      "unsupported": "This platform has no chat menu",
+      "invalid": "The menu isn’t complete yet. Please check it",
+      "refused": "The platform didn’t accept this menu. {reason}"
+    },
     "discordTokenInvalid": "Discord rejected this bot token. Choose Reset Token on the Bot page and copy it again.",
     "discordUnreachable": "Can’t reach Discord right now. Try again in a moment.",
     "botNotFound": "Bot not found",
@@ -1698,7 +1703,8 @@
       "wechatPermission": "This account can't start messages, which is the case for every unverified subscription account. It can still reply when someone writes. To send first, get the account verified by WeChat.",
       "wechatSecret": "WeChat doesn't accept this AppID or AppSecret. Check them in the WeChat console. If you reset the AppSecret, enter the new one in the bot settings.",
       "wechatWindow": "WeChat only allows messages to people who wrote to you in the last 48 hours, and only a few in a row. You can send again after they write.",
-      "wechatQuota": "Today's WeChat API calls are used up. They reset tomorrow."
+      "wechatQuota": "Today's WeChat API calls are used up. They reset tomorrow.",
+      "wechatLeft": "This person has unfollowed the account, so nothing can reach them until they follow again."
     },
     "raw": "Show details",
     "fix": "Check the AI model"
@@ -2943,5 +2949,79 @@
       "address": "What’s your address?",
       "birthday": "When is your birthday?"
     }
+  },
+  "ChatMenu": {
+    "title": "Chat menu",
+    "hint": "Shown at the bottom of the chat. One tap asks a question or opens a page.",
+    "loading": "Reading the current menu",
+    "loadFailed": "Couldn’t read the menu. Refresh to try again",
+    "empty": "No menu yet",
+    "add": "Add item",
+    "addSub": "Add sub-item",
+    "name": "Name of item {n}",
+    "namePlaceholder": "e.g. Hours",
+    "subName": "Name of item {n} in “{group}”",
+    "does": "When “{name}” is tapped",
+    "nth": "Item {n}",
+    "do": {
+      "say": "The bot answers",
+      "open": "Open a web page",
+      "mini": "Open a mini program",
+      "group": "Show sub-items",
+      "keep": "Existing platform action"
+    },
+    "say": "Same as the person saying this",
+    "sayPlaceholder": "e.g. When are you open?",
+    "url": "Web address",
+    "appId": "Mini program AppID",
+    "path": "Mini program page path",
+    "miniUrl": "Web address for older WeChat versions",
+    "remove": "Delete “{name}”",
+    "publish": "Publish",
+    "publishing": "Publishing",
+    "undo": "Discard changes",
+    "published": "Published. People see it when they reopen the chat, which can take up to 5 minutes on WeChat",
+    "removed": "Menu deleted",
+    "publishFailed": "The menu wasn’t published. Please try again",
+    "problem": {
+      "name": "Give every item a name",
+      "nameLong": "“{name}” is too long and would be cut off. Use at most {letters} letters",
+      "say": "Write what tapping “{name}” should say",
+      "sayLong": "The text for “{name}” is too long",
+      "url": "The address for “{name}” must start with http:// or https://",
+      "mini": "Fill in all the mini program details for “{name}”",
+      "empty": "Add at least one sub-item to “{name}”",
+      "tooMany": "“{name}” has too many sub-items",
+      "kind": "This platform can’t do what “{name}” is set to. Choose something else",
+      "urlHttps": "The address for “{name}” must start with https://"
+    },
+    "readOnly": {
+      "wechat_mp": "WeChat only lets verified accounts change the menu from here. If yours isn’t verified, set it under 自定义菜单 (Custom menu) on the WeChat platform. If your menu has disappeared, turn 自定义菜单 back on under 新的功能 (New features) there."
+    },
+    "current": "Current menu",
+    "sayHint": "“The bot answers” works as if the person had said the line below it, and your usual replies apply.",
+    "retry": "Read again"
+  },
+  "WechatAbilities": {
+    "title": "What this account can do",
+    "hint": "WeChat decides this from the account type and whether it is verified.",
+    "loading": "Asking WeChat",
+    "loadFailed": "Couldn’t check. Refresh to try again",
+    "recheck": "Check again",
+    "reply": "Reply automatically",
+    "replyOn": "Works for every account.",
+    "image": "Send pictures directly",
+    "imageOn": "A single picture shows up right in the chat.",
+    "imageOff": "Fix the problem above first. Until then, pictures are sent as a card or a link.",
+    "push": "Send messages first",
+    "pushOn": "You can write to people who contacted you in the last 48 hours, and slow answers are sent automatically.",
+    "pushOff": "Needs WeChat verification. For now your replies are kept and delivered when the person writes again.",
+    "menu": "Change the chat menu from here",
+    "menuOn": "Edit it under “Chat menu”.",
+    "menuOff": "Subscription accounts need WeChat verification. For now, set it under 自定义菜单 (Custom menu) on the WeChat platform.",
+    "unknown": "Couldn’t check this time.",
+    "yes": "Available",
+    "no": "Not available",
+    "maybe": "Unknown"
   }
 }

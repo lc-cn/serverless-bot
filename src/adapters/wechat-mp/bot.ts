@@ -1,19 +1,18 @@
 import { Bot } from '@/core/bot';
 import { MAX_PASSIVE_BYTES, wechatMpPassiveReplyStorage, type WechatMpPassiveReplyStore } from '@/lib/runtime/wechat-mp-passive-context';
 import { canSendLater, rememberCanSend, saveLate } from '@/lib/runtime/wechat-mp-late';
-import { wechatMpErrorText } from '@/lib/bots/wechat-mp-error';
-import { outboundFetch } from '@/lib/http/outbound-fetch';
-import { platformFetch } from '@/lib/http/platform-fetch';
+import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
+import { readReplyImage } from '@/lib/bots/reply-images';
+import { getKvRedis } from '@/lib/data-layer';
 import type { BotConfig, Message, SendResult, SendTarget, User, UserDetail, Group, GroupDetail } from '@/types';
 import type { BotEvent } from '@/types';
 import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
+import { WechatMpApi, WechatMpError } from './api';
+import { menuFromWechat, menuToWechat } from './menu';
 
 /** 微信文本消息的长度上限（字节） */
 const MAX_TEXT_BYTES = 2048;
-
-/** 凭证失效：公众号的其他系统重新获取过，旧的就不能用了 */
-const STALE_TOKEN = [40001, 40014, 42001];
 
 /** 剩下的位置太小时不再拆一小段放进去 */
 const MIN_PART_BYTES = 300;
@@ -34,67 +33,147 @@ export function buttonLinks(buttons: ReplyButton[]): string {
     .join('\n');
 }
 
+const imageLink = (url: string) => `<a href="${url}">查看图片</a>`;
+
+const withTimeout = <T>(work: Promise<T>, ms: number): Promise<T | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+};
+
 /** 只有一张图片加一两句话时，用图文卡片能直接看到图片 */
 const MAX_CARD_TEXT = 100;
 
-const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+/** 上传后的图片微信保存 3 天 */
+const KEEP_UPLOADED_SEC = 2.5 * 24 * 60 * 60;
+/** 传不上去时（多半是服务器不在 IP 白名单里），过一会儿再试，免得每次回复都等 */
+const RETRY_UPLOAD_SEC = 10 * 60;
+/** 随响应回复时，时间要留给后面的内容 */
+const PASSIVE_UPLOAD_MS = 1_500;
+
+/** 没有权限；菜单还没有设置过 */
+const NO_PERMISSION = 48001;
+const NO_MENU = 46003;
+const WRONG_ACCOUNT_TYPE = 40200;
+/** 有权限，只是没有这个人，或者他没有在聊天 */
+const WRONG_PERSON = [40003, 45015, 45080, 45081];
+
+/** 微信开放了哪些接口；null 表示没查到。随响应回复不用接口，所有公众号都行 */
+export type WechatMpAbilities = { menu: boolean | null; push: boolean | null; error?: string };
 
 /**
- * 微信公众号：客服消息接口发文本（需用户在 48 小时内有互动）。
+ * 微信公众号：随响应回复，或用客服消息接口发送（要认证，并且对方 48 小时内有互动）。
  * @see https://developers.weixin.qq.com/doc/offiaccount/Message_Management/Service_Center_messages.html
  */
 export class WechatMpBot extends Bot {
-  private appId: string;
-  private appSecret: string;
+  private api: WechatMpApi;
 
   constructor(config: BotConfig) {
     super(config.id, 'wechat_mp', config.name, config.config, config.ownerId);
     const c = config.config || {};
-    this.appId = String(c.appId || '').trim();
-    this.appSecret = String(c.appSecret || '').trim();
+    this.api = new WechatMpApi(String(c.appId || '').trim(), String(c.appSecret || '').trim());
   }
 
-  private async getAccessToken(): Promise<string> {
-    if (!this.appId || !this.appSecret) {
-      throw new Error('appId / appSecret missing');
-    }
-    const now = Date.now();
-    // 密钥也要算进键里，否则填错密钥的机器人会用上别人的凭证
-    const key = `${this.appId}:${this.appSecret}`;
-    const hit = tokenCache.get(key);
-    if (hit && hit.expiresAt > now + 60_000) {
-      return hit.token;
-    }
-    const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(this.appId)}&secret=${encodeURIComponent(this.appSecret)}`;
-    const res = await platformFetch(url, {}, outboundFetch);
-    const j = (await res.json()) as { access_token?: string; expires_in?: number; errmsg?: string; errcode?: number };
-    if (!j.access_token) {
-      throw new Error(wechatMpErrorText(j.errcode, j.errmsg));
-    }
-    const expiresIn = Number(j.expires_in) || 7200;
-    tokenCache.set(key, { token: j.access_token, expiresAt: now + expiresIn * 1000 });
-    return j.access_token;
+  /** 发一条客服消息 */
+  private async sendCustom(openid: string, body: { msgtype: 'text'; text: { content: string } } | { msgtype: 'image'; image: { media_id: string } }): Promise<void> {
+    await this.api.post('message/custom/send', { touser: openid, ...body });
   }
 
-  /** 发一段文字；凭证失效时重新获取，再发一次 */
-  private async sendCustomText(openid: string, content: string): Promise<void> {
-    for (let retried = false; ; retried = true) {
-      const token = await this.getAccessToken();
-      const res = await platformFetch(
-        `https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=${encodeURIComponent(token)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-          body: JSON.stringify({ touser: openid, msgtype: 'text', text: { content } }),
-        },
-        outboundFetch,
-      );
-      const result = (await res.json()) as { errcode?: number; errmsg?: string };
-      if (!result.errcode) return;
-      if (retried || !STALE_TOKEN.includes(result.errcode)) throw new Error(wechatMpErrorText(result.errcode, result.errmsg));
-      const key = `${this.appId}:${this.appSecret}`;
-      // 同时发的另一条可能已经换过新的
-      if (tokenCache.get(key)?.token === token) tokenCache.delete(key);
+  /** 把回复里的图片传到微信，换成编号，这样对方直接看到图片。不是本站的图片，或传不上去时返回 null，改用链接 */
+  private async uploadReplyImage(url: string): Promise<string | null> {
+    const id = /\/api\/reply-images\/([a-f0-9]{32}\.jpg)$/.exec(url)?.[1];
+    if (!id) return null;
+    const key = `wechat:media:${this.api.appId}:${id}`;
+    const failedKey = `wechat:no-upload:${this.id}`;
+    try {
+      const kv = getKvRedis();
+      const saved = await kv.get<string>(key);
+      if (saved) return saved;
+      if (await kv.get(failedKey)) return null;
+      const jpeg = await readReplyImage(id);
+      if (!jpeg) return null;
+      try {
+        const mediaId = await this.api.uploadImage(jpeg);
+        await kv.set(key, mediaId, { ex: KEEP_UPLOADED_SEC });
+        return mediaId;
+      } catch (e) {
+        await kv.set(failedKey, 1, { ex: RETRY_UPLOAD_SEC });
+        throw e;
+      }
+    } catch (e) {
+      console.warn('[WechatMp] upload image failed', e instanceof Error ? e.message : e);
+      return null;
+    }
+  }
+
+  /** 微信有没有开放菜单接口给这个公众号 */
+  private canUseMenu(): Promise<boolean> {
+    return this.api.get('menu/get').then(
+      () => true,
+      (e) => {
+        if (!(e instanceof WechatMpError)) throw e;
+        if (e.code === NO_PERMISSION) return false;
+        if (e.code === NO_MENU) return true;
+        throw e;
+      },
+    );
+  }
+
+  /** 只有确定有客服消息权限时才显示，不为一个提示去试没有权限的接口 */
+  startTyping(event: BotEvent): () => void {
+    const openId = event.type === 'message' ? event.sender.userId : undefined;
+    if (!openId) return () => undefined;
+    // 只是个提示，没显示出来不要紧。微信不允许重复下发，一次能显示约 15 秒，回复送到就会消失
+    void (async () => {
+      if ((await canSendLater(this.id)) !== 'yes') return;
+      await this.api.post('message/custom/typing', { touser: openId, command: 'Typing' });
+    })().catch(() => undefined);
+    return () => undefined;
+  }
+
+  /** 微信有没有开放客服消息。用一个不存在的人去试，不会打扰任何人；看不出来时返回 null */
+  private async canUseCustomMessage(): Promise<boolean | null> {
+    try {
+      await this.api.post('message/custom/typing', { touser: 'nobody', command: 'Typing' });
+      return true;
+    } catch (e) {
+      if (!(e instanceof WechatMpError)) throw e;
+      if (e.code === NO_PERMISSION || e.code === WRONG_ACCOUNT_TYPE) return false;
+      return WRONG_PERSON.includes(e.code ?? 0) ? true : null;
+    }
+  }
+
+  async checkAbilities(): Promise<WechatMpAbilities> {
+    try {
+      const [menu, push] = await Promise.all([this.canUseMenu(), this.canUseCustomMessage()]);
+      return { menu, push };
+    } catch (e) {
+      return { menu: null, push: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** 正在用的菜单。查得到不等于能改：没有认证的公众号只能在公众平台里设置 */
+  async readMenu(): Promise<ChatMenu> {
+    try {
+      const canEdit = await this.canUseMenu();
+      const live = await this.api.get<{ is_menu_open?: number; selfmenu_info?: { button?: Parameters<typeof menuFromWechat>[0] } }>('get_current_selfmenu_info');
+      // 停用的菜单也给能改的人看，免得发布时不知不觉盖掉
+      const shown = live.is_menu_open || canEdit;
+      return { items: shown ? menuFromWechat(live.selfmenu_info?.button ?? []) : [], canEdit };
+    } catch (e) {
+      if (e instanceof WechatMpError && e.code === NO_PERMISSION) return { items: [], canEdit: false };
+      return { items: [], canEdit: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  async saveMenu(items: MenuItem[]): Promise<void> {
+    try {
+      if (items.length) await this.api.post('menu/create', menuToWechat(items));
+      else await this.api.get('menu/delete');
+    } catch (e) {
+      // 通用的说明讲的是客服消息
+      if (e instanceof WechatMpError && e.code === NO_PERMISSION) throw new Error('微信只允许认证过的公众号从这里改菜单（48001）');
+      throw e;
     }
   }
 
@@ -152,21 +231,27 @@ export class WechatMpBot extends Bot {
         const first = await this.sendMessage(target, [{ type: 'text', data: { text } }]);
         return first.success ? this.sendMessage(target, message.filter((s) => s.type === 'image' || s.type === 'buttons')) : first;
       }
-      const content = [text, image ? `<a href="${image}">查看图片</a>` : '', buttonLinks(buttons)].filter(Boolean).join('\n');
+      const content = [text, image ? imageLink(image) : '', buttonLinks(buttons)].filter(Boolean).join('\n');
       if (!content) {
         return { success: false, error: 'Empty or unsupported message (text only)' };
       }
 
       const inbound = wechatMpPassiveReplyStorage.getStore();
       const isSender = target.userId === inbound?.inboundFields.FromUserName;
+      const onlyImage = Boolean(image && !text && !buttons.length);
+      // 先传好再看还能不能随响应回复，传的时候可能已经超时了
+      const ownImage = image && onlyImage && inbound?.open && isSender && !inbound.text ? await withTimeout(this.uploadReplyImage(image), PASSIVE_UPLOAD_MS) : null;
       if (inbound?.open && isSender) {
         // 一次响应只能带一条消息，多条回复合并成一条
         const merged = inbound.text ? `${inbound.text}\n${content}` : content;
         if (utf8Bytes(merged) <= MAX_PASSIVE_BYTES) {
           // 之后又加了别的内容就不能用卡片了，按文字发，里面有图片的链接
-          if (image && !buttons.length && !inbound.text && text.length <= MAX_CARD_TEXT && !/<a\s/i.test(text)) {
+          const link = buttons.length === 1 ? buttons[0] : undefined;
+          if (ownImage && !inbound.text) inbound.image = { text: merged, mediaId: ownImage };
+          else if (image && (!buttons.length || link?.url) && !inbound.text && text.length <= MAX_CARD_TEXT && !/<a\s/i.test(text)) {
             const [title, ...rest] = text.split('\n');
-            inbound.card = { text: merged, title: title || '查看图片', description: rest.join('\n').trim(), image };
+            // 只有一个打开网页的按钮时，点卡片就打开它
+            inbound.card = { text: merged, title: title || link?.text || '查看图片', description: [...rest, title && link ? `${link.text} ›` : ''].join('\n').trim(), image, url: link?.url ?? image };
           }
           inbound.text = merged;
           return { success: true };
@@ -177,10 +262,15 @@ export class WechatMpBot extends Bot {
         return { success: true };
       }
 
-      const parts = splitText(content, MAX_TEXT_BYTES, utf8Bytes);
+      const link = image ? imageLink(image) : '';
+      const words = [text, buttonLinks(buttons)].filter(Boolean).join('\n');
+      // 知道发不了客服消息时不用传图片
+      const mediaId = image && (await canSendLater(this.id)) !== 'no' ? await this.uploadReplyImage(image) : null;
+      const parts = mediaId ? [link, ...(words ? splitText(words, MAX_TEXT_BYTES, utf8Bytes) : [])] : splitText(content, MAX_TEXT_BYTES, utf8Bytes);
       try {
         while (parts.length > 0) {
-          await this.sendCustomText(target.userId, parts[0]);
+          const isImage = mediaId && !partial;
+          await this.sendCustom(target.userId, isImage ? { msgtype: 'image', image: { media_id: mediaId } } : { msgtype: 'text', text: { content: parts[0] } });
           const sent = parts.shift()!;
           partial = { sent: partial ? `${partial.sent}\n${sent}` : sent, unsent: parts.join('\n') };
         }
@@ -229,6 +319,6 @@ export class WechatMpBot extends Bot {
   }
 
   async getLoginInfo(): Promise<{ userId: string; nickname: string }> {
-    return { userId: this.appId, nickname: this.name };
+    return { userId: this.api.appId, nickname: this.name };
   }
 }

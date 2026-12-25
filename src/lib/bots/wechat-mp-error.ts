@@ -1,4 +1,4 @@
-export type WechatMpErrorKind = 'wechatIp' | 'wechatPermission' | 'wechatSecret' | 'wechatWindow' | 'wechatQuota';
+export type WechatMpErrorKind = 'wechatIp' | 'wechatPermission' | 'wechatSecret' | 'wechatWindow' | 'wechatQuota' | 'wechatLeft';
 
 const KINDS: Record<number, WechatMpErrorKind> = {
   40164: 'wechatIp',
@@ -9,6 +9,7 @@ const KINDS: Record<number, WechatMpErrorKind> = {
   45015: 'wechatWindow',
   45047: 'wechatWindow',
   45009: 'wechatQuota',
+  43004: 'wechatLeft',
 };
 
 const TEXT: Record<WechatMpErrorKind, string> = {
@@ -16,6 +17,7 @@ const TEXT: Record<WechatMpErrorKind, string> = {
   wechatPermission: '这个公众号没有客服消息权限，不能主动发消息，只能在对方发来消息时回复',
   wechatSecret: 'AppID 或 AppSecret 不正确',
   wechatWindow: '对方 48 小时内没有发过消息，或者连续发给对方的条数到了上限',
+  wechatLeft: '对方已经取消关注，收不到消息',
   wechatQuota: '今天调用微信接口的次数用完了',
 };
 
