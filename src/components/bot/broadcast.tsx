@@ -114,7 +114,15 @@ function ChooseAudience({
           </div>
         </div>
       ) : (
-        <button type="button" className="py-1 text-sm font-medium text-brand underline underline-offset-4" onClick={() => setListing(true)}>
+        <button
+          type="button"
+          className="py-1 text-sm font-medium text-brand underline underline-offset-4"
+          onClick={() => {
+            // 从空名单开始勾，不用先把其他人一个个去掉
+            onChange(new Set());
+            setListing(true);
+          }}
+        >
           {t('pick')}
         </button>
       )}
