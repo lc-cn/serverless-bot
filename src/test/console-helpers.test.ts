@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { suggestModel } from '@/components/bot/model-picker';
-import { withoutMarks } from '@/core/flow/step-handlers/llm-agent';
+import { withoutMarks } from '@/lib/shared/plain-marks';
 import { asHumanRule, stepsOf, type Graph, type NodeData } from '@/lib/canvas/graph';
 import { nextRunAt } from '@/lib/runtime/cron-due';
 
