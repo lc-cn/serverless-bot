@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { CustomerChange, CustomerProfile } from '@/lib/customers/profile';
 import type { Phrase, PhraseInput } from '@/lib/customers/phrases';
+import type { CanPush } from '@/lib/chat/kept-replies';
 import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 
@@ -15,11 +16,16 @@ export function useCustomer(botId: string, peerId: string | null, seen: number, 
   const [info, setInfo] = useState<(CustomerInfo & { of: string }) | null>(null);
   const [failed, setFailed] = useState(false);
 
+  /** 存过几次 */
+  const saves = useRef(0);
   const load = useCallback(async () => {
     if (!peerId) return;
     const query = new URLSearchParams({ bot_id: botId, peer_id: peerId });
+    const asked = saves.current;
     try {
       const data = await getJson<CustomerInfo>(`/api/chat/customer?${query}`, '');
+      // 等的时候又存了别的，这份已经旧了
+      if (asked !== saves.current) return;
       setInfo({ ...data, of: peerId });
       setFailed(false);
     } catch {
@@ -36,7 +42,22 @@ export function useCustomer(botId: string, peerId: string | null, seen: number, 
   };
   // 一个一个存，后改的才不会被先改的盖掉
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** 正在关掉页面：排着队就来不及发了，全都马上发 */
+  const leaving = useRef(false);
+  useEffect(() => {
+    const mark = (e: Event) => {
+      leaving.current = e.type === 'pagehide';
+    };
+    window.addEventListener('pagehide', mark, true);
+    window.addEventListener('pageshow', mark);
+    return () => {
+      window.removeEventListener('pagehide', mark, true);
+      window.removeEventListener('pageshow', mark);
+    };
+  }, []);
   const save = (change: Partial<CustomerChange>): Promise<boolean> => {
+    saves.current++;
+    if (leaving.current) return saveNow(change);
     const mine = queue.current.then(() => saveNow(change));
     queue.current = mine;
     return mine;
@@ -56,10 +77,10 @@ export type Customer = ReturnType<typeof useCustomer>;
 /** 这个机器人的话术，整个会话页共用一份 */
 export function usePhrases(botId: string) {
   const t = useTranslations('Phrases');
-  const [data, setData] = useState<{ phrases: Phrase[]; canAskAi: boolean; cannotPush: boolean } | null>(null);
+  const [data, setData] = useState<{ phrases: Phrase[]; canAskAi: boolean; canPush: CanPush } | null>(null);
   const url = `/api/bots/${encodeURIComponent(botId)}/phrases`;
   const load = useCallback(async () => {
-    setData(await getJson<{ phrases: Phrase[]; canAskAi: boolean; cannotPush: boolean }>(url, '').catch(() => null));
+    setData(await getJson<{ phrases: Phrase[]; canAskAi: boolean; canPush: CanPush }>(url, '').catch(() => null));
   }, [url]);
   useEffect(() => {
     void load();
@@ -67,14 +88,14 @@ export function usePhrases(botId: string) {
 
   const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown) => {
     const done = await sendJson<{ phrases: Phrase[] }>(url + path, method, body, t('saveFailed'));
-    if (done) setData((now) => ({ canAskAi: now?.canAskAi ?? false, cannotPush: now?.cannotPush ?? false, phrases: done.phrases }));
+    if (done) setData((now) => ({ canAskAi: now?.canAskAi ?? false, canPush: now?.canPush ?? 'yes', phrases: done.phrases }));
     return done !== null;
   };
   return {
     phrases: data?.phrases ?? null,
     canAskAi: data?.canAskAi ?? false,
-    /** 这个公众号不能主动发消息，回复要等对方下次说话时送达 */
-    cannotPush: data?.cannotPush ?? false,
+    /** no：这个公众号不能主动发消息，回复要等对方下次说话时送达；unknown：还没试过 */
+    canPush: data?.canPush ?? 'yes',
     add: (phrases: PhraseInput[]) => send('', 'POST', { phrases }),
     update: (id: string, phrase: PhraseInput) => send(`/${id}`, 'PUT', phrase),
     remove: (id: string) => send(`/${id}`, 'DELETE', undefined),

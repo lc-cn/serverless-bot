@@ -104,7 +104,7 @@ export function BotHomeClient({
     known.current = new Set(now.filter((x) => x.waiting !== 'new').map(keyOf));
     setWaiting(now.map(keyOf));
     if (!fresh || tab === 'chat') return;
-    const say = c(fresh.waiting === 'human' ? 'wantsYou' : 'needsReply', { name: fresh.name });
+    const say = c(fresh.waiting === 'human' || fresh.waiting === 'upset' ? 'wantsYou' : 'needsReply', { name: fresh.name });
     toast.info(say, { duration: 10_000, description: fresh.asked, action: { label: t('openChat'), onClick: () => openChat(keyOf(fresh)) } });
   };
   const latestThreads = useRef(onThreads);

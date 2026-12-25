@@ -39,22 +39,40 @@ export function AutoSaveField({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** 最后一次存下的内容；和它一样就不用再存 */
   const kept = useRef(value);
-  const latest = useRef({ text, onSave });
-  latest.current = { text, onSave };
+  /** 还没存完的次数。这时收到的可能是更早那次的结果，不能拿来换掉正在写的 */
+  const saving = useRef(0);
+  const latest = useRef({ text, value, onSave });
+  latest.current = { text, value, onSave };
 
-  // 别处改了就换成新的，正在写时不动
-  useEffect(() => {
-    if (document.activeElement === box.current && latest.current.text.trim() !== kept.current) return;
+  // 别处改了就换成新的；正停在这里时先不动，离开时没改过再换
+  const follow = useRef(() => {
+    const { text, value } = latest.current;
+    if (saving.current > 0 || value === kept.current || text.trim() !== kept.current) return;
     kept.current = value;
-    if (document.activeElement !== box.current) setText(value);
-  }, [value]);
-  useLayoutEffect(() => {
+    setText(value);
+  }).current;
+  useEffect(() => {
+    if (document.activeElement !== box.current) follow();
+  }, [value, follow]);
+  const fit = useRef(() => {
     const el = box.current;
     if (!el) return;
     el.style.height = 'auto';
     // 藏着的时候量不出高度
     if (el.scrollHeight) el.style.height = `${el.scrollHeight + 2}px`;
-  }, [text]);
+  }).current;
+  useLayoutEffect(fit, [text, fit]);
+  // 显示出来、变宽变窄后重新量
+  useEffect(() => {
+    let width = 0;
+    const seen = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width === width) return;
+      width = entry.contentRect.width;
+      fit();
+    });
+    seen.observe(box.current!);
+    return () => seen.disconnect();
+  }, [fit]);
 
   const flush = useRef(async () => {
     clearTimeout(timer.current);
@@ -62,10 +80,13 @@ export function AutoSaveField({
     if (next === kept.current) return;
     const before = kept.current;
     kept.current = next;
-    if (await latest.current.onSave(next)) {
+    saving.current++;
+    const done = await latest.current.onSave(next);
+    saving.current--;
+    if (done) {
       setSaved(true);
       setTimeout(() => setSaved(false), SAVED_SHOWN_MS);
-    } else kept.current = before;
+    } else if (kept.current === next) kept.current = before;
   }).current;
   useEffect(() => {
     const leave = () => void flush();
@@ -95,9 +116,13 @@ export function AutoSaveField({
         onChange={(e) => {
           setText(multiline ? e.target.value : e.target.value.replace(/\n/g, ' '));
           clearTimeout(timer.current);
-          timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS);
+          // 清空往往是要重写，离开时还空着才算删掉
+          if (e.target.value.trim()) timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS);
         }}
-        onBlur={() => void flush()}
+        onBlur={() => {
+          follow();
+          void flush();
+        }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter' && !multiline) {
@@ -107,7 +132,7 @@ export function AutoSaveField({
         }}
       />
       {saved ? (
-        <span role="status" className="pointer-events-none absolute right-1 top-1 flex items-center gap-0.5 rounded bg-card px-1 text-xs text-success">
+        <span role="status" className="pointer-events-none absolute -top-2 right-1 flex items-center gap-0.5 rounded bg-card px-1 text-xs text-success">
           <Check className="size-3" aria-hidden />
           {t('saved')}
         </span>

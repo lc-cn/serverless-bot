@@ -2488,8 +2488,8 @@
     "empty": "有人给机器人发消息后，会话会出现在这里，你可以随时自己接手回复。",
     "pauseFailed": "没有设置成功，请重试",
     "autoOn": "自动回复开着",
-    "autoOff": "机器人停着，由你来回",
-    "autoOffUntil": "机器人停到{time}，由你来回",
+    "autoOff": "机器人停着，等你交还",
+    "autoOffUntil": "机器人停到 {time}",
     "botPaused": "自动回复已整体暂停",
     "resume": "交还给机器人",
     "takeOver": "我来回复",
@@ -2520,7 +2520,7 @@
       "human": "对方要找你。",
       "unsure": "有个问题机器人没答上来。",
       "failed": "刚才机器人回答时出错了，这个问题还没答上。原因在「记录」里。",
-      "missed": "机器人停着时对方说了话，它不会补答，要你来回。",
+      "missed": "对方说这句时机器人停着，它不会补答，要你来回。",
       "new": "最后一句还没有人回。",
       "humanGroup": "群里有人要找你。机器人在群里照常回。"
     },
@@ -2548,7 +2548,9 @@
     "unsent": "[没发]",
     "handledDone": "{name}不用回了，对方再说话时会重新列出来",
     "resumeShort": "交还",
-    "byBroadcast": "群发"
+    "byBroadcast": "群发",
+    "mayKeepHint": "有的公众号不能主动发消息。发不出去时会先存下，等对方下次说话时送达。",
+    "searchHint": "搜名字、标签…"
   },
   "Composer": {
     "placeholder": "回复{name}",

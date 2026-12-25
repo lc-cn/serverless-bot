@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { findBrain } from '@/lib/customers/assistant';
 import { addPhrases, listPhrases, PhraseSchema } from '@/lib/customers/phrases';
-import { cannotPush } from '@/lib/chat/kept-replies';
+import { canPush } from '@/lib/chat/kept-replies';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 type Route = { params: Promise<{ bot_id: string }> };
@@ -13,9 +13,9 @@ const Body = z.object({ phrases: z.array(PhraseSchema).min(1).max(20) });
 export async function GET(_request: NextRequest, { params }: Route) {
   const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'read');
   if (error) return error;
-  const [phrases, brain, noPush] = await Promise.all([listPhrases(bot!.id), findBrain(bot!).catch(() => null), cannotPush(bot!)]);
+  const [phrases, brain, push] = await Promise.all([listPhrases(bot!.id), findBrain(bot!).catch(() => null), canPush(bot!)]);
   // 没有可用的 AI 时，页面不显示“帮我拟一条”
-  return NextResponse.json({ phrases, canAskAi: brain !== null, cannotPush: noPush });
+  return NextResponse.json({ phrases, canAskAi: brain !== null, canPush: push });
 }
 
 export async function POST(request: NextRequest, { params }: Route) {

@@ -18,15 +18,18 @@ import { OWNER_MESSAGE } from './owner-message';
 const WAITING = deliveryData('waiting');
 const SENT = deliveryData('sent');
 
-/** 这个公众号不能主动发消息：试过发不了，或存过回复 */
-export async function cannotPush(bot: { id: string; platform: string }): Promise<boolean> {
-  if (bot.platform !== 'wechat_mp') return false;
+/** unknown：公众号还没试过，发之前说不准 */
+export type CanPush = 'yes' | 'no' | 'unknown';
+
+/** 能不能主动发消息。公众号要看试过的结果，或有没有存过回复 */
+export async function canPush(bot: { id: string; platform: string }): Promise<CanPush> {
+  if (bot.platform !== 'wechat_mp') return 'yes';
   const can = await canSendLater(bot.id);
-  if (can) return can === 'no';
+  if (can) return can;
   const row = await db
     .queryOne("SELECT id FROM messages WHERE bot_id = ? AND platform = 'wechat_mp' AND raw_data IN (?, ?) LIMIT 1", [bot.id, WAITING, SENT])
     .catch(() => null);
-  return Boolean(row);
+  return row ? 'no' : 'unknown';
 }
 
 export type KeptReply = { rowId: string; text: string };

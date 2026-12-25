@@ -10,13 +10,13 @@ type Mark = { reason: WaitingReason | 'done'; at: number };
 
 const keyOf = (peer: ChatPeer) => `${peer.peerType}:${peer.peerId}`;
 
-const save = (botId: string, peer: ChatPeer, reason: Mark['reason']) =>
+const save = (botId: string, peer: ChatPeer, reason: Mark['reason'], at = Date.now()) =>
   db.execute('REPLACE INTO waiting_chats (bot_id, peer_type, peer_id, reason, marked_at) VALUES (?, ?, ?, ?, ?)', [
     botId,
     peer.peerType,
     peer.peerId,
     reason,
-    Date.now(),
+    at,
   ]);
 
 /** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复 */
@@ -34,10 +34,10 @@ export async function markWaiting(botId: string, peer: ChatPeer, reason: Waiting
   }
 }
 
-/** 点错了“不用回了”，放回去。reason 为 null 时原来没有标过，只是没人回 */
-export async function restoreWaiting(botId: string, peer: ChatPeer, reason: WaitingReason | null): Promise<void> {
-  await clearWaiting(botId, peer);
-  if (reason) await markWaiting(botId, peer, reason);
+/** 点错了“不用回了”，放回去，从原来的时间接着等。reason 为 null 时原来没有标过，只是没人回 */
+export async function restoreWaiting(botId: string, peer: ChatPeer, reason: WaitingReason | null, since = Date.now()): Promise<void> {
+  if (!reason) return clearWaiting(botId, peer);
+  await save(botId, peer, reason, Math.min(since, Date.now())).catch((e) => console.warn('[Chat] restore waiting failed', e));
 }
 
 /** 主人说不用回了 */

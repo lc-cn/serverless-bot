@@ -10,7 +10,7 @@ const Body = z.object({
   peer_id: z.string().min(1).max(128),
   peer_type: z.enum(['contact', 'group']),
   /** 点错了，恢复成原来的样子 */
-  undo: z.object({ reason: z.enum([...REASONS, 'new']), paused_until: z.number().int().max(PAUSE_FOREVER).nullable() }).optional(),
+  undo: z.object({ reason: z.enum([...REASONS, 'new']), paused_until: z.number().int().max(PAUSE_FOREVER).nullable(), since: z.number().int().positive().nullish() }).optional(),
 });
 
 /** 不用回了，从“等你回复”里去掉，停着的机器人也接着回；对方再说话时照常重新判断 */
@@ -22,7 +22,7 @@ export async function PUT(request: NextRequest) {
   const peer = { peerType: parsed.data.peer_type, peerId: parsed.data.peer_id };
   const { undo } = parsed.data;
   if (undo) {
-    await restoreWaiting(bot!.id, peer, undo.reason === 'new' ? null : undo.reason);
+    await restoreWaiting(bot!.id, peer, undo.reason === 'new' ? null : undo.reason, undo.since ?? undefined);
     if (undo.paused_until && undo.paused_until > Date.now()) await pauseChat(bot!.id, peer, undo.paused_until);
     return NextResponse.json({ success: true });
   }

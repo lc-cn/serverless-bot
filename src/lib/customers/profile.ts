@@ -130,7 +130,7 @@ export async function saveProfile(botId: string, peerId: string, change: Custome
 
 export async function addTag(botId: string, peerId: string, tag: string): Promise<boolean> {
   const { tags } = await getProfile(botId, peerId);
-  if (tags.includes(tag)) return true;
+  if (tags.some((x) => x.toLowerCase() === tag.toLowerCase())) return true;
   if (tags.length >= CUSTOMER_LIMITS.tags) return false;
   await db.execute(`${insertNew()} INTO customer_tags (bot_id, peer_id, tag) VALUES (?, ?, ?)`, [botId, peerId, tag]);
   return true;
@@ -194,12 +194,12 @@ const VISIT_GAP_MS = 6 * 60 * 60 * 1000;
 export async function listVisits(platform: string, botId: string, peerId: string): Promise<{ at: number; text: string }[]> {
   const rows = await db.query<{ content: string; created_at: string }>(
     `SELECT content, created_at FROM messages
-     WHERE bot_id = ? AND platform = ? AND peer_type = 'contact' AND peer_id = ? AND role = 'user' ORDER BY created_at`,
+     WHERE bot_id = ? AND platform = ? AND peer_type = 'contact' AND peer_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT 2000`,
     [botId, platform, peerId],
   );
   const visits: { at: number; text: string }[] = [];
   let last = -Infinity;
-  for (const row of rows) {
+  for (const row of rows.toReversed()) {
     const at = new Date(row.created_at).getTime();
     if (at - last > VISIT_GAP_MS) visits.push({ at, text: row.content.slice(0, 100) });
     last = at;

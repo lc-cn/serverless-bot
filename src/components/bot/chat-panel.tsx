@@ -103,6 +103,8 @@ function Conversation({
   const [sheet, setSheet] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const openedAt = useRef(0);
+  /** 刚点完“不用回了”，“去回复”就出现在同一个地方，连点时不算 */
+  const handledAt = useRef(0);
   useEffect(() => {
     openedAt.current = Date.now();
   }, []);
@@ -177,7 +179,7 @@ function Conversation({
 
   const markHandled = async () => {
     if (Date.now() - openedAt.current < JUST_OPENED_MS) return;
-    const before = { reason: waiting ?? 'new', paused_until: pausedUntil };
+    const before = { reason: waiting ?? 'new', paused_until: pausedUntil, since: thread?.waitingSince ?? null };
     setPausing(true);
     const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type };
     if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) {
@@ -186,8 +188,9 @@ function Conversation({
         setPausedUntil(before.paused_until);
         onChanged();
       };
-      toast.success(t(mine ? 'handledResumed' : 'handledDone', { name: peer.name }), { action: { label: t('undo'), onClick: () => void undo() } });
+      toast.success(t(mine ? 'handledResumed' : 'handledDone', { name: peer.name }), { duration: 10_000, action: { label: t('undo'), onClick: () => void undo() } });
       setPausedUntil(null);
+      handledAt.current = Date.now();
       setDone(true);
       onChanged();
     }
@@ -222,7 +225,7 @@ function Conversation({
   const found = profile ? findContact(theirs.map((m) => m.text), { values: profile.fields.map((f) => f.value), ignored: profile.ignored }) : null;
   const callName = peer.type === 'contact' ? profile?.fields.find((f) => f.key === 'callName')?.value || peer.nick : '';
   const panel = <CustomerPanel peer={peer} customer={customer} found={found} canEdit={canSend} canAskAi={phrases.canAskAi} />;
-  const keeps = phrases.cannotPush || messages?.some((m) => m.delivery);
+  const keeps = phrases.canPush === 'no' || messages?.some((m) => m.delivery);
   const clock = (at: number) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   return (
     <div className="flex h-full min-h-0">
@@ -233,8 +236,8 @@ function Conversation({
           <ArrowLeft className="size-4" />
         </Button>
         <PeerAvatar peer={peer} className="size-9 max-pad:hidden flat:flex flat:size-7" />
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-0.5">
+        <div className="min-w-0 flex-1 flat:flex flat:items-center flat:gap-3">
+          <p className="flex min-w-0 items-center gap-0.5">
             <span className="truncate text-sm font-semibold">{peer.name}</span>
             {peer.type === 'group' ? <Button
               type="button"
@@ -253,7 +256,7 @@ function Conversation({
               <Copy className="size-3.5" aria-hidden />
             </Button> : null}
           </p>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground flat:hidden">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground flat:shrink-0">
             {mine || botPaused ? <Hand className="size-3.5 shrink-0 text-warning" aria-hidden /> : <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />}
             <span className="truncate">{botPaused
               ? t('botPaused')
@@ -282,15 +285,16 @@ function Conversation({
       {waiting && canSend ? (
         <div className={cn('flex items-center justify-between gap-3 border-b border-border px-4 py-2 text-[13px] flat:border-b-0 flat:bg-transparent flat:p-0', waiting === 'upset' ? 'bg-danger-soft text-destructive' : 'bg-warning-soft text-warning')}>
           <span className="min-w-0 break-words flat:line-clamp-2">{waiting === 'upset' && mood?.why ? t('upsetWhy', { why: mood.why }) : t(waiting === 'human' && peer.type === 'group' ? 'waitingWhy.humanGroup' : `waitingWhy.${waiting}`)}</span>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pausing} onClick={() => void markHandled()}>
+          <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={t(mine ? 'handledAndResume' : 'handled')} disabled={pausing} onClick={() => void markHandled()}>
             <Check aria-hidden />
-            {t(mine ? 'handledAndResume' : 'handled')}
+            <span className="max-pad:hidden">{t(mine ? 'handledAndResume' : 'handled')}</span>
+            <span className="pad:hidden" aria-hidden>{t('handled')}</span>
           </Button>
         </div>
       ) : done && next && canSend ? (
         <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-[13px] text-muted-foreground flat:border-b-0 flat:bg-transparent flat:p-0">
           <span className="min-w-0 truncate">{t('nextUp', { name: next.name })}</span>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => onOpen(keyOf(next))}>
+          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => Date.now() - handledAt.current > JUST_OPENED_MS && onOpen(keyOf(next))}>
             {t('goNext')}
             <ArrowRight aria-hidden />
           </Button>
@@ -344,7 +348,7 @@ function Conversation({
             phrases={phrases}
             callName={callName}
             autoFocus={byHand}
-            hint={keeps ? t('keepsHint') : !mine && !botPaused && peer.type === 'contact' ? t('pauseHint') : null}
+            hint={keeps ? t('keepsHint') : phrases.canPush === 'unknown' ? t('mayKeepHint') : !mine && !botPaused && peer.type === 'contact' ? t('pauseHint') : null}
             onSend={send}
           />
         ) : null}
@@ -501,7 +505,7 @@ export function ChatPanel({
           <div className="flex gap-2 short:flex-1">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('search')} onChange={(e) => setSearch(e.target.value)} />
+              <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('searchHint')} onChange={(e) => setSearch(e.target.value)} />
             </div>
             {canSend && canBroadcast(platform) ? <Broadcast botId={botId} platform={platform} /> : null}
           </div>

@@ -165,3 +165,8 @@ body {
     content: "";
   }
 }
+
+/* 打开面板时别处都不能点，提示里的“撤销”要能点 */
+[data-sonner-toast] {
+  pointer-events: auto;
+}

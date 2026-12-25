@@ -35,6 +35,12 @@ function trimDecoration(text: string): string {
   return text.slice(0, end);
 }
 
+/** 很重的话才算，“怎么退款”这样的不算 */
+const ANGRY = /投诉|举报|曝光|骗子|骗人|差评|报警|忍无可忍|太过分|垃圾(?:店|服务|客服|公司|产品|东西)|\b(?:scam(?:mers?)?|fraud|unacceptable|ridiculous|furious|disgusting|file a complaint)\b/i;
+
+/** 机器人停着时没有 AI 在看，靠字面认出发火的话，返回那个词 */
+export const angryWord = (text: string): string | null => ANGRY.exec(text)?.[0] ?? null;
+
 /** 去掉回答里的标记；text 为 null 表示没有标记，空字符串表示有标记但没写内容 */
 export function takeMark(content: string, name: MarkName): { content: string; text: string | null } {
   const { mark: MARK, multiline } = patterns[name];

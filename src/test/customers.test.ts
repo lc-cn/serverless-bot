@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { SYSTEM_ROLES } from '@/types/auth';
 import type { BotConfig } from '@/types';
 import type { JobContext } from '@/core/flow/types';
-import { takeMark } from '@/lib/bots/reply-marks';
+import { angryWord, takeMark } from '@/lib/bots/reply-marks';
 import { blanksIn, fillName, findContact } from '@/lib/customers/text';
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-customers-'));
@@ -213,10 +213,20 @@ it('点错“不用回了”能放回去，原来停着的机器人也接着停'
   const until = Date.now() + 60_000;
   await put({ undo: { reason: 'human', paused_until: until } });
   expect(await now()).toMatchObject({ waiting: 'human', pausedUntil: until });
+  // 等了多久不从头算
+  const since = Date.now() - 50_000;
+  await put({ undo: { reason: 'human', paused_until: null, since } });
+  expect(await now()).toMatchObject({ waiting: 'human', waitingSince: since });
   await put();
   await put({ undo: { reason: 'new', paused_until: null } });
   expect(await now()).toMatchObject({ waiting: 'new', pausedUntil: null });
   expect((await put({ undo: { reason: 'done', paused_until: null } })).status).toBe(400);
+});
+
+it('机器人停着时，靠字面认出发火的话', () => {
+  expect(angryWord('骗子！我要投诉')).toBe('骗子');
+  expect(angryWord('This is unacceptable')).toBe('unacceptable');
+  for (const calm of ['怎么申请退款', '有没有垃圾袋', '在吗', 'thanks']) expect(angryWord(calm)).toBeNull();
 });
 
 it('只有标记没有内容时，也不会发出空的或带标记的话', () => {

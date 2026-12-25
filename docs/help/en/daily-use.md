@@ -22,7 +22,7 @@ Pausing affects only that conversation. Everyone else still gets auto replies.
 ### Reply faster
 
 - **Saved replies**: keep the things you often say. Choose “Saved replies” or type `/` in the box, then a few letters to find one. The name is replaced with what you call this customer, and anything in 【】 must be filled in before sending.
-- **Draft for me**: the AI reads the chat and your documents and puts a draft in the box. Check and change it, then send. It never sends anything by itself. If your documents don’t cover the question, it tells you to check carefully.
+- **AI draft**: the AI reads the chat and your documents and puts a draft in the box. Check and change it, then send. It never sends anything by itself. If your documents don’t cover the question, it tells you to check carefully.
 - Enter sends, Shift + Enter starts a new line. If you switch to another chat, what you were writing is kept.
 
 ### Customer details
