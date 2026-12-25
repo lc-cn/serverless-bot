@@ -16,7 +16,7 @@ const everyoneIn = (message: Message) => message.reduce((n, seg) => n + (seg.typ
  */
 function byOwner(message: Message, config: Content, context: JobContext): Message {
   if (context.event.sender?.userId !== 'scheduled_task') return message;
-  const written = JSON.parse(JSON.stringify(config).replace(/\$\{[^}]*\}/g, ' ')) as Content;
+  const written = JSON.parse(JSON.stringify(config, (_, v) => (typeof v === 'string' ? v.replace(/\$\{[^}]*\}/g, ' ') : v))) as Content;
   const count = everyoneIn(buildMessage(written, context));
   if (!count || count !== everyoneIn(message)) return message;
   return message.map((seg) => (seg.type === 'text' ? { ...seg, data: { ...seg.data, mentionAll: true } } : seg));

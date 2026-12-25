@@ -160,6 +160,8 @@ describe('发出什么', () => {
     expect(await send('@everyone ${ai}', '@here 快来')).toBe(false);
     expect(await send('@every${ai}', 'one')).toBe(false);
     expect(await send('@everyone', '', '1')).toBe(false);
+    // 没写完的 ${ 原样发出去
+    expect(await send('@everyone 满 ${50 减 10')).toBe(true);
   });
 });
 
@@ -246,7 +248,7 @@ describe('接通', () => {
     };
     expect(await edits({})).toEqual([URL_]);
     expect(await edits({ event_webhooks_url: 'https://bot.test/api/webhook/discord/old', event_webhooks_status: 1 })).toEqual([URL_]);
-    expect(await edits({ event_webhooks_url: 'https://other.test', event_webhooks_status: 2 })).toEqual([]);
+    expect(await edits({ event_webhooks_url: 'https://other.test', event_webhooks_status: 1 })).toEqual([]);
     expect(await edits({ event_webhooks_url: URL_, event_webhooks_status: 2 })).toEqual([]);
     expect(await edits({ interactions_endpoint_url: 'https://other.test' })).toEqual([]);
   });

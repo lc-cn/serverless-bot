@@ -64,8 +64,8 @@ export async function prepareDiscord(bot: BotConfig): Promise<'tooManyRequests' 
 async function subscribeEvents(client: DiscordBot, app: DiscordApp, url: string): Promise<void> {
   const current = app.event_webhooks_url;
   if (current === url && app.event_webhooks_status === 2) return;
-  // 主人自己在别处用着的不动；以前接入本站、已经删掉的机器人留下的地址可以换掉
-  if (current && app.event_webhooks_status === 2 && !current.includes('/api/webhook/discord/')) return;
+  // 主人自己填的别处的地址不动；以前接入本站、已经删掉的机器人留下的地址可以换掉
+  if (current && !current.includes('/api/webhook/discord/')) return;
   await client.editApp({ event_webhooks_url: url, event_webhooks_status: 2, event_webhooks_types: ['APPLICATION_AUTHORIZED', 'APPLICATION_DEAUTHORIZED'] });
 }
 
