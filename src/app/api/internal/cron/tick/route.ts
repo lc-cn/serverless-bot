@@ -1,3 +1,4 @@
+import { errorForLog } from '@/lib/shared/log-privacy';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
@@ -99,14 +100,14 @@ export async function POST(request: NextRequest) {
           outcome: 'error',
           traceId,
           taskId: task.id,
-          error: outcome.error,
+          error: errorForLog(outcome.error),
         }),
       );
     }
   }
 
   const canvases = await runDueCanvases();
-  for (const { id, error } of canvases.errors) console.warn(JSON.stringify({ event: 'cron_tick_canvas', outcome: 'error', canvasId: id, error }));
+  for (const { id, error } of canvases.errors) console.warn(JSON.stringify({ event: 'cron_tick_canvas', outcome: 'error', canvasId: id, error: errorForLog(error) }));
 
   await purchases;
 

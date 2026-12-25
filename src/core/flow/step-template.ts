@@ -1,3 +1,4 @@
+import { errorForLog } from '@/lib/shared/log-privacy';
 import type { JobContext } from './types';
 import {
   evaluateSafeExpression,
@@ -220,7 +221,7 @@ export function interpolate(template: string, context: JobContext): string {
     } catch (error) {
       console.warn('[Interpolate] Expression evaluation failed', {
         expression: expr,
-        error: String(error),
+        error: errorForLog(error),
       });
       out += raw;
     }

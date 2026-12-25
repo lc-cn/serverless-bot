@@ -68,8 +68,8 @@ export class SandboxBot extends Bot {
     }
     console.info('[SandboxBot] sendMessage', {
       botId: this.id,
-      target,
-      textPreview: text.slice(0, 500),
+      targetType: target.type,
+      textLen: text.length,
     });
     return result;
   }

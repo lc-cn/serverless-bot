@@ -262,3 +262,30 @@ describe('Upstash', () => {
     expect(sent).toEqual(['ok', 'bad', 'after']);
   });
 });
+
+it.each(['memory', 'upstash'])('运行日志里没有对方的编号、名字和说的话（%s）', async (backend) => {
+  useBackend(backend);
+  (h.snapshot.jobs as ReturnType<typeof job>[])[0].steps = [
+    { id: 'log', type: 'log', name: 'log', order: 0, config: { message: '收到 ${event.rawContent}' } },
+    { id: 'who', type: 'get_user_info', name: 'who', order: 1, config: { saveAs: 'who' } },
+    { id: 'parse', type: 'parse_json', name: 'parse', order: 2, config: { source: '${event.rawContent}', saveAs: 'x' } },
+  ] as never;
+  await webhook(
+    new NextRequest('http://x/api/webhook/telegram/b', {
+      method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': 's' },
+      body: JSON.stringify({
+        update_id: updateId,
+        message: { message_id: 5, date: 1, chat: { id: 7788990011, type: 'private' }, from: { id: 7788990011, first_name: 'SecretName' }, text: '我的秘密' },
+      }),
+    }),
+    { params: Promise.resolve({ platform: 'telegram', bot_id: 'b' }) },
+  );
+  const calls = (['log', 'info', 'debug', 'warn', 'error'] as const).flatMap((m) => vi.mocked(console[m]).mock.calls);
+  const logged = calls.map((args) => args.map((x) => (x instanceof Error ? x.stack : JSON.stringify(x))).join(' ')).join('\n');
+  expect(logged).toContain(`update:${updateId}`);
+  expect(logged).toContain('[Flow Log]');
+  expect(logged).toContain('[get_user_info]');
+  expect(logged).toContain('invalid JSON');
+  for (const hidden of ['7788990011', 'SecretName', '我的秘密']) expect(logged).not.toContain(hidden);
+});

@@ -1,3 +1,4 @@
+import { pathForLog } from '@/lib/shared/log-privacy';
 import { Bot } from '@/core/bot';
 import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getKvRedis } from '@/lib/data-layer';
@@ -159,7 +160,7 @@ export class QQBot extends Bot {
       const data = await response.json();
       return data as T;
     } catch (error) {
-      console.error('[QQBot] API call failed', { method, path, error });
+      console.error('[QQBot] API call failed', { method, path: pathForLog(path), error });
       throw error;
     }
   }

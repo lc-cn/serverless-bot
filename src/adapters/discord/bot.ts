@@ -1,3 +1,4 @@
+import { pathForLog } from '@/lib/shared/log-privacy';
 import { Bot } from '@/core/bot';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf } from '@/lib/bots/reply-extras';
@@ -61,9 +62,7 @@ export class DiscordBot extends Bot {
       const text = await response.text();
       return (text ? JSON.parse(text) : undefined) as T;
     } catch (error) {
-      // 交互接口的路径里带有令牌，不写进日志
-      const safePath = path.replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1***');
-      console.error('[Discord] API call failed', { method, path: safePath, error });
+      console.error('[Discord] API call failed', { method, path: pathForLog(path), error });
       throw error;
     }
   }

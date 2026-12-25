@@ -1,3 +1,4 @@
+import { errorForLog, eventIdForLog } from '@/lib/shared/log-privacy';
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { isFailedFlowResult } from '@/core/flow/flow-run-policy';
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
         attempt,
         platform: job.platform,
         botId: job.botId,
-        eventId: job.event.id,
+        eventId: eventIdForLog(job.event),
         reason,
       });
       processed++;
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
           attempt,
           platform: job.platform,
           botId: job.botId,
-          eventId: job.event.id,
+          eventId: eventIdForLog(job.event),
         });
         processed++;
         continue;
@@ -143,13 +144,13 @@ export async function POST(request: NextRequest) {
         attempt,
         platform: job.platform,
         botId: job.botId,
-        eventId: job.event.id,
+        eventId: eventIdForLog(job.event),
       });
       processed++;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       errors.push(msg);
-      console.error('[FlowWorker] job failed', e);
+      console.error('[FlowWorker] job failed', errorForLog(e));
 
       if (attempt >= maxA) {
         await pushFailedDlq(job, attempt, msg, job.traceId);
@@ -161,8 +162,8 @@ export async function POST(request: NextRequest) {
           attempt,
           platform: job.platform,
           botId: job.botId,
-          eventId: job.event.id,
-          lastError: msg,
+          eventId: eventIdForLog(job.event),
+          lastError: errorForLog(msg),
         });
       } else {
         const next: WebhookFlowQueuePayload = {
@@ -181,9 +182,9 @@ export async function POST(request: NextRequest) {
           attempt,
           platform: job.platform,
           botId: job.botId,
-          eventId: job.event.id,
+          eventId: eventIdForLog(job.event),
           nextAttempt: attempt + 1,
-          lastError: msg,
+          lastError: errorForLog(msg),
         });
       }
       processed++;

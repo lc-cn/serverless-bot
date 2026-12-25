@@ -157,7 +157,7 @@ export class TelegramBot extends Bot {
       const separate = text.length > MAX_CAPTION;
       let unsentPhoto = '';
       if (photo) {
-        console.debug('[Telegram] sendPhoto', { targetType: target.type, chatId, captionLen: text.length });
+        console.debug('[Telegram] sendPhoto', { targetType: target.type, captionLen: text.length });
         try {
           const result = await this.callApi<{ message_id: number }>('sendPhoto', {
             chat_id: chatId,
@@ -173,7 +173,7 @@ export class TelegramBot extends Bot {
           else if (!text) throw error;
         }
       }
-      console.debug('[Telegram] sendMessage', { targetType: target.type, chatId, textLen: text.length });
+      console.debug('[Telegram] sendMessage', { targetType: target.type, textLen: text.length });
 
       // Telegram 单条消息最多 4096 个字符；@ 的位置按整段文字计算，拆分后只保留在第一段里的
       let messageId = '';
