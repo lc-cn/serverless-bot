@@ -19,6 +19,7 @@ import {
   getChatPausedUntil,
   type BotSettings,
 } from '@/lib/bots/bot-settings';
+import { addExtras } from '@/lib/bots/reply-images';
 import { recordBotStats } from '@/lib/bots/bot-stats';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
@@ -258,9 +259,9 @@ export async function runWebhookFlowPipeline(params: {
       handledBy = 'off';
     } else if (await isPaused(event)) {
       handledBy = 'paused';
-    } else if (settings.welcome && bot.isGreeting(event)) {
+    } else if ((settings.welcome || settings.welcomeExtras.image) && bot.isGreeting(event)) {
       const started = Date.now();
-      const sent = await withHistory(bot).reply(event, [{ type: 'text', data: { text: settings.welcome } }]);
+      const sent = await withHistory(bot).reply(event, addExtras([{ type: 'text', data: { text: settings.welcome } }], settings.welcomeExtras));
       handledBy = 'welcome';
       const result: FlowExecutionResult = {
         flowId: 'welcome',

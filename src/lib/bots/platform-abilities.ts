@@ -13,6 +13,12 @@ const GREET = ['telegram', 'wechat_mp'];
 /** 没有群聊 */
 const PRIVATE_ONLY = ['wechat_mp'];
 
+/** 回复里能带图片和按钮。QQ 的按钮要单独申请，写成文字；公众号的写成能点的文字 */
+const EXTRAS = ['telegram', 'discord', 'qq', 'wechat_mp'];
+
+export const canSendExtras = (platform: string) => EXTRAS.includes(platform);
+/** QQ 会拒绝带有没登记过的网址的消息 */
+export const canLinkButtons = (platform: string) => platform !== 'qq';
 export const canWelcomeMembers = (platform: string) => JOIN.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);
 export const canBroadcast = (platform: string) => BROADCAST.includes(platform);

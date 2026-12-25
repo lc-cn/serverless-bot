@@ -10,6 +10,7 @@ import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { SaveBar } from '@/components/ui/save-bar';
 import { Link } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
+import { answersButton } from '@/lib/bots/button-answers';
 import { takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
@@ -106,7 +107,7 @@ export function ReplyEditor({
       edited &&
       saved &&
       ((edited.mode ?? 'none') !== (saved.mode ?? 'none') ||
-        (mode === 'text' && JSON.stringify(edited.draft.texts) !== JSON.stringify(saved.draft.texts)) ||
+        (mode === 'text' && JSON.stringify([edited.draft.texts, edited.draft.extras]) !== JSON.stringify([saved.draft.texts, saved.draft.extras])) ||
         (mode === 'ai' &&
           !locked &&
           (edited.draft.prompt !== saved.draft.prompt || JSON.stringify(edited.draft.model) !== JSON.stringify(saved.draft.model)))),
@@ -202,11 +203,13 @@ export function ReplyEditor({
       {mode === null || mode === 'none' ? null : (
         <ReplyFields
           id="main"
+          bot={bot}
           kind={mode}
           draft={edited.draft}
           onChange={(draft) => setEdited({ ...edited, draft })}
           options={options}
           reply={main}
+          unanswered={(text) => !answersButton(text, { replies: rules, flows })}
           disabled={!canEdit}
         />
       )}
@@ -266,6 +269,7 @@ export function ReplyEditor({
         <SpecialCases
           bot={bot}
           replies={rules}
+          usual={mode === 'ai' ? main : undefined}
           flows={flows}
           schedules={schedules}
           options={options}

@@ -8,6 +8,7 @@ import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { TIMED_EVENT_PREFIX } from '@/lib/bots/chatter-limit';
 import { getBotSettings, isBotPaused, DEFAULT_BOT_SETTINGS } from '@/lib/bots/bot-settings';
 import { Matcher } from '@/core/flow/matcher';
+import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { toMatch } from '@/lib/bots/match-words';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
@@ -101,7 +102,7 @@ export type TryResult = {
   matched: boolean;
   /** 走过的节点，不包括开头 */
   path: string[];
-  sent: { text: string; elsewhere: boolean }[];
+  sent: { text: string; image?: string; buttons?: ReplyButton[]; elsewhere: boolean }[];
   /** 走到没有下一步的分支，接着按平时的方式回答 */
   passed: boolean;
   error?: string;
@@ -148,7 +149,7 @@ export async function tryCanvas(input: {
   return {
     matched: true,
     path: pathOf(result.steps),
-    sent: sandbox.outboundCaptures.map((o, i) => ({ text: o.text, elsewhere: !replies.has(i) })),
+    sent: sandbox.outboundCaptures.map((o, i) => ({ text: o.text, image: o.image, buttons: o.buttons, elsewhere: !replies.has(i) })),
     passed: isPassed({ flowId: canvas.id, matched: true, executed: true, jobs: [result], duration: 0 }),
     error: result.steps.find((s) => !s.success)?.error ?? result.error,
   };

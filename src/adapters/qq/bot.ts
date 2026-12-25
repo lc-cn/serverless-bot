@@ -2,6 +2,7 @@ import { Bot } from '@/core/bot';
 import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getKvRedis } from '@/lib/data-layer';
 import { platformFetch } from '@/lib/http/platform-fetch';
+import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
 import {
@@ -173,7 +174,9 @@ export class QQBot extends Bot {
         content += `<@${segment.data.userId}>`;
       }
     }
-    return content;
+    // QQ 的按钮要单独申请，先写成可以照着回复的几个词。没有登记的网址 QQ 会拒绝整条消息，不写
+    const words = extrasOf(message).buttons.filter((b) => !b.url).map((b) => `「${b.text}」`);
+    return [content, words.length ? `可以回复：${words.join('、')}` : ''].filter(Boolean).join('\n\n');
   }
 
   /**
@@ -195,18 +198,43 @@ export class QQBot extends Bot {
     if (!last || last.at <= to.at) await getKvRedis().set(key, to, { ex: LAST_MESSAGE_SEC });
   }
 
+  /** 单聊和群聊先把图片交给 QQ，换一个编号；频道直接带上网址 */
+  private async imageBody(path: string, v2: boolean, url: string): Promise<Record<string, unknown>> {
+    if (!v2) return { image: url };
+    const { file_info } = await this.callApi<{ file_info: string }>('POST', path.replace(/\/messages$/, '/files'), { file_type: 1, url, srv_send_msg: false });
+    return { msg_type: 7, media: { file_info } };
+  }
+
   private async sendAsReply({ path, v2, id }: ReplyAddress, message: Message): Promise<SendResult> {
     const content = this.toContent(message);
-    if (!content) return { success: false, error: '没有可发送的文字内容' };
+    const { image } = extrasOf(message);
+    if (!content && !image) return { success: false, error: '没有可发送的文字内容' };
     try {
-      let messageId: string | undefined;
-      for (const part of splitContent(content)) {
-        const result = await this.callApi<{ id?: string }>('POST', path, {
-          content: part,
-          msg_id: id,
-          // 同一条消息回复多次时序号不能重复
-          ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
+      let picture: Record<string, unknown> | null = null;
+      if (image) {
+        picture = await this.imageBody(path, v2, image).catch((error) => {
+          // 图片没传上去时，文字照样要发到
+          if (!content) throw error;
+          return null;
         });
+      }
+      let messageId: string | undefined;
+      for (const [i, part] of splitContent(content).entries()) {
+        const send = (extra: Record<string, unknown> | null) =>
+          this.callApi<{ id?: string }>('POST', path, {
+            ...(part ? { content: part } : {}),
+            msg_id: id,
+            // 同一条消息回复多次时序号不能重复
+            ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
+            ...extra,
+          });
+        const result = await (i === 0 && picture
+          ? send(picture).catch((error) => {
+              // QQ 不收这张图片时只发文字；超时的可能已经发出去了，不再发
+              if (!part || !/QQ API error: 4/.test(String(error))) throw error;
+              return send(null);
+            })
+          : send(null));
         messageId = result?.id;
       }
       return { success: true, messageId };

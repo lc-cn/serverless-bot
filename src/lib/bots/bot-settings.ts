@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
+import { ReplyExtrasSchema } from './reply-extras';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
 /** 聊天记录可以选的保留天数；0 表示一直保留 */
@@ -8,6 +9,8 @@ export const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
 export const BotSettingsSchema = z.object({
   /** 对方第一次打开聊天或关注公众号时发送；空表示不发 */
   welcome: z.string().trim().max(2000).default(''),
+  /** 欢迎语带的图片和按钮 */
+  welcomeExtras: ReplyExtrasSchema.default({}),
   /** 自动回复出错时发给对方；空表示不发 */
   /** 每日次数按这个时区的零点重新计算 */
   timezone: z.string().max(64).default('Asia/Shanghai'),

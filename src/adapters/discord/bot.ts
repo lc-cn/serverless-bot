@@ -1,5 +1,6 @@
 import { Bot } from '@/core/bot';
 import { platformFetch } from '@/lib/http/platform-fetch';
+import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
 import {
@@ -79,12 +80,37 @@ export class DiscordBot extends Bot {
     return content;
   }
 
-  private async sendToChannel(channelId: string, content: string): Promise<SendResult> {
+  /** 按长度拆成几条，图片和按钮放在最后一条；没有内容时返回空数组 */
+  private toBodies(message: Message): Record<string, unknown>[] {
+    const content = this.toContent(message);
+    const { image, buttons } = extrasOf(message);
+    if (!content && !image) return [];
+    // 每行最多 5 个按钮
+    const rows = Array.from({ length: Math.ceil(buttons.length / 5) }, (_, i) => ({
+      type: 1,
+      components: buttons
+        .slice(i * 5, i * 5 + 5)
+        .map(({ text, url }) => (url ? { type: 2, style: 5, label: text, url } : { type: 2, style: 2, label: text, custom_id: text })),
+    }));
+    const extras = { ...(image ? { embeds: [{ image: { url: image } }] } : {}), ...(rows.length ? { components: rows } : {}) };
+    return splitText(content, MAX_CONTENT).map((part, i, all) => ({ ...(part ? { content: part } : {}), ...(i === all.length - 1 ? extras : {}) }));
+  }
+
+  /** Discord 不收这张图片时，文字和按钮照样要发到。超时的可能已经发出去了，不再发 */
+  private async withoutBadImage<T>(body: Record<string, unknown>, send: (body: Record<string, unknown>) => Promise<T>): Promise<T> {
+    try {
+      return await send(body);
+    } catch (error) {
+      const { embeds, ...rest } = body;
+      if (!embeds || !rest.content || !String(error).includes('Discord API error: 400')) throw error;
+      return send(rest);
+    }
+  }
+
+  private async sendToChannel(channelId: string, bodies: Record<string, unknown>[]): Promise<SendResult> {
     let messageId: string | undefined;
-    for (const part of splitText(content, MAX_CONTENT)) {
-      const result = await this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, {
-        content: part,
-      });
+    for (const body of bodies) {
+      const result = await this.withoutBadImage(body, (b) => this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, b));
       messageId = result.id;
     }
     return { success: true, messageId };
@@ -99,16 +125,14 @@ export class DiscordBot extends Bot {
     if (event.type !== 'message' || !it?.token || !it.application_id || !it.id) {
       return super.reply(event, message);
     }
-    const content = this.toContent(message);
-    if (!content) return { success: false, error: '没有可发送的文字内容' };
+    const bodies = this.toBodies(message);
+    if (!bodies.length) return { success: false, error: '没有可发送的文字内容' };
     const base = `/webhooks/${it.application_id}/${it.token}`;
     try {
       let messageId: string | undefined;
-      for (const part of splitText(content, MAX_CONTENT)) {
+      for (const body of bodies) {
         const first = !this.answered.has(it.id);
-        const result = first
-          ? await this.editOriginal(base, part)
-          : await this.callApi<{ id: string }>('POST', base, { content: part });
+        const result = await this.withoutBadImage(body, (b) => (first ? this.editOriginal(base, b) : this.callApi<{ id: string }>('POST', base, b)));
         this.markAnswered(it.id);
         messageId = result?.id;
       }
@@ -119,14 +143,14 @@ export class DiscordBot extends Bot {
   }
 
   /** “正在思考”刚发出、Discord 还没处理完时会返回 404，稍等再试一次 */
-  private async editOriginal(base: string, content: string): Promise<{ id: string }> {
+  private async editOriginal(base: string, body: Record<string, unknown>): Promise<{ id: string }> {
     const path = `${base}/messages/@original`;
     try {
-      return await this.callApi('PATCH', path, { content });
+      return await this.callApi('PATCH', path, body);
     } catch (error) {
       if (!String(error).includes('Discord API error: 404')) throw error;
       await new Promise((r) => setTimeout(r, 1000));
-      return this.callApi('PATCH', path, { content });
+      return this.callApi('PATCH', path, body);
     }
   }
 
@@ -146,9 +170,9 @@ export class DiscordBot extends Bot {
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
     try {
-      const content = this.toContent(message);
+      const bodies = this.toBodies(message);
 
-      if (!content) {
+      if (!bodies.length) {
         return { success: false, error: 'No text content' };
       }
 
@@ -156,9 +180,9 @@ export class DiscordBot extends Bot {
         const dmChannel = await this.callApi<any>('POST', '/users/@me/channels', {
           recipient_id: target.userId,
         });
-        return await this.sendToChannel(dmChannel.id, content);
+        return await this.sendToChannel(dmChannel.id, bodies);
       } else if (target.type === 'group') {
-        return await this.sendToChannel(String(target.groupId), content);
+        return await this.sendToChannel(String(target.groupId), bodies);
       }
 
       return { success: false, error: 'Invalid target type' };

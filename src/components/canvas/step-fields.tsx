@@ -89,7 +89,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
   const rules = useTranslations('ReplyRules');
   const schedule = useTranslations('Dashboard.schedule');
   const tags = useTags();
-  const { bot, models, vendors, edit, swap } = useEditor();
+  const { bot, models, vendors, canUseImages, edit, swap } = useEditor();
   const set = (patch: Partial<NodeData>) => edit(id, patch);
 
   switch (data.kind) {
@@ -130,10 +130,11 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
         <>
           <ReplyFields
             id="step"
+            bot={bot}
             kind="text"
-            draft={{ ...toDraft([], { models, vendors, canUseAi: true }, ''), texts: data.texts }}
-            onChange={({ texts }) => set({ texts })}
-            options={{ models, vendors, canUseAi: true }}
+            draft={{ ...toDraft([], { models, vendors, canUseImages, canUseAi: true }, ''), texts: data.texts, extras: data.extras ?? {} }}
+            onChange={({ texts, extras }) => set({ texts, extras })}
+            options={{ models, vendors, canUseImages, canUseAi: true }}
           />
           <p className="text-xs text-muted-foreground">{t('nameHint', { tag: tags.name })}</p>
         </>

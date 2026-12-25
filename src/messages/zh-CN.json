@@ -139,6 +139,10 @@
         "speaker": "谁说的",
         "text": "内容"
       }
+    },
+    "replyImage": {
+      "invalid": "图片太大或格式不对，请换一张",
+      "full": "这个机器人的图片已经有 30 张，请先去掉不用的"
     }
   },
   "Common": {
@@ -1664,7 +1668,8 @@
     "welcome": {
       "label": "欢迎语",
       "placeholder": "例如：你好，我是小助手，可以直接问我产品和价格。",
-      "hint": "对方第一次打开聊天或关注公众号时发送。留空则按自动回复处理。"
+      "hint": "对方第一次打开聊天或关注公众号时发送。留空则按自动回复处理。",
+      "needText": "欢迎语有按钮时，还要写一句话或加一张图片"
     },
     "failureReply": {
       "label": "出错时的回复",
@@ -2036,7 +2041,34 @@
     "shared": "这个 AI 还用在别的地方，请到<link>它的页面</link>修改。",
     "noPermission": "你的账号不能修改 AI 设置。",
     "needText": "请填写回复内容",
-    "needModel": "请先填 API 密钥，再选模型"
+    "needModel": "请先填 API 密钥，再选模型",
+    "needButton": "按钮还没填好：写上按钮上的字（不能重复），网址要以 https:// 开头"
+  },
+  "ReplyExtras": {
+    "image": "图片",
+    "buttons": "{count} 个按钮",
+    "and": "和",
+    "unreadable": "这张图片打不开，请换一张 JPG 或 PNG",
+    "uploadFailed": "图片没有传上去，请重试",
+    "uploading": "正在上传",
+    "addImage": "加图片",
+    "addButton": "加按钮",
+    "removeImage": "去掉图片",
+    "buttonsLabel": "下面的按钮",
+    "buttonN": "第 {n} 个按钮上的字",
+    "buttonPlaceholder": "例如：营业时间",
+    "onClick": "点第 {n} 个按钮以后",
+    "say": "机器人接着回答",
+    "open": "打开网页",
+    "url": "第 {n} 个按钮的网址",
+    "removeButton": "删除第 {n} 个按钮",
+    "sayHint": "对方点了按钮，机器人会当成说了这句话来回答。",
+    "platform": {
+      "qq": "QQ 的按钮要另外申请，这里会写成“可以回复：「营业时间」”。",
+      "wechat_mp": "公众号没有按钮，会显示成能点的蓝色文字。"
+    },
+    "unanswered": "{words}还没有专门的回复，对方点了得不到对应的回答。请在“遇到特定情况”里加上。",
+    "quoted": "「{text}」"
   },
   "TryChat": {
     "title": "试一试",
@@ -2059,7 +2091,8 @@
     "sample": {
       "hello": "你好",
       "hours": "怎么联系你们？",
-      "price": "有什么要注意的？"
+      "price": "有什么要注意的？",
+      "first": "第一次打开聊天"
     },
     "saveAndSend": "保存并发送",
     "introDirty": "当自己是对方，说一句试试。修改会先保存。",
@@ -2244,7 +2277,8 @@
       "url": "点开填网址",
       "step": "还没有下一步，点右边的加号",
       "unsupported": "这里用不了这一步，请换一个",
-      "stepBelow": "还没有下一步，点下面的加号"
+      "stepBelow": "还没有下一步，点下面的加号",
+      "button": "按钮还没填好"
     },
     "addStep": "加一步",
     "addHere": "在这里加一步",
@@ -2423,7 +2457,8 @@
     "savedLoose": "已保存",
     "movedUp": "已往前移一步",
     "movedDown": "已往后移一步",
-    "takesAllHintPlain": "「平时怎么回答」不再用到。想让它继续工作，在开头写上要说到的词。"
+    "takesAllHintPlain": "「平时怎么回答」不再用到。想让它继续工作，在开头写上要说到的词。",
+    "withExtras": "{text}（带{extras}）"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -2501,7 +2536,9 @@
     "then": "，就",
     "tells": "，并通知「{name}」",
     "order": "一句话符合好几条时，用排在上面的那条。",
-    "replies": "回「{text}」"
+    "replies": "回「{text}」",
+    "saved": "已保存，可以在“试一试”里看效果",
+    "greet": "欢迎第一次来的人"
   },
   "SaveBar": {
     "unsaved": "有修改还没保存，保存后才会生效",

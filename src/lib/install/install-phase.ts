@@ -5,7 +5,7 @@ import type { InstallPhase } from '@/types';
 import { db, isRelationalDatabaseConfigured } from '../data-layer';
 import { initializeRBAC } from '../persistence/data';
 import { getSqlDialect } from '../database/sql-dialect';
-import { getLatestAppliedMigration } from '../database/sql-migrate';
+import { getAppliedMigrations } from '../database/sql-migrate';
 
 /** 不查询 `roles` 本体，避免空库时 sqlite 报 no such table 并刷 error 日志 */
 async function hasRolesTable(): Promise<boolean> {
@@ -33,12 +33,9 @@ async function hasPendingMigrations(): Promise<boolean> {
     return false;
   }
   try {
-    const files = Object.keys(EMBEDDED_SQLITE_MIGRATIONS).sort((a, b) => a.localeCompare(b));
-    if (files.length === 0) return false;
-    const lastApplied = await getLatestAppliedMigration(db);
-    if (!lastApplied) return true;
-    const newest = files[files.length - 1];
-    return newest.localeCompare(lastApplied) > 0;
+    // 逐个比较：编号小的可能比编号大的后发布
+    const applied = await getAppliedMigrations(db);
+    return Object.keys(EMBEDDED_SQLITE_MIGRATIONS).some((file) => !applied.has(file));
   } catch {
     return false;
   }

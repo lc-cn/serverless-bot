@@ -15,6 +15,7 @@ export type EditorState = {
   connected: Set<string>;
   models: ReplyModel[];
   vendors: ReplyVendor[];
+  canUseImages: boolean;
   addModel: (model: ReplyModel) => void;
   /** 试一试走过的节点，按顺序 */
   run: string[] | null;

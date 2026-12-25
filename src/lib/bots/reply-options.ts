@@ -1,4 +1,5 @@
 import { hasPermission, storage } from '@/lib/persistence';
+import { canSendImages } from './reply-images';
 import { listManagedModels } from '@/lib/billing/managed-chat';
 import { LLM_VENDOR_OPTIONS } from '@/llm/vendor-catalog';
 
@@ -26,6 +27,7 @@ export async function getReplyOptions(user: { id: string; permissions?: string[]
   const canUseAi = hasPermission(user.permissions || [], ['agents:manage']);
   return {
     canUseAi,
+    canUseImages: await canSendImages(),
     models: canUseAi ? await listReplyModels(user.id) : [],
     vendors: [...LLM_VENDOR_OPTIONS].sort((a, b) => rank(a.id) - rank(b.id)).map(({ id, label, hint, keyUrl }) => ({
       id,
