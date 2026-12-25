@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { DiscordBot, type DiscordCommand } from '@/adapters/discord/bot';
 import { apiRequireBotAccess, type BotAccessLevel } from '@/lib/auth/permissions';
-import { askOptions } from '@/lib/bots/discord-connect';
+import { askOptions, SERVER_AND_DM } from '@/lib/bots/discord-connect';
 import { getServerApiLocale } from '@/lib/i18n/server-locale';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { allowBotAction } from '@/lib/security/rate-limit';
@@ -79,6 +79,7 @@ export async function POST(req: NextRequest) {
   const command = {
     type: KINDS[kind],
     name,
+    ...(guildId ? {} : { contexts: SERVER_AND_DM }),
     ...(kind === 'slash' ? { description: description || name, options: textLabel ? askOptions(textLabel) : [] } : {}),
   };
   try {

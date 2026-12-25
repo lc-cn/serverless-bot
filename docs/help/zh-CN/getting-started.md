@@ -26,6 +26,14 @@
 2. 把机器人页面给出的地址填到开放平台“开发设置”里的回调地址。
 3. 在“事件订阅”里勾选单聊消息（C2C_MESSAGE_CREATE）和群聊 @ 消息（GROUP_AT_MESSAGE_CREATE），否则机器人收不到消息。
 
+### LINE
+
+1. 在 LINE Official Account Manager 创建官方账号（个人就能开），在“设置”→“Messaging API”里启用。
+2. 到 LINE Developers Console 打开这个 Channel，复制 Basic settings 页的 Channel secret，和 Messaging API 页最下面的 Channel access token，粘贴进来，点“接入”。
+3. 接收地址会自动填好。在 Messaging API 页打开“Use webhook”，再到 LINE Official Account Manager 关掉自动回应，免得同一句话回两次。
+
+想让机器人进群，还要打开“Allow bot to join group chats”。对方说话后 1 分钟内的第一次回复不收费；更晚的回复、定时消息和群发会占用 LINE 套餐每月的免费条数。
+
 ### Discord
 
 1. 在 Discord Developer Portal 创建应用，到 Bot 页点“Reset Token”，把 Token 粘贴进来，点“接入”。接收地址和提问用的命令会自动设好。

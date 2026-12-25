@@ -20,6 +20,8 @@ const MAX_ERRORS_IN_ROW = 5;
 const CHECK_EVERY = 20;
 
 const LIMITED = /too many requests|rate limit|retry after|\b429\b|\b40034100\b/i;
+/** LINE 这个月的条数用完了，也用 429 表示，等多久都没用 */
+const USED_UP = /monthly limit/i;
 /** 只和这个收件人有关的失败 */
 const BLOCKED =
   /blocked by the user|user is deactivated|chat not found|bot was kicked|not a member|can't initiate|not enough rights|have no rights|write_forbidden|was deleted|was upgraded|missing (permissions|access)|unknown channel|\b(40054013|40054004)\b/i;
@@ -117,6 +119,7 @@ export async function runBroadcast(id: string): Promise<void> {
       const { state, error } = await send(bot!, target, row.content);
       await mark(state, error);
       if (state === 'todo') {
+        if (USED_UP.test(error!)) return void (await stopBroadcast(row.bot_id, id, 'quota'));
         if (Date.now() - Number(row.started_at) > GIVE_UP_MS) return void (await stopBroadcast(row.bot_id, id, 'limited'));
         const seconds = Number(/retry after (\d+)/i.exec(error!)?.[1] ?? 60);
         free = Date.now() + Math.min(seconds, 3600) * 1000;

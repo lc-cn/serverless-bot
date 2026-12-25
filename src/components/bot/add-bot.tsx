@@ -30,6 +30,7 @@ const PORTALS = {
   telegram: 'https://t.me/BotFather',
   wechat_mp: 'https://mp.weixin.qq.com',
   qq: 'https://q.qq.com',
+  line: 'https://developers.line.biz/console/',
   discord: 'https://discord.com/developers/applications',
 } as const;
 /** 只要一个 Token，其余的我们自己填好 */
@@ -208,7 +209,7 @@ export function AddBot({
                     id="bot-name"
                     value={name}
                     maxLength={100}
-                    placeholder={t('namePlaceholder', { platform: text.name(platform.platform, platform.name) })}
+                    placeholder={t(platformId === 'line' ? 'nameFromPlatform' : 'namePlaceholder', { platform: text.name(platform.platform, platform.name) })}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
@@ -225,7 +226,7 @@ export function AddBot({
                   </Button>
                 ) : null}
               </div>
-              <p className="text-xs text-muted-foreground">{t(portal === 'telegram' || portal === 'discord' ? `after.${portal}` : 'after.other')}</p>
+              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' || platformId === 'line' || platformId === 'discord' ? `after.${platformId}` : 'after.other')}</p>
             </Step>
           </ol>
         </form>

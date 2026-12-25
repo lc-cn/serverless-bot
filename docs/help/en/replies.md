@@ -25,7 +25,7 @@ Platforms show them differently:
 
 | | Picture | Buttons |
 | --- | --- | --- |
-| Telegram, Discord | Shown directly | Real buttons |
+| Telegram, LINE, Discord | Shown directly | Real buttons |
 | WeChat | Shown directly with a sentence or two, otherwise as a “查看图片” (view picture) link | Blue text people can tap |
 | QQ | Shown directly | Written as “可以回复：「…」” (“You can reply: …”). Web pages can’t be opened |
 
@@ -37,7 +37,7 @@ When someone says “person” or “refund”, the bot can send one reply, then
 
 1. Under “Special cases”, choose “Add”, then “Hand over to me”.
 2. Adjust the words to look for and the reply sent first.
-3. On Telegram and Discord you can also choose who gets their message. If you don’t see yourself, send the bot a message from your account and you’ll appear in the list.
+3. On Telegram, LINE and Discord you can also choose who gets their message. If you don’t see yourself, send the bot a message from your account and you’ll appear in the list.
 4. Choose what the bot does after that. “Stops for me” suits refunds and complaints. “Keeps replying” only forwards the message to you, which suits sign-ups and bookings.
 
 If it stops, the chat is marked “Needs you” under “My bots” and “Chats”. If you chose who to notify, what the person says next is forwarded too. The bot starts again when you choose to hand it back, or after a day. In groups the chat is only marked, because other people are still talking.
@@ -48,7 +48,7 @@ When someone mentions signing up or booking, the bot can ask for their name, pho
 
 1. Under “Special cases”, choose “Add”, then “Take sign-ups and bookings”.
 2. Choose what to ask. You can reword every question. Choose “Something else” to add your own, such as party size or date.
-3. Write the reply for when it’s done. On Telegram and Discord you can also choose who gets the answers.
+3. Write the reply for when it’s done. On Telegram, LINE and Discord you can also choose who gets the answers.
 
 The bot asks one question at a time and saves each answer to that customer’s details, on the right of the chat.
 
@@ -72,7 +72,7 @@ Changes apply right away. Check them in “Try it”.
 
 ## When customers send pictures
 
-With “AI answers” selected, pictures sent on Telegram, QQ, WeChat and Discord go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
+With “AI answers” selected, pictures sent on Telegram, QQ, LINE, WeChat and Discord go to the model too. There is nothing to set up. In private chats, a question asked within a few minutes of the picture is answered with that picture in view.
 
 - Use a model that can read images. Other models ask the person to describe the picture in words.
 - Up to 3 pictures and 4 MB per answer. Pictures use more of your model quota.
@@ -88,10 +88,10 @@ You can describe its role, its tone and what it must not answer. For example:
 
 In “Settings”:
 
-- **Welcome message**: sent when someone first opens the Telegram chat follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
+- **Welcome message**: sent when someone first opens the Telegram chat, adds you on LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
-- **Stay quiet in groups**: for Telegram groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.
+- **Stay quiet in groups**: for Telegram and LINE groups, on by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Other platforms only send messages that mention the bot.
 
 ## When it takes several steps
 
@@ -106,11 +106,11 @@ On a phone, the same steps appear as a list from top to bottom.
 
 A flow can start when a message arrives, when someone joins a group, or at a set time. Platforms differ, and options that don’t work on yours are not shown:
 
-| | Telegram | Discord | QQ | WeChat |
-| --- | --- | --- | --- | --- |
-| Start when someone joins a group | Yes | | | |
-| Start at a set time, notify someone | Yes | Yes | | |
-| Wait a moment | Yes | Yes | Yes | |
+| | Telegram | LINE | Discord | QQ | WeChat |
+| --- | --- | --- | --- | --- | --- |
+| Start when someone joins a group | Yes | Yes | | | |
+| Start at a set time, notify someone | Yes | Yes | Yes | | |
+| Wait a moment | Yes | Yes | Yes | Yes | |
 
 A check splits into two sides. If a side has no next step, the bot answers as usual there.
 

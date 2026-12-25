@@ -18,7 +18,8 @@ export const inviteUrl = (appId: string) =>
   `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot+applications.commands&permissions=${PERMISSIONS}`;
 
 const zh = (name: string) => ({ 'zh-CN': name, 'zh-TW': name });
-const SERVER_AND_DM = [0, 1];
+/** 只在服务器里和机器人的私聊里能用，不出现在别人之间的私聊里 */
+export const SERVER_AND_DM = [0, 1];
 
 /** 命令后面能写的内容：一段话、一个文件，以及要不要只给自己看 */
 export const askOptions = (textLabel: string) => [
@@ -61,7 +62,10 @@ export async function prepareDiscord(bot: BotConfig): Promise<'tooManyRequests' 
 
 /** 机器人被装进账号时的通知；没有它不影响收发消息 */
 async function subscribeEvents(client: DiscordBot, app: DiscordApp, url: string): Promise<void> {
-  if (app.event_webhooks_url && app.event_webhooks_url !== url) return;
+  const current = app.event_webhooks_url;
+  if (current === url && app.event_webhooks_status === 2) return;
+  // 主人自己在别处用着的不动；以前接入本站、已经删掉的机器人留下的地址可以换掉
+  if (current && app.event_webhooks_status === 2 && !current.includes('/api/webhook/discord/')) return;
   await client.editApp({ event_webhooks_url: url, event_webhooks_status: 2, event_webhooks_types: ['APPLICATION_AUTHORIZED', 'APPLICATION_DEAUTHORIZED'] });
 }
 
@@ -103,10 +107,15 @@ export async function disconnectDiscord(bot: BotConfig): Promise<void> {
 
 export async function discordConnection(bot: BotConfig): Promise<BotConnection> {
   try {
-    const app = await new DiscordBot(bot).getApp();
+    const client = new DiscordBot(bot);
+    const app = await client.getApp();
+    const url = addressOf(bot.id);
     const base = { username: app.bot?.username ?? app.name, invite: inviteUrl(app.id), servers: app.approximate_guild_count };
     if (!app.interactions_endpoint_url) return { ...base, state: 'not_connected' };
-    return { ...base, state: app.interactions_endpoint_url === addressOf(bot.id) ? 'connected' : 'elsewhere' };
+    if (app.interactions_endpoint_url !== url) return { ...base, state: 'elsewhere' };
+    // 以前自己填地址接入的，还收不到“被安装”这类通知，顺手补上
+    await subscribeEvents(client, app, url).catch((e) => console.warn('[Discord] subscribe failed', { botId: bot.id, error: message(e) }));
+    return { ...base, state: 'connected' };
   } catch (e) {
     return { state: 'unknown', detail: message(e) };
   }

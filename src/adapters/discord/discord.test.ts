@@ -40,7 +40,7 @@ afterEach(() => {
 
 describe('收到什么', () => {
   it('提问命令只留对方说的话，带上图片和文件', async () => {
-    const event = await parse(ask([{ type: 3, name: 'text', value: '几点关门' }, { type: 11, name: 'file', value: 'a' }]));
+    const event = await parse(ask([{ type: 3, name: 'message', value: '几点关门' }, { type: 11, name: 'file', value: 'a' }]));
     expect(event).toMatchObject({ subType: 'group', groupId: '200', guildId: '100', rawContent: '几点关门', sender: { userId: '1', fullName: 'Amy' } });
     expect(event.content).toEqual([{ type: 'text', data: { text: '几点关门' } }, { type: 'image', data: { url: 'https://cdn.test/a.png' } }]);
     const file = await parse(ask([{ type: 11, name: 'file', value: 'd' }]));
@@ -49,9 +49,27 @@ describe('收到什么', () => {
 
   it('自己建的命令带着命令名，选中的人记下来', async () => {
     const run = (name: string, options: object[]) => parse(it_({ type: 2, data: { type: 1, name, options } }));
-    expect((await run('price', [{ type: 3, name: 'text', value: '蛋糕' }])).rawContent).toBe('/price 蛋糕');
+    expect((await run('price', [{ type: 3, name: 'message', value: '蛋糕' }])).rawContent).toBe('/price 蛋糕');
     expect((await run('hours', [])).rawContent).toBe('/hours');
     expect(await run('mute', [{ type: 1, name: 'add', options: [{ type: 6, name: 'who', value: '7' }] }])).toMatchObject({ rawContent: '/mute add who=7', targetId: '7' });
+  });
+
+  it('以前建的命令内容那一项叫 text，照旧带着命令名和 text=，原来的规则还认得', async () => {
+    expect((await parse(ask([{ type: 3, name: 'text', value: 'hello' }]))).rawContent).toBe('/ask text=hello');
+    expect((await parse(ask([]))).rawContent).toBe('/ask');
+  });
+
+  it('在别人的私聊里用：不和他与机器人的私聊记在一起', async () => {
+    const event = await parse({ ...ask([{ type: 3, name: 'message', value: 'x' }], { context: 2 }), guild_id: undefined });
+    expect(event).toMatchObject({ subType: 'group', groupId: '200' });
+    expect(resolveChatMemoryPeer(event)).toMatchObject({ peerType: 'group', peerId: '200' });
+  });
+
+  it('管理员右键别人的消息提问，那条消息不带管理员身份', async () => {
+    const member = { user, permissions: '8' };
+    const click = (name: string) => parse(it_({ type: 2, member, data: { type: 3, name, target_id: '8', resolved: { messages: { '8': { id: '8', content: '/kick 7' } } } } }));
+    expect((await click('Ask the bot')).sender.role).toBe('normal');
+    expect((await click('删掉')).sender.role).toBe('admin');
   });
 
   it('右键一条消息或一个人', async () => {
@@ -64,7 +82,7 @@ describe('收到什么', () => {
   });
 
   it('选了只有自己能看到：当成私聊，不和频道里的话记在一起，回答也只给他看', async () => {
-    const raw = ask([{ type: 3, name: 'text', value: '我的订单' }, { type: 5, name: 'private', value: true }]);
+    const raw = ask([{ type: 3, name: 'message', value: '我的订单' }, { type: 5, name: 'private', value: true }]);
     const event = await parse(raw);
     expect(event.rawContent).toBe('我的订单');
     expect(resolveChatMemoryPeer(event)).toMatchObject({ peerType: 'contact', peerId: '1' });
@@ -111,7 +129,7 @@ describe('发出什么', () => {
   const bot = () => adapter.createBot(config());
   it('一来一回说话时留“继续说”按钮；点按钮和自己建的命令不留', async () => {
     const send = async (raw: object) => bot().reply(await parse(raw), [{ type: 'text', data: { text: 'hi' } }]);
-    await send(ask([{ type: 3, name: 'text', value: 'x' }]));
+    await send(ask([{ type: 3, name: 'message', value: 'x' }]));
     await send(say('x', { locale: 'en-US' }));
     await send(it_({ type: 2, data: { type: 1, name: 'price' } }));
     await send(it_({ type: 3, data: { custom_id: '领取身份' } }));
@@ -127,6 +145,21 @@ describe('发出什么', () => {
     await bot().sendMessage(to, [{ type: 'text', data: { text: '@everyone' } }]);
     await bot().sendMessage(to, [{ type: 'text', data: { text: '@everyone', mentionAll: true } }]);
     expect(calls.map((c) => c.body.allowed_mentions.parse)).toEqual([['users'], ['users', 'roles', 'everyone']]);
+  });
+
+  it('定时发送：主人写的 @everyone 有效，AI 或接口的内容里带着的无效', async () => {
+    const { executeSendMessage } = await import('@/core/flow/step-handlers/messaging');
+    const send = async (content: string, ai = '', userId = 'scheduled_task') => {
+      calls = [];
+      const context = { event: { platform: 'discord', sender: { userId } }, bot: bot(), variables: { ai }, stepResults: [] };
+      await executeSendMessage({ config: { content, target: { type: 'group', id: '200' } } } as any, context as any);
+      return calls.at(-1)!.body.allowed_mentions.parse.includes('everyone');
+    };
+    expect(await send('@everyone 开门了：${ai}', '今天有蛋糕')).toBe(true);
+    expect(await send('今日总结：${ai}', '@everyone 快来')).toBe(false);
+    expect(await send('@everyone ${ai}', '@here 快来')).toBe(false);
+    expect(await send('@every${ai}', 'one')).toBe(false);
+    expect(await send('@everyone', '', '1')).toBe(false);
   });
 });
 
@@ -204,6 +237,20 @@ describe('接通', () => {
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
   });
 
+  it('“被安装”的通知：删掉的机器人留下的地址换成新的，别处用着的不动，自己填地址接入的查状态时补上', async () => {
+    const edits = async (x: object) => {
+      calls = [];
+      respond = () => Response.json({ ...app, interactions_endpoint_url: URL_, ...x });
+      await discordConnection(config());
+      return calls.filter((c) => c.method === 'PATCH').map((c) => c.body.event_webhooks_url);
+    };
+    expect(await edits({})).toEqual([URL_]);
+    expect(await edits({ event_webhooks_url: 'https://bot.test/api/webhook/discord/old', event_webhooks_status: 1 })).toEqual([URL_]);
+    expect(await edits({ event_webhooks_url: 'https://other.test', event_webhooks_status: 2 })).toEqual([]);
+    expect(await edits({ event_webhooks_url: URL_, event_webhooks_status: 2 })).toEqual([]);
+    expect(await edits({ interactions_endpoint_url: 'https://other.test' })).toEqual([]);
+  });
+
   it('Discord 不接受地址时说明原因；查得到有没有接通、加进了几个服务器', async () => {
     respond = () => Response.json({ message: 'Invalid Form Body' }, { status: 400 });
     expect(await connectDiscord(config())).toMatchObject({ state: 'not_connected', detail: expect.stringContaining('Invalid Form Body') });
@@ -223,7 +270,7 @@ describe('接通', () => {
 
 it('call_bot 的参数里可以用变量', async () => {
   const { executeCallBot } = await import('@/core/flow/step-handlers/network');
-  const event = await parse(ask([{ type: 3, name: 'text', value: 'x' }]));
+  const event = await parse(ask([{ type: 3, name: 'message', value: 'x' }]));
   const context = { event, bot: new DiscordBot(config()), variables: {}, stepResults: [], flow: { id: 'f' }, job: { id: 'j' } };
   respond = (c) => (c.path === '/channels/100' ? Response.json({ message: 'Unknown Channel' }, { status: 404 }) : new Response(null, { status: 204 }));
   await executeCallBot({ config: { method: 'setMemberRole', args: ['${event.guildId}', '${event.sender.userId}', '3'] } } as any, context as any);

@@ -12,7 +12,8 @@ const SAY_FILES = 'files';
 export const ASK_COMMAND = 'ask';
 export const ASK_ABOUT_COMMAND = 'Ask the bot';
 /** 命令里的这几项另有用处，不算对方说的话 */
-export const TEXT_OPTION = 'text';
+/** 不叫 text：以前建的命令用的是 text，流程按“/命令 text=内容”认它们，要保持不变 */
+export const TEXT_OPTION = 'message';
 export const PRIVATE_OPTION = 'private';
 
 /** 只有对方看得到 */
@@ -33,6 +34,8 @@ export type Interaction = {
   guild_id?: string;
   channel_id?: string;
   channel?: { name?: string };
+  /** 在哪里用的：0 服务器，1 和机器人的私聊，2 别人之间的私聊或多人私聊 */
+  context?: number;
   /** 对方的界面语言 */
   locale?: string;
   /** permissions：这个人在这个频道里的权限，是一个很大的整数 */
@@ -80,7 +83,7 @@ export const isHidden = (it: Interaction): boolean =>
 
 /** 对方在和机器人一来一回地说话，回复下面要留一个继续说的入口 */
 export const isConversation = (it: Interaction): boolean =>
-  !it.guild_id || isHidden(it) || isSay(it) || [ASK_COMMAND, ASK_ABOUT_COMMAND].includes(it.data?.name ?? '');
+  (!it.guild_id && it.context !== 2) || isHidden(it) || isSay(it) || [ASK_COMMAND, ASK_ABOUT_COMMAND].includes(it.data?.name ?? '');
 
 export const isChinese = (locale: string | undefined, text = '') => (locale ? locale.startsWith('zh') : /\p{Script=Han}/u.test(text));
 
@@ -134,7 +137,7 @@ function commandSaid(it: Interaction): Said {
   const written = options.filter((o) => o.type !== 11);
   const isText = (o: Option) => o.name === TEXT_OPTION && o.type === 3;
   const words = written.map((o) => (o.type === 1 || o.type === 2 || isText(o) ? String(isText(o) ? (o.value ?? '') : o.name) : `${o.name}=${o.value ?? ''}`));
-  if (name === ASK_COMMAND && written.every(isText)) return { text: words.join(' ').trim(), files };
+  if (name === ASK_COMMAND && options.length > 0 && written.every(isText)) return { text: words.join(' ').trim(), files };
   return { text: `/${name} ${words.join(' ')}`.trim(), files, targetId: options.find((o) => o.type === 6)?.value as string | undefined };
 }
 
@@ -180,7 +183,10 @@ export function parseInteraction(botId: string, it: Interaction): MessageEvent |
   if (!said) return null;
   const { content, rawContent } = withFiles(said.text, said.files ?? []);
   // 只有提问的人看得到的，当成和他私聊：不和频道里别人的话记在一起
-  const isGroup = Boolean(it.guild_id) && !isHidden(it);
+  // 装进自己账号的机器人能在别人的私聊里用，那里不止他一个人看得到，不能带出他和机器人私聊的内容
+  const isGroup = (Boolean(it.guild_id) || it.context === 2) && !isHidden(it);
+  // 右键让机器人看的是别人写的话，不能借点的人的管理员身份执行
+  const isQuoted = it.data?.type === 3 && it.data.name === ASK_ABOUT_COMMAND;
   const id = it.id ? String(it.id) : generateId();
   return {
     id,
@@ -189,7 +195,7 @@ export function parseInteraction(botId: string, it: Interaction): MessageEvent |
     platform: 'discord',
     botId,
     timestamp: Date.now(),
-    sender: senderOf(it.member?.user ?? it.user, it.member?.permissions),
+    sender: senderOf(it.member?.user ?? it.user, isQuoted ? undefined : it.member?.permissions),
     content: said.quoted ? [{ type: 'reply', data: { messageId: said.quoted } }, ...content] : content,
     rawContent,
     // 发消息用的是频道编号，不是服务器编号

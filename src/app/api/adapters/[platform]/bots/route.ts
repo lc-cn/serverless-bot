@@ -6,6 +6,7 @@ import { DEFAULT_BOT_SETTINGS, saveBotSettings } from '@/lib/bots/bot-settings';
 import { missingBotFields, toPublicBot } from '@/lib/bots/bot-secrets';
 import { connectTelegram } from '@/lib/bots/telegram-connect';
 import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
+import { connectLine, prepareLine } from '@/lib/bots/line-connect';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { generateId } from '@/lib/shared/utils';
@@ -73,6 +74,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const invalid = await prepareDiscord(botConfig);
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
+    if (platform === 'line') {
+      const invalid = await prepareLine(botConfig);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
     // 公众平台要求两边填同一个 Token，没填就生成一个，在机器人页面给主人复制过去
     if (platform === 'wechat_mp' && !String(botConfig.config.token ?? '').trim()) {
       botConfig.config.token = randomBytes(16).toString('hex');
@@ -99,6 +104,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       groupMentionOnly: true,
     }).catch((e) => console.warn('[bots] default settings not saved', e));
 
+    if (platform === 'line') await connectLine(botConfig);
     const connection =
       !botConfig.enabled ? null
       : platform === 'telegram' ? await connectTelegram(botConfig)

@@ -7,10 +7,19 @@ import { interpolate } from '../step-template';
 import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { addExtras } from '@/lib/bots/reply-images';
 
-/** 到点自动发的内容都是主人写的，里面的 @everyone 有效；别的可能带着客人说的话，不能让他借机器人提醒所有人 */
-function byOwner(message: Message, { event }: JobContext): Message {
-  const timed = event.sender?.userId === 'scheduled_task';
-  return timed ? message.map((seg) => (seg.type === 'text' ? { ...seg, data: { ...seg.data, mentionAll: true } } : seg)) : message;
+type Content = Parameters<typeof buildMessage>[0];
+const everyoneIn = (message: Message) => message.reduce((n, seg) => n + (seg.type === 'text' ? (String(seg.data.text).match(/@(everyone|here)/g)?.length ?? 0) : 0), 0);
+
+/**
+ * 定时发送时，主人在步骤里亲手写的 @everyone 有效。
+ * 填进来的内容（AI 的回答、接口的结果）可能带着客人说的话，里面多出 @everyone 时谁都不提醒。
+ */
+function byOwner(message: Message, config: Content, context: JobContext): Message {
+  if (context.event.sender?.userId !== 'scheduled_task') return message;
+  const written = JSON.parse(JSON.stringify(config).replace(/\$\{[^}]*\}/g, ' ')) as Content;
+  const count = everyoneIn(buildMessage(written, context));
+  if (!count || count !== everyoneIn(message)) return message;
+  return message.map((seg) => (seg.type === 'text' ? { ...seg, data: { ...seg.data, mentionAll: true } } : seg));
 }
 
 /** 步骤里另外填的图片和按钮 */
@@ -38,7 +47,7 @@ export async function executeSendMessage(
     aboutSender?: boolean;
   } & ReplyExtras;
 
-  const message = byOwner(addExtras(buildMessage(config, context), extrasIn(config)), context);
+  const message = byOwner(addExtras(buildMessage(config, context), extrasIn(config)), config, context);
   const peer = config.aboutSender && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
   if (peer && config.target) {
     const said = messageTextFromMessageEvent(context.event as MessageEvent);
@@ -129,7 +138,7 @@ export async function executeRandomReply(
     return { type: 'random_reply_save', saved: config.saveAs };
   }
 
-  const message = byOwner(addExtras(buildMessage(replyConfig, context), extrasIn(config)), context);
+  const message = byOwner(addExtras(buildMessage(replyConfig, context), extrasIn(config)), replyConfig, context);
   const sendResult = await context.bot.reply(context.event, message);
   if (!sendResult.success) {
     throw new Error(sendResult.error || 'random_reply send failed');

@@ -31,6 +31,8 @@ export type DiscordApp = {
   verify_key: string;
   interactions_endpoint_url?: string | null;
   event_webhooks_url?: string | null;
+  /** 1 主人关了，2 开着，3 Discord 因为总是发不到关了 */
+  event_webhooks_status?: number;
   /** 装进了几个服务器，大约数 */
   approximate_guild_count?: number;
   bot?: { username?: string };

@@ -14,7 +14,7 @@ import { usePoll } from './use-poll';
 import { useWebhookUrl } from './use-webhook-url';
 
 /** 需要在平台后台填写接收地址的平台，说明填在哪里 */
-const WHERE_KEYS = ['discord', 'qq', 'wechat_mp'] as const;
+const WHERE_KEYS = ['discord', 'qq', 'wechat_mp', 'line'] as const;
 
 function CopyRow({ label, copyLabel, value }: { label?: string; copyLabel: string; value: string }) {
   return (
@@ -97,6 +97,15 @@ export function useBotConnection(platform: string, botId: string, active: boolea
     if (active) void load('GET');
     else setConnection(null);
   }, [active, load]);
+
+  // 邀请在新页面里完成，回来时再查一次，提示就会消失
+  const waitingInvite = connection?.state === 'connected' && connection.servers === 0;
+  useEffect(() => {
+    if (!waitingInvite) return;
+    const recheck = () => void load('GET');
+    window.addEventListener('focus', recheck);
+    return () => window.removeEventListener('focus', recheck);
+  }, [waitingInvite, load]);
 
   return { connection, busy, load };
 }

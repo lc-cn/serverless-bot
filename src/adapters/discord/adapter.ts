@@ -7,10 +7,6 @@ import { EPHEMERAL, isAppEvent, isChinese, isHidden, opensForm, parseAppEvent, p
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { DiscordEd25519 } from '@/lib/crypto/ed25519';
 
-/** 权限位里有“管理员”或“管理服务器” */
-const isManager = (permissions: unknown) => typeof permissions === 'string' && /^\d+$/.test(permissions) && (BigInt(permissions) & BigInt(0x28)) !== BigInt(0);
-
-
 export class DiscordAdapter extends Adapter {
   /** Discord 要求 3 秒内响应：先回“正在思考”，再运行流程 */
   readonly ackWithinMs = 0;
