@@ -57,8 +57,8 @@ async function findSaid(bot: { id: string; platform: string }, words: string): P
   return found;
 }
 
-/** 聊过的会话，最近的在前；words：只要名字里有、或说过这些字的 */
-export async function listThreads(bot: { id: string; platform: string }, words = ''): Promise<ChatThread[]> {
+/** 聊过的会话，最近的在前；words：只要名字里有、说过这些字的，或编号就是它的 */
+export async function listThreads(bot: { id: string; platform: string }, words = '', locale?: string): Promise<ChatThread[]> {
   const said = words ? await findSaid(bot, words) : null;
   const [rows, asks, pauses, marks] = await Promise.all([
     db.query<Row>(
@@ -88,7 +88,7 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   ]);
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
-  const looks = await lookOfPeers(bot, rows.map((row) => ({ type: row.peer_type, id: row.peer_id })));
+  const looks = await lookOfPeers(bot, rows.map((row) => ({ type: row.peer_type, id: row.peer_id })), locale);
   const threads = new Map<string, ChatThread>();
   for (const row of rows) {
     const key = `${row.peer_type}:${row.peer_id}`;
@@ -115,6 +115,6 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   if (!said) return [...threads.values()];
   return [...threads.entries()].flatMap(([key, thread]) => {
     const found = said.get(key);
-    return found || thread.name.toLowerCase().includes(words.toLowerCase()) ? [{ ...thread, found }] : [];
+    return found || thread.name.toLowerCase().includes(words.toLowerCase()) || thread.id.toLowerCase() === words.toLowerCase() ? [{ ...thread, found }] : [];
   });
 }

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 
     const store = getChatStore();
     const named = async (contacts: ContactRecord[]) => {
-      const looks = await lookOfPeers({ id: botId, platform }, contacts.map((c) => ({ type: 'contact', id: c.id })));
+      const looks = await lookOfPeers({ id: botId, platform }, contacts.map((c) => ({ type: 'contact', ...c })));
       return contacts.map((c) => ({ ...c, name: looks.get(keyOfPeer({ type: 'contact', id: c.id }))!.name }));
     };
 

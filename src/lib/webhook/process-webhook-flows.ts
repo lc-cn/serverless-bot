@@ -59,6 +59,7 @@ export async function cacheWebhookChatDirectory(params: {
 }
 
 const LOOK_UP_SEC = 24 * 60 * 60;
+const RETRY_LOOK_UP_SEC = 60 * 60;
 
 /** 消息里没带名字和头像的，向平台查一次；一天最多查一次 */
 export async function lookUpSender(bot: Bot, event: BotEvent): Promise<void> {
@@ -67,10 +68,12 @@ export async function lookUpSender(bot: Bot, event: BotEvent): Promise<void> {
   const { userId, nickname, avatar, role } = event.sender;
   if (!userId || (nickname && avatar)) return;
   try {
-    if (!(await getKvRedis().set(`chat:looked-up:${botId}:${userId}`, 1, { nx: true, ex: LOOK_UP_SEC }))) return;
+    const key = `chat:looked-up:${botId}:${userId}`;
+    if (!(await getKvRedis().set(key, 1, { nx: true, ex: LOOK_UP_SEC }))) return;
     const user = await bot.getUserDetail(userId);
-    if (!user) return;
-    await getChatStore().upsertContact({ platform, botId, contact: { id: userId, name: user.name || nickname || userId, avatar: user.avatar, role } });
+    // 可能只是一时没查到
+    if (!user) return void (await getKvRedis().set(key, 1, { ex: RETRY_LOOK_UP_SEC }));
+    await getChatStore().upsertContact({ platform, botId, contact: { id: userId, name: user.name, avatar: user.avatar, role } });
   } catch (e) {
     console.warn('[Webhook] look up sender failed', e);
   }

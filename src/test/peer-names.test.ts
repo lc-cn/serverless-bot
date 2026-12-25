@@ -70,6 +70,9 @@ describe('名称', () => {
     const [thread] = await threads.listThreads({ id: 'wechat_mp', platform: 'wechat_mp' });
     expect(thread).toMatchObject({ id: OPENID, name: '微信用户 · 46O1', unnamed: true, avatar: null });
     expect(await threads.listThreads({ id: 'wechat_mp', platform: 'wechat_mp' }, '46o1')).toHaveLength(1);
+    expect(await threads.listThreads({ id: 'wechat_mp', platform: 'wechat_mp' }, OPENID)).toHaveLength(1);
+    // 发给对方的话里不能出现代称
+    expect(await names.platformName({ id: 'wechat_mp', platform: 'wechat_mp' }, OPENID)).toBe('');
     state.locale = 'en';
     expect((await look('wechat_mp', OPENID)).name).toBe('WeChat user · 46O1');
   });

@@ -2,7 +2,12 @@ import { db } from '@/lib/data-layer';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
-export type Peer = { type: PeerType; id: string };
+export type Peer = {
+  type: PeerType;
+  id: string;
+  /** 已经知道的名字，库里没有时用 */
+  name?: string;
+};
 export type PeerLook = {
   /** 页面上显示的名字。只给主人看，不放进发给对方的话里 */
   name: string;
@@ -19,7 +24,7 @@ export const keyOfPeer = (peer: Peer) => `${peer.type}:${peer.id}`;
 type Row = { id: string; name: string | null; avatar: string | null };
 
 /** 取会话里的人和群怎么显示：平台给的名字，没有时用“微信用户 · 末四位” */
-export async function lookOfPeers(bot: { id: string; platform: string }, peers: Peer[]): Promise<Map<string, PeerLook>> {
+export async function lookOfPeers(bot: { id: string; platform: string }, peers: Peer[], locale?: string): Promise<Map<string, PeerLook>> {
   const saved = new Map<string, Row>();
   const load = async (type: PeerType, table: string, column: string) => {
     const ids = [...new Set(peers.filter((p) => p.type === type).map((p) => p.id))];
@@ -39,14 +44,20 @@ export async function lookOfPeers(bot: { id: string; platform: string }, peers: 
   const looks = new Map<string, PeerLook>();
   for (const peer of peers) {
     const row = saved.get(keyOfPeer(peer));
-    const name = row?.name && row.name !== peer.id ? row.name : null;
+    const name = [row?.name, peer.name].find((x) => x && x !== peer.id);
     looks.set(keyOfPeer(peer), {
-      name: name ?? (await apiMessage(`unnamed.${peer.type}.${platform}`, { tail: peer.id.slice(-4) })),
+      name: name ?? (await apiMessage(`unnamed.${peer.type}.${platform}`, { tail: peer.id.slice(-4) }, locale)),
       unnamed: !name,
       avatar: row?.avatar || null,
     });
   }
   return looks;
+}
+
+/** 平台给的名字，没有时为空。发给对方的话里只用这个，不用页面上的代称 */
+export async function platformName(bot: { id: string; platform: string }, userId: string): Promise<string> {
+  const [row] = await db.query<{ name: string | null }>('SELECT name FROM contacts WHERE platform = ? AND bot_id = ? AND peer_id = ?', [bot.platform, bot.id, userId]);
+  return row?.name && row.name !== userId ? row.name : '';
 }
 
 /** 页面取头像用的地址；知道没有头像时返回 null。Telegram 的消息里不带头像，要问了才知道 */

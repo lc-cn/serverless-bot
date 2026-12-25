@@ -27,3 +27,12 @@ export async function readImage(response: Response, maxBytes: number): Promise<{
   if (!type) throw new Error('不支持的图片格式');
   return { type, bytes };
 }
+
+/** 超时就不等了，不管里面用了什么时限 */
+export function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    work.then(resolve, reject);
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}

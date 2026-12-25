@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     const store = getChatStore();
     // Telegram 无法列出所有群，先尝试读取缓存/存储；如未来平台支持可在此调用 adapter.getGroupList()
     const groups = await store.listGroups({ platform, botId });
-    const looks = await lookOfPeers({ id: botId, platform }, groups.map((g) => ({ type: 'group', id: g.id })));
+    const looks = await lookOfPeers({ id: botId, platform }, groups.map((g) => ({ type: 'group', ...g })));
     return NextResponse.json({ groups: groups.map((g) => ({ ...g, name: looks.get(keyOfPeer({ type: 'group', id: g.id }))!.name })) });
   } catch (error) {
     console.error('Failed to get groups', error);

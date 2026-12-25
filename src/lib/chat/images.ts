@@ -1,6 +1,6 @@
 import type { Bot } from '@/core/bot';
 import { getKvRedis } from '@/lib/data-layer';
-import { readImage } from '@/lib/http/read-image';
+import { readImage, within } from '@/lib/http/read-image';
 import { safeFetch } from '@/lib/net/safe-fetch';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import type { LlmImage } from '@/llm/types';
@@ -51,15 +51,6 @@ async function takeMemory(waitMs: number): Promise<boolean> {
       resolve(false);
     }, waitMs);
     waiting.push(take);
-  });
-}
-
-/** 超时就不等了，不管 openImage 里面用了什么时限 */
-function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    work.then(resolve, reject);
-    if (signal.aborted) return reject(signal.reason);
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   });
 }
 
