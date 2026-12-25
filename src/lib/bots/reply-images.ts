@@ -18,10 +18,10 @@ async function deleteUnused(bot: BotConfig): Promise<void> {
   for (const { id } of old) {
     const like = `%${id}%`;
     const used = await db.queryOne(
-      `SELECT 1 AS used FROM steps s JOIN jobs j ON j.id = s.job_id WHERE j.owner_id = ? AND s.config LIKE ?
+      `SELECT 1 AS used FROM steps s WHERE s.config LIKE ?
        UNION ALL SELECT 1 AS used FROM bot_canvases WHERE bot_id = ? AND graph LIKE ?
        UNION ALL SELECT 1 AS used FROM bot_settings WHERE bot_id = ? AND settings_json LIKE ?`,
-      [bot.ownerId ?? '', like, bot.id, like, bot.id, like],
+      [like, bot.id, like, bot.id, like],
     );
     if (!used) await db.execute('DELETE FROM reply_images WHERE id = ?', [id]);
   }
@@ -44,11 +44,15 @@ export async function readReplyImage(id: string): Promise<Buffer | null> {
   return row ? Buffer.from(row.data, 'base64') : null;
 }
 
-/** 还没执行数据库迁移时没有这张表，页面上先不提供图片 */
-export const canStoreImages = (): Promise<boolean> =>
+/** 还没执行数据库迁移时没有这张表；不知道自己的网址时，聊天平台取不到图片。这两种情况页面上都不提供图片 */
+export const canSendImages = async (): Promise<boolean> =>
+  Boolean(getPublicAppUrl()) &&
   db.queryOne('SELECT id FROM reply_images LIMIT 1').then(
     () => true,
     () => false,
   );
 
-export const addExtras = (message: Message, extras: ReplyExtras) => withExtras(message, extras, (id) => `${getPublicAppUrl()}${imagePath(id)}`);
+export function addExtras(message: Message, extras: ReplyExtras): Message {
+  const site = getPublicAppUrl();
+  return withExtras(message, site ? extras : { ...extras, image: undefined }, (id) => `${site}${imagePath(id)}`);
+}

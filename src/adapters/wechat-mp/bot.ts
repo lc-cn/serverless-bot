@@ -126,7 +126,9 @@ export class WechatMpBot extends Bot {
     let rest = content;
     if (inbound.open) {
       const room = MAX_PASSIVE_BYTES - (inbound.text ? utf8Bytes(inbound.text) + 1 : 0);
-      if (room >= MIN_PART_BYTES) {
+      // 前面已经有别的内容时，带链接的整段留到下次，免得把链接切断
+      const cutsLink = inbound.text && content.includes('<a ') && utf8Bytes(content) > room;
+      if (room >= MIN_PART_BYTES && !cutsLink) {
         const [first, ...others] = splitText(content, room, utf8Bytes);
         inbound.text = inbound.text ? `${inbound.text}\n${first}` : first;
         rest = others.join('\n');
@@ -162,7 +164,7 @@ export class WechatMpBot extends Bot {
         const merged = inbound.text ? `${inbound.text}\n${content}` : content;
         if (utf8Bytes(merged) <= MAX_PASSIVE_BYTES) {
           // 之后又加了别的内容就不能用卡片了，按文字发，里面有图片的链接
-          if (image && !buttons.length && !inbound.text && text.length <= MAX_CARD_TEXT) {
+          if (image && !buttons.length && !inbound.text && text.length <= MAX_CARD_TEXT && !/<a\s/i.test(text)) {
             const [title, ...rest] = text.split('\n');
             inbound.card = { text: merged, title: title || '查看图片', description: rest.join('\n').trim(), image };
           }

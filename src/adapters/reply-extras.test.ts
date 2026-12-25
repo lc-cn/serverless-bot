@@ -77,6 +77,15 @@ it('Discord：图片和按钮放在最后一条，每行最多 5 个', async () 
   expect(calls[1].body).toMatchObject({ embeds: [{ image: { url: URL_OF_IMAGE } }] });
   expect(calls[1].body.components.map((r: any) => r.components.length)).toEqual([5, 1]);
   expect(calls[1].body.components[0].components[0]).toEqual({ type: 2, style: 2, label: '问题0', custom_id: '问题0' });
+
+  // Discord 不收这张图片时，文字和按钮照样发
+  calls = [];
+  respond = (c) => (c.body.embeds ? Response.json({ code: 50035 }, { status: 400 }) : Response.json({ id: 'm' }));
+  const bot = new DiscordAdapter().createBot(config('discord', { token: 't' }));
+  expect(await bot.sendMessage({ type: 'group', groupId: 'C' }, make('你好'))).toMatchObject({ success: true });
+  expect(calls).toHaveLength(2);
+  expect(calls[1].body).toMatchObject({ content: '你好', components: expect.anything() });
+  expect(calls[1].body.embeds).toBeUndefined();
 });
 
 it('QQ：图片先换成编号，按钮写成可以回复的词，不带网址；图片传不上去时只发文字', async () => {
@@ -89,6 +98,11 @@ it('QQ：图片先换成编号，按钮写成可以回复的词，不带网址�
 
   calls = [];
   respond = (c) => (c.url.endsWith('/files') ? new Response('no', { status: 400 }) : Response.json({ id: 'm' }));
+  expect(await bot.reply(event!, make('你好'))).toMatchObject({ success: true });
+  expect(calls.at(-1)!.body).toMatchObject({ msg_type: 0, content: '你好\n\n可以回复：「营业时间」' });
+  // 图片换到了编号，发的时候却不收
+  calls = [];
+  respond = (c) => (c.body.media ? new Response('no', { status: 400 }) : Response.json({ id: 'm', file_info: 'FILE' }));
   expect(await bot.reply(event!, make('你好'))).toMatchObject({ success: true });
   expect(calls.at(-1)!.body).toMatchObject({ msg_type: 0, content: '你好\n\n可以回复：「营业时间」' });
   // 只有图片时要报错，不能当成发出去了
@@ -119,7 +133,7 @@ it('公众号：按钮是能点的文字；只有图片和短句时用图文卡�
 it('按钮没填好不能保存', () => {
   expect(cleanExtras({ buttons: [{ text: ' ' }] })).toEqual({});
   expect(cleanExtras({ buttons: [{ text: ' 菜单 ' }] })).toEqual({ buttons: [{ text: '菜单' }] });
-  for (const buttons of [[{ text: '官网', url: '' }], [{ text: '', url: 'https://a.test' }], [{ text: '官网', url: 'javascript:alert(1)' }], [{ text: '同' }, { text: '同' }], [{ text: '字'.repeat(22) }]]) {
+  for (const buttons of [[{ text: '官网', url: '' }], [{ text: '', url: 'https://a.test' }], [{ text: '官网', url: 'javascript:alert(1)' }], [{ text: '官网', url: 'http://localhost/a' }], [{ text: '同' }, { text: '同' }], [{ text: '字'.repeat(22) }]]) {
     expect(cleanExtras({ buttons })).toBeNull();
   }
   expect(cleanExtras({ image: '../x.jpg' })).toBeNull();

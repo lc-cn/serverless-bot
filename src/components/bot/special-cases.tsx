@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
+import { toast } from 'sonner';
 import { lookOf, useDescribe } from '@/components/canvas/kinds';
 import { TemplateCard } from '@/components/canvas/library';
 import { useTemplates, type Template } from '@/components/canvas/templates';
@@ -13,6 +14,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
+import { canGreet } from '@/lib/bots/platform-abilities';
 import type { ReplyExtras } from '@/lib/bots/reply-extras';
 import { asHumanRule, findProblems, startOf, stepsOf, type Graph } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
@@ -63,6 +65,7 @@ function Row({
 export function SpecialCases({
   bot,
   replies,
+  usual,
   flows,
   schedules,
   options,
@@ -71,6 +74,8 @@ export function SpecialCases({
 }: {
   bot: { id: string; platform: string };
   replies: AutoReply[];
+  /** 平时由 AI 回答时，它什么都能接 */
+  usual?: AutoReply;
   flows: BotFlow[];
   /** 用这个机器人的定时消息有几条，在“定时消息”里改 */
   schedules: number;
@@ -329,12 +334,22 @@ export function SpecialCases({
                 </section>
               );
             })}
-            <Button asChild variant="outline">
-              <Link href={`${flowPage('new')}?use=blank`}>
-                <Plus aria-hidden />
-                {t('blank')}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {canGreet(bot.platform) ? (
+                <Button asChild variant="outline">
+                  <Link href={`/adapter/${bot.platform}/${bot.id}?tab=settings`}>
+                    <Hand aria-hidden />
+                    {t('greet')}
+                  </Link>
+                </Button>
+              ) : null}
+              <Button asChild variant="outline">
+                <Link href={`${flowPage('new')}?use=blank`}>
+                  <Plus aria-hidden />
+                  {t('blank')}
+                </Link>
+              </Button>
+            </div>
           </div>
         ) : dialog?.type === 'delete' ? (
           <div className="space-y-5">
@@ -355,8 +370,10 @@ export function SpecialCases({
             human={dialog.type === 'editHuman' ? dialog.flow : undefined}
             initial={dialog.type === 'add' ? dialog.initial : undefined}
             options={options}
+            answers={{ replies: usual ? [...replies, usual] : replies, flows }}
             onDone={async () => {
               await onChanged();
+              toast.success(t('saved'));
               setDialog(null);
             }}
             onCancel={() => setDialog(null)}

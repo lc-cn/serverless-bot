@@ -167,7 +167,7 @@ export class TelegramBot extends Bot {
           if (!separate) return { success: true, messageId: String(result.message_id) };
         } catch (error) {
           // 超时的可能已经发出去了，不能再发一遍
-          if (error instanceof Error && error.name === 'TimeoutError') throw error;
+          if (!separate && error instanceof Error && error.name === 'TimeoutError') throw error;
           // Telegram 取不到图片时，文字和按钮照样要发到
           if (/^https?:/.test(photo)) unsentPhoto = photo;
           else if (!text) throw error;

@@ -17,13 +17,14 @@ export type ReplyButton = {
 export type ReplyExtras = { image?: string; buttons?: ReplyButton[] };
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
-export const isWebUrl = (url: string) => /^https?:\/\/[^\s<>"]+$/i.test(url.trim()) && URL.canParse(url.trim());
+/** 客人能打开的网址。没有点的主机名（localhost）聊天平台会拒绝，整条消息都发不出去 */
+const isPublicUrl = (url: string) => /^https?:\/\/[^\s<>"]+$/i.test(url) && URL.canParse(url) && new URL(url).hostname.includes('.');
 const goodText = (text: string) => Boolean(text.trim()) && text.trim().length <= MAX_BUTTON_TEXT && bytes(text.trim()) <= MAX_BUTTON_BYTES;
 
 export const ImageIdSchema = z.string().regex(/^[a-f0-9]{32}\.jpg$/);
 const ButtonSchema = z.object({
   text: z.string().trim().refine(goodText),
-  url: z.string().trim().max(500).refine(isWebUrl).optional(),
+  url: z.string().trim().max(500).refine(isPublicUrl).optional(),
 });
 export const ReplyExtrasSchema = z.object({
   image: ImageIdSchema.optional(),

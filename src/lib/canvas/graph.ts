@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { toMatch } from '@/lib/bots/match-words';
-import { cleanExtras, DraftExtrasSchema, isWebUrl, type ReplyExtras } from '@/lib/bots/reply-extras';
+import { cleanExtras, DraftExtrasSchema, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { canPush, canWelcomeMembers, hasGroups } from '@/lib/bots/platform-abilities';
 import { REPEATS } from '@/lib/shared/schedule-time';
 
@@ -167,6 +167,8 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
 
 export type ProblemCode = 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'step' | 'unsupported';
 export type Problem = { id: string; code: ProblemCode };
+
+export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
 
 function problemOf(node: CanvasNode, graph: Graph, platform: string, event: CanvasEvent): ProblemCode | null {
   const d = node.data;

@@ -65,7 +65,12 @@ export function ReplyExtrasFields({
   };
   const addButton = () => {
     setButtons([...buttons, { text: '' }]);
-    setTimeout(() => document.getElementById(`${id}-button-${buttons.length}`)?.focus(), 0);
+    setTimeout(() => {
+      const field = document.getElementById(`${id}-button-${buttons.length}`);
+      field?.focus({ preventScroll: true });
+      // 弹窗底部的保存会盖住刚好露出来的一行
+      field?.scrollIntoView({ block: 'center' });
+    }, 0);
   };
   const lonely = unanswered ? buttons.filter((b) => b.url === undefined && b.text.trim() && unanswered(b.text)) : [];
   const platformHint = bot.platform === 'qq' || bot.platform === 'wechat_mp' ? t(`platform.${bot.platform}`) : '';
@@ -139,7 +144,7 @@ export function ReplyExtrasFields({
             ))}
           </ul>
           <p className="text-xs text-muted-foreground">
-            {t('sayHint')} {platformHint}
+            {buttons.some((b) => b.url === undefined) ? t('sayHint') : null} {platformHint}
           </p>
           {lonely.length ? <p className="text-xs text-warning">{t('unanswered', { words: lonely.map((b) => t('quoted', { text: b.text.trim() })).join('') })}</p> : null}
         </div>

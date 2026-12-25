@@ -98,3 +98,36 @@ it('满了先清掉一天前没用到的，正在用的留着', async () => {
   expect((await db.query<{ id: string }>('SELECT id FROM reply_images')).length).toBe(2);
   expect((await read(used)).status).toBe(200);
 });
+
+it('不知道自己的网址时不提供图片，也不发打不开的图片', async () => {
+  const { addExtras, canSendImages } = await import('@/lib/bots/reply-images');
+  const extras = { image: `${'a'.repeat(32)}.jpg`, buttons: [{ text: '菜单' }] };
+  expect(await canSendImages()).toBe(true);
+  expect(addExtras([], extras).map((s) => s.type)).toEqual(['image', 'buttons']);
+  vi.stubEnv('NEXTAUTH_URL', '');
+  expect(await canSendImages()).toBe(false);
+  expect(addExtras([], extras).map((s) => s.type)).toEqual(['buttons']);
+  vi.stubEnv('NEXTAUTH_URL', 'https://bot.test');
+});
+
+it('按钮点了有没有人答', async () => {
+  const { answersButton } = await import('@/lib/bots/button-answers');
+  const rule = (id: string, words: string[], kind = 'text', enabled = true) => ({ id, words, kind, enabled }) as any;
+  const usual = rule('usual', []);
+  const hours = rule('hours', ['营业']);
+  expect(answersButton('营业时间', { replies: [usual], flows: [] })).toBe(false);
+  expect(answersButton('营业时间', { replies: [usual, hours], flows: [] })).toBe(true);
+  expect(answersButton('营业时间', { replies: [rule('hours', ['营业'], 'text', false)], flows: [] })).toBe(false);
+  // 只会又说到带按钮的这一条
+  expect(answersButton('营业时间', { replies: [hours, rule('ai', [], 'ai')], flows: [] }, { id: 'hours', words: ['营业'] })).toBe(false);
+  // 平时由 AI 回答，什么都能接
+  expect(answersButton('地址', { replies: [hours, rule('ai', [], 'ai')], flows: [] }, { id: 'hours', words: ['营业'] })).toBe(true);
+});
+
+it('编号小的迁移后发布，也会提示升级', async () => {
+  const { getInstallPhase } = await import('@/lib/install/install-phase');
+  await (await import('@/lib/persistence/data')).initializeRBAC();
+  expect(await getInstallPhase()).toBe('installed');
+  await db.execute("DELETE FROM schema_migrations WHERE version LIKE '011%'", []);
+  expect(await getInstallPhase()).toBe('needs_upgrade');
+});

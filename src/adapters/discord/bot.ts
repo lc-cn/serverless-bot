@@ -96,10 +96,21 @@ export class DiscordBot extends Bot {
     return splitText(content, MAX_CONTENT).map((part, i, all) => ({ ...(part ? { content: part } : {}), ...(i === all.length - 1 ? extras : {}) }));
   }
 
+  /** Discord 不收这张图片时，文字和按钮照样要发到。超时的可能已经发出去了，不再发 */
+  private async withoutBadImage<T>(body: Record<string, unknown>, send: (body: Record<string, unknown>) => Promise<T>): Promise<T> {
+    try {
+      return await send(body);
+    } catch (error) {
+      const { embeds, ...rest } = body;
+      if (!embeds || !rest.content || !String(error).includes('Discord API error: 400')) throw error;
+      return send(rest);
+    }
+  }
+
   private async sendToChannel(channelId: string, bodies: Record<string, unknown>[]): Promise<SendResult> {
     let messageId: string | undefined;
     for (const body of bodies) {
-      const result = await this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, body);
+      const result = await this.withoutBadImage(body, (b) => this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, b));
       messageId = result.id;
     }
     return { success: true, messageId };
@@ -121,9 +132,7 @@ export class DiscordBot extends Bot {
       let messageId: string | undefined;
       for (const body of bodies) {
         const first = !this.answered.has(it.id);
-        const result = first
-          ? await this.editOriginal(base, body)
-          : await this.callApi<{ id: string }>('POST', base, body);
+        const result = await this.withoutBadImage(body, (b) => (first ? this.editOriginal(base, b) : this.callApi<{ id: string }>('POST', base, b)));
         this.markAnswered(it.id);
         messageId = result?.id;
       }

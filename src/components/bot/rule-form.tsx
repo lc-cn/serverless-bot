@@ -13,6 +13,7 @@ import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { carryDraft } from '@/components/canvas/carried-draft';
 import { useRouter } from '@/i18n/navigation';
 import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
+import { answersButton } from '@/lib/bots/button-answers';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { cleanExtras, hasExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
@@ -48,6 +49,7 @@ export function RuleForm({
   human,
   initial,
   options,
+  answers,
   onDone,
   onCancel,
 }: {
@@ -59,6 +61,8 @@ export function RuleForm({
   /** 新建时先填好的例子 */
   initial?: { words: string[]; text: string; /** 叫主人来；stay：同时继续自动回复 */ human?: 'stop' | 'stay'; /** 能力库里的哪一个，想加步骤时在画布里打开 */ use?: string };
   options: ReplyOptions;
+  /** 其他的回复，用来看按钮点了有没有人答 */
+  answers: Parameters<typeof answersButton>[1];
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
@@ -206,6 +210,7 @@ export function RuleForm({
           onChange={setDraft}
           options={options}
           reply={reply?.kind === kind ? reply : undefined}
+          unanswered={(text) => !answersButton(text, answers, { id: reply?.id ?? human?.id, words: splitWords(words) })}
         />
         {kind === 'human' ? (
           <>
@@ -227,7 +232,8 @@ export function RuleForm({
           </>
         ) : null}
       </div>
-      <div className="flex flex-wrap justify-end gap-2">
+      {/* 加了图片和按钮以后表单很长，保存一直看得到 */}
+      <div className="sticky -bottom-2 -mx-2 flex flex-wrap justify-end gap-2 border-t border-border bg-popover px-2 pb-2 pt-3">
         {(human || initial?.use) && kind !== 'ai' ? (
           <Button type="button" variant="ghost" className="mr-auto" onClick={openCanvas}>
             {t('openCanvas')}

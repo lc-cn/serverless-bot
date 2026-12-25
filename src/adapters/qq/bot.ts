@@ -220,13 +220,21 @@ export class QQBot extends Bot {
       }
       let messageId: string | undefined;
       for (const [i, part] of splitContent(content).entries()) {
-        const result = await this.callApi<{ id?: string }>('POST', path, {
-          ...(part ? { content: part } : {}),
-          msg_id: id,
-          // 同一条消息回复多次时序号不能重复
-          ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
-          ...(i === 0 ? picture : {}),
-        });
+        const send = (extra: Record<string, unknown> | null) =>
+          this.callApi<{ id?: string }>('POST', path, {
+            ...(part ? { content: part } : {}),
+            msg_id: id,
+            // 同一条消息回复多次时序号不能重复
+            ...(v2 ? { msg_type: 0, msg_seq: nextMsgSeq() } : {}),
+            ...extra,
+          });
+        const result = await (i === 0 && picture
+          ? send(picture).catch((error) => {
+              // QQ 不收这张图片时只发文字；超时的可能已经发出去了，不再发
+              if (!part || !/QQ API error: 4/.test(String(error))) throw error;
+              return send(null);
+            })
+          : send(null));
         messageId = result?.id;
       }
       return { success: true, messageId };

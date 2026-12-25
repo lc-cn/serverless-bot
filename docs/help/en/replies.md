@@ -18,7 +18,7 @@ For fixed replies, choose “Add picture” to include one picture, such as a me
 
 For each button, choose what a click does:
 
-- **Same as saying this**: the bot answers as if the person had said the words on the button. A button that says “Opening hours” uses your reply for “opening hours”, or the usual answer if there is none.
+- **The bot answers it**: the bot answers as if the person had said the words on the button. A button that says “Opening hours” uses your reply for “opening hours”, or the usual answer if there is none.
 - **Open a web page**: opens the address you enter.
 
 Platforms show them differently:

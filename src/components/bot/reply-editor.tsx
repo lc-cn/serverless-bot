@@ -10,7 +10,8 @@ import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { SaveBar } from '@/components/ui/save-bar';
 import { Link } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
-import { startOf, takesAll } from '@/lib/canvas/graph';
+import { answersButton } from '@/lib/bots/button-answers';
+import { takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
@@ -159,15 +160,10 @@ export function ReplyEditor({
   }
 
   // 停用的“回复所有消息”是切换方式时留下的，不当成规则列出来
-  const rules: AutoReply[] = replies.filter((r) => !isMain(r));
+  const rules = replies.filter((r) => !isMain(r));
   // 不挑内容的流程会先处理所有消息，平时的回答就轮不到了
   const taking = flows.find((flow) => flow.enabled && takesAll(flow.graph));
   const nothing = !rules.some((r) => r.enabled) && !flows.some((flow) => flow.enabled);
-  /** 没有哪条专门回答这句话，点了按钮又会收到平时那句 */
-  const unanswered = (text: string) => {
-    const said = (words: string[]) => words.some((w) => text.toLowerCase().includes(w.toLowerCase()));
-    return !rules.some((r: AutoReply) => r.enabled && (r.kind === 'advanced' || said(r.words))) && !flows.some((flow) => flow.enabled && said(startOf(flow.graph).data.words));
-  };
   /** 试一试里说明是哪一条在回答 */
   const nameOf = (id: string) =>
     flows.find((f) => f.id === id)?.name ??
@@ -213,7 +209,7 @@ export function ReplyEditor({
           onChange={(draft) => setEdited({ ...edited, draft })}
           options={options}
           reply={main}
-          unanswered={unanswered}
+          unanswered={(text) => !answersButton(text, { replies: rules, flows })}
           disabled={!canEdit}
         />
       )}
@@ -273,6 +269,7 @@ export function ReplyEditor({
         <SpecialCases
           bot={bot}
           replies={rules}
+          usual={mode === 'ai' ? main : undefined}
           flows={flows}
           schedules={schedules}
           options={options}
