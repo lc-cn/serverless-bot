@@ -228,7 +228,7 @@ export function SignInForm() {
   return (
     <AuthCard
       title={tForm('signInTitle')}
-      hint={tForm('signInHint')}
+      hint={tForm(searchParams.get('changed') ? 'passwordChanged' : 'signInHint')}
       error={error}
       footer={
         cfg.registrationEnabled || cfg.needsFirstAdmin ? (

@@ -107,9 +107,22 @@ function Conversation({
   const count = messages?.length ?? 0;
   const hit = find ? messages?.findLast((m) => m.text.toLowerCase().includes(find))?.id : undefined;
   useEffect(() => {
-    const found = hit ? list.current?.querySelector(`[data-id="${CSS.escape(hit)}"]`) : null;
-    if (found) found.scrollIntoView({ block: 'center' });
-    else list.current?.scrollTo({ top: list.current.scrollHeight });
+    const box = list.current;
+    if (!box) return;
+    const settle = () => {
+      const found = hit ? box.querySelector(`[data-id="${CSS.escape(hit)}"]`) : null;
+      if (found) found.scrollIntoView({ block: 'center' });
+      else box.scrollTo({ top: box.scrollHeight });
+    };
+    // 手机上只看列表时对话是藏着的，藏着不能滚动，等显示出来再滚
+    let hidden = true;
+    const shown = new ResizeObserver(() => {
+      const was = hidden;
+      hidden = box.clientHeight === 0;
+      if (was && !hidden) settle();
+    });
+    shown.observe(box);
+    return () => shown.disconnect();
   }, [count, hit]);
 
   const setPaused = async (paused: boolean) => {

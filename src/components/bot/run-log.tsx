@@ -115,8 +115,10 @@ export function RunLog({
                       ? t('limited')
                       : outcome === 'replied' && entry.type === 'notice'
                         ? t('sent')
-                      : outcome === 'replied' && by
+                      : outcome === 'replied' && by && !latest.has(entry)
                         ? t('repliedBy', { name: shortName(by) })
+                        : outcome === 'replied' && peer && latest.has(entry)
+                        ? t('outcome.waiting')
                         : t(outcome === 'manual' && !isLeft(entry) ? 'outcome.handled' : `outcome.${outcome}`)}
                   </span>
                 </span>

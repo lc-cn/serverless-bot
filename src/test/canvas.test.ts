@@ -425,7 +425,10 @@ describe('叫我来回', () => {
     expect(saved).toContainEqual(expect.objectContaining({ role: 'bot', text: '马上处理' }));
     state.sent.length = 0;
     await receive('冒充', '82', undefined, quote('2'));
+    await receive('我要人工', '83');
+    state.sent.length = 0;
     await receive('没引用', '500');
+    expect(texts()).toEqual([expect.stringContaining('没有发给任何人')]);
     expect(state.sent.filter((s) => (s.target as { userId?: string }).userId === '81')).toEqual([]);
     await remove(body.canvas.id);
   });

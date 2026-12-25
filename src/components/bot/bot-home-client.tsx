@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -111,6 +111,8 @@ export function BotHomeClient({
     if (data) latestThreads.current(data.threads);
   }, [bot.id]);
   usePoll(poll, WAITING_POLL_MS);
+  // 用浏览器的后退回到这里时，页面带来的可能是离开前的数字
+  useEffect(() => void poll(), [poll]);
 
   const gap = search.get('with') && tab === 'chat' ? 'mt-4 max-lg:mt-0' : 'mt-4';
   const keep = (key: BotTab) =>

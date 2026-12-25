@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { signOut } from 'next-auth/react';
 import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 import { useDeveloperMode } from '@/components/layout/use-developer-mode';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -31,8 +30,7 @@ export function ChangePassword() {
     e.preventDefault();
     setBusy(true);
     if (await sendJson('/api/account/password', 'PUT', { current, next }, t('passwordFailed'))) {
-      toast.success(t('passwordChanged'));
-      await signOut({ callbackUrl: `/${locale}/sign-in` });
+      await signOut({ callbackUrl: `/${locale}/sign-in?changed=1` });
       return;
     }
     setBusy(false);

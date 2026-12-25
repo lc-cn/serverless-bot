@@ -10,6 +10,9 @@ import { clearWaiting } from './waiting';
 /** 在聊天软件里引用一条提醒回复，就发给提醒里说话的那个人；记这么久 */
 const KEEP_SEC = 7 * 24 * 60 * 60;
 type About = ChatPeer & { name: string };
+/** 刚收到过提醒的聊天；这时直接说话，多半是忘了引用 */
+const NUDGE_SEC = 30 * 60;
+const nudgeKey = (botId: string, chat: ChatPeer) => `bots:notified:${botId}:${chat.peerId}`;
 const keyOf = (botId: string, chat: ChatPeer, messageId: string) => `bots:notice:${botId}:${chat.peerType}:${chat.peerId}:${messageId}`;
 
 /** 能知道引用了哪条消息的平台 */
@@ -21,9 +24,12 @@ export async function rememberNotice(bot: Bot, to: SendTarget, sent: SendResult,
   if (!canQuote(bot.platform) || !chat || !sent.success || !sent.messageId) return;
   // 自己试的时候，通知的人和说话的人是同一个
   if (chat.peerType === about.peerType && chat.peerId === about.peerId) return;
-  await getKvRedis()
-    .set(keyOf(bot.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC })
-    .catch((e) => console.warn('[Chat] remember notice failed', e));
+  try {
+    await getKvRedis().set(keyOf(bot.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC });
+    if (chat.peerType === 'contact') await getKvRedis().set(nudgeKey(bot.id, chat), about.name, { ex: NUDGE_SEC });
+  } catch (e) {
+    console.warn('[Chat] remember notice failed', e);
+  }
 }
 
 /** 提醒末尾说明在哪里回：直接在这个聊天里说话，对方是看不到的 */
@@ -63,15 +69,31 @@ async function holdAutoReply(botId: string, peer: ChatPeer): Promise<number | nu
   }
 }
 
+/** 刚收到提醒、没引用就说话：对方看不到，提醒一次 */
+async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer): Promise<boolean> {
+  if (chat.peerType !== 'contact') return false;
+  const name = await getKvRedis().get<string>(nudgeKey(bot.id, chat)).catch(() => null);
+  if (!name) return false;
+  await getKvRedis().del(nudgeKey(bot.id, chat));
+  const zh = /\p{Script=Han}/u.test(`${messageTextFromMessageEvent(event)}${name}`);
+  const say = zh
+    ? '这句话没有发给任何人。要回客人，请引用那条提醒再说一次。想试试机器人，就再发一遍。'
+    : 'This wasn’t sent to anyone. To answer a customer, reply to that notification. To test the bot, send it again.';
+  await withHistory(bot).reply(event, [{ type: 'text', data: { text: say } }]);
+  return true;
+}
+
 /** 引用了一条提醒：把这句话发给对方，再告诉说话的人发到了没有。不是引用提醒时返回 false */
 export async function passAnswer(bot: Bot, event: MessageEvent): Promise<boolean> {
   const quoted = event.content.find((seg) => seg.type === 'reply')?.data as { messageId?: string } | undefined;
   const chat = resolveChatMemoryPeer(event);
-  if (!quoted?.messageId || !chat || !canQuote(bot.platform)) return false;
+  if (!chat || !canQuote(bot.platform)) return false;
+  if (!quoted?.messageId) return nudge(bot, event, chat);
   const saved = await getKvRedis()
     .get<string | About>(keyOf(bot.id, chat, quoted.messageId))
     .catch(() => null);
   if (!saved) return false;
+  if (chat.peerType === 'contact') await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
   const about: About = typeof saved === 'string' ? JSON.parse(saved) : saved;
   const text = messageTextFromMessageEvent(event).trim();
   const zh = /\p{Script=Han}/u.test(text + about.name);

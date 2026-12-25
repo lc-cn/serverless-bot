@@ -130,7 +130,7 @@ export function SpecialCases({
     const shown = steps.slice(0, fork < 0 ? 3 : Math.min(3, fork + 1));
     const does =
       shown
-        .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : (describe(data).text || describe(data).label).replace(/[。.，,！!]+$/, '')))
+        .map((data) => (data.kind === 'check' ? t('fork', { words: list(data.words) }) : data.kind === 'reply' && describe(data).text ? t('replies', { text: describe(data).text }) : (describe(data).text || describe(data).label).replace(/[。.，,！!]+$/, '')))
         .join(t('next')) + (fork < 0 && steps.length > shown.length ? t('more', { count: steps.length }) : '');
     // 分岔后面会通知谁，也写出来
     const told = fork < 0 ? undefined : flow.graph.nodes.map((n) => n.data).find((d) => d.kind === 'notify');

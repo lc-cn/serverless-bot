@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Overlay } from '@/components/ui/overlay';
 import { cn } from '@/lib/shared/utils';
 
-/** 有没保存的修改时才出现在底部；关闭页面前浏览器会提醒 */
+/** 有没保存的修改时才出现在底部；关闭页面前浏览器会提醒，点别的页面前先问一句 */
 export function SaveBar({
   dirty,
   busy,
@@ -28,6 +30,22 @@ export function SaveBar({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+
+  const router = useRouter();
+  const [leaving, setLeaving] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: MouseEvent) => {
+      const link = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (link.target === '_blank' || link.hasAttribute('download') || link.origin !== location.origin || link.pathname === location.pathname) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setLeaving(link.pathname + link.search + link.hash);
+    };
+    document.addEventListener('click', ask, true);
+    return () => document.removeEventListener('click', ask, true);
+  }, [dirty]);
   if (!dirty) return null;
   return (
     <div
@@ -47,6 +65,19 @@ export function SaveBar({
           {t('save')}
         </Button>
       </div>
+      <Overlay isOpen={leaving !== null} onClose={() => setLeaving(null)} title={t('leaveTitle')}>
+        <div className="space-y-5">
+          <p className="text-sm">{t('leaveText')}</p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => leaving && router.push(leaving)}>
+              {t('leave')}
+            </Button>
+            <Button type="button" onClick={() => setLeaving(null)}>
+              {t('stay')}
+            </Button>
+          </div>
+        </div>
+      </Overlay>
     </div>
   );
 }

@@ -771,7 +771,8 @@
     "hidePassword": "Hide password",
     "forgot": "Forgot your password?",
     "forgotHint": "Ask the site administrator to reset it.",
-    "forgotProfilehub": "If you signed up with ProfileHub, use “Sign in with ProfileHub” below and recover it there. Otherwise ask the site administrator."
+    "forgotProfilehub": "If you signed up with ProfileHub, use “Sign in with ProfileHub” below and recover it there. Otherwise ask the site administrator.",
+    "passwordChanged": "Password changed and all devices signed out. Sign in with the new password"
   },
   "LogoutPage": {
     "signingOut": "Signing out…"
@@ -1044,7 +1045,6 @@
       "passwordNext": "New password",
       "passwordRule": "At least 8 characters.",
       "passwordFailed": "Couldn’t change it. Please try again",
-      "passwordChanged": "Password changed. All devices were signed out. Sign in with the new password",
       "cancel": "Cancel",
       "developer": "Developer mode",
       "developerHint": "Shows triggers, pipelines and other low-level pages in the sidebar. Most people don’t need it."
@@ -1578,7 +1578,8 @@
       "failed": "The reply failed",
       "unanswered": "Not answered. Nothing is set up for it",
       "manual": "The bot is stopped, needs your reply",
-      "handled": "The bot was stopped. You handled it"
+      "handled": "The bot was stopped. You handled it",
+      "waiting": "The bot answered, but this still needs you"
     },
     "sent": "Sent"
   },
@@ -2418,12 +2419,17 @@
     "more": " ({count} steps in total)",
     "then": " → ",
     "tells": ", and notifies {name}",
-    "order": "If a message fits several, the one on top is used."
+    "order": "If a message fits several, the one on top is used.",
+    "replies": "reply “{text}”"
   },
   "SaveBar": {
     "unsaved": "Unsaved changes. They apply after you save",
     "discard": "Discard",
-    "save": "Save"
+    "save": "Save",
+    "leaveTitle": "Not saved yet",
+    "leaveText": "Your latest changes will be lost if you leave.",
+    "leave": "Leave without saving",
+    "stay": "Stay"
   },
   "ChatPanel": {
     "loadFailed": "Could not load. Try again",
