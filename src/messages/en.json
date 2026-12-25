@@ -878,7 +878,7 @@
       "step3Body": "Plaintext mode is the simplest. For the other two, enter the EncodingAESKey from the platform in the bot’s “Settings”.",
       "step4Title": "Submit and enable",
       "step4Body": "WeChat checks the address when you submit. If it fails, make sure the Token and EncodingAESKey match.",
-      "tip": "WeChat waits at most 5 seconds. Replies finished in time need no extra permission. Slower replies (such as AI answers) and replies over 2048 bytes are sent through the customer service message API, which your account must have access to, and this server’s IP must be on your account’s IP allowlist."
+      "tip": "Unverified accounts work too. Answers ready within 14 seconds go straight to the person. For slower or very long ones, they are asked to reply “1” to see the rest. Verified accounts can add this server’s IP to the account’s IP allowlist, and slow answers are then sent automatically."
     }
   },
   "AgentFormPage": {
@@ -1557,6 +1557,7 @@
     "empty": "No messages received yet.",
     "welcomeName": "Welcome message",
     "limited": "No AI answer. This person has used up today’s questions",
+    "merged": "Answered together with a later message",
     "title": "Recent messages",
     "hint": "Open one to see the whole chat.",
     "show": "Show",
@@ -1594,7 +1595,12 @@
       "busy": "The model service is having problems. It usually recovers after a while.",
       "other": "Something went wrong while handling this message.",
       "url": "Couldn’t reach the URL you entered. Check the address and that your system is running.",
-      "urlStatus": "The URL you entered returned an error. Check your system."
+      "urlStatus": "The URL you entered returned an error. Check your system.",
+      "wechatIp": "WeChat refused this server. Add {ip} to the IP allowlist (IP 白名单) in the WeChat console. It takes effect in a few minutes.",
+      "wechatPermission": "This account can't start messages, which is the case for every unverified subscription account. It can still reply when someone writes. To send first, get the account verified by WeChat.",
+      "wechatSecret": "WeChat doesn't accept this AppID or AppSecret. Check them in the WeChat console. If you reset the AppSecret, enter the new one in the bot settings.",
+      "wechatWindow": "WeChat only allows messages to people who wrote to you in the last 48 hours, and only a few in a row. You can send again after they write.",
+      "wechatQuota": "Today's WeChat API calls are used up. They reset tomorrow."
     },
     "raw": "Show details",
     "fix": "Check the AI model"

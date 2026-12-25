@@ -2,7 +2,7 @@ import { flowProcessor } from '@/core';
 import { passAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
 import { allowBotAction } from '@/lib/security/rate-limit';
-import { hasActed, isFailedFlowResult, isPassed } from '@/core/flow/flow-run-policy';
+import { hasActed, isFailedFlowResult, isMerged, isPassed } from '@/core/flow/flow-run-policy';
 import { appendEventLog } from '@/lib/kv/kv-logs';
 import { getChatStore, storage } from '@/lib/persistence';
 import type { ChatMessage } from '@/lib/persistence/chat-store';
@@ -125,7 +125,7 @@ async function isPaused(event: BotEvent): Promise<boolean> {
 const isChatterLimited = (r: FlowExecutionResult) => r.rateLimited === 'chatter';
 
 const isAiAnswer = ({ success, data }: StepResult) =>
-  success && (data as { type?: string } | undefined)?.type === 'llm_agent';
+  success && (data as { type?: string } | undefined)?.type === 'llm_agent' && !(data as { merged?: boolean }).merged;
 
 /** 自动回复出错时告诉对方和主人；恢复正常后清除提醒。这里出错不影响已经完成的回复 */
 async function followUp(params: {
@@ -147,7 +147,7 @@ async function followUp(params: {
     const failed = results.find((r) => r.error && (r.matched || r.budgetExceeded) && !isChatterLimited(r));
     if (!failed) {
       if (event.platform !== 'sandbox') {
-        await clearFailure(bot.id, results.filter((r) => r.matched && !r.error).map((r) => r.flowId));
+        await clearFailure(bot.id, results.filter((r) => r.matched && !r.error && !isMerged(r)).map((r) => r.flowId));
       }
       return;
     }
@@ -217,7 +217,7 @@ export async function runWebhookFlowPipeline(params: {
   let answered = false;
   /** 群里的闲聊，不是对机器人说的 */
   let chatter = false;
-  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | undefined;
+  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | undefined;
   try {
     // 主人引用提醒回话，转给对方；暂停时也可以
     if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent))) {
@@ -264,6 +264,7 @@ export async function runWebhookFlowPipeline(params: {
       answered = replied;
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';
+      else if (!answered && results.some(isMerged)) handledBy = 'merged';
     }
   } finally {
     await bot.finishEvent(event);

@@ -1,5 +1,6 @@
 import { Bot } from '@/core/bot';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
+import { platformFetch } from '@/lib/http/platform-fetch';
 import { splitText } from '@/lib/shared/split-text';
 import type { BotEvent } from '@/types';
 import {
@@ -45,12 +46,15 @@ export class TelegramBot extends Bot {
     const url = `${this.apiBase}/${method}`;
 
     try {
-      const response = await outboundFetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: params ? JSON.stringify(params) : undefined,
-        signal: AbortSignal.timeout(30_000),
-      });
+      const response = await platformFetch(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: params ? JSON.stringify(params) : undefined,
+        },
+        outboundFetch,
+      );
 
       const text = await response.text();
       let data: any;

@@ -7,7 +7,7 @@ import {
   type WebhookResponse,
 } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
-import { WechatMpBot } from './bot';
+import { WECHAT_MP_HINTS, WechatMpBot } from './bot';
 import type { BotConfig, BotEvent, Message, MessageEvent, NoticeEvent } from '@/types';
 import { generateId } from '@/lib/shared/utils';
 import { contentEventId } from '@/lib/webhook/event-id';
@@ -112,7 +112,7 @@ export class WechatMpAdapter extends Adapter {
     const signature = query.signature;
     const timestamp = query.timestamp;
     const nonce = query.nonce;
-    const token = String(botConfig.token || '');
+    const token = String(botConfig.token || '').trim();
     const appId = String(botConfig.appId || '').trim();
     const aesKey = String(botConfig.encodingAESKey || '').trim();
 
@@ -259,9 +259,10 @@ export class WechatMpAdapter extends Adapter {
 
   getWebhookResponse(_interaction?: unknown): WebhookResponse {
     const store = wechatMpPassiveReplyStorage.getStore();
-    if (store?.text) {
+    const text = [store?.text, store?.hint && WECHAT_MP_HINTS[store.hint]].filter(Boolean).join('\n\n');
+    if (store && text) {
       try {
-        const plain = buildWechatMpPassiveTextXml(store.inboundFields, store.text);
+        const plain = buildWechatMpPassiveTextXml(store.inboundFields, text);
         const xml = store.encrypted
           ? buildWechatMpEncryptedPassiveXml(plain, store.token, store.encodingAESKey, store.appId)
           : plain;

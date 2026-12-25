@@ -7,6 +7,10 @@ const ACTIONS = ['send_message', 'random_reply', 'call_api', 'ask_human'];
 export const hasActed = (r: FlowExecutionResult) =>
   r.jobs.some((j) => j.steps.some(({ success, data }) => success && ACTIONS.includes((data as { type?: string } | undefined)?.type ?? '')));
 
+/** 对方接着又发了一条，这条由后一条一起回答 */
+export const isMerged = (r: FlowExecutionResult) =>
+  r.jobs.some((j) => j.steps.some(({ data }) => (data as { merged?: boolean } | undefined)?.merged === true));
+
 /** 画布里走到没有下一步的分支时执行的步骤，编号以它开头 */
 export const PASS = 'pass';
 

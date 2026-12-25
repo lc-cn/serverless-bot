@@ -113,6 +113,8 @@ export function RunLog({
                   <span className={cn('block text-[13px]', outcome === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
                     {entry.handledBy === 'limited'
                       ? t('limited')
+                      : entry.handledBy === 'merged' && outcome === 'replied'
+                        ? t('merged')
                       : outcome === 'replied' && entry.type === 'notice'
                         ? t('sent')
                       : outcome === 'replied' && by && !latest.has(entry)

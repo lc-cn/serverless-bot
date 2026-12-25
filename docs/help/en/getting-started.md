@@ -18,7 +18,7 @@ The bot’s name is filled in for you, and you don’t need to enter an address 
 1. Sign in to the WeChat Official Accounts platform. Copy the AppID and AppSecret from Development > Basic configuration, paste them here and choose “Connect”.
 2. The bot page gives you an address and a token. Enter them as the URL and Token in the platform’s server configuration. Plaintext mode is the simplest encryption option. For the other two, also enter the EncodingAESKey in the bot’s “Settings”.
 
-WeChat waits up to 5 seconds. AI answers often take longer. Later replies need the customer service message API, so your account must have access to it and this server’s IP on its allowlist.
+AI answers work on unverified accounts too. Answers ready within 14 seconds go straight to the person. For slower or very long ones, they are asked to reply “1” to see the answer or the rest. Verified accounts can add this server’s IP to the account’s IP allowlist, and slow answers are then sent automatically.
 
 ### QQ
 
