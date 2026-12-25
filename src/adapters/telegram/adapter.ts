@@ -285,6 +285,7 @@ export class TelegramAdapter extends Adapter {
     const role: UserRole = 'normal';
     const from = message.from ?? message.sender_chat;
     let displayName = 'Unknown';
+    const fullName = from ? [from.first_name, from.last_name].filter(Boolean).join(' ') : '';
     if (from) {
       if ('first_name' in from && from.first_name) {
         displayName = from.first_name;
@@ -303,6 +304,7 @@ export class TelegramAdapter extends Adapter {
       sender: {
         userId: String(from?.id || 0),
         nickname: displayName,
+        fullName: fullName || undefined,
         role,
       },
       content,

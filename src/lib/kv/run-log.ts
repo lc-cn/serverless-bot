@@ -1,4 +1,5 @@
 import { getEventLogs } from '@/lib/kv/kv-logs';
+import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { listOwnerCanvases } from '@/lib/canvas/store';
 import { storage } from '@/lib/persistence';
 import type { BotConfig } from '@/types';
@@ -35,6 +36,13 @@ export async function getRunLog(
   ]);
   const names = new Map([...flows.flat(), ...canvases.flat()].map((f) => [f.id, f.name]));
 
+  // 每条都带着当时的名字；没有名字的用现在知道的，或代称
+  const looks = await Promise.all(
+    bots.map((bot, i) =>
+      lookOfPeers(bot, logs[i].flatMap((entry) => (entry.sender?.userId && !entry.sender.name ? [{ type: 'contact' as const, id: entry.sender.userId }] : []))),
+    ),
+  );
+
   return logs
     .flatMap((entries, i) =>
       entries.map((entry) => {
@@ -46,7 +54,7 @@ export async function getRunLog(
           type: entry.type,
           timestamp: entry.timestamp,
           sender: entry.sender?.userId,
-          senderName: entry.sender?.name || undefined,
+          senderName: entry.sender?.name || (entry.sender?.userId && looks[i].get(keyOfPeer({ type: 'contact', id: entry.sender.userId }))?.name) || undefined,
           peer: entry.groupId
             ? { type: 'group' as const, id: String(entry.groupId) }
             : entry.sender?.userId

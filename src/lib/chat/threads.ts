@@ -2,6 +2,7 @@ import { listChatPauses } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import { OWNER_MESSAGE } from './owner-message';
+import { avatarUrl, keyOfPeer, lookOfPeers } from './peer-name';
 import { listWaiting, type WaitingReason } from './waiting';
 
 const MAX_THREADS = 200;
@@ -13,7 +14,11 @@ const WAITING_MS = 7 * 24 * 60 * 60 * 1000;
 export type ChatThread = {
   type: PeerType;
   id: string;
+  /** 已经是可以直接显示的名字 */
   name: string;
+  /** 平台没给名字，name 是代称 */
+  unnamed: boolean;
+  avatar: string | null;
   last: { text: string; at: number; from: 'them' | 'bot' | 'owner' };
   /** 正在由主人接手，到这个时间为止 */
   pausedUntil: number | null;
@@ -25,7 +30,7 @@ export type ChatThread = {
   found?: string;
 };
 
-type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string; name: string | null };
+type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string };
 
 /** 命中内容前后各留一点，长消息里也看得到查的词 */
 const around = (text: string, words: string) => {
@@ -52,20 +57,18 @@ async function findSaid(bot: { id: string; platform: string }, words: string): P
   return found;
 }
 
-/** 聊过的会话，最近的在前；words：只要名字里有、或说过这些字的 */
-export async function listThreads(bot: { id: string; platform: string }, words = ''): Promise<ChatThread[]> {
+/** 聊过的会话，最近的在前；words：只要名字里有、说过这些字的，或编号就是它的 */
+export async function listThreads(bot: { id: string; platform: string }, words = '', locale?: string): Promise<ChatThread[]> {
   const said = words ? await findSaid(bot, words) : null;
   const [rows, asks, pauses, marks] = await Promise.all([
     db.query<Row>(
-      `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at, COALESCE(g.name, c.name) AS name
+      `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at
        FROM messages m
        JOIN (
          SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
          WHERE platform = ? AND bot_id = ? AND peer_id <> ''
          GROUP BY peer_type, peer_id ORDER BY last_at DESC LIMIT ${MAX_THREADS}
        ) t ON t.peer_type = m.peer_type AND t.peer_id = m.peer_id AND t.last_at = m.created_at
-       LEFT JOIN contacts c ON m.peer_type = 'contact' AND c.peer_id = m.peer_id AND c.platform = m.platform AND c.bot_id = m.bot_id
-       LEFT JOIN \`groups\` g ON m.peer_type = 'group' AND g.group_id = m.peer_id AND g.platform = m.platform AND g.bot_id = m.bot_id
        WHERE m.platform = ? AND m.bot_id = ?
        ORDER BY m.created_at DESC`,
       [bot.platform, bot.id, bot.platform, bot.id],
@@ -85,6 +88,7 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   ]);
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
+  const looks = await lookOfPeers(bot, rows.map((row) => ({ type: row.peer_type, id: row.peer_id })), locale);
   const threads = new Map<string, ChatThread>();
   for (const row of rows) {
     const key = `${row.peer_type}:${row.peer_id}`;
@@ -95,10 +99,13 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     const mark = marks?.get(key);
     const unseen = mark?.reason !== 'done' || at > mark.at;
     const isNew = row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
+    const peer = { type: row.peer_type, id: row.peer_id };
+    const { name, unnamed, avatar } = looks.get(keyOfPeer(peer))!;
     threads.set(key, {
-      type: row.peer_type,
-      id: row.peer_id,
-      name: row.name || row.peer_id,
+      ...peer,
+      name,
+      unnamed,
+      avatar: avatarUrl(bot, peer, avatar),
       last: { text: row.content.slice(0, 200), at, from },
       pausedUntil: paused.get(key) ?? null,
       asked: asked.get(key),
@@ -108,6 +115,6 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   if (!said) return [...threads.values()];
   return [...threads.entries()].flatMap(([key, thread]) => {
     const found = said.get(key);
-    return found || thread.name.toLowerCase().includes(words.toLowerCase()) ? [{ ...thread, found }] : [];
+    return found || thread.name.toLowerCase().includes(words.toLowerCase()) || thread.id.toLowerCase() === words.toLowerCase() ? [{ ...thread, found }] : [];
   });
 }

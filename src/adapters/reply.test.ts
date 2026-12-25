@@ -28,6 +28,7 @@ vi.mock('@/lib/persistence', () => ({
 }));
 vi.mock('@/lib/webhook/process-webhook-flows', () => ({
   cacheWebhookChatDirectory: async () => {},
+  lookUpSender: async () => {},
   runWebhookFlowPipeline: async (args: { event: any; bot: any }) => {
     await h.run(args.bot, args.event);
     await args.bot.finishEvent(args.event);

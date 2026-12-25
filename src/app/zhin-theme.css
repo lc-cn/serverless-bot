@@ -529,3 +529,19 @@
   border-color: hsl(var(--console-focus));
   box-shadow: 0 0 0 3px hsl(var(--console-focus) / 0.16);
 }
+
+/* 没有头像时的底色，按编号固定。不用蓝紫色 */
+.peer-avatar {
+  --peer-hue: 45;
+  background: oklch(0.93 0.05 var(--peer-hue));
+  color: oklch(0.42 0.09 var(--peer-hue));
+}
+.peer-avatar[data-tint='1'] { --peer-hue: 85; }
+.peer-avatar[data-tint='2'] { --peer-hue: 120; }
+.peer-avatar[data-tint='3'] { --peer-hue: 155; }
+.peer-avatar[data-tint='4'] { --peer-hue: 195; }
+.peer-avatar[data-tint='5'] { --peer-hue: 15; }
+.dark .peer-avatar {
+  background: oklch(0.36 0.05 var(--peer-hue));
+  color: oklch(0.88 0.07 var(--peer-hue));
+}

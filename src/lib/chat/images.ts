@@ -1,5 +1,6 @@
 import type { Bot } from '@/core/bot';
 import { getKvRedis } from '@/lib/data-layer';
+import { readImage, within } from '@/lib/http/read-image';
 import { safeFetch } from '@/lib/net/safe-fetch';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import type { LlmImage } from '@/llm/types';
@@ -53,24 +54,6 @@ async function takeMemory(waitMs: number): Promise<boolean> {
   });
 }
 
-/** 只看文件内容，平台给的类型不一定对。几家模型都支持这四种 */
-function imageType(bytes: Buffer): LlmImage['mediaType'] | null {
-  if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg';
-  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (bytes.toString('latin1', 0, 4) === 'GIF8') return 'image/gif';
-  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  return null;
-}
-
-/** 超时就不等了，不管 openImage 里面用了什么时限 */
-function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    work.then(resolve, reject);
-    if (signal.aborted) return reject(signal.reason);
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-  });
-}
-
 async function download(bot: Bot, data: ImageData, maxBytes: number, signal: AbortSignal): Promise<LlmImage> {
   let response = await within(bot.openImage(data, signal), signal);
   if (!response) {
@@ -79,21 +62,8 @@ async function download(bot: Bot, data: ImageData, maxBytes: number, signal: Abo
     // QQ 频道的附件地址不带协议
     response = await safeFetch(/^https?:\/\//i.test(url) ? url : `https://${url}`, { signal });
   }
-  if (!response.ok || Number(response.headers.get('content-length') ?? 0) > maxBytes) {
-    await response.body?.cancel();
-    throw new Error(response.ok ? '图片太大' : `HTTP ${response.status}`);
-  }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > maxBytes) throw new Error('图片太大');
-    chunks.push(chunk);
-  }
-  const bytes = Buffer.concat(chunks);
-  const mediaType = imageType(bytes);
-  if (!mediaType) throw new Error('不支持的图片格式');
-  return { mediaType, data: bytes.toString('base64') };
+  const { type, bytes } = await readImage(response, maxBytes);
+  return { mediaType: type, data: bytes.toString('base64') };
 }
 
 function imagesIn(event: BotEvent): ImageData[] {

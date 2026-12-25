@@ -78,7 +78,7 @@ async function botsWithReplies(bots: BotConfig[]): Promise<{ on: Set<string>; st
 }
 
 /** “我的机器人”列表 */
-export async function listBotItems(bots: BotConfig[]): Promise<BotListItem[]> {
+export async function listBotItems(bots: BotConfig[], locale: string): Promise<BotListItem[]> {
   const now = Date.now();
   const replying = await botsWithReplies(bots);
   return Promise.all(
@@ -87,7 +87,7 @@ export async function listBotItems(bots: BotConfig[]): Promise<BotListItem[]> {
         getBotStats(bot.id, now - STATS_DAYS * DAY_MS).catch(() => null),
         getLastFailure(bot.id).catch(() => null),
         isBotPaused(bot.id),
-        listThreads(bot).catch(() => []),
+        listThreads(bot, '', locale).catch(() => []),
       ]);
       const slots = stats?.slots ?? [];
       const count = (days: number): Counts => {

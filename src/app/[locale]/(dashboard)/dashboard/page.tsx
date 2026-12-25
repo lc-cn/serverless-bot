@@ -1,4 +1,4 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getLocale, getFormatter, getTranslations } from 'next-intl/server';
 import { ChevronRight, CircleAlert, MessageCircleReply, MessagesSquare, Plus, Reply } from 'lucide-react';
 import { AddBot } from '@/components/bot/add-bot';
 import { AutoRefresh } from '@/components/bot/auto-refresh';
@@ -33,7 +33,7 @@ export default async function DashboardPage() {
   }
 
   const format = await getFormatter();
-  const items = await listBotItems(bots);
+  const items = await listBotItems(bots, await getLocale());
   const week = (key: keyof BotListItem['week']) => items.reduce((sum, bot) => sum + bot.week[key], 0);
   const waiting = items
     .flatMap((bot) => bot.waiting.map((thread) => ({ bot, thread })))

@@ -514,6 +514,7 @@ export class QQAdapter extends Adapter {
       sender: {
         userId: author.id || author.user_openid || author.member_openid || '',
         nickname: member.nick || author.username || '',
+        avatar: author.avatar || undefined,
         role: 'normal' as UserRole,
       },
       content: parts.length ? parts : text ? [{ type: 'text', data: { text } }] : [],
