@@ -5,6 +5,8 @@ import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
 import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
+import { syncQQSockets } from '@/lib/bots/qq-socket';
+import { prepareQQ } from '@/lib/bots/prepare-qq';
 import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -105,6 +107,12 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
     }
 
+    if (existing.platform === 'qq') {
+      const changed = existing.config.appId !== config.appId || existing.config.appSecret !== config.appSecret;
+      const invalid = await prepareQQ(botConfig, changed);
+      if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
+    }
+
     if (!(await storage.updateBot(botConfig))) {
       return NextResponse.json({ error: 'Bot not found' }, { status: 404 });
     }
@@ -117,6 +125,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       const changed = tokenChanged || !existing.enabled || existing.config.secret !== botConfig.config.secret;
       if (changed && botConfig.enabled && botConfig.config.accessToken) connection = await connectTelegram(botConfig);
     }
+
+    if (existing.platform === 'qq') await syncQQSockets();
 
     await writeAuditLog({
       actorUserId: session!.user.id,

@@ -479,6 +479,11 @@ export class QQBot extends Bot {
     return (event.raw as { t?: string } | undefined)?.t === 'FRIEND_ADD';
   }
 
+  /** 机器人在 QQ 上的名字，查不到时是空的 */
+  async getName(): Promise<string> {
+    return (await this.callApi<{ username?: string }>('GET', '/users/@me').catch(() => null))?.username ?? '';
+  }
+
   async getLoginInfo(): Promise<{ userId: string; nickname: string }> {
     try {
       const me = await this.callApi<any>('GET', '/users/@me');
