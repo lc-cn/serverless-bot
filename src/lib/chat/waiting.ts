@@ -19,23 +19,27 @@ const save = (botId: string, peer: ChatPeer, reason: Mark['reason'], at = Date.n
     at,
   ]);
 
-/** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复 */
-export async function markWaiting(botId: string, peer: ChatPeer, reason: WaitingReason): Promise<void> {
+/** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复。返回有没有换成这个原因 */
+export async function markWaiting(botId: string, peer: ChatPeer, reason: WaitingReason): Promise<boolean> {
   try {
     const row = await db.queryOne<{ reason: string }>(
       'SELECT reason FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?',
       [botId, peer.peerType, peer.peerId],
     );
     const old = REASONS.indexOf(row?.reason as WaitingReason);
-    if (old >= 0 && old <= REASONS.indexOf(reason)) return;
+    if (old >= 0 && old <= REASONS.indexOf(reason)) return false;
     await save(botId, peer, reason);
+    return true;
   } catch (e) {
     console.warn('[Chat] mark waiting failed', e);
+    return false;
   }
 }
 
-/** 点错了“不用回了”，放回去，从原来的时间接着等。reason 为 null 时原来没有标过，只是没人回 */
+/** 点错了“不用回了”，放回去，从原来的时间接着等。reason 为 null 时原来没有标过，只是没人回。这会儿又有了新的原因就不动 */
 export async function restoreWaiting(botId: string, peer: ChatPeer, reason: WaitingReason | null, since = Date.now()): Promise<void> {
+  const now = await listWaiting(botId).catch(() => null);
+  if (now?.get(keyOf(peer))?.reason !== 'done') return;
   if (!reason) return clearWaiting(botId, peer);
   await save(botId, peer, reason, Math.min(since, Date.now())).catch((e) => console.warn('[Chat] restore waiting failed', e));
 }

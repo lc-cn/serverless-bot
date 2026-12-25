@@ -215,12 +215,27 @@ it('点错“不用回了”能放回去，原来停着的机器人也接着停'
   expect(await now()).toMatchObject({ waiting: 'human', pausedUntil: until });
   // 等了多久不从头算
   const since = Date.now() - 50_000;
+  await put();
   await put({ undo: { reason: 'human', paused_until: null, since } });
   expect(await now()).toMatchObject({ waiting: 'human', waitingSince: since });
+  // 这会儿对方又发火了，不能盖掉
+  await put();
+  await markWaiting('b1', peer, 'upset');
+  await put({ undo: { reason: 'new', paused_until: null } });
+  expect((await now()).waiting).toBe('upset');
   await put();
   await put({ undo: { reason: 'new', paused_until: null } });
   expect(await now()).toMatchObject({ waiting: 'new', pausedUntil: null });
   expect((await put({ undo: { reason: 'done', paused_until: null } })).status).toBe(400);
+});
+
+it('过期的聊天删掉后，AI 整理的也去掉，主人填的留着', async () => {
+  await profile.saveProfile('b1', 'u', { note: '老客户' });
+  await profile.saveSummary('b1', 'u', '问过发货');
+  await profile.forgetOldTalk('b1', Date.now() - 1000);
+  expect((await profile.getProfile('b1', 'u')).summary).toBe('问过发货');
+  await profile.forgetOldTalk('b1', Date.now() + 1000);
+  expect(await profile.getProfile('b1', 'u')).toMatchObject({ summary: '', summaryAt: 0, note: '老客户' });
 });
 
 it('机器人停着时，靠字面认出发火的话', () => {

@@ -49,6 +49,8 @@ export function AutoSaveField({
     const { text, value } = latest.current;
     if (saving.current > 0 || value === kept.current || text.trim() !== kept.current) return;
     kept.current = value;
+    // 紧接着可能就要比较有没有改过，等不到下次渲染
+    latest.current.text = value;
     setText(value);
   }).current;
   useEffect(() => {

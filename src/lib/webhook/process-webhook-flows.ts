@@ -304,8 +304,9 @@ export async function runWebhookFlowPipeline(params: {
   if (peer?.peerType === 'contact') {
     if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
       const angry = angryWord(messageTextFromMessageEvent(event as MessageEvent));
-      await markWaiting(botId, peer, angry ? 'upset' : 'missed');
-      if (angry) await saveMood(botId, peer.peerId, `“${angry}”`, Date.now()).catch((e) => console.warn('[Webhook] save mood failed', e));
+      const marked = await markWaiting(botId, peer, angry ? 'upset' : 'missed');
+      // 已经标着急时，AI 写的原因更清楚，不换
+      if (angry && marked) await saveMood(botId, peer.peerId, `“${angry}”`, Date.now()).catch((e) => console.warn('[Webhook] save mood failed', e));
       const owner = handledBy === 'paused' ? await calledFor(botId, peer) : null;
       if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
         const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;

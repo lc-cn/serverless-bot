@@ -20,9 +20,9 @@ type Unsent = {
   /** 正文是 AI 拟的 */
   draft: Draft | null;
   /** 用拟的回复以前，自己写了什么 */
-  before: string;
+  before: Pick<Unsent, 'text' | 'blanks'>;
 };
-const EMPTY: Unsent = { text: '', blanks: [], draft: null, before: '' };
+const EMPTY: Unsent = { text: '', blanks: [], draft: null, before: { text: '', blanks: [] } };
 
 /** 写到一半的话，切到别的会话或刷新后还在；关掉这个标签页就没有了 */
 const STORE = 'unsent-replies';
@@ -77,7 +77,9 @@ export function Composer({
   const p = useTranslations('Phrases');
   const menuId = useId();
   const key = keyOf(botId, peer);
-  const [now, setNow] = useState(() => drafts().get(key) ?? EMPTY);
+  const [now, setNow] = useState(EMPTY);
+  // 服务器上没有写了一半的话，第一次渲染要和它一样，紧接着再放进来
+  useLayoutEffect(() => setNow(drafts().get(key) ?? EMPTY), [key]);
   const { text, blanks, draft } = now;
   const [sending, setSending] = useState(false);
   const [open, setOpen] = useState(false);
@@ -159,12 +161,12 @@ export function Composer({
     put(data.text, data.text, 0, {
       blanks: [],
       draft: { source: data.source, unsure: data.unsure },
-      before: draft ? now.before : slash ? '' : started,
+      before: draft ? now.before : slash ? EMPTY.before : { text: started, blanks },
     });
   };
   const undo = () => {
-    caret.current = [now.before.length, now.before.length];
-    change({ ...EMPTY, text: now.before });
+    caret.current = [now.before.text.length, now.before.text.length];
+    change({ ...EMPTY, ...now.before });
   };
 
   const send = async () => {
@@ -180,10 +182,12 @@ export function Composer({
       return;
     }
     setSending(true);
+    // 等的时候切走再回来，不能看着像还没发
+    remember(key, EMPTY);
     if (await onSend(say)) {
       change(EMPTY);
       setWarning('');
-    }
+    } else if (!drafts().has(key)) remember(key, now);
     setSending(false);
     box.current?.focus();
   };
@@ -261,7 +265,7 @@ export function Composer({
           ref={box}
           rows={1}
           value={text}
-          readOnly={writing}
+          readOnly={writing || sending}
           enterKeyHint="send"
           role="combobox"
           aria-label={t('placeholder', { name: peer.name })}

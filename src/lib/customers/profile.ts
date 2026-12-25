@@ -187,6 +187,12 @@ export async function listMoods(botId: string): Promise<Map<string, { why: strin
   return new Map(rows.map((r) => [r.peer_id, { why: r.mood, at: Number(r.mood_at) }]));
 }
 
+/** 聊天记录过期删掉后，根据那些聊天整理的内容也去掉。主人自己填的留着 */
+export async function forgetOldTalk(botId: string, before: number): Promise<void> {
+  await db.execute("UPDATE customer_profiles SET summary = '', summary_at = 0 WHERE bot_id = ? AND summary_at > 0 AND summary_at < ?", [botId, before]);
+  await db.execute("UPDATE customer_profiles SET mood = '', mood_at = 0 WHERE bot_id = ? AND mood_at > 0 AND mood_at < ?", [botId, before]);
+}
+
 /** 隔了这么久再说话，算又来了一次 */
 const VISIT_GAP_MS = 6 * 60 * 60 * 1000;
 

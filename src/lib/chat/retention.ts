@@ -1,5 +1,6 @@
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { db, getKvRedis } from '@/lib/data-layer';
+import { forgetOldTalk } from '@/lib/customers/profile';
 import { trimEventLog } from '@/lib/kv/kv-logs';
 import { chatCacheKey, type PeerType } from '@/lib/persistence/chat-store';
 
@@ -20,6 +21,8 @@ export async function purgeOldChats(bot: { id: string; platform: string }): Prom
   const keys = peers.map((p) => chatCacheKey(bot.platform, bot.id, p.peer_type, p.peer_id));
   for (let i = 0; i < keys.length; i += BATCH) await getKvRedis().del(...keys.slice(i, i + BATCH));
   const { changes } = await db.execute('DELETE FROM messages WHERE bot_id = ? AND created_at < ?', [bot.id, cutoff]);
+  // 还没执行数据库迁移时没有这张表
+  await forgetOldTalk(bot.id, before).catch((e) => console.warn('[retention] forget summaries failed', e));
   await trimEventLog(bot.platform, bot.id, before);
   return changes;
 }

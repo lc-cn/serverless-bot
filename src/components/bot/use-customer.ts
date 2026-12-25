@@ -44,9 +44,11 @@ export function useCustomer(botId: string, peerId: string | null, seen: number, 
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   /** 正在关掉页面：排着队就来不及发了，全都马上发 */
   const leaving = useRef(false);
+  const lined = useRef(new Set<() => Promise<boolean>>());
   useEffect(() => {
     const mark = (e: Event) => {
       leaving.current = e.type === 'pagehide';
+      if (leaving.current) for (const start of [...lined.current]) void start();
     };
     window.addEventListener('pagehide', mark, true);
     window.addEventListener('pageshow', mark);
@@ -58,12 +60,19 @@ export function useCustomer(botId: string, peerId: string | null, seen: number, 
   const save = (change: Partial<CustomerChange>): Promise<boolean> => {
     saves.current++;
     if (leaving.current) return saveNow(change);
-    const mine = queue.current.then(() => saveNow(change));
+    let sent: Promise<boolean> | undefined;
+    const start = () => {
+      lined.current.delete(start);
+      return (sent ??= saveNow(change));
+    };
+    lined.current.add(start);
+    const mine = queue.current.then(start);
     queue.current = mine;
     return mine;
   };
   const saveNow = async (change: Partial<CustomerChange>) => {
     const data = await sendJson<{ profile: CustomerProfile }>('/api/chat/customer', 'PATCH', { bot_id: botId, peer_id: peerId, ...change }, t('saveFailed'), { keepalive: true });
+    saves.current++;
     if (data && change.remark !== undefined) onRemark();
     return keep(data);
   };

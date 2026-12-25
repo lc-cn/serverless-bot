@@ -60,7 +60,7 @@ WeChat only delivers to people who contacted you in the last 48 hours. QQ limits
 Look for “Chat history” in the bot’s “Settings”:
 
 - **Export chats** downloads a spreadsheet file for Excel or similar. Each row is one message with the time, the chat, who wrote it and the text.
-- **Keep for** is set to keep everything. If you choose a number of days, older chats and activity are deleted automatically and can’t be recovered, so export a copy first if you need one.
+- **Keep for** is set to keep everything. If you choose a number of days, older chats, activity and AI summaries are deleted automatically and can’t be recovered, so export a copy first if you need one.
 
 The latest 500 messages are kept for each person, and 1,000 for each group.
 
