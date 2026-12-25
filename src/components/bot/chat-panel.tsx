@@ -14,12 +14,14 @@ import { ShortTime } from '@/components/ui/short-time';
 import { tailOf } from '@/lib/chat/peer-tail';
 import type { ChatThread } from '@/lib/chat/threads';
 import { canBroadcast } from '@/lib/bots/platform-abilities';
+import { extrasOf } from '@/lib/bots/reply-extras';
 import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { errorText } from '@/lib/http/api-wire-error';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { findContact } from '@/lib/customers/text';
 import { cn } from '@/lib/shared/utils';
+import type { Message as Content } from '@/types';
 import { Broadcast } from './broadcast';
 import { Composer, unsentText } from './composer';
 import { CustomerPanel } from './customer-panel';
@@ -32,7 +34,7 @@ const PAUSE_FOREVER = 253402300799000;
 const POLL_MS = 5_000;
 
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'nick' | 'avatar'>;
-type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean; delivery?: 'waiting' | 'sent' | 'lost' };
+type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean; delivery?: 'waiting' | 'sent' | 'lost'; content?: Content };
 
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
 
@@ -312,11 +314,18 @@ function Conversation({
           const newDay = !before || day(before.timestamp) !== day(m.timestamp);
           const speaker = m.from && (newDay || before.from !== m.from || before.role === 'bot') ? m.from : null;
           const theirs = m.role !== 'bot';
+          const image = extrasOf(m.content ?? []).image;
           const owner = !theirs && m.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE);
           return (
             <Fragment key={m.id}>
             {newDay ? <p className="py-1 text-center text-xs first-letter:uppercase text-muted-foreground">{day(m.timestamp)}</p> : null}
             <div data-id={m.id} className={cn('flex max-w-[85%] flex-col gap-1 sm:max-w-[70%]', !theirs && 'ml-auto items-end')}>
+              {image ? (
+                <a href={image} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image} alt="" className="max-h-60 max-w-full rounded-xl border border-border" onError={(e) => (e.currentTarget.hidden = true)} />
+                </a>
+              ) : null}
               {speaker ? <p className="text-xs font-medium text-muted-foreground">{speaker}</p> : null}
               <p
                 className={cn(

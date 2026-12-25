@@ -107,6 +107,8 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
     peerId: peer.peerId,
     peerType: peer.peerType,
     from: peer.peerType === 'group' ? me.sender?.fullName || me.sender?.nickname : undefined,
+    // 访客刷新后还能看到自己发的图
+    content: me.platform === 'web' && me.content.some((seg) => seg.type === 'image') ? me.content : undefined,
   };
   await store.appendMessage({
     platform: peer.platform,

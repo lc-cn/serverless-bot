@@ -100,7 +100,7 @@ export function AddBot({
 
   const open = async (botId: string) => {
     await complete().catch(() => undefined);
-    router.push(`/adapter/${platformId}/${botId}`);
+    router.push(`/adapter/${platformId}/${botId}${platformId === 'web' ? '?tab=window' : ''}`);
   };
 
   const submit = async (e: FormEvent) => {
@@ -143,6 +143,8 @@ export function AddBot({
     <ConfigField platform={platform.platform} key={`${platformId}-${f.name}`} field={f} value={config[f.name] ?? ''} onChange={setField(f.name)} />
   );
 
+  /** 网页聊天是我们自己的，没有要去拿的凭据 */
+  const isWeb = platformId === 'web';
   const skipButton = skippable ? (
     <Button type="button" size="lg" variant="ghost" className="max-sm:w-full" disabled={busy !== null} onClick={skip}>
       {t('skip')}
@@ -217,8 +219,8 @@ export function AddBot({
                 </div>
               </Step>
             ) : null}
-            <Step n={portal ? 2 : 1} title={t(ONLY_TOKEN.includes(platformId) ? 'pasteToken' : 'paste')}>
-              {portal ? null : (
+            <Step n={portal ? 2 : 1} title={t(isWeb ? 'webTitle' : ONLY_TOKEN.includes(platformId) ? 'pasteToken' : 'paste')}>
+              {isWeb ? <p className="text-sm text-muted-foreground">{t('webHow')}</p> : portal ? null : (
                 <p className="text-sm text-muted-foreground">
                   {t('how.other')}{' '}
                   {platform.guide ? (
@@ -255,7 +257,7 @@ export function AddBot({
                 ) : null}
                 {skipButton}
               </div>
-              <p className="text-xs text-muted-foreground">{t(platformId === 'telegram' || platformId === 'line' || platformId === 'discord' ? `after.${platformId}` : platform.scan ? 'after.qq' : 'after.other')}</p>
+              <p className="text-xs text-muted-foreground">{t(['telegram', 'line', 'discord', 'web'].includes(platformId) ? `after.${platformId}` : platform.scan ? 'after.qq' : 'after.other')}</p>
             </Step>
           </ol>
         </form>
