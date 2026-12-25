@@ -147,6 +147,7 @@
       "invalid": "The picture is too large or not supported",
       "full": "This bot already has 30 pictures. Remove the ones you no longer use first"
     },
+    "qqSecretInvalid": "QQ rejected this AppID and AppSecret. Check them and copy them again.",
     "menu": {
       "unsupported": "This platform has no chat menu",
       "invalid": "The menu isn’t complete yet. Please check it",
@@ -2053,11 +2054,25 @@
       "other": "One more step after this: copy an address back to the platform. The next page walks you through it.",
       "discord": "Your bot gets its name from Discord, and the command for asking questions is set up for you.",
       "line": "The name and address are filled in for you. Then turn on “Use webhook” on LINE to receive messages.",
+      "qq": "It can receive messages right away. There is no address to fill in.",
       "web": "Next you can style the window and get the website code and chat link."
     },
     "nameFromPlatform": "Leave empty to use its name on {platform}",
     "webTitle": "Put a chat window on your website",
-    "webHow": "No other account or keys needed. No website? You also get a chat link you can send to customers."
+    "webHow": "No other account or keys needed. No website? You also get a chat link you can send to customers.",
+    "scan": {
+      "title": "Scan with QQ on your phone",
+      "how": "Scan this code in QQ on your phone, choose a bot or create one, then confirm.",
+      "after": "It connects by itself. There are no keys to copy and no address to fill in.",
+      "open": "On this phone? Open QQ",
+      "alt": "QR code for connecting a QQ bot",
+      "loading": "Getting a QR code",
+      "again": "New QR code",
+      "over": "This code has expired. Get a new one and scan again.",
+      "failed": "Couldn’t reach QQ. Get a new code and try again.",
+      "manual": "Enter the AppID instead",
+      "back": "Scan instead"
+    }
   },
   "DeleteBot": {
     "title": "Delete bot",

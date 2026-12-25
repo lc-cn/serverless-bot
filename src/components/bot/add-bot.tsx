@@ -16,6 +16,7 @@ import type { FormField } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { useRouter } from '@/i18n/navigation';
 import { errorText } from '@/lib/http/api-wire-error';
+import { QQScan } from './qq-scan';
 import { usePlatformText } from './platform-text';
 
 export type AddBotPlatform = {
@@ -23,6 +24,8 @@ export type AddBotPlatform = {
   name: string;
   fields: FormField[];
   guide: AdapterSetupGuideDefinition | null;
+  /** 能扫码接入，手动填写作为备用 */
+  scan: boolean;
 };
 
 /** 平台后台里能找到这些凭据的页面；文案在 AddBot.how / AddBot.open */
@@ -87,12 +90,18 @@ export function AddBot({
   const [config, setConfig] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<'connect' | 'skip' | null>(null);
   const [error, setError] = useState('');
+  const [manual, setManual] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const platform = platforms.find((p) => p.platform === platformId);
   if (!platform) return null;
 
   /** 记下已经看过，之后登录不再自动进来 */
   const complete = () => fetch('/api/onboarding/complete', { method: 'POST' });
+
+  const open = async (botId: string) => {
+    await complete().catch(() => undefined);
+    router.push(`/adapter/${platformId}/${botId}${platformId === 'web' ? '?tab=window' : ''}`);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -110,8 +119,7 @@ export function AddBot({
         setBusy(null);
         return;
       }
-      await complete().catch(() => undefined);
-      router.push(`/adapter/${platformId}/${data.bot.id}${platformId === 'web' ? '?tab=window' : ''}`);
+      await open(data.bot.id);
     } catch {
       setError(t('failed'));
       setBusy(null);
@@ -137,6 +145,12 @@ export function AddBot({
 
   /** 网页聊天是我们自己的，没有要去拿的凭据 */
   const isWeb = platformId === 'web';
+  const skipButton = skippable ? (
+    <Button type="button" size="lg" variant="ghost" className="max-sm:w-full" disabled={busy !== null} onClick={skip}>
+      {t('skip')}
+    </Button>
+  ) : null;
+
   const portal = isPortal(platformId) ? platformId : null;
   const extra = platform.fields.filter((f) => !f.required);
 
@@ -160,6 +174,7 @@ export function AddBot({
               onClick={() => {
                 setPlatformId(p.platform);
                 setConfig({});
+                setManual(false);
                 setError('');
               }}
             >
@@ -171,6 +186,19 @@ export function AddBot({
       </Card>
 
       <Card className="p-5">
+        {platform.scan && !manual ? (
+          <div className="space-y-5">
+            <h2 className="text-sm font-semibold">{t('scan.title')}</h2>
+            <QQScan onDone={open} />
+            {error ? <ErrorAlert error={error} /> : null}
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+              <Button type="button" size="lg" variant="outline" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(true)}>
+                {t('scan.manual')}
+              </Button>
+              {skipButton}
+            </div>
+          </div>
+        ) : (
         <form onSubmit={submit}>
           <ol className="space-y-6">
             {portal ? (
@@ -211,7 +239,7 @@ export function AddBot({
                     id="bot-name"
                     value={name}
                     maxLength={100}
-                    placeholder={t(platformId === 'line' ? 'nameFromPlatform' : 'namePlaceholder', { platform: text.name(platform.platform, platform.name) })}
+                    placeholder={t(platformId === 'line' || platform.scan ? 'nameFromPlatform' : 'namePlaceholder', { platform: text.name(platform.platform, platform.name) })}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
@@ -222,16 +250,18 @@ export function AddBot({
                   {busy === 'connect' ? <Loader2 className="animate-spin" aria-hidden /> : null}
                   {t(busy === 'connect' ? 'connecting' : 'submit')}
                 </Button>
-                {skippable ? (
-                  <Button type="button" size="lg" variant="ghost" className="max-sm:w-full" disabled={busy !== null} onClick={skip}>
-                    {t('skip')}
+                {platform.scan ? (
+                  <Button type="button" size="lg" variant="ghost" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(false)}>
+                    {t('scan.back')}
                   </Button>
                 ) : null}
+                {skipButton}
               </div>
-              <p className="text-xs text-muted-foreground">{t(['telegram', 'line', 'discord', 'web'].includes(platformId) ? `after.${platformId}` : 'after.other')}</p>
+              <p className="text-xs text-muted-foreground">{t(['telegram', 'line', 'discord', 'web'].includes(platformId) ? `after.${platformId}` : platform.scan ? 'after.qq' : 'after.other')}</p>
             </Step>
           </ol>
         </form>
+        )}
       </Card>
       {/* 宽屏上不用点开，边看边做 */}
       {platform.guide ? (

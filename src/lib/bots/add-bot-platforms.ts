@@ -1,5 +1,6 @@
 import { adapterRegistry } from '@/core';
 import '@/adapters';
+import { canScanQQ } from './qq-scan';
 
 /** 系统会自动生成或查到的字段，接入时不问；以后可以在机器人的设置里改 */
 const GENERATED: Record<string, string[]> = { telegram: ['secret'], wechat_mp: ['token'], discord: ['publicKey'] };
@@ -13,11 +14,14 @@ export function listAddBotPlatforms() {
     .getAll()
     .map((adapter) => {
       const { platform, name } = adapter.getInfo();
+      const scan = platform === 'qq' && canScanQQ();
       return {
         platform,
         name,
         fields: adapter.getBotConfigUISchema().fields.filter((f) => !GENERATED[platform]?.includes(f.name)),
-        guide: adapter.getSetupGuide(),
+        scan,
+        // 能扫码的服务器会自己去连 QQ，步骤里填地址、勾事件那些都不用做
+        guide: scan ? null : adapter.getSetupGuide(),
       };
     })
     .sort((a, b) => rank(a.platform) - rank(b.platform));
