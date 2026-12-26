@@ -31,6 +31,7 @@ import { ReplyEditor } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
 import type { BotFlow } from './special-cases';
+import { UntoldNotice } from './untold-notice';
 import { TeamSettings } from './team-settings';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
@@ -64,6 +65,7 @@ export function BotHomeClient({
   canEditReplies,
   canDelete,
   canInvite,
+  untold,
 }: {
   bot: PublicBot;
   /** 状态和近期的数字，和“我的机器人”里的一致 */
@@ -82,6 +84,8 @@ export function BotHomeClient({
   canDelete: boolean;
   /** 自己的机器人才能请同事 */
   canInvite: boolean;
+  /** 没有设置有事时告诉谁 */
+  untold: boolean;
 }) {
   const t = useTranslations('BotHomeClient');
   const c = useTranslations('BotCard');
@@ -217,6 +221,7 @@ export function BotHomeClient({
               selected={chatWith}
               onSelect={openChat}
               onThreads={onThreads}
+              notice={untold ? <UntoldNotice botId={bot.id} onOpen={() => go('settings')} /> : null}
               aside={<ChatRules bot={bot} flows={flows} active={tab === 'chat'} onEdit={canEditReplies ? () => go('reply') : undefined} />}
             />
           ) : null}

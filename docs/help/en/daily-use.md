@@ -31,7 +31,7 @@ In private chats, the customer’s details are on the right. On smaller screens,
 
 - Only you and the people who help you answer see **your name for them**, **tags** and the **note**. You can search chats by name and tag.
 - **Call them** is used in saved replies and AI drafts, so the customer does see it. If it’s empty, their name on the platform is used.
-- When they mention a phone number or email, you’re asked whether to save it.
+- When they leave their phone number or email and none is saved yet, it’s saved for you and shows up under “Customers”. If it’s unclear whose it is, or they mention another one later, you’re asked whether to save it. Numbers you change or remove aren’t picked up again.
 - The AI writes the **summary** from the chat only when you ask, and it uses one AI request.
 - Deleting the bot deletes these details too.
 
@@ -63,7 +63,7 @@ In the bot’s “Settings”, find “People who help you answer”, choose “
 
 ## Broadcast
 
-Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. You can send to everyone who has messaged the bot privately, or to only some of them. If you’ve tagged customers, you can choose people by tag. Groups are never chosen for you.
+Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. Send it now or set a time, for example for a holiday notice. You can cancel until then. You can send to everyone who has messaged the bot privately, or to only some of them. If you’ve tagged customers, you can choose people by tag. Groups are never chosen for you.
 
 - Messages to people end with a line saying they can reply STOP. After that, broadcasts skip them, and normal replies still work. They can reply SUBSCRIBE to get broadcasts again.
 - Pausing auto replies doesn’t stop a broadcast in progress. Choose “Stop” for that.

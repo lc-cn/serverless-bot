@@ -18,7 +18,7 @@ import { withHttps } from '@/lib/shared/with-https';
 import { Textarea } from '@/components/ui/textarea';
 import { canGiveReason, canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { UNITS } from '@/lib/follow-ups/due';
-import { silentBefore, checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
+import { saysLater, silentBefore, checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
 import { cn } from '@/lib/shared/utils';
@@ -388,7 +388,7 @@ export function StepFields({ id, data }: { id: string; data: NodeData }) {
 
 function Fields({ id, data }: { id: string; data: NodeData }) {
   const t = useTranslations('Canvas');
-  const { bot, nodes, models, vendors, canUseImages, edit } = useEditor();
+  const { bot, nodes, links, models, vendors, canUseImages, edit } = useEditor();
   const set = (patch: Partial<NodeData>) => edit(id, patch);
   const start = nodes.find((n) => n.data.kind === 'start')!.data as StartData;
   const canSend = repliesTo(bot.platform, start.event) !== null;
@@ -414,7 +414,7 @@ function Fields({ id, data }: { id: string; data: NodeData }) {
                 <Label htmlFor="step-later">{t('laterLabel')}</Label>
                 <p className="text-xs text-muted-foreground">{t('laterHint')}</p>
               </div>
-              <Switch id="step-later" checked={Boolean(data.later)} onCheckedChange={(later) => set({ later: later || undefined })} />
+              <Switch id="step-later" checked={saysLater({ nodes, links }, { id, data })} onCheckedChange={(later) => set({ later })} />
             </div>
           ) : null}
         </>

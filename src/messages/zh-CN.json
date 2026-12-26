@@ -136,7 +136,9 @@
       "invalid": "请写好内容，并选好发给谁",
       "nobody": "选中的人都不能再发了，请刷新后重新选择",
       "busy": "上一次群发还没结束，请等它发完或先停止",
-      "tooMany": "24 小时内最多群发 {max} 次，请晚些再发"
+      "tooMany": "24 小时内最多群发 {max} 次，请晚些再发",
+      "tooFar": "最多提前 {days} 天约好",
+      "tooManyPlanned": "最多同时约着 {planned} 次，先取消几个或等它们发完"
     },
     "export": {
       "bot": "机器人",
@@ -1531,7 +1533,8 @@
       "previewNobody": "还没选的人",
       "date": "哪一天",
       "past": "这个时间已经过了，选一个还没到的。",
-      "onceDone": "只发一次，时间已过"
+      "onceDone": "只发一次，时间已过",
+      "onceRan": "已在 <datetime></datetime> 执行"
     }
   },
   "FlowTemplateHint": {
@@ -1890,7 +1893,7 @@
       "hint": "这以外 AI 照常回答；要你来回的，先告诉对方什么时候有人回。",
       "from": "从几点开始",
       "reply": "先告诉对方什么",
-      "default": "现在是休息时间，已经记下了，上班后第一时间回复你。"
+      "default": "现在是休息时间，已经记下了。{from} 到 {to} 有人在，到时第一时间回复你。"
     }
   },
   "Knowledge": {
@@ -2682,7 +2685,7 @@
         "prompt": "写一段简短的早安问候，每天换个说法，不超过两句话。"
       },
       "offhours": {
-        "name": "下班后自动留言",
+        "name": "下班后只留言，不回答",
         "first": "在吗？",
         "example": "现在下班了，明早 9 点回复你。",
         "reply": "现在下班了，明早 9 点回复你。急事请留电话。"
@@ -3143,7 +3146,7 @@
     "autoOffUntil": "机器人停到 {time}",
     "botPaused": "自动回复已整体暂停",
     "resume": "交还给机器人",
-    "takeOver": "换我来跟",
+    "takeOver": "我来回复",
     "pauseHint": "你回复后，机器人在这个会话里先停 1 小时，免得两边一起答。",
     "byOwner": "我",
     "delivery": {
@@ -3219,7 +3222,11 @@
     "assignFailed": "没有转过去，请重试",
     "byPerson": "人工",
     "personSaid": "人工：{text}",
-    "someoneElse": "{name} 正在跟这个会话。你也回的话，对方会收到两个人的话。"
+    "someoneElse": "{name} 正在跟这个会话。你也回的话，对方会收到两个人的话。",
+    "untold": "有人在等你时，现在只会显示在这里。",
+    "untoldSet": "让它发消息告诉我",
+    "untoldClose": "不用提醒",
+    "becomeMine": "换我来跟"
   },
   "Composer": {
     "placeholder": "回复{name}",
@@ -3459,7 +3466,8 @@
       "limited": "平台一直限制发送，先停下了。可以晚些再接着发。",
       "botOff": "机器人停用了，所以停下了。",
       "incomplete": "没有开始就中断了，一个都没发。请重新群发。",
-      "quota": "平台这个月能发的条数用完了，先停下了。升级套餐或等下个月，再接着发。"
+      "quota": "平台这个月能发的条数用完了，先停下了。升级套餐或等下个月，再接着发。",
+      "late": "到时间时没能开始，已经晚了很久，所以没有自动发。还需要的话再接着发。"
     },
     "whyBlocked": {
       "contact": "对方停用或拉黑了机器人",
@@ -3489,7 +3497,20 @@
     "separator": "、",
     "cancel": "取消",
     "whySkipped": "已退订",
-    "byTag": "只发给有这些标签的人"
+    "byTag": "只发给有这些标签的人",
+    "when": "什么时候发",
+    "whenIs": {
+      "now": "现在",
+      "later": "定个时间"
+    },
+    "time": "发送时间",
+    "past": "这个时间已经过了，选一个还没到的",
+    "confirmPlan": "这条消息会在 {time} 发给 {who}。到时间以前可以取消。",
+    "plan": "约好",
+    "planned": "约好了，到时间会自动发",
+    "plannedTitle": "约好的",
+    "plannedFor": "{time} 发给 {count} 个",
+    "cancelPlan": "取消"
   },
   "AskFields": {
     "label": "依次问这些",

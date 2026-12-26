@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Loader2, Megaphone, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,15 +9,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Overlay } from '@/components/ui/overlay';
+import { Segmented } from '@/components/ui/segmented';
 import { ShortTime } from '@/components/ui/short-time';
 import { Textarea } from '@/components/ui/textarea';
 import { canBroadcastToPeople } from '@/lib/bots/platform-abilities';
-import { gapOf, MAX_BROADCAST_TEXT, withOptOut } from '@/lib/broadcast/rules';
+import { gapOf, MAX_BROADCAST_TEXT, MAX_DAYS_AHEAD, withOptOut } from '@/lib/broadcast/rules';
 import type { Broadcast as Sent, Peer, Target } from '@/lib/broadcast/store';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { generateId } from '@/lib/shared/utils';
+import { morning, toLocal } from './local-time';
 import { usePoll } from './use-poll';
 
 const POLL_MS = 3_000;
@@ -271,7 +273,7 @@ function Result({ url, item, busy, sending, onAct }: { url: string; item: Sent; 
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
         <p className="min-w-0 truncate text-sm">{item.text}</p>
-        <ShortTime value={item.createdAt} className="shrink-0 text-xs tabular-nums text-muted-foreground" />
+        <ShortTime value={item.startsAt} className="shrink-0 text-xs tabular-nums text-muted-foreground" />
       </div>
       {item.status === 'sending' ? (
         <div
@@ -312,6 +314,9 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const { countText } = useCountText(platform);
   const url = `/api/bots/${encodeURIComponent(botId)}/broadcasts`;
   /** null：还没读到，或刚升级、还没执行数据库迁移 */
+  const locale = useLocale();
+  /** 按浏览器的时区，和时间框一致 */
+  const timeText = (time: number) => new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(time);
   const [recent, setRecent] = useState<Sent[] | null>(null);
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState<Audience | null>(null);
@@ -325,6 +330,8 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   /** 内容和收件人不变，编号就不变：没收到回应再点一次，也只会发一遍 */
   const attempt = useRef({ key: '', id: '' });
   const [busy, setBusy] = useState(false);
+  /** 约好的时间；null 表示现在就发 */
+  const [at, setAt] = useState<string | null>(null);
   const sending = recent?.find((x) => x.status === 'sending');
 
   const load = useCallback(async () => {
@@ -338,8 +345,9 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   // 点停止时正在发的那一条还没有结果，等它
   const unsettled = recent?.some((x) => x.status === 'sending' || x.counts.sending > 0) ?? false;
   const poll = useCallback(async () => {
-    if (unsettled) await load();
-  }, [unsettled, load]);
+    // 约好的快到时间了，看它开始没有
+    if (unsettled || recent?.some((x) => x.status === 'planned' && x.startsAt <= Date.now())) await load();
+  }, [unsettled, recent, load]);
   usePoll(poll, POLL_MS);
   useEffect(() => {
     setArmed(false);
@@ -351,6 +359,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   const resetForm = (peers: Peer[]) => {
     setConfirming(null);
     setText('');
+    setAt(null);
     setByTag(null);
     setChosen(new Set(peers.filter((x) => x.type === 'contact').map(keyOf)));
     attempt.current = { key: '', id: '' };
@@ -390,10 +399,11 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   };
 
   const to = useMemo(() => audience?.peers.filter((x) => chosen.has(keyOf(x))) ?? [], [audience, chosen]);
+  const sendAt = at === null ? undefined : new Date(at).getTime();
   const send = async () => {
     setBusy(true);
     const targets = to.map(({ type, id }) => ({ type, id }));
-    const key = JSON.stringify([text.trim(), targets.map((x) => `${x.type}:${x.id}`).sort()]);
+    const key = JSON.stringify([text.trim(), targets.map((x) => `${x.type}:${x.id}`).sort(), sendAt]);
     if (attempt.current.key !== key) {
       // 改了内容或收件人就算新的一次，先确认上一次有没有发出去
       if (attempt.current.id) {
@@ -404,12 +414,15 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
       }
       attempt.current = { key, id: generateId() };
     }
-    const body = { id: attempt.current.id, text, to: targets };
+    const body = { id: attempt.current.id, text, to: targets, send_at: sendAt };
     const data = await sendJson<{ broadcasts: Sent[] }>(url, 'POST', body, t('sendFailed'));
     // 没收到回应时可能已经在发了，看一下再决定要不要留着内容
     const now = data?.broadcasts ?? (await load());
     if (data) setRecent(data.broadcasts);
-    if (wasSent(now)) resetForm(audience?.peers ?? []);
+    if (wasSent(now)) {
+      if (sendAt) toast.success(t('planned'));
+      resetForm(audience?.peers ?? []);
+    }
     setBusy(false);
   };
 
@@ -421,7 +434,8 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
   // 群一定写出名字，免得发错地方；人多时不写
   const named = [...to.filter((x) => x.type === 'group'), ...(to.length <= NAMED ? to.filter((x) => x.type === 'contact') : [])].map((x) => x.name);
   const names = named.slice(0, NAMED).join(t('separator'));
-  const past = recent.filter((x) => x !== sending);
+  const planned = recent.filter((x) => x.status === 'planned');
+  const past = recent.filter((x) => x !== sending && x.status !== 'planned');
 
   return (
     <>
@@ -434,7 +448,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
         {confirming ? (
           <div className="space-y-4">
             <div className="space-y-1 text-sm">
-              <p>{confirming === 'new' ? t('confirm', { who: countText(to) }) : t('confirmResume', { count })}</p>
+              <p>{confirming !== 'new' ? t('confirmResume', { count }) : sendAt ? t('confirmPlan', { who: countText(to), time: timeText(sendAt) }) : t('confirm', { who: countText(to) })}</p>
               {confirming === 'new' && names ? (
                 <p className="break-words text-muted-foreground">{t('names', { names: named.length > NAMED ? t('andMore', { names }) : names })}</p>
               ) : null}
@@ -450,7 +464,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
               </Button>
               <Button type="button" disabled={busy || !armed} onClick={() => void (confirming === 'new' ? send() : act(confirming.id, 'resume'))}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                {t('sendNow')}
+                {t(confirming === 'new' && sendAt ? 'plan' : 'sendNow')}
               </Button>
             </div>
           </div>
@@ -472,6 +486,7 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                 className="space-y-4"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (sendAt !== undefined && !(sendAt > Date.now())) return void toast.error(t('past'));
                   setConfirming('new');
                 }}
               >
@@ -496,6 +511,18 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                 </div>
                 {platform === 'discord' ? <p className="text-xs text-muted-foreground">{t('whyChannels')}</p> : null}
                 <ChooseAudience audience={audience} chosen={chosen} byTag={byTag} setByTag={setByTag} onChange={setChosen} platform={platform} />
+                <fieldset className="space-y-2">
+                  <legend className="mb-2 text-sm font-medium">{t('when')}</legend>
+                  <Segmented
+                    label={t('when')}
+                    value={at === null ? 'now' : 'later'}
+                    onChange={(x) => setAt(x === 'now' ? null : morning(1))}
+                    options={(['now', 'later'] as const).map((x) => ({ value: x, label: t(`whenIs.${x}`) }))}
+                  />
+                  {at !== null ? (
+                    <Input type="datetime-local" required aria-label={t('time')} min={toLocal(new Date())} max={toLocal(new Date(Date.now() + MAX_DAYS_AHEAD * 86_400_000))} value={at} onChange={(e) => setAt(e.target.value)} />
+                  ) : null}
+                </fieldset>
                 <div className="flex justify-end">
                   <Button type="submit" disabled={!text.trim() || to.length === 0}>
                     {to.length ? t('next', { who: countText(to) }) : t('nextNobody')}
@@ -503,6 +530,25 @@ export function Broadcast({ botId, platform }: { botId: string; platform: string
                 </div>
               </form>
             )}
+            {planned.length ? (
+              <section className="space-y-3 border-t border-border pt-4">
+                <h3 className="text-sm font-medium">{t('plannedTitle')}</h3>
+                <ul className="space-y-4">
+                  {planned.map((x) => (
+                    <li key={x.id} className="space-y-1">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="min-w-0 text-[13px] text-muted-foreground">{t('plannedFor', { time: timeText(x.startsAt), count: x.total })}</p>
+                        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => void act(x.id, 'stop')}>
+                          {t('cancelPlan')}
+                        </Button>
+                      </div>
+                      <p className="line-clamp-2 break-words text-sm">{x.text}</p>
+                      <Recipients url={url} item={x} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {past.length ? (
               <section className="space-y-3 border-t border-border pt-4">
                 <h3 className="text-sm font-medium">{t('recent')}</h3>

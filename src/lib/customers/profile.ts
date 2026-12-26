@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { FIELD_KEYS } from './fields';
+import { findContact, leftContact } from './text';
 
 /** 私聊里的一个人：主人记的资料、标签、备注。备注名和备注只给主人看，不能放进发给对方的话里 */
 
@@ -114,16 +115,36 @@ export const setField = (botId: string, peerId: string, field: CustomerField): P
     return fields.length < CUSTOMER_LIMITS.fields ? [...fields, field] : null;
   });
 
+const CONTACTS = ['phone', 'email'] as const;
+const ignoreValue = (botId: string, peerId: string, value: string) =>
+  editJson<string>(botId, peerId, 'ignored_json', (old) => (old.includes(value) ? old : [...old, value].slice(-50)));
+
+/** 对方在聊天里留了电话或邮箱，而资料里还空着：直接记下，名单里才找得到。已经有的不换 */
+export async function noteContact(botId: string, peerId: string, text: string): Promise<void> {
+  if (!findContact([text], { values: [], ignored: [] })) return;
+  const { fields, ignored } = await getProfile(botId, peerId);
+  const known = { values: fields.map((f) => f.value), ignored };
+  for (const key of CONTACTS) {
+    const value = fields.some((f) => f.key === key) ? null : leftContact(text, known, key);
+    if (value) await setField(botId, peerId, { key, label: '', value, source: 'bot' });
+  }
+}
+
 /** 标签或资料项到了上限时返回 false */
 export async function saveProfile(botId: string, peerId: string, change: CustomerChange): Promise<boolean> {
   const { remark, note } = change;
   const texts = { ...(remark !== undefined && { remark }), ...(note !== undefined && { note }) };
   if (Object.keys(texts).length > 0) await setColumns(botId, peerId, texts);
   const { ignore } = change;
-  if (ignore) await editJson<string>(botId, peerId, 'ignored_json', (old) => (old.includes(ignore) ? old : [...old, ignore].slice(-50)));
+  if (ignore) await ignoreValue(botId, peerId, ignore);
   if (change.removeTag) await db.execute('DELETE FROM customer_tags WHERE bot_id = ? AND peer_id = ? AND LOWER(tag) = LOWER(?)', [botId, peerId, change.removeTag]);
   if (change.addTag && !(await addTag(botId, peerId, change.addTag))) return false;
-  return change.field ? setField(botId, peerId, change.field) : true;
+  if (!change.field) return true;
+  // 主人改掉或去掉的电话、邮箱，不再从聊天里认回来
+  const { key, value } = change.field;
+  const old = (await getProfile(botId, peerId)).fields.find((f) => f.key === key)?.value;
+  if (old && old !== value && CONTACTS.some((x) => x === key)) await ignoreValue(botId, peerId, old);
+  return setField(botId, peerId, change.field);
 }
 
 export async function addTag(botId: string, peerId: string, tag: string): Promise<boolean> {

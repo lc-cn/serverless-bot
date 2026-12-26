@@ -30,6 +30,8 @@ import { tellBroken, tellWaiting } from '@/lib/bots/owner-notice';
 import { cancelsAsk } from '@/lib/customers/ask';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
+import { noteContact } from '@/lib/customers/profile';
+import { noteSettled } from '@/lib/follow-ups/store';
 import { clearWaiting, getWaiting, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
 import { isWithin } from '@/lib/shared/work-hours';
 import { angryWord } from '@/lib/bots/reply-marks';
@@ -445,6 +447,10 @@ export async function runWebhookFlowPipeline(params: {
   /** 机器人停着时，这句话已经转给了之前叫的人 */
   let forwarded = false;
   if (peer?.peerType === 'contact') {
+    if (handledBy !== 'passed') {
+      await noteContact(botId, peer.peerId, messageTextFromMessageEvent(event as MessageEvent)).catch((e) => console.warn('[Webhook] note contact failed', e));
+    }
+    if (needs?.said !== undefined) await noteSettled(botId, peer.peerId);
     if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
       const angry = angryWord(messageTextFromMessageEvent(event as MessageEvent));
       const marked = await markWaiting(botId, peer, angry ? 'upset' : 'missed');

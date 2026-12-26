@@ -16,7 +16,7 @@
 - [ ] **`INSTALL_SECRET`**：生产下安装变更 API 必填（头 `x-install-secret`）。  
 - [ ] **`CREDENTIALS_ENCRYPTION_KEY`**：平台凭据的加密密钥（`openssl rand -hex 32`），另存一份；不设时用 `NEXTAUTH_SECRET` 派生。  
 - [ ] **`FLOW_WORKER_SECRET`**：若启用 `WEBHOOK_FLOW_ASYNC`，生产必填；`POST /api/internal/flow-queue/worker` 须带 `x-flow-worker-secret`。  
-- [ ] **`CRON_TICK_SECRET`**：若使用控制台「定时任务」，生产必填；由 **Cron / QStash** 定期 `POST /api/internal/cron/tick`，请求头 **`x-cron-tick-secret`** 与之相同。未配置时生产环境该路由会拒绝执行（开发环境可不配 secret）。  
+- [ ] **`CRON_TICK_SECRET`**：若使用控制台「定时任务」、约好时间的群发、约好再联系或总结，生产必填；由 **Cron / QStash** 定期 `POST /api/internal/cron/tick`，请求头 **`x-cron-tick-secret`** 与之相同。未配置时生产环境该路由会拒绝执行（开发环境可不配 secret）。  
 - [ ] **`/api/dev/*`**：生产已由路由挡板禁止危险接口；开发环境若设 **`DEV_DANGEROUS_API_SECRET`**，访问 `/api/dev/init-rbac` 等须带头 **`x-dev-dangerous-secret`**。
 
 ## 赞助链接（可选）

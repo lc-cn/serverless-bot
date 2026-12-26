@@ -3,6 +3,10 @@
 export const MAX_BROADCAST_TEXT = 1000;
 /** 一次最多发给这么多人，最近聊过的优先；群也是 */
 export const MAX_AUDIENCE = 5000;
+/** 最多提前多少天约好 */
+export const MAX_DAYS_AHEAD = 60;
+/** 每个机器人最多同时约着几次 */
+export const MAX_PLANNED = 20;
 /** 每个机器人 24 小时内最多群发几次 */
 export const MAX_PER_DAY = 10;
 

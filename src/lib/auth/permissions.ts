@@ -228,7 +228,7 @@ export async function apiRequireChatAccess(
   if (error || !session) return { error, session: null, bot: null };
   if (await isMember(botId, session.user.id)) {
     const bot = await getBot(botId);
-    if (bot && to && !(await hasChat(bot, to))) return { error: NextResponse.json({ error: 'chat not found' }, { status: 404 }), session: null, bot: null };
+    if (bot && to && !userCanAccessBot(session, bot) && !(await hasChat(bot, to))) return { error: NextResponse.json({ error: 'chat not found' }, { status: 404 }), session: null, bot: null };
     if (bot) return { error: null, session, bot };
   }
   return apiRequireBotAccess(botId, level);

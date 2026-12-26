@@ -139,6 +139,29 @@ it('什么都没回就要过一段时间：当时照常回答，关键词流程�
   expect(await pass()).toEqual([{ to: '1', text: '还在吗' }]);
 });
 
+it('“没下文再问”不打扰刚填齐资料的，和还在等主人回的', async () => {
+  await flow(graph([start(), later(), say1('还需要帮忙吗')]));
+  await flow(graph([start({ words: ['预约'] }), { kind: 'ask', items: [{ key: 'custom', label: '人数', question: '几位？' }] }, say1('记下了')]));
+  await flow(graph([start({ words: ['投诉'] }), say1('这就叫人'), { kind: 'human', to: { type: 'private', id: '', name: '' } }]));
+  await say(1, '预约');
+  expect(await say(1, '3')).toContain('记下了');
+  await say(1, '好的谢谢');
+  await say(2, '多少钱');
+  const { markWaiting } = await import('@/lib/chat/waiting');
+  await say(3, '多少钱');
+  await markWaiting('b1', { peerType: 'contact', peerId: '3' }, 'human');
+  expect(await planned()).toBe(3);
+  expect(await pass()).toEqual([{ to: '2', text: '还需要帮忙吗' }]);
+});
+
+it('问完资料以后过一天再问的，照样发', async () => {
+  await flow(graph([start({ words: ['预约'] }), { kind: 'ask', items: [{ key: 'custom', label: '人数', question: '几位？' }] }, later(), say1('满意吗')]));
+  await say(1, '预约');
+  await say(1, '3');
+  expect(await planned()).toBe(1);
+  expect(await pass()).toEqual([{ to: '1', text: '满意吗' }]);
+});
+
 it('分两路后汇到同一步，没回过话的那边照常回答', async () => {
   await flow(graph([start(), { kind: 'check', words: ['价格'] }, say1('99'), later(), say1('还要吗')], ['0 out 1', '1 yes 2', '2 out 3', '1 no 3', '3 out 4']));
   await flow(graph([start({ where: 'all' }), say1('平时的回答')]));

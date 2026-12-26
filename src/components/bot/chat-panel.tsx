@@ -384,7 +384,7 @@ function Conversation({
           <div className="flex items-center gap-2 rounded-lg bg-warning-soft py-1 pl-3 pr-1 text-[13px] text-warning">
             <p className="min-w-0 flex-1">{t('someoneElse', { name: nameIn(team, thread.assignee) })}</p>
             <Button type="button" variant="ghost" size="sm" onClick={() => void assign(team.me)}>
-              {t('takeOver')}
+              {t('becomeMine')}
             </Button>
           </div>
         ) : null}
@@ -446,6 +446,7 @@ export function ChatPanel({
   onThreads,
   aside,
   shared,
+  notice,
 }: {
   platform: string;
   botId: string;
@@ -453,6 +454,8 @@ export function ChatPanel({
   canSend: boolean;
   /** 是别人请我一起接待的：不能群发 */
   shared?: boolean;
+  /** 有人在等时，放在列表最上面的提示 */
+  notice?: React.ReactNode;
   /** 打开的会话，写成 contact:编号 */
   selected: string | null;
   onSelect: (key: string | null) => void;
@@ -576,6 +579,7 @@ export function ChatPanel({
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {waiting > 0 ? notice : null}
           {list ? null : <LoadingBlock label={t('loading')} lines={5} />}
           {list?.length === 0 ? <p className="p-4 text-center text-sm text-muted-foreground">{t(words ? 'noMatch' : show === 'mine' ? 'noneMine' : 'nobodyWaiting')}</p> : null}
           <ul className="space-y-0.5">
