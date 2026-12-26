@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock,
+  Contact,
   CreditCard,
   FlaskConical,
   Gauge,
@@ -45,6 +46,7 @@ type NavItem = {
 
 const MAIN: NavItem[] = [
   { href: '/dashboard', labelKey: 'navBots', icon: Bot },
+  { href: '/customers', labelKey: 'navCustomers', icon: Contact },
   { href: '/schedule', labelKey: 'navSchedule', icon: Clock },
   { href: '/billing', labelKey: 'navUsage', icon: Gauge },
   { href: '/help', labelKey: 'navHelp', icon: CircleHelp },

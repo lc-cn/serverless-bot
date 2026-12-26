@@ -15,7 +15,7 @@ const cell = (value: string) => {
 export const csvRow = (cells: string[]) => `${cells.map(cell).join(',')}\r\n`;
 
 /** 2026-12-25 09:30:00，按看的人所在的时区 */
-function clock(timeZone: string): (at: number) => string {
+export function clock(timeZone: string): (at: number) => string {
   const options = { dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' } as const;
   let format: Intl.DateTimeFormat;
   try {

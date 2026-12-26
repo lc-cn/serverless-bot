@@ -35,6 +35,14 @@ In private chats, the customer’s details are on the right. On smaller screens,
 - The AI writes the **summary** from the chat only when you ask, and it uses one AI request.
 - Deleting the bot deletes these details too.
 
+### Customer list
+
+“Customers” on the left brings the customers of all your bots together: everyone who messaged privately, the phone numbers and other details they left, tags, notes and when they last wrote. Choose someone to open the chat.
+
+- Search by name, phone, tag or note, or show only those who left details, one bot or one tag.
+- **Export**: downloads the people you are looking at as a table for Excel or similar. Questions you added yourself, such as a pickup date, get their own column.
+- People who only spoke in groups aren’t included.
+
 ### Follow-ups
 
 Under “Follow-ups” in the customer’s details, choose “Plan one”, pick a time and write the text:
