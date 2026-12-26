@@ -6,6 +6,8 @@ import type { PeerType } from '@/lib/persistence/chat-store';
 export const REASONS = ['upset', 'human', 'filled', 'left', 'unsure', 'failed', 'missed'] as const;
 export type WaitingReason = (typeof REASONS)[number];
 /** done：主人看过，不用回了 */
+/** 过了这么久还没回的，不再算在等 */
+export const WAITING_MS = 7 * 24 * 60 * 60 * 1000;
 type Mark = { reason: WaitingReason | 'done'; at: number };
 
 const keyOf = (peer: ChatPeer) => `${peer.peerType}:${peer.peerId}`;
@@ -22,12 +24,15 @@ const save = (botId: string, peer: ChatPeer, reason: Mark['reason'], at = Date.n
 /** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复。返回有没有换成这个原因 */
 export async function markWaiting(botId: string, peer: ChatPeer, reason: WaitingReason): Promise<boolean> {
   try {
-    const row = await db.queryOne<{ reason: string }>(
-      'SELECT reason FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?',
+    const row = await db.queryOne<{ reason: string; marked_at: number }>(
+      'SELECT reason, marked_at FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?',
       [botId, peer.peerType, peer.peerId],
     );
     const old = REASONS.indexOf(row?.reason as WaitingReason);
-    if (old >= 0 && old <= REASONS.indexOf(reason)) return false;
+    const stale = Number(row?.marked_at) < Date.now() - WAITING_MS;
+    // 又填完一份资料是新的事，从这次重新算
+    const another = reason === 'filled' && row?.reason === 'filled';
+    if (old >= 0 && old <= REASONS.indexOf(reason) && !stale && !another) return false;
     await save(botId, peer, reason);
     return true;
   } catch (e) {

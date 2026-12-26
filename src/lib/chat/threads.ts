@@ -4,15 +4,13 @@ import { db } from '@/lib/data-layer';
 import { BROADCAST_ROLE, type PeerType } from '@/lib/persistence/chat-store';
 import { OWNER_MESSAGE } from './owner-message';
 import { avatarUrl, keyOfPeer, lookOfPeers } from './peer-name';
-import { listWaiting, type WaitingReason } from './waiting';
+import { listWaiting, WAITING_MS, type WaitingReason } from './waiting';
 
 const MAX_THREADS = 200;
 /** 群发一次会给很多会话各加一条，算进来的话，还在等回复的人就被挤下去了 */
 const NOT_BROADCAST = `role <> '${BROADCAST_ROLE}'`;
 /** 刚说的话机器人可能正在回，先不算没人回 */
 const JUST_NOW_MS = 20_000;
-/** 过了这么久还没回的，不再算在等 */
-const WAITING_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ChatThread = {
   type: PeerType;
@@ -103,13 +101,13 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
   // 等着的人后来又说了别的，要给主人看的是当时没答上的那句
   const lastSaid = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, new Date(x.created_at).getTime()]));
-  const since = [...(marks ?? [])].filter(([key, mark]) => mark.reason !== 'done' && (lastSaid.get(key) ?? 0) > mark.at);
+  const since = [...(marks ?? [])].filter(([key, mark]) => mark.reason !== 'done' && mark.at > Date.now() - WAITING_MS && (lastSaid.get(key) ?? 0) > mark.at);
   await Promise.all(since.map(async ([key, mark]) => {
     const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     const row = await db.queryOne<{ content: string }>(
       `SELECT content FROM messages WHERE platform = ? AND bot_id = ? AND peer_type = ? AND peer_id = ? AND role = 'user' AND created_at <= ? ORDER BY created_at DESC LIMIT 1`,
       [bot.platform, bot.id, type, id, new Date(mark.at).toISOString()],
-    );
+    ).catch(() => null);
     if (row) asked.set(key, row.content.slice(0, 200));
   }));
   const looks = await lookOfPeers(bot, rows.map((row) => ({ type: row.peer_type, id: row.peer_id })), locale);

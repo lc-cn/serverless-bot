@@ -248,6 +248,10 @@ function needsOf(results: FlowExecutionResult[], filled?: string): { reason: Wai
   return reason && { reason, said };
 }
 
+/** 连着来的两句同时处理完时，只说一次 */
+const firstToTell = async (botId: string, peer: ChatPeer, what: string | number) =>
+  (await getKvRedis().set(`bots:told:${botId}:${peer.peerId}:${what}`, 1, { nx: true, ex: 60 * 60 }).catch(() => 1)) != null;
+
 const AWAY_SEC = 6 * 60 * 60;
 
 /** 不在人工回复的时间里：告诉对方什么时候回。自己写了下班留言的流程已经说过，不再说 */
@@ -384,7 +388,8 @@ export async function runWebhookFlowPipeline(params: {
         const wordless = new Set(snapshot.triggers.filter((x) => x.match.type === 'always' || cancelsAsk(x.match.pattern)).map((x) => x.id));
         const all = snapshot.flows;
         snapshot.flows = all.filter((f) => !f.jobIds.some((id) => asking.has(id)) || f.triggerIds.some((id) => wordless.has(id)));
-        callsOff = event.subType === 'private' && snapshot.flows.length < all.length;
+        const dropped = new Set(all.filter((f) => !snapshot.flows.includes(f)).flatMap((f) => f.triggerIds));
+        callsOff = event.subType === 'private' && snapshot.triggers.some((x) => dropped.has(x.id) && Matcher.match(event as MessageEvent, x.match));
       }
       const without = (id: string) => ({ ...snapshot, flows: snapshot.flows.filter((f) => f.id !== id) });
       // 正在问资料时先当成回答；在问别的、点了按钮或要找真人时照常回答，再接着问
@@ -407,7 +412,13 @@ export async function runWebhookFlowPipeline(params: {
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';
       else if (!answered && results.some(isMerged)) handledBy = 'merged';
-      needs = needsOf(results, turn && 'filled' in turn ? turn.filled : undefined) ?? (unsure || handledBy === 'limited' ? { reason: 'unsure' } : callsOff && !answered && !results.some((r) => r.matched) ? { reason: 'human' } : undefined);
+      // 只拦下了问资料的，没有别的流程能答：先应一声，再叫主人
+      callsOff = callsOff && !answered && !results.some((r) => r.matched);
+      if (callsOff) {
+        const zh = /\p{Script=Han}/u.test(messageTextFromMessageEvent(event as MessageEvent));
+        answered = await withHistory(bot).reply(event, [{ type: 'text', data: { text: zh ? '收到，我转告一下，稍后有人回复你。' : 'Got it. I’ll pass this on and someone will get back to you.' } }]).then((x) => x.success, () => false);
+      }
+      needs = needsOf(results, turn && 'filled' in turn ? turn.filled : undefined) ?? (unsure || handledBy === 'limited' ? { reason: 'unsure' } : callsOff ? { reason: 'human' } : undefined);
       if (needs) await sayAway(bot, event, settings, needs.reason);
     }
   } finally {
@@ -441,14 +452,15 @@ export async function runWebhookFlowPipeline(params: {
     else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');
     else if (answered) await clearWaiting(botId, peer, 'failed');
   }
-  // 刚开始等的才说，主人没回以前不重复提醒。出错另有提醒；已经叫过人的，后面的话转给他了
-  const waits = peer && (settings.notifyTo || settings.notifyUrl) ? await getWaiting(botId, peer) : null;
-  if (peer && waits && waits.at >= startedAt && waits.reason !== 'failed' && !forwarded) {
+  // 刚开始等的才说，主人没回以前不重复提醒；又填完一份资料的每次都说。出错另有提醒；已经叫过人的，后面的话转给他了
+  const filled = needs?.reason === 'filled';
+  const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') && (settings.notifyTo || settings.notifyUrl) ? await getWaiting(botId, peer) : null;
+  if (peer && waits && (filled || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : waits.at))) {
     const { notifyTo } = settings;
     await tellWaiting(
       params.bot,
       settings,
-      { ...peer, name: event.sender?.nickname || peer.peerId, reason: waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+      { ...peer, name: event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
       Boolean(notifyTo && told.has(`${notifyTo.type === 'group' ? 'group' : 'contact'}:${notifyTo.id}`)),
     ).catch((e) => console.warn('[Webhook] tell owner failed', e));
   }

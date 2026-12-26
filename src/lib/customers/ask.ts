@@ -115,14 +115,30 @@ function isCancel(item: AskItem, text: string): boolean {
   return CANCEL.test(last) || (LATER.test(last) && !parts.some((x) => HAS_AMOUNT.test(x))) || (item.key !== 'custom' && NO_NEED.test(last));
 }
 
-/** “我要取消预订”“不想约了”：说到了开始问资料的词，但不是要开始 */
-const CALLS_OFF = /取消|退掉|不(?:想|要|用|能)?(?:再)?(?:约|订|定|报名|报|预约|预订|来|去)了|(?:改|换)(?:一下|个|到|成)?(?:时间|日期|日子|天)|(?:改|换)到|改期|延期|推迟|\b(?:cancel|reschedule|postpone)/i;
-export const cancelsAsk = (text: string) => CALLS_OFF.test(text);
+/** “我要取消预订”“不想约了”：说到了开始问资料的词，但不是要开始。问能不能取消、说以后可能要改的不算 */
+const CALLS_OFF = new RegExp(
+  [
+    String.raw`^(?:你好|您好|请|麻烦|帮|给|把|我们?|想|需?要|得|先|这个|那个|的|今天|明天|后天|(?:周|星期)[一二三四五六日天]|预约|预订|报名|订单?|单子)*(?:取消|退掉|改期|推迟|延期|(?:改|换)(?:一下|个|下)?(?:预约|预订)?的?(?:时间|日期|日子)|(?:改|换)[到成])`,
+    String.raw`^[^想要]*不(?:想|要|用|能)?再?(?:约|订|定|报名|报|预约|预订|来|去)了`,
+    String.raw`^我?们?不想再?(?:约|订|定|报名|报|预约|预订|来|去)了?`,
+    String.raw`^(?:hi,? |hello,? |please |i |we |want |need |would |like |'d |to |can you |could you )*(?:cancel|reschedule|postpone)\b`,
+  ].join('|'),
+  'i',
+);
+/** 这一句是要开始的：“先预约一下”“想重新预约” */
+const BOOKS = /(?:想|要|先|重新|再|来|帮我).{0,4}(?:约|订|定|报名)/;
+export function cancelsAsk(text: string): boolean {
+  const parts = text.split(/[，,。!！~～；;\n]+/).map((x) => x.trim().replace(/[，,\s]*(?:好|行|可以|麻烦了?)[吗么嘛]?[?？]*$/, '')).filter(Boolean);
+  if (!parts.some((x) => CALLS_OFF.test(x) && !/[吗呢么?？]\s*$/.test(x.replace(/^((?:can|could) you .*)\?$/i, '$1')))) return false;
+  return !parts.some((x) => BOOKS.test(x) && !CALLS_OFF.test(x) && !/不/.test(x));
+}
 
-/** 这一项问的是接下来的哪一天。生日、上次来的日期这些本来就是过去的 */
-const COMING_DAY = /哪天|哪一天|几号|日期|什么时候|何时|时间|周几/;
-const PAST_DAY = /生日|出生|上次|之前|以前|曾|购买|下单|买的|发生|毕业|开始用/;
-const asksDay = ({ key, label, question }: AskItem) => key === 'custom' && COMING_DAY.test(label + question) && !PAST_DAY.test(label + question);
+/** 这一项问的是接下来要来、要送的哪一天。坏的、买的、上次的这些本来就是过去的 */
+const ASKS_WHEN = /哪天|哪一天|几号|日期|什么时候|何时|时间|周几/;
+const TO_COME = /来|到店|入住|约|送|取|上门|出发|去|安排|方便|用餐|聚餐|上课|试听|参观|开始|举办|要货|需要/;
+const PAST_DAY = /生日|出生|上次|之前|以前|曾|购买|下单|发生|毕业|[了过的][?？\s]*$/;
+const asksDay = ({ key, label, question }: AskItem) =>
+  key === 'custom' && ASKS_WHEN.test(label + question) && TO_COME.test(label + question) && !PAST_DAY.test(label) && !PAST_DAY.test(question);
 
 function valueFrom({ key, label, question }: AskItem, text: string): string | null {
   if (key === 'phone') {

@@ -20,7 +20,8 @@ export async function sendHook(address: string, text: string): Promise<void> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(hookBody(kind, text.slice(0, 1800))),
-    redirect: 'error',
+    // Workers 不支持 error；跳转的状态码不是 2xx，下面会当成出错
+    redirect: 'manual',
     signal: AbortSignal.timeout(8000),
   });
   const error = res.ok ? hookError(kind, await res.json().catch(() => null)) : `HTTP ${res.status}`;
@@ -57,8 +58,8 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
       })(),
     );
   }
-  // 群机器人发到的群里可能有好几个机器人的提醒，写上是哪个
-  if (settings.notifyUrl) jobs.push((async () => sendHook(settings.notifyUrl, `${zh ? '机器人' : 'Bot'}「${bot.name}」\n${text}${await howToAnswer(bot, 'group', about, about.said)}`))());
+  // 群机器人发到的群里可能有好几个机器人的提醒，写上是哪个。钉钉要求内容里有设好的关键词“机器人”，英文里也带上
+  if (settings.notifyUrl) jobs.push((async () => sendHook(settings.notifyUrl, `${zh ? '机器人' : 'Bot (机器人)'}「${bot.name}」\n${text}${await howToAnswer(bot, 'group', about, about.said)}`))());
   for (const x of await Promise.allSettled(jobs)) if (x.status === 'rejected') console.warn('[notice] tell owner failed', { botId: bot.id }, String(x.reason).slice(0, 120));
 }
 
@@ -72,6 +73,6 @@ export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
   const zh = /\p{Script=Han}/u.test(bot.name + (to?.name ?? '')) || Boolean(settings.notifyUrl && !settings.notifyUrl.includes('larksuite'));
   const text = zh
     ? `⚠️ 机器人「${bot.name}」刚才有一条消息没有回成功，客人可能还在等。原因和办法在控制台的「记录」里。`
-    : `⚠️ Your bot “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Log in the console.`;
+    : `⚠️ Your bot (机器人) “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Log in the console.`;
   await Promise.allSettled([to ? bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }]) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text) : null]);
 }

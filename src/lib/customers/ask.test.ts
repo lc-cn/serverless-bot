@@ -130,7 +130,13 @@ it('称呼：去掉“我姓”，时间不当成名字', () => {
   for (const text of ['陈小姐', '天天', '一点红', '小明天']) expect(takeAnswer(at(name), text)).toMatchObject({ do: 'done', saved: { value: text } });
 });
 
-it('认得出是要取消、改时间，不是要开始', () => {
-  for (const text of ['我要取消预订', '不想约了', '预约能改时间吗', '改到周日行吗预约', 'cancel my booking']) expect([text, cancelsAsk(text)]).toEqual([text, true]);
-  for (const text of ['我要预约', '预订周六', '订两个蛋糕', '来预约一下']) expect([text, cancelsAsk(text)]).toEqual([text, false]);
+it('认得出是要取消、改时间；问能不能取消、还是要约的不算', () => {
+  for (const text of ['我要取消预订', '不想约了', '帮我把周六的预约取消', '预约改到周日', '麻烦改一下预约时间', '临时有事，预约不来了', '取消预约，谢谢', '帮我取消预约好吗', 'cancel my booking', 'Can you cancel my booking?']) expect([text, cancelsAsk(text)]).toEqual([text, true]);
+  for (const text of ['我要预约', '预订周六', '订两个蛋糕', '我想预约周六，可以免费取消吗', '我改天想去，先预约一下', '我上次取消了，想重新预约', '预约后可以改时间吗', '如果下雨可以改期吗？我想预约周日', '你们今天的活动取消了吗', '今天换天蓝色的', 'Book a table, free cancellation?']) expect([text, cancelsAsk(text)]).toEqual([text, false]);
+});
+
+it('问的是过去的事时不管日期', () => {
+  const now = new Date('2026-12-25T03:00:00Z');
+  const said = (question: string, text: string) => takeAnswer(at({ key: 'custom', label: '时间', question }), text, undefined, 'Asia/Shanghai', now);
+  for (const [question, text] of [['什么时候坏的？', '12月20号'], ['哪天付的款？', '12月20号'], ['什么时候坏的？', '上周三'], ['哪天方便来？', '每周三下午'], ['哪天方便来？', '上周三'], ['入住日期？', '12月2-5号'], ['入住日期？', '1月2号-1月5号']]) expect([text, said(question, text)]).toEqual([text, expect.objectContaining({ do: 'done', saved: expect.objectContaining({ value: text }) })]);
 });

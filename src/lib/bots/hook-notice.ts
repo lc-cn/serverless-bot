@@ -18,8 +18,11 @@ export function hookKind(address: string): HookKind | null {
 }
 
 /** 各家要的格式 */
-export const hookBody = (kind: HookKind, text: string) =>
-  kind === 'feishu' ? { msg_type: 'text', content: { text } } : { msgtype: 'text', text: { content: text } };
+export const hookBody = (kind: HookKind, said: string) => {
+  // 飞书会把 <at user_id="all"> 当成提醒所有人，客人的话里不能带着
+  const text = said.replaceAll('<', '＜');
+  return kind === 'feishu' ? { msg_type: 'text', content: { text } } : { msgtype: 'text', text: { content: text } };
+};
 
 /** 这几家出错时也返回 200，要看内容里的编号 */
 export function hookError(kind: HookKind, reply: unknown): string | null {

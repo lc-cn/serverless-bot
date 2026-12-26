@@ -130,6 +130,10 @@ it('资料问齐了：进“等你回复”，把问到的一起告诉主人和�
   expect(toOwner()[0]).toContain('🔔 小李的资料问齐了\n我要预约\n电话：13800000000\n哪天：明天下午（');
   expect(state.hooks).toHaveLength(1);
   expect(state.hooks[0].body.content!.text).toContain('机器人「小店」');
+  // 没点过“不用回了”，又约了一次也要说
+  await say(1, '我要预约');
+  await say(1, '周六');
+  expect(toOwner()).toHaveLength(2);
 });
 
 it('流程里已经通知过同一个人，不再说第二遍；主人回以前不重复提醒', async () => {
@@ -164,6 +168,14 @@ it('AI 答不上来：通知主人一次；下班时先告诉对方，6 小时�
   expect((await listThreads({ id: 'b1', platform: 'telegram' })).find((x) => x.id === '3')).toMatchObject({ waiting: 'unsure', asked: '那能不能退' });
 });
 
+it('连着两句都没答上来，只提醒一次', async () => {
+  await set({ notifyTo: { type: 'private', id: '99', name: '我' } });
+  await flow(line(start(), { kind: 'ai', prompt: '客服', modelId: model }));
+  state.answer = '不清楚。\n[[NO_ANSWER: x]]';
+  await Promise.all([say(8, '能开发票吗'), say(8, '谢谢')]);
+  expect(toOwner()).toHaveLength(1);
+});
+
 it('下班留言记到“等你回复”，不再加一句休息时间的话', async () => {
   await set({ hours: closed(), timezone: 'UTC' });
   await flow(line(start(), { kind: 'reply', texts: ['下班了，明早回'], later: true }));
@@ -174,7 +186,7 @@ it('下班留言记到“等你回复”，不再加一句休息时间的话', a
 it('“我要取消预约”不开始问资料；只问称呼的不打扰主人', async () => {
   await set({});
   await flow(ORDER);
-  expect(await say(5, '我要取消预约')).toEqual([]);
+  expect(await say(5, '我要取消预约')).toEqual(['收到，我转告一下，稍后有人回复你。']);
   // 没有别的流程能答，要主人来
   expect(await reasonOf(5)).toBe('human');
   await db.execute('DELETE FROM waiting_chats');
@@ -220,6 +232,7 @@ it('群机器人只认那几家的地址', () => {
   expect(hookKind('https://oapi.dingtalk.com/robot/send?access_token=1')).toBe('dingtalk');
   for (const bad of ['', 'http://open.feishu.cn/open-apis/bot/v2/hook/a', 'https://open.feishu.cn.evil.com/open-apis/bot/v2/hook/a', 'https://qyapi.weixin.qq.com@127.0.0.1/cgi-bin/webhook/send', 'https://oapi.dingtalk.com:8443/robot/send', 'https://oapi.dingtalk.com/other']) expect([bad, hookKind(bad)]).toEqual([bad, null]);
   expect(hookBody('wecom', 'x')).toEqual({ msgtype: 'text', text: { content: 'x' } });
+  expect(JSON.stringify(hookBody('feishu', '<at user_id="all">'))).not.toContain('<at');
   expect(hookError('feishu', { code: 19001, msg: 'param invalid' })).toBe('19001 param invalid');
   expect(hookError('dingtalk', { errcode: 0 })).toBeNull();
 });

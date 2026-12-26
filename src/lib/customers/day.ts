@@ -38,7 +38,7 @@ export function readDay(text: string, today: Day): { day: Day; past: boolean; /*
     return isReal(day) ? { day, past: at(day) < now, relative: false } : null;
   }
   // “周六或者周日”“12 月 1 号到 3 号”说了不止一天，不替他选
-  if (near.length + weekdays.length + dates.length !== 1 || /或|到|至|除了|不行|以?前|以?后(?!天)/.test(text)) return null;
+  if (near.length + weekdays.length + dates.length !== 1 || /或|到|至|除了|不行|每|上个?(?:周|星期|礼拜)|\d\s*[-~～—–、]\s*\d|以?前|以?后(?!天)/.test(text)) return null;
   if (near.length) {
     const word = near[0][0];
     const days = word === '大后天' ? 3 : word === '后天' ? 2 : word.startsWith('明') ? 1 : 0;
