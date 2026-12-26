@@ -31,7 +31,7 @@ In private chats, the customer’s details are on the right. On smaller screens,
 
 - Only you and the people who help you answer see **your name for them**, **tags** and the **note**. You can search chats by name and tag.
 - **Call them** is used in saved replies and AI drafts, so the customer does see it. If it’s empty, their name on the platform is used.
-- When they leave a phone number or email and none is saved yet, it’s saved for you and shows up under “Customers”. If they mention another one later, you’re asked whether to save it. Numbers you change or remove aren’t picked up again.
+- When they leave their phone number or email and none is saved yet, it’s saved for you and shows up under “Customers”. If it’s unclear whose it is, or they mention another one later, you’re asked whether to save it. Numbers you change or remove aren’t picked up again.
 - The AI writes the **summary** from the chat only when you ask, and it uses one AI request.
 - Deleting the bot deletes these details too.
 

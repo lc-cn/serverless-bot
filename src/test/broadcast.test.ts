@@ -316,6 +316,27 @@ it('约好时间的到点才发，能取消；过去和太远的时间不收；�
   expect((await state()).broadcasts.find((x: any) => x.id === 'planned-late')).toMatchObject({ status: 'stopped', reason: 'late' });
 });
 
+it('约了很多次时，正在发的照样看得到；太多了不再收；名单没写完不算约好', async () => {
+  const day = (i: number) => Date.now() + (i + 1) * 86_400_000;
+  for (let i = 0; i < 20; i++) expect((await post(['contact:1'], { sendAt: day(i) })).status).toBe(200);
+  expect((await post(['contact:1'], { sendAt: day(30) })).status).toBe(429);
+  expect((await post(['contact:2'], { id: 'send-now' })).status).toBe(200);
+  const { broadcasts } = await state();
+  expect(broadcasts.find((x: any) => x.id === 'send-now')?.status).toBe('sending');
+  expect(broadcasts.filter((x: any) => x.status === 'planned')).toHaveLength(20);
+  await db.execute("DELETE FROM broadcasts WHERE status = 'planned'");
+  await post(['contact:1'], { id: 'half-written', sendAt: day(0) });
+  await db.execute("UPDATE broadcasts SET lease_until = ?, started_at = ? WHERE id = 'half-written'", [Date.now() + 60_000, Date.now() - 1000]);
+  await db.execute("DELETE FROM broadcast_targets WHERE broadcast_id = 'half-written'");
+  sent = [];
+  await resumeBroadcasts();
+  expect((await state()).broadcasts.map((x: any) => x.id)).not.toContain('half-written');
+  expect((await post(['contact:1'], { id: 'half-written', sendAt: day(0) })).status).toBe(409);
+  await db.execute("UPDATE broadcasts SET lease_until = 5 WHERE id = 'half-written'");
+  expect((await post(['contact:1'], { id: 'half-written', sendAt: day(0) })).status).toBe(200);
+  expect((await state()).broadcasts.find((x: any) => x.id === 'half-written').counts.todo).toBe(1);
+});
+
 it('认得出退订的说法，不误伤普通的话', () => {
   for (const x of ['退订', '「退订」', 'td', 'Stop!!', 'UNSUBSCRIBE', '/stop', 'STOP please', 'stop it', 'stop sending me these messages', '取消订阅', '退訂', '取消訂閱', '退订，谢谢', '回复退订', '别发了', '不想再收到', 'stop messages', 'unsubscribe me', 'STOP ALL', '不要再发了', '请不要再给我发消息了']) expect(optOutWord(x)).toBe('leave');
   for (const x of ['重新订阅', 'subscribe please', 'resubscribe', 'START']) expect(optOutWord(x)).toBe('return');

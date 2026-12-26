@@ -360,7 +360,7 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
       if (yes !== following) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: yes });
       return;
     }
-    const said = data.kind === 'reply' ? { ...node, data: { ...data, later: saysLater(graph, node) } } : node;
+    const said = data.kind === 'reply' ? { ...node, data: { ...data, later: options.later ? data.later : saysLater(graph, node) } } : node;
     for (const step of stepsOf(said, i, context)) items.push({ node: node.id, ...step });
     const next = data.kind === 'later' && !options.quick ? (passes ? PASS : null) : (nextOf(graph.links, node.id, 'out') ?? null);
     if (next !== (following ?? null)) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: next });

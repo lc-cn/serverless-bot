@@ -174,23 +174,26 @@ const acts = (d: NodeData) => !['start', 'check', 'pick', 'wait', 'later'].inclu
 export const actsBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) =>
   nodes.some((n) => n.id !== id && acts(n.data) && reach(links, n.id).has(id));
 
-/** 这句回复之后还要主人来回：勾了“晚点回他”；没动过这个开关时，接在“不在营业时间”后面的就算 */
+const isAfterHours = (nodes: Pick<CanvasNode, 'id' | 'data'>[], into: CanvasLink[]) =>
+  into.length > 0 &&
+  into.every((l) => {
+    const from = nodes.find((n) => n.id === l.from)?.data;
+    return l.out === 'no' && from?.kind === 'check' && from.by === 'hours';
+  });
+
+/** 这句回复之后还要主人来回：勾了“晚点回他”；没动过这个开关时，只接在“不在营业时间”后面的就算 */
 export const saysLater = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, { id, data }: Pick<CanvasNode, 'id' | 'data'>) =>
   data.kind === 'reply' &&
-  (data.later ??
-    links.some((l) => {
-      const from = l.to === id && l.out === 'no' ? nodes.find((n) => n.id === l.from)?.data : undefined;
-      return from?.kind === 'check' && from.by === 'hours';
-    }));
+  (data.later ?? isAfterHours(nodes, links.filter((l) => l.to === id)));
 
-/** 有一条路走到这一步时还什么都没回。问资料的，要是都已经知道就一句也不问 */
-export const silentBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) => {
+/** 有一条路走到这一步时还什么都没回。问资料的，要是都已经知道就一句也不问；asked 时把问资料也算作说过话 */
+export const silentBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string, asked = false) => {
   const seen = new Set<string>();
   const queue = nodes.filter((n) => n.data.kind === 'start').map((n) => n.id);
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
     if (at === id) return true;
     const d = nodes.find((n) => n.id === at)?.data;
-    if (seen.has(at) || !d || (acts(d) && d.kind !== 'ask')) continue;
+    if (seen.has(at) || !d || (acts(d) && (asked || d.kind !== 'ask'))) continue;
     seen.add(at);
     for (const l of links) if (l.from === at) queue.push(l.to);
   }

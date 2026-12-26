@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { FIELD_KEYS } from './fields';
-import { findContact } from './text';
+import { findContact, leftContact } from './text';
 
 /** 私聊里的一个人：主人记的资料、标签、备注。备注名和备注只给主人看，不能放进发给对方的话里 */
 
@@ -115,7 +115,7 @@ export const setField = (botId: string, peerId: string, field: CustomerField): P
     return fields.length < CUSTOMER_LIMITS.fields ? [...fields, field] : null;
   });
 
-const CONTACTS = ['phone', 'email'];
+const CONTACTS = ['phone', 'email'] as const;
 const ignoreValue = (botId: string, peerId: string, value: string) =>
   editJson<string>(botId, peerId, 'ignored_json', (old) => (old.includes(value) ? old : [...old, value].slice(-50)));
 
@@ -123,14 +123,10 @@ const ignoreValue = (botId: string, peerId: string, value: string) =>
 export async function noteContact(botId: string, peerId: string, text: string): Promise<void> {
   if (!findContact([text], { values: [], ignored: [] })) return;
   const { fields, ignored } = await getProfile(botId, peerId);
-  const values = fields.map((f) => f.value);
-  for (let found = findContact([text], { values, ignored }); found; found = findContact([text], { values, ignored })) {
-    const { key, value } = found;
-    if (!fields.some((f) => f.key === key)) {
-      await setField(botId, peerId, { key, label: '', value, source: 'bot' });
-      fields.push({ key, label: '', value, source: 'bot' });
-    }
-    values.push(value);
+  const known = { values: fields.map((f) => f.value), ignored };
+  for (const key of CONTACTS) {
+    const value = fields.some((f) => f.key === key) ? null : leftContact(text, known, key);
+    if (value) await setField(botId, peerId, { key, label: '', value, source: 'bot' });
   }
 }
 
@@ -147,7 +143,7 @@ export async function saveProfile(botId: string, peerId: string, change: Custome
   // 主人改掉或去掉的电话、邮箱，不再从聊天里认回来
   const { key, value } = change.field;
   const old = (await getProfile(botId, peerId)).fields.find((f) => f.key === key)?.value;
-  if (old && old !== value && CONTACTS.includes(key)) await ignoreValue(botId, peerId, old);
+  if (old && old !== value && CONTACTS.some((x) => x === key)) await ignoreValue(botId, peerId, old);
   return setField(botId, peerId, change.field);
 }
 

@@ -3,7 +3,7 @@ import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import type { BotConfig } from '@/types';
-import { MAX_AUDIENCE, MAX_PER_DAY } from './rules';
+import { MAX_AUDIENCE, MAX_PER_DAY, MAX_PLANNED } from './rules';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_MS = 90 * DAY_MS;
@@ -63,7 +63,14 @@ export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Pro
 }
 
 const sameBroadcast = (botId: string, id: string) =>
-  db.queryOne<{ id: string }>('SELECT id FROM broadcasts WHERE id = ? AND bot_id = ?', [id, botId]);
+  db.queryOne<{ status: Broadcast['status']; lease_until: number }>('SELECT status, lease_until FROM broadcasts WHERE id = ? AND bot_id = ?', [id, botId]);
+
+/** 约好的那一次写到一半进程就没了，名单不全：去掉，让这次重新来 */
+const dropUnfinished = (botId: string, id: string) =>
+  db.execute(
+    `DELETE FROM broadcasts WHERE id = ? AND bot_id = ? AND status = 'planned' AND lease_until > 0 AND lease_until <= ?`,
+    [id, botId, Date.now()],
+  );
 
 /**
  * 建一次群发。id 由页面给出，重复提交同一次不会再发一遍。
@@ -72,37 +79,57 @@ const sameBroadcast = (botId: string, id: string) =>
 export async function createBroadcast(
   botId: string,
   { id, text, peers, sendAt }: { id: string; text: string; peers: Peer[]; sendAt?: number },
-): Promise<'created' | 'exists' | 'busy' | 'tooMany'> {
-  if (await sameBroadcast(botId, id)) return 'exists';
+): Promise<'created' | 'exists' | 'busy' | 'tooMany' | 'tooManyPlanned'> {
+  await dropUnfinished(botId, id);
+  const same = await sameBroadcast(botId, id);
+  // 约好的名单还在写，或写到一半断了：不能说已经约好
+  if (same) return same.status === 'planned' && Number(same.lease_until) > 0 ? 'busy' : 'exists';
   const now = Date.now();
   await db.execute('DELETE FROM broadcasts WHERE bot_id = ? AND created_at < ?', [botId, now - KEEP_MS]);
-  const today = await db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM broadcasts WHERE bot_id = ? AND created_at > ?', [botId, now - DAY_MS]);
+  // 按打算发的那天算，不按约的那天算
+  const startsAt = sendAt ?? now;
+  const today = await db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM broadcasts WHERE bot_id = ? AND started_at > ? AND started_at <= ?', [botId, startsAt - DAY_MS, startsAt]);
   if (Number(today?.n ?? 0) >= MAX_PER_DAY) return 'tooMany';
+  if (sendAt) {
+    const open = await db.queryOne<{ n: number }>("SELECT COUNT(*) AS n FROM broadcasts WHERE bot_id = ? AND status = 'planned'", [botId]);
+    if (Number(open?.n ?? 0) >= MAX_PLANNED) return 'tooManyPlanned';
+  }
   // 名单写完之前占着，不让别的进程开始发
   const { changes } = await db.execute(
     `INSERT INTO broadcasts (id, bot_id, content, total, status, reason, lease_until, started_at, created_at)
      SELECT ?, ?, ?, ?, ?, NULL, ?, ?, ? FROM (SELECT 1 AS one) x
      ${sendAt ? '' : "WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE bot_id = ? AND status = 'sending')"}`,
-    [id, botId, text, peers.length, sendAt ? 'planned' : 'sending', sendAt ?? now + LEASE_MS, sendAt ?? now, now, ...(sendAt ? [] : [botId])],
+    [id, botId, text, peers.length, sendAt ? 'planned' : 'sending', now + LEASE_MS, startsAt, now, ...(sendAt ? [] : [botId])],
   );
   if (!changes) return (await sameBroadcast(botId, id)) ? 'exists' : 'busy';
-  for (let from = 0; from < peers.length; from += INSERT_BATCH) {
-    const batch = peers.slice(from, from + INSERT_BATCH);
-    await db.execute(
-      `INSERT INTO broadcast_targets (broadcast_id, position, peer_type, peer_id, name, state) VALUES ${batch.map(() => "(?, ?, ?, ?, ?, 'todo')").join(', ')}`,
-      batch.flatMap((p, i) => [id, from + i, p.type, p.id, p.name.slice(0, 200)]),
-    );
+  try {
+    for (let from = 0; from < peers.length; from += INSERT_BATCH) {
+      const batch = peers.slice(from, from + INSERT_BATCH);
+      await db.execute(
+        `INSERT INTO broadcast_targets (broadcast_id, position, peer_type, peer_id, name, state) VALUES ${batch.map(() => "(?, ?, ?, ?, ?, 'todo')").join(', ')}`,
+        batch.flatMap((p, i) => [id, from + i, p.type, p.id, p.name.slice(0, 200)]),
+      );
+    }
+  } catch (e) {
+    // 名单没写完就当没有这一次，再点一次可以重新来；不能让主人以为约好了
+    await db.execute('DELETE FROM broadcasts WHERE id = ?', [id]).catch(() => undefined);
+    throw e;
   }
-  if (!sendAt) await db.execute('UPDATE broadcasts SET lease_until = 0 WHERE id = ?', [id]);
+  await db.execute('UPDATE broadcasts SET lease_until = 0 WHERE id = ?', [id]);
   return 'created';
 }
 
 export async function listBroadcasts(botId: string): Promise<Broadcast[]> {
-  const rows = await db.query<{ id: string; content: string; status: Broadcast['status']; reason: StopReason | null; total: number; started_at: number; created_at: number }>(
-    `SELECT id, content, status, reason, total, started_at, created_at FROM broadcasts WHERE bot_id = ?
-     ORDER BY CASE WHEN status = 'planned' THEN 0 ELSE 1 END, CASE WHEN status = 'planned' THEN started_at END, created_at DESC LIMIT ${RECENT + MAX_PER_DAY}`,
-    [botId],
-  );
+  type Row = { id: string; content: string; status: Broadcast['status']; reason: StopReason | null; total: number; started_at: number; created_at: number };
+  const select = 'SELECT id, content, status, reason, total, started_at, created_at FROM broadcasts WHERE bot_id = ?';
+  // 约好的和正在发的一定要列出来，才看得到、停得下
+  const rows = (
+    await Promise.all([
+      db.query<Row>(`${select} AND status = 'planned' AND lease_until = 0 ORDER BY started_at`, [botId]),
+      db.query<Row>(`${select} AND status = 'sending'`, [botId]),
+      db.query<Row>(`${select} AND status NOT IN ('planned', 'sending') ORDER BY started_at DESC LIMIT ${RECENT}`, [botId]),
+    ])
+  ).flat();
   return Promise.all(
     rows.map(async (row) => {
       const states = await db.query<{ state: TargetState; n: number }>(
@@ -154,13 +181,16 @@ const LATE_MS = 12 * 60 * 60 * 1000;
 /** 把到时间的改成正在发。同一个机器人正在发别的时，等它发完 */
 export async function startPlanned(now = Date.now()): Promise<void> {
   await db.execute("UPDATE broadcasts SET status = 'stopped', reason = 'late', lease_until = 0 WHERE status = 'planned' AND started_at < ?", [now - LATE_MS]);
-  const due = await db.query<{ id: string; bot_id: string }>("SELECT id, bot_id FROM broadcasts WHERE status = 'planned' AND started_at <= ? ORDER BY started_at LIMIT 50", [now]);
+  const due = await db.query<{ id: string; bot_id: string }>("SELECT id, bot_id FROM broadcasts WHERE status = 'planned' AND started_at <= ? AND lease_until <= ? ORDER BY started_at LIMIT 50", [now, now]);
   for (const { id, bot_id: botId } of due) {
-    await db.execute(
-      `UPDATE broadcasts SET status = 'sending', lease_until = 0 WHERE id = ? AND status = 'planned'
-         AND NOT EXISTS (SELECT 1 FROM (SELECT id FROM broadcasts WHERE bot_id = ? AND status = 'sending') busy)`,
-      [id, botId],
-    );
+    await db
+      .execute(
+        `UPDATE broadcasts SET status = 'sending', lease_until = 0 WHERE id = ? AND status = 'planned'
+           AND NOT EXISTS (SELECT 1 FROM (SELECT id FROM broadcasts WHERE bot_id = ? AND status = 'sending') busy)`,
+        [id, botId],
+      )
+      // 一个没改成不耽误别的，下一分钟再来
+      .catch((e) => console.error('[broadcast] start planned failed', { id }, e));
   }
 }
 

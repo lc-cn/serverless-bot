@@ -83,7 +83,9 @@ export async function runBroadcast(id: string): Promise<void> {
       if (i % CHECK_EVERY === 0) {
         const config = await storage.getBot(row.bot_id);
         const adapter = config?.enabled ? adapterRegistry.get(config.platform) : undefined;
-        if (!config || !adapter) return void (await stopBroadcast(row.bot_id, id, 'botOff'));
+        // 约好以后主人的账号被停用了，也不再发
+        const owner = config?.ownerId ? await storage.getUser(config.ownerId) : null;
+        if (!config || !adapter || owner?.isActive === false) return void (await stopBroadcast(row.bot_id, id, 'botOff'));
         bot = adapter.getOrCreateBot(config);
       }
       if (lease - Date.now() < LEASE_MS - RENEW_MS) {

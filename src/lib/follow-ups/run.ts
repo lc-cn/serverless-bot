@@ -12,7 +12,7 @@ import { silentBefore } from '@/lib/canvas/graph';
 import { getCanvas } from '@/lib/canvas/store';
 import { platformName } from '@/lib/chat/peer-name';
 import { withHistory } from '@/lib/chat/record-history';
-import { getWaiting, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
+import { getWaiting, markWaiting, REASONS, WAITING_MS, type WaitingReason } from '@/lib/chat/waiting';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import type { BotConfig } from '@/types';
 import { claim, isSettled, listDue, TOO_LATE_MS, type FollowUp } from './store';
@@ -31,8 +31,9 @@ async function flowToRun(x: Flow, config: BotConfig, settings: BotSettings) {
   const canvas = await getCanvas(x.canvasId, x.botId);
   if (!canvas?.enabled || !canvas.graph.nodes.some((n) => n.id === x.node && n.data.kind === 'later')) return null;
   // “没下文再问一句”：他已经填齐资料，或者还在等主人回，再问就不合适了
-  if (!x.keeps && silentBefore(canvas.graph, x.node)) {
-    if ((await isSettled(x.botId, x.peerId)) || (await getWaiting(x.botId, { peerType: 'contact', peerId: x.peerId }))) return null;
+  if (!x.keeps && silentBefore(canvas.graph, x.node, true)) {
+    const waiting = await getWaiting(x.botId, { peerType: 'contact', peerId: x.peerId });
+    if ((waiting && waiting.at > Date.now() - WAITING_MS) || (await isSettled(x.botId, x.peerId))) return null;
   }
   if (!userCanAccessBot({ user: { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) } }, config)) return null;
   if ((await getChatPausedUntil(x.botId, { peerType: 'contact', peerId: x.peerId })) !== null) return null;

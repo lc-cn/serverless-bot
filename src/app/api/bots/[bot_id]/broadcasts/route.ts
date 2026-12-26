@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { writeAuditLog } from '@/lib/audit';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { canBroadcast } from '@/lib/bots/platform-abilities';
-import { MAX_AUDIENCE, MAX_BROADCAST_TEXT, MAX_DAYS_AHEAD, MAX_PER_DAY } from '@/lib/broadcast/rules';
+import { MAX_AUDIENCE, MAX_BROADCAST_TEXT, MAX_DAYS_AHEAD, MAX_PER_DAY, MAX_PLANNED } from '@/lib/broadcast/rules';
 import { startBroadcast } from '@/lib/broadcast/send';
 import { createBroadcast, listAudience, listBroadcasts } from '@/lib/broadcast/store';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   const { error, session, bot } = await apiRequireBotAccess((await params).bot_id, 'write');
   if (error) return error;
   const refuse = async (key: string, status = 400) =>
-    NextResponse.json({ error: await apiMessage(key, { max: MAX_PER_DAY, days: MAX_DAYS_AHEAD }) }, { status });
+    NextResponse.json({ error: await apiMessage(key, { max: MAX_PER_DAY, days: MAX_DAYS_AHEAD, planned: MAX_PLANNED }) }, { status });
   if (!canBroadcast(bot!.platform)) return refuse('broadcast.unsupported');
   if (!bot!.enabled) return refuse('botDisabled');
   const parsed = Body.safeParse(await request.json().catch(() => null));
@@ -55,6 +55,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   const result = await createBroadcast(bot!.id, { id, text, peers, sendAt });
   if (result === 'busy') return refuse('broadcast.busy', 409);
   if (result === 'tooMany') return refuse('broadcast.tooMany', 429);
+  if (result === 'tooManyPlanned') return refuse('broadcast.tooManyPlanned', 429);
   if (result === 'created') {
     if (!sendAt) startBroadcast(id);
     await writeAuditLog({

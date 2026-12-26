@@ -5,6 +5,8 @@ export const MAX_BROADCAST_TEXT = 1000;
 export const MAX_AUDIENCE = 5000;
 /** 最多提前多少天约好 */
 export const MAX_DAYS_AHEAD = 60;
+/** 每个机器人最多同时约着几次 */
+export const MAX_PLANNED = 20;
 /** 每个机器人 24 小时内最多群发几次 */
 export const MAX_PER_DAY = 10;
 

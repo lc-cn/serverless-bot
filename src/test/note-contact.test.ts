@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { UPSET_PROMPT } from '@/lib/bots/reply-marks';
+import { findContact, leftContact } from '@/lib/customers/text';
 import { saysLater } from '@/lib/canvas/graph';
 
 /** 客人留在聊天里的电话不能丢；给模型的要求不能说给客人 */
@@ -55,7 +56,20 @@ it('模型把要求抄进回答时，抄的部分不发给客人', async () => {
   expect(withoutInstructions(copied)).toBe('我们 9 点开门。');
   expect(withoutInstructions(UPSET_PROMPT.replace(/\[\[.*?\]\]/, ''))).toBe('');
   const normal = '如果对方在问价格，我会照常回答。\n\n- 周一到周五：9 点到 18 点';
-  expect(withoutInstructions(normal)).toBe(normal);
+  for (const x of [normal, '请用一句话说清发生了什么，我帮您登记。', '可以的。发评价时不要写姓名、电话等个人信息。']) expect(withoutInstructions(x)).toBe(x);
+});
+
+it('只记对方自己的号码，拿不准的不记', () => {
+  const none = { values: [], ignored: [] };
+  for (const x of ['13812345678', '我电话13812345678', '+8613812345678', '林太太 138 1234 5678 想改蛋糕尺寸', '我想订两磅的蛋糕周六下午来取，电话：13812345678', 'my phone is 13812345678, please call me tomorrow afternoon']) {
+    expect([x, leftContact(x, none, 'phone')?.replace(/ /g, '')]).toEqual([x, '13812345678']);
+  }
+  for (const x of ['你们店电话是 13812345678 吗', '订单号15912345678', '单号：15912345678', '看看 http://t.cn/13800138000', '昨天有个人用 13812345678 这个号码一直给我发广告怎么办']) expect([x, leftContact(x, none, 'phone')]).toEqual([x, null]);
+  for (const x of ['logo@2x.png', 'react@19.0.1']) expect(leftContact(x, none, 'email')).toBeNull();
+  expect(leftContact('li@mail.test.cn', none, 'email')).toBe('li@mail.test.cn');
+  // 不直接记的，资料里还会问主人；网址和单号里的不问
+  expect(findContact(['你们店电话是 13812345678 吗'], none)?.value).toBe('13812345678');
+  expect(findContact(['订单号15912345678'], none)).toBeNull();
 });
 
 it('接在“不在营业时间”后面的回复，算晚点要回他；自己关掉的不算', () => {
@@ -65,4 +79,7 @@ it('接在“不在营业时间”后面的回复，算晚点要回他；自己�
   ];
   const at = (later: boolean | undefined, out: 'yes' | 'no') => saysLater({ nodes: nodes(later), links: [{ from: 'c', out, to: 'r' }] }, nodes(later)[1]);
   expect([at(undefined, 'no'), at(false, 'no'), at(undefined, 'yes'), at(true, 'yes')]).toEqual([true, false, false, true]);
+  // 营业时也会走到的，不算
+  const both = { nodes: nodes(), links: [{ from: 'c', out: 'no' as const, to: 'r' }, { from: 'c', out: 'yes' as const, to: 'r' }] };
+  expect(saysLater(both, nodes()[1])).toBe(false);
 });

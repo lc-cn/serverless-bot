@@ -137,7 +137,8 @@
       "nobody": "None of the people you chose can be reached anymore. Refresh and choose again",
       "busy": "The last broadcast is still going. Wait for it to finish or stop it first",
       "tooMany": "You can send up to {max} broadcasts in 24 hours. Try again later",
-      "tooFar": "You can schedule up to {days} days ahead"
+      "tooFar": "You can schedule up to {days} days ahead",
+      "tooManyPlanned": "You can have up to {planned} scheduled broadcasts. Cancel some or wait until they’re sent"
     },
     "export": {
       "bot": "Bot",

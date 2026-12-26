@@ -154,6 +154,14 @@ it('“没下文再问”不打扰刚填齐资料的，和还在等主人回的'
   expect(await pass()).toEqual([{ to: '2', text: '还需要帮忙吗' }]);
 });
 
+it('问完资料以后过一天再问的，照样发', async () => {
+  await flow(graph([start({ words: ['预约'] }), { kind: 'ask', items: [{ key: 'custom', label: '人数', question: '几位？' }] }, later(), say1('满意吗')]));
+  await say(1, '预约');
+  await say(1, '3');
+  expect(await planned()).toBe(1);
+  expect(await pass()).toEqual([{ to: '1', text: '满意吗' }]);
+});
+
 it('分两路后汇到同一步，没回过话的那边照常回答', async () => {
   await flow(graph([start(), { kind: 'check', words: ['价格'] }, say1('99'), later(), say1('还要吗')], ['0 out 1', '1 yes 2', '2 out 3', '1 no 3', '3 out 4']));
   await flow(graph([start({ where: 'all' }), say1('平时的回答')]));

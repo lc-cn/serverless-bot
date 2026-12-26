@@ -29,9 +29,12 @@ export function takeUnansweredMark(content: string): { content: string; question
 /** 给模型的要求里的每一小句，短的容易和正常的话重复，不算 */
 const INSTRUCTIONS = [UNANSWERED_PROMPT, UPSET_PROMPT].flatMap((x) => x.split(/[。，]|\[\[[^\]]*\]\]/)).filter((x) => x.trim().length >= 10);
 
+/** 平时说话不会这么说；出现了才算是抄的，免得误删正常的回答 */
+const TELLTALE = ['只给机器人主人看', '回答的最后另起一行写', '并在最后另起一行写', '而上面的内容和工具里都没有答案'];
+
 /** 模型偶尔会把要求原样抄进回答，这样的句子不能发给对方 */
 export function withoutInstructions(content: string): string {
-  if (!INSTRUCTIONS.some((x) => content.includes(x))) return content;
+  if (!TELLTALE.some((x) => content.includes(x))) return content;
   const kept = content
     .split('\n')
     .map((line) => line.split(/(?<=[。！？!?])/).filter((sentence) => !INSTRUCTIONS.some((x) => sentence.includes(x))).join(''))

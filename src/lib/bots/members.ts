@@ -117,11 +117,8 @@ export const releaseChat = (botId: string, peer: ChatPeer) => assignChat(botId, 
 
 /** 点错了“不用回了”，还给原来在跟的人；他已经离开就算了 */
 export async function giveBackChat(bot: { id: string; ownerId?: string }, peer: ChatPeer, userId: string): Promise<void> {
-  try {
-    if ((await listTeam(bot)).some((m) => m.id === userId)) await assignChat(bot.id, peer, userId);
-  } catch (e) {
-    console.warn('[members] give back failed', e);
-  }
+  // 这期间别人接手了就不换
+  await claimChat(bot, peer, userId);
 }
 
 /** 这个人或群有没有和机器人聊过 */
