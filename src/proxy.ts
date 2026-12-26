@@ -107,7 +107,7 @@ export default function proxy(request: NextRequest) {
   }
 
   const signInUrl = new URL(withLocalePath(locale, '/sign-in'), request.url);
-  signInUrl.searchParams.set('callbackUrl', pathname);
+  signInUrl.searchParams.set('callbackUrl', pathname + request.nextUrl.search);
   return NextResponse.redirect(signInUrl);
 }
 

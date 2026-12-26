@@ -34,7 +34,7 @@ export async function* exportChats(bot: { id: string; platform: string }, timeZo
   const speaker = (m: ChatMessage, peerName: string) => {
     if (m.role === 'user') return m.from || peerName;
     if (m.broadcast) return byBroadcast;
-    return m.id.startsWith(OWNER_MESSAGE) ? byOwner : bySelf;
+    return m.id.startsWith(OWNER_MESSAGE) ? m.from || byOwner : bySelf;
   };
 
   const peers = await db.query<{ peer_type: PeerType; peer_id: string }>(

@@ -31,6 +31,7 @@ import { ReplyEditor } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
 import type { BotFlow } from './special-cases';
+import { TeamSettings } from './team-settings';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
 import { WechatAbilities } from './wechat-abilities';
@@ -62,6 +63,7 @@ export function BotHomeClient({
   canEdit,
   canEditReplies,
   canDelete,
+  canInvite,
 }: {
   bot: PublicBot;
   /** 状态和近期的数字，和“我的机器人”里的一致 */
@@ -78,6 +80,8 @@ export function BotHomeClient({
   canEdit: boolean;
   canEditReplies: boolean;
   canDelete: boolean;
+  /** 自己的机器人才能请同事 */
+  canInvite: boolean;
 }) {
   const t = useTranslations('BotHomeClient');
   const c = useTranslations('BotCard');
@@ -240,6 +244,7 @@ export function BotHomeClient({
             {canEdit && state !== 'address' ? (
               // 换了账号要重新读，不能把原来那个账号的菜单发布过去
               <div key={String(bot.config.appId ?? '')} className="grid items-start gap-6 empty:hidden xl:grid-cols-2">
+                {canInvite ? <TeamSettings botId={bot.id} /> : null}
                 <ChatMenu bot={bot} />
                 {bot.platform === 'wechat_mp' ? <WechatAbilities botId={bot.id} /> : null}
               </div>

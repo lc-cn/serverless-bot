@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 import { draftReply, findBrain } from '@/lib/customers/assistant';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { allowAiRequest } from '@/lib/security/rate-limit';
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'bot_id, peer_id and peer_type required' }, { status: 400 });
   const { bot_id, peer_id, peer_type, call_name, style, previous } = parsed.data;
-  const { error, bot } = await apiRequireBotAccess(bot_id, 'write');
+  const { error, bot } = await apiRequireChatAccess(bot_id, 'write');
   if (error) return error;
   const brain = await findBrain(bot!);
   if (!brain) return NextResponse.json({ error: await apiMessage('customer.noAi') }, { status: 400 });

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 import { PAUSE_FOREVER, pauseChat, resumeChat } from '@/lib/bots/bot-settings';
+import { releaseChat } from '@/lib/bots/members';
 import { forgetCalled } from '@/lib/chat/call-owner';
 import { markHandled, REASONS, restoreWaiting } from '@/lib/chat/waiting';
 
@@ -17,7 +18,7 @@ const Body = z.object({
 export async function PUT(request: NextRequest) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'bot_id, peer_id and peer_type required' }, { status: 400 });
-  const { error, bot } = await apiRequireBotAccess(parsed.data.bot_id, 'write');
+  const { error, bot } = await apiRequireChatAccess(parsed.data.bot_id, 'write');
   if (error) return error;
   const peer = { peerType: parsed.data.peer_type, peerId: parsed.data.peer_id };
   const { undo } = parsed.data;
@@ -26,6 +27,7 @@ export async function PUT(request: NextRequest) {
     if (undo.paused_until && undo.paused_until > Date.now()) await pauseChat(bot!.id, peer, undo.paused_until);
     return NextResponse.json({ success: true });
   }
+  await releaseChat(bot!.id, peer);
   await resumeChat(bot!.id, peer);
   await forgetCalled(bot!.id, peer);
   // 还没执行数据库迁移时没有这张表，不影响机器人接着回

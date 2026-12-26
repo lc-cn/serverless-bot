@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 import { CustomerChangeSchema, getProfile, listTags, listVisits, saveProfile } from '@/lib/customers/profile';
 import { listFollowUps } from '@/lib/follow-ups/store';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const botId = request.nextUrl.searchParams.get('bot_id');
   const peerId = request.nextUrl.searchParams.get('peer_id')?.slice(0, 128);
   if (!botId || !peerId) return NextResponse.json({ error: 'bot_id and peer_id required' }, { status: 400 });
-  const { error, bot } = await apiRequireBotAccess(botId, 'read');
+  const { error, bot } = await apiRequireChatAccess(botId, 'read');
   if (error) return error;
   const [profile, tags, visits, followUps] = await Promise.all([
     getProfile(bot!.id, peerId),
@@ -26,7 +26,7 @@ export async function PATCH(request: NextRequest) {
   const change = CustomerChangeSchema.safeParse(body);
   const peerId = String(body?.peer_id ?? '');
   if (!body?.bot_id || !peerId || peerId.length > 128) return NextResponse.json({ error: 'bot_id and peer_id required' }, { status: 400 });
-  const { error, bot } = await apiRequireBotAccess(String(body.bot_id), 'write');
+  const { error, bot } = await apiRequireChatAccess(String(body.bot_id), 'write');
   if (error) return error;
   if (!change.success) return NextResponse.json({ error: await apiMessage('customer.tooLong') }, { status: 400 });
   if (!(await saveProfile(bot!.id, peerId, change.data))) return NextResponse.json({ error: await apiMessage('customer.full') }, { status: 403 });

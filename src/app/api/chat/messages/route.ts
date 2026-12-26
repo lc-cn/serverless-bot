@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getChatStore, type PeerType } from '@/lib/persistence';
 import { getChatPausedUntil } from '@/lib/bots/bot-settings';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'platform and bot_id required' }, { status: 400 });
     }
 
-    const gate = await apiRequireBotAccess(botId, 'read');
+    const gate = await apiRequireChatAccess(botId, 'read');
     if (gate.error) return gate.error;
 
     const store = getChatStore();

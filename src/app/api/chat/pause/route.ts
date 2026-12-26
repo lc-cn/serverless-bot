@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
+import { claimChat, releaseChat } from '@/lib/bots/members';
 import { forgetCalled } from '@/lib/chat/call-owner';
 import { listThreads } from '@/lib/chat/threads';
 import { clearWaiting, markHandled, markWaiting } from '@/lib/chat/waiting';
@@ -18,13 +19,16 @@ export async function PUT(request: NextRequest) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'bot_id, peer_id, peer_type and paused required' }, { status: 400 });
   const { bot_id, peer_id: peerId, peer_type: peerType, paused } = parsed.data;
-  const { error, bot } = await apiRequireBotAccess(bot_id, 'write');
+  const { error, bot, session } = await apiRequireChatAccess(bot_id, 'write');
   if (error) return error;
   const peer = { peerType, peerId };
   /** 停着的时候对方说了话，到交还时还没人回 */
   let unanswered = false;
-  if (paused) await pauseChat(bot!.id, peer, PAUSE_FOREVER);
-  else {
+  if (paused) {
+    await pauseChat(bot!.id, peer, PAUSE_FOREVER);
+    await claimChat(bot!, peer, session!.user.id);
+  } else {
+    await releaseChat(bot!.id, peer);
     await resumeChat(bot!.id, peer);
     await forgetCalled(bot!.id, peer);
     const thread = (await listThreads(bot!).catch(() => [])).find((x) => x.type === peerType && x.id === peerId);

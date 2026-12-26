@@ -13,6 +13,8 @@ const NOT_BROADCAST = `role <> '${BROADCAST_ROLE}'`;
 const JUST_NOW_MS = 20_000;
 
 export type ChatThread = {
+  /** 谁在跟；没有同事一起接待时不写 */
+  assignee?: string;
   type: PeerType;
   id: string;
   /** 已经是可以直接显示的名字 */

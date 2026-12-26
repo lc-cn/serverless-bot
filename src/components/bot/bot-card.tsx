@@ -11,12 +11,12 @@ export const STATE_TONE = { on: 'ok', off: 'neutral', address: 'warn', silent: '
 const TONE_TEXT = { ok: 'text-success', neutral: '', warn: 'text-warning' } as const;
 
 /** 我的机器人里的一张卡片：哪个平台的谁，在不在回，近 24 小时的数字；还不能用时只说下一步 */
-export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListItem; platformName: string; canEdit: boolean }) {
+export function BotCard({ bot, platformName: ownName, canEdit, shared }: { bot: BotListItem; platformName: string; canEdit: boolean; /** 别人请我一起接待的 */ shared?: boolean }) {
   const t = useTranslations('BotCard');
   const platformName = usePlatformText().name(bot.platform, ownName);
   const home = `/adapter/${bot.platform}/${bot.id}`;
   const { day } = bot;
-  const todo = bot.state === 'on' || bot.state === 'off' ? null : bot.state;
+  const todo = shared || bot.state === 'on' || bot.state === 'off' ? null : bot.state;
 
   return (
     <article className="bot-card relative flex min-w-0 flex-col gap-3 rounded-2xl p-4 text-sm">
@@ -32,7 +32,7 @@ export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListI
           <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
             <span>{platformName}</span>
             <span className="size-[3px] rounded-full max-[22rem]:hidden bg-current opacity-60" aria-hidden />
-            <span className={TONE_TEXT[STATE_TONE[bot.state]]}>{t(`state.${bot.state}`)}</span>
+            {shared ? <span>{t('shared')}</span> : <span className={TONE_TEXT[STATE_TONE[bot.state]]}>{t(`state.${bot.state}`)}</span>}
           </p>
         </div>
         {canEdit && !todo ? (
@@ -46,14 +46,14 @@ export function BotCard({ bot, platformName: ownName, canEdit }: { bot: BotListI
         <Next text={t(`todo.${todo}`, { platform: platformName })} warn>
           <Link href={home}>{t(`fix.${todo}`)}</Link>
         </Next>
-      ) : bot.quiet && bot.state === 'on' ? (
+      ) : bot.quiet && bot.state === 'on' && !shared ? (
         <Next text={t('noChats')}>
           <Link href={home}>{t('try')}</Link>
         </Next>
       ) : (
         <p className="flex flex-wrap gap-x-3 tabular-nums text-muted-foreground">
           <span>{day.received > 0 || day.replied > 0 ? t.rich('day', { received: day.received, replied: day.replied, b: (x) => <b className="font-semibold text-foreground">{x}</b> }) : t('dayNone')}</span>
-          {day.failed > 0 ? (
+          {day.failed > 0 && !shared ? (
             <Link href={`${home}?tab=log&show=failed`} className="relative z-[1] inline-flex items-center text-destructive hover:underline">
               {t('failed', { count: day.failed })}
               <ChevronRight className="size-3.5" aria-hidden />

@@ -1,9 +1,12 @@
 import { getLocale } from 'next-intl/server';
 import { BotHomeClient } from '@/components/bot/bot-home-client';
+import { SharedBot } from '@/components/bot/shared-bot';
 import { BotNotFound } from '@/components/bot/bot-not-found';
 import { adapterRegistry } from '@/core';
 import { getAuthSettings } from '@/lib/auth/auth-settings';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
+import { isBotPaused } from '@/lib/bots/bot-settings';
+import { isMember } from '@/lib/bots/members';
 import { listBotItems } from '@/lib/bots/bot-list';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { getReplyOptions } from '@/lib/bots/reply-options';
@@ -20,7 +23,13 @@ export default async function BotPage({ params }: BotPageProps) {
   const { platform, bot_id } = await params;
   const { user } = await requireAuth();
   const bot = await getAccessibleBot(bot_id);
-  if (!bot || bot.platform !== platform) return <BotNotFound />;
+  if (!bot) {
+    // 别人请我一起接待的，只给会话，机器人的设置和密钥都不带到页面上
+    const shared = (await isMember(bot_id, user.id)) ? await storage.getBot(bot_id) : null;
+    if (shared?.platform !== platform) return <BotNotFound />;
+    return <SharedBot bot={{ id: shared.id, platform, name: shared.name }} paused={!shared.enabled || (await isBotPaused(shared.id))} me={user.id} />;
+  }
+  if (bot.platform !== platform) return <BotNotFound />;
 
   const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
   const canEdit = can('bots:update', 'bots:manage', 'adapters:manage');
@@ -49,6 +58,7 @@ export default async function BotPage({ params }: BotPageProps) {
       canEdit={canEdit}
       canEditReplies={canEdit && bot.ownerId === user.id && can('flows:update', 'flows:manage')}
       canDelete={can('bots:delete', 'bots:manage')}
+      canInvite={canEdit && bot.ownerId === user.id}
     />
   );
 }

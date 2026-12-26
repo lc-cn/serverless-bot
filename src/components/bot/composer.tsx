@@ -251,7 +251,8 @@ export function Composer({
           total={phrases.phrases.length}
           index={at}
           callName={callName}
-          canSave={!slash && Boolean(text.trim())}
+          canManage={phrases.canManage}
+          canSave={phrases.canManage && !slash && Boolean(text.trim())}
           onPick={pick}
           onPoint={setIndex}
           onSave={() => manage({ alone: true, phrase: { group: '', title: '', content: text.trim() } })}

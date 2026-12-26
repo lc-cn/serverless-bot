@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 import { keyOfPeer, lookOfPeers, type Peer } from '@/lib/chat/peer-name';
 import { readImage, within } from '@/lib/http/read-image';
 import { safeFetch } from '@/lib/net/safe-fetch';
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   const botId = query.get('bot_id');
   const id = query.get('peer_id');
   if (!botId || !id) return NextResponse.json({ error: 'bot_id and peer_id required' }, { status: 400 });
-  const { error, bot: config } = await apiRequireBotAccess(botId, 'read');
+  const { error, bot: config } = await apiRequireChatAccess(botId, 'read');
   if (error) return error;
 
   const peer: Peer = { type: query.get('peer_type') === 'group' ? 'group' : 'contact', id };

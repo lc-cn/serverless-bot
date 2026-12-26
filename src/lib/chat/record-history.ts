@@ -16,6 +16,8 @@ export async function recordBotMessage(
   message: Message,
   /** owner：主人在控制台里亲自发的；broadcast：群发 */
   by: 'bot' | 'owner' | 'broadcast' = 'bot',
+  /** 有同事一起接待时，是谁回的 */
+  name?: string,
 ): Promise<void> {
   const said = messageText(message);
   // Telegram 会把这些符号显示成加粗，记录里只留文字
@@ -28,7 +30,7 @@ export async function recordBotMessage(
       platform: bot.platform,
       botId: bot.id,
       ...peer,
-      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, broadcast: by === 'broadcast' || undefined },
+      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, from: name, broadcast: by === 'broadcast' || undefined },
       cap: CAP[peer.peerType],
     });
   } catch (e) {
