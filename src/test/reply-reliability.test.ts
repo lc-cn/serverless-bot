@@ -193,7 +193,8 @@ it('连发几条合成一次回答，前面的话也看得到', async () => {
   expect(asked).toHaveLength(1);
   expect(asked[0].filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['我想订房', '两个人', '明天']);
   const after = await stats();
-  expect([after.received - before.received, after.replied - before.replied, after.ai - before.ai]).toEqual([3, 1, 1]);
+  // 三句合在一起答，都算答了
+  expect([after.received - before.received, after.replied - before.replied, after.ai - before.ai]).toEqual([3, 3, 1]);
   const logs = await lastLog();
   expect(logs.filter((l: any) => l.summary.handledBy === 'merged').map((l: any) => l.summary.text).sort()).toEqual(['两个人', '我想订房'].sort());
 });

@@ -9,15 +9,18 @@ import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { hookKind } from '@/lib/bots/hook-notice';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { sendJson } from '@/lib/http/send-json';
+import { localTimeZone } from '@/lib/shared/time-zone';
 import { cn } from '@/lib/shared/utils';
 
 type Change = (patch: Partial<BotSettings>) => void;
+const DIGESTS = ['weekly', 'daily', 'off'] as const;
 const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 
 /** 有人等着回时通知谁 */
@@ -25,6 +28,10 @@ export function NotifyFields({ bot, settings, set }: { bot: { id: string; platfo
   const t = useTranslations('BotSettings.notify');
   const [busy, setBusy] = useState(false);
   const { notifyTo, notifyUrl } = settings;
+  /** 第一次填好收提醒的地方时，顺便每周发一次总结 */
+  const first = !notifyTo && !notifyUrl.trim();
+  const zone = settings.hours || settings.aiDailyLimit ? {} : { timezone: localTimeZone() };
+  const place = (patch: Partial<BotSettings>, filled: boolean) => set({ ...patch, ...(first && filled && { digest: 'weekly' as const, ...zone }) });
   const bad = Boolean(notifyUrl.trim()) && !hookKind(notifyUrl);
   const test = async () => {
     setBusy(true);
@@ -34,13 +41,23 @@ export function NotifyFields({ bot, settings, set }: { bot: { id: string; platfo
   return (
     <>
       {canPush(bot.platform) ? (
-        <RecipientPicker bot={bot} optional label={t('to')} value={notifyTo ?? { type: 'private', id: '', name: '' }} onChange={(to) => set({ notifyTo: to.id.trim() ? to : null })} />
+        <RecipientPicker bot={bot} optional label={t('to')} value={notifyTo ?? { type: 'private', id: '', name: '' }} onChange={(to) => place({ notifyTo: to.id.trim() ? to : null }, Boolean(to.id.trim()))} />
       ) : null}
       <div className="space-y-2">
         <Label htmlFor="set-notifyUrl">{t(canPush(bot.platform) ? 'url' : 'urlOnly')}</Label>
-        <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => set({ notifyUrl: e.target.value })} />
+        <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => place({ notifyUrl: e.target.value }, Boolean(e.target.value.trim()))} />
         <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{t(bad ? 'urlBad' : hookKind(notifyUrl) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
       </div>
+      {notifyTo || (notifyUrl.trim() && !bad) ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">{t('digest')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented label={t('digest')} value={settings.digest} options={DIGESTS.map((value) => ({ value, label: t(`digests.${value}`) }))} onChange={(digest) => set({ digest, ...(settings.digest === 'off' && zone) })} />
+            {settings.digest === 'off' || settings.hours ? null : <TimeZoneSelect value={settings.timezone} onChange={(timezone) => set({ timezone })} />}
+          </div>
+          <p className="text-xs text-muted-foreground">{t('digestHint')}</p>
+        </div>
+      ) : null}
       {notifyTo || (notifyUrl.trim() && !bad) ? (
         <Button type="button" variant="outline" className="w-fit" disabled={busy || bad} onClick={() => void test()}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}

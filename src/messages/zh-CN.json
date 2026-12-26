@@ -1872,7 +1872,14 @@
       "test": "发一条试试",
       "tested": "发出去了，去看看收到没有",
       "testFailed": "没有发出去，请重试",
-      "urlOnly": "发到飞书、企业微信或钉钉群"
+      "urlOnly": "发到飞书、企业微信或钉钉群",
+      "digest": "总结",
+      "digests": {
+        "weekly": "每周",
+        "daily": "每天",
+        "off": "不发"
+      },
+      "digestHint": "每周一或每天早上 9 点，把来了多少人、机器人答好多少、还有谁在等发到这里。没有人来过就不发。"
     },
     "hours": {
       "label": "只在这些时间有人回",
@@ -1933,8 +1940,6 @@
     "loadFailed": "统计加载失败，请刷新重试",
     "received": "收到的消息",
     "replied": "自动回复",
-    "share": "占 {value}",
-    "ai": "AI 答 {count} 次",
     "failed": "出错",
     "daily": "每天收到的消息",
     "peak": "最多一天 {value} 条",
@@ -1942,16 +1947,22 @@
     "date": "日期",
     "rangeLabel": "时间范围",
     "loading": "加载中",
-    "fromPeople": "来自 {count} 个人",
     "unanswered": "机器人没回",
-    "failedHint": "原因见下面",
-    "noneFailed": "一切正常",
     "today": "今天",
     "nobodyToday": "今天还没有人来问。",
     "nobody": "这段时间没有人来问。",
     "noneMissed": "现在没有人在等",
-    "waiting": "等你回复",
-    "waitingHint": "现在，见下面"
+    "people": "来找你的人",
+    "peopleSub": "{count} 个新来的 · 共 {total} 条消息",
+    "messages": "共 {total} 条消息",
+    "solved": "机器人自己答好",
+    "solvedSub": "{count} 条，不用你管",
+    "solvedAi": "{count} 条，不用你管 · AI 答 {ai} 次",
+    "filled": "问齐的资料",
+    "filledSub": "在“客户”里看",
+    "needed": "要你来回的",
+    "waitingNow": "现在有 {count} 个会话在等",
+    "failedNow": "有 {count} 条没有回成功，原因见下面的记录。"
   },
   "DeleteAccount": {
     "title": "注销账号",

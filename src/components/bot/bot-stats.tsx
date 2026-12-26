@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { ErrorAlert, LoadingBlock, StatCard, StatGrid } from '@/components/ui/page';
 import { Segmented } from '@/components/ui/segmented';
 import type { BotCounts, BotStats as Stats } from '@/lib/bots/bot-stats';
+import { sumStats } from '@/lib/bots/stats-sum';
 import { errorText } from '@/lib/http/api-wire-error';
 import { cn } from '@/lib/shared/utils';
 
@@ -136,10 +137,10 @@ export function BotStats({ botId, waiting }: { botId: string; /** 现在有几�
   const stats = loaded?.stats;
   const sum = (key: keyof BotCounts, from = 0, to = Infinity) =>
     stats?.slots.reduce((n, h) => (h.at >= from && h.at < to ? n + h[key] : n), 0) ?? 0;
-  const received = sum('received');
   const rangeName = (days: number) => (days === 1 ? t('today') : t('range', { days }));
-  const replied = sum('replied');
-  const share = (value: number) => (received ? t('share', { value: format.number(value / received, { style: 'percent' }) }) : '—');
+  const total = sumStats(stats?.slots ?? []);
+  const { received } = total;
+  const share = (value: number) => format.number(received ? value / received : 0, { style: 'percent' });
 
   return (
     <div className="space-y-4">
@@ -156,11 +157,12 @@ export function BotStats({ botId, waiting }: { botId: string; /** 现在有几�
       {stats && received > 0 ? (
         <>
           <StatGrid label={rangeName(loaded.days)}>
-            <StatCard label={t('received')} value={format.number(received)} sub={t('fromPeople', { count: format.number(stats.chatters.active) })} />
-            <StatCard label={t('replied')} value={format.number(replied)} sub={sum('ai') > 0 ? `${share(replied)} · ${t('ai', { count: format.number(sum('ai')) })}` : share(replied)} />
-            <StatCard label={t('waiting')} value={format.number(waiting)} sub={t(waiting ? 'waitingHint' : 'noneMissed')} />
-            <StatCard label={t('failed')} value={format.number(sum('failed'))} sub={t(sum('failed') ? 'failedHint' : 'noneFailed')} tone="danger" />
+            <StatCard label={t('people')} value={format.number(stats.chatters.active)} sub={t(stats.chatters.new ? 'peopleSub' : 'messages', { count: format.number(stats.chatters.new), total: format.number(received) })} />
+            <StatCard label={t('solved')} value={share(total.solved)} sub={t(total.ai > 0 ? 'solvedAi' : 'solvedSub', { count: format.number(total.solved), ai: format.number(total.ai) })} />
+            <StatCard label={t('filled')} value={format.number(total.filled)} sub={t('filledSub')} />
+            <StatCard label={t('needed')} value={format.number(total.needed)} sub={waiting ? t('waitingNow', { count: format.number(waiting) }) : t('noneMissed')} />
           </StatGrid>
+          {total.failed > 0 ? <p className="text-sm text-destructive">{t('failedNow', { count: format.number(total.failed) })}</p> : null}
           {loaded.days > 1 ? (
           <Card className="p-5">
             <DailyChart

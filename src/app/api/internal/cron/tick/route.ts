@@ -5,6 +5,7 @@ import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
 import { syncPurchasesIfDue } from '@/lib/billing/accesshub-events';
 import { resumeBroadcasts } from '@/lib/broadcast/send';
+import { sendDigestsIfDue } from '@/lib/bots/digest';
 import { runDueCanvases } from '@/lib/canvas/run';
 import { purgeOldChatsIfDue } from '@/lib/chat/retention';
 import { runDueFollowUps } from '@/lib/follow-ups/run';
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest) {
   after(resumeBroadcasts);
   after(purgeOldChatsIfDue);
   after(runDueFollowUps);
+  after(() => sendDigestsIfDue());
   const purchases = syncPurchasesIfDue();
   const tasks = await storage.listEnabledScheduledTasks();
   const ran: string[] = [];
