@@ -9,6 +9,7 @@ import { RecipientPicker } from '@/components/schedule/recipient-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { BotSettings } from '@/lib/bots/bot-settings';
@@ -18,6 +19,7 @@ import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 
 type Change = (patch: Partial<BotSettings>) => void;
+const DIGESTS = ['weekly', 'daily', 'off'] as const;
 const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 
 /** 有人等着回时通知谁 */
@@ -41,6 +43,13 @@ export function NotifyFields({ bot, settings, set }: { bot: { id: string; platfo
         <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => set({ notifyUrl: e.target.value })} />
         <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{t(bad ? 'urlBad' : hookKind(notifyUrl) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
       </div>
+      {notifyTo || (notifyUrl.trim() && !bad) ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">{t('digest')}</p>
+          <Segmented label={t('digest')} value={settings.digest} options={DIGESTS.map((value) => ({ value, label: t(`digests.${value}`) }))} onChange={(digest) => set({ digest })} />
+          <p className="text-xs text-muted-foreground">{t('digestHint')}</p>
+        </div>
+      ) : null}
       {notifyTo || (notifyUrl.trim() && !bad) ? (
         <Button type="button" variant="outline" className="w-fit" disabled={busy || bad} onClick={() => void test()}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}

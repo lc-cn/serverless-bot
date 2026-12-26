@@ -34,6 +34,8 @@ export const BotSettingsSchema = z.object({
   notifyTo: z.object({ type: z.enum(['private', 'group']), id: z.string().trim().min(1).max(200), name: z.string().max(200) }).nullable().default(null),
   /** 同时发到飞书、企业微信或钉钉的群机器人 */
   notifyUrl: z.string().trim().max(500).refine((x) => !x || hookKind(x) !== null).default(''),
+  /** 多久把来了多少人、答得怎么样发到上面两个地方一次 */
+  digest: z.enum(['off', 'daily', 'weekly']).default('weekly'),
   /** 聊天记录保留多少天，过期自动删除；0 表示一直保留 */
   keepDays: z.literal(KEEP_DAYS).default(0),
   /** 主人暂停了自动回复：消息照样收下，只是不回 */

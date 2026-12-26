@@ -24,7 +24,7 @@ import {
   type ChatPeer,
 } from '@/lib/bots/bot-settings';
 import { addExtras } from '@/lib/bots/reply-images';
-import { recordBotStats } from '@/lib/bots/bot-stats';
+import { recordBotStats, recordOutcome } from '@/lib/bots/bot-stats';
 import { fillName } from '@/lib/bots/fill-name';
 import { tellBroken, tellWaiting } from '@/lib/bots/owner-notice';
 import { cancelsAsk } from '@/lib/customers/ask';
@@ -520,6 +520,9 @@ export async function runWebhookFlowPipeline(params: {
         ai: results.some((r) => !(retrying && isFailedFlowResult(r)) && r.jobs.some((j) => j.steps.some(isAiAnswer))) ? 1 : 0,
         failed: failed && !retrying ? 1 : 0,
       });
+      // 停着的时候说的话也要主人来回；资料问齐了是好事，不算
+      const yours = !retrying && ((needs && needs.reason !== 'filled') || (event.subType === 'private' && (handledBy === 'off' || handledBy === 'paused')));
+      await recordOutcome(botId, { needed: yours ? 1 : 0, handed: yours && !failed && (answered || params.replied) ? 1 : 0, filled: filled ? 1 : 0 });
     } catch (e) {
       console.warn('[Webhook] record stats failed', e);
     }
