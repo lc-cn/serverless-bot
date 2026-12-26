@@ -2937,7 +2937,7 @@
       "recall": "删掉这条消息",
       "mute": "把他禁言了",
       "remove": "把他移出了群",
-      "later": "过 {time} 才会接着走，这里直接往下"
+      "later": "过 {time}才会接着走，这里直接往下"
     },
     "moderateLabel": "做什么",
     "moderate": {
@@ -2986,7 +2986,7 @@
     "laterLabel": "记到「等你回复」",
     "laterHint": "这句话是让对方等你回时打开，免得漏掉。",
     "laterStops": "过 {time}，他没再说话就继续",
-    "laterKeeps": "过 {time} 继续",
+    "laterKeeps": "过 {time}继续",
     "laterAfter": "过多久",
     "laterUnit": "单位",
     "unit": {

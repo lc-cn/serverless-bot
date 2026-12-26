@@ -82,6 +82,10 @@ export function FollowUpForm({ canSend, onSave, onClose }: { canSend: boolean; o
   const [problem, setProblem] = useState<'past' | 'text' | null>(null);
   return (
     <form
+      // 这一段在资料的下半截，打开时可能只露出一点
+      ref={(form) => {
+        form?.scrollIntoView({ block: 'nearest' });
+      }}
       className="space-y-3 rounded-lg border border-border p-3"
       onSubmit={async (e) => {
         e.preventDefault();
