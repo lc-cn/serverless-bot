@@ -4,7 +4,8 @@ import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { apiMessage } from '@/lib/i18n/api-message';
-import { validateCronExpression } from '@/lib/runtime/cron-due';
+import { nextRunAt, validateCronExpression } from '@/lib/runtime/cron-due';
+import { readOnce } from '@/lib/shared/schedule-time';
 import { generateId } from '@/lib/shared/utils';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
 import {
@@ -58,6 +59,10 @@ export async function POST(req: NextRequest) {
     const cronOk = validateCronExpression(cronExpr, timezone);
     if (!cronOk.ok) {
       return NextResponse.json({ error: await apiMessage('schedule.invalidCron', { reason: cronOk.error }) }, { status: 400 });
+    }
+
+    if (readOnce(cronExpr) && nextRunAt(cronExpr, timezone, Date.now()) === null) {
+      return NextResponse.json({ error: await apiMessage('schedule.past') }, { status: 400 });
     }
 
     if (!message && !(await storage.getJobForUser(existingJobId, userId))) {

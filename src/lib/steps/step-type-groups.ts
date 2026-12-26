@@ -13,6 +13,7 @@ export const STEP_TYPE_GROUPS: { labelKey: string; types: readonly StepType[] }[
       'ask_human',
       'ask_customer',
       'customer_tag',
+      'follow_up',
       'moderate_member',
       'hardcode',
       'template_message',

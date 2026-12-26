@@ -3,7 +3,7 @@ import { generateId } from '@/lib/shared/utils';
 import type { Flow, Job, Trigger } from '@/types';
 import { toCron } from '@/lib/shared/schedule-time';
 import { compileCanvas, type CompilableCanvas } from './compile';
-import { GraphSchema, startOf, type CanvasEvent, type Graph } from './graph';
+import { GraphSchema, onlyPlans, startOf, type CanvasEvent, type Graph } from './graph';
 
 export type Canvas = CompilableCanvas & { event: CanvasEvent; lastRunAt: number | null };
 
@@ -93,14 +93,15 @@ const notifies = ({ graph }: Canvas, groupId: string) =>
   graph.nodes.some(({ data }) => (data.kind === 'notify' || data.kind === 'human' || data.kind === 'forward') && data.to.type === 'group' && data.to.id.trim() === groupId);
 
 /** 收到事件时要运行的画布，变成引擎认识的流程。bot 是收到事件的机器人，groupId 是事件所在的群 */
-export async function loadCanvasFlows(ownerId: string, bot: { id: string; platform: string }, groupId?: string): Promise<{ flows: Flow[]; jobs: Job[]; triggers: Trigger[] }> {
-  const compiled = (await orNone(query("owner_id = ? AND bot_id = ? AND enabled = 1 AND event <> 'time'", [ownerId, bot.id])))
-    .filter((c) => c.event !== 'message' || !groupId || !notifies(c, String(groupId)))
-    .flatMap((c) => compileCanvas(c, bot.platform) ?? []);
+export async function loadCanvasFlows(ownerId: string, bot: { id: string; platform: string }, groupId?: string): Promise<{ flows: Flow[]; jobs: Job[]; triggers: Trigger[]; /** 只约时间、不回话的流程 */ plans: Set<string> }> {
+  const canvases = (await orNone(query("owner_id = ? AND bot_id = ? AND enabled = 1 AND event <> 'time'", [ownerId, bot.id])))
+    .filter((c) => c.event !== 'message' || !groupId || !notifies(c, String(groupId)));
+  const compiled = canvases.flatMap((c) => compileCanvas(c, bot.platform) ?? []);
   return {
     flows: compiled.map((c) => c.flow),
     jobs: compiled.map((c) => c.job),
     triggers: compiled.map((c) => c.trigger),
+    plans: new Set(canvases.filter((c) => onlyPlans(c.graph)).map((c) => c.id)),
   };
 }
 

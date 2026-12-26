@@ -59,7 +59,8 @@
       "invalidCron": "执行时间写得不对：{reason}",
       "jobMissing": "要执行的流程不存在",
       "botMissing": "所选机器人不存在或已停用",
-      "incomplete": "请选择机器人和发给谁，并填好内容和时间"
+      "incomplete": "请选择机器人和发给谁，并填好内容和时间",
+      "past": "这个时间已经过了，选一个还没到的"
     },
     "botSettingsChanged": "保留多久在别的页面改过了，请刷新页面再改",
     "botSettingsInvalid": "设置没有保存：内容过长或格式不对",
@@ -120,7 +121,11 @@
       "full": "已经放满了，请先去掉几个",
       "noAi": "还没有可用的 AI，请先在「回复」里添加",
       "nothingYet": "对方还没有说过话",
-      "aiFailed": "AI 没有写出来：{reason}"
+      "aiFailed": "AI 没有写出来：{reason}",
+      "followUpIncomplete": "请选好时间，写上内容",
+      "cannotPush": "这个平台不能主动给对方发消息，可以改成到时候提醒你",
+      "tooFar": "最多约到一年以内",
+      "tooManyFollowUps": "约得太多了，先去掉几个再加"
     },
     "phrase": {
       "invalid": "请填写名称和内容，内容最多 2000 字",
@@ -455,7 +460,9 @@
       "missed": "还没人回",
       "new": "还没人回",
       "filled": "资料问齐了",
-      "left": "下班留言"
+      "left": "下班留言",
+      "due": "该跟进了",
+      "unsent": "没发出去"
     },
     "summary": "近 7 天收到 {received, number} 条，自动回了 {replied, number} 条{failed, plural, =0 {} other {，# 次出错}}",
     "recentTitle": "最近的会话",
@@ -1430,7 +1437,8 @@
         "weekly": "每周",
         "monthly": "每月",
         "hourly": "每小时",
-        "custom": "自定义"
+        "custom": "自定义",
+        "once": "只发一次"
       },
       "weekdayLabel": "周几",
       "dayLabel": "几号",
@@ -1448,7 +1456,8 @@
         "weekdays": "周一到周五 {time}",
         "weekly": "每{weekday} {time}",
         "monthly": "每月 {day} 号 {time}",
-        "hourly": "每小时的第 {minute} 分钟"
+        "hourly": "每小时的第 {minute} 分钟",
+        "once": "{date} {time}，只发一次"
       },
       "runsJob": "执行流程「{name}」",
       "fromTo": "{bot} 发给 {to}",
@@ -1499,7 +1508,10 @@
       "off": "已停用",
       "preview": "发出去的样子",
       "previewTo": "发给 {name}",
-      "previewNobody": "还没选的人"
+      "previewNobody": "还没选的人",
+      "date": "哪一天",
+      "past": "这个时间已经过了，选一个还没到的。",
+      "onceDone": "只发一次，时间已过"
     }
   },
   "FlowTemplateHint": {
@@ -1569,7 +1581,8 @@
       "ask_human": "叫主人来回",
       "ask_customer": "问几项资料",
       "customer_tag": "给客人贴标签",
-      "moderate_member": "禁言或移出群"
+      "moderate_member": "禁言或移出群",
+      "follow_up": "过一段时间再继续"
     },
     "descriptions": {
       "send_message": "向用户或群组发送消息",
@@ -1598,7 +1611,8 @@
       "ask_human": "会话标成要找主人，私聊里机器人先停下",
       "ask_customer": "依次问客人几项资料，答完再往下走。在画布里使用",
       "customer_tag": "给客人贴上或去掉一个标签，也能看有没有这个标签。在画布里使用",
-      "moderate_member": "把群里说话的人禁言一段时间，或移出群。在画布里使用"
+      "moderate_member": "把群里说话的人禁言一段时间，或移出群。在画布里使用",
+      "follow_up": "过几小时或几天再接着走，对方先说话了可以不发。在画布里使用"
     }
   },
   "LlmAssetForms": {
@@ -2447,6 +2461,10 @@
       "moderate": {
         "label": "禁言或移出群",
         "hint": "处理群里乱发消息的人"
+      },
+      "later": {
+        "label": "过一段时间再继续",
+        "hint": "例如过一天，他没再说话就问一句"
       }
     },
     "group": {
@@ -2483,7 +2501,8 @@
       "group": "只能在群里用：点开第一步，选「只在群里」",
       "body": "请求头的名称不对，点开改一下",
       "json": "发过去的内容不是正确的 JSON，点开改一下",
-      "number": "点开填一个数字，用来比大小"
+      "number": "点开填一个数字，用来比大小",
+      "past": "点开选一个还没到的时间"
     },
     "addStep": "加一步",
     "addHere": "在这里加一步",
@@ -2657,6 +2676,21 @@
         "example": "群里请不要发广告。",
         "words": "加我微信|日赚|兼职刷单",
         "reply": "群里请不要发广告。"
+      },
+      "remind": {
+        "name": "聊着没下文，过一天问一句",
+        "first": "这款多少钱？",
+        "example": "你好，昨天问的事还需要帮忙吗？",
+        "reply": "你好{name}，昨天问的事还需要帮忙吗？有想了解的直接说。"
+      },
+      "unpaid": {
+        "name": "没付定金，过几小时提醒",
+        "first": "我要下单",
+        "example": "定金还没收到，名额先帮你留到今晚。",
+        "words": "下单|付定金",
+        "wait": "好的，付完定金发个截图给我，就帮你留着。",
+        "tag": "已付定金",
+        "reply": "{name}，定金还没收到，名额先帮你留到今晚，需要的话尽快付一下。"
       }
     },
     "needsAi": "需要一个 AI 模型",
@@ -2902,7 +2936,8 @@
       "forward": "原样转给「{name}」",
       "recall": "删掉这条消息",
       "mute": "把他禁言了",
-      "remove": "把他移出了群"
+      "remove": "把他移出了群",
+      "later": "过 {time}才会接着走，这里直接往下"
     },
     "moderateLabel": "做什么",
     "moderate": {
@@ -2949,7 +2984,23 @@
     "pretend": "假装是这样",
     "now": "按现在",
     "laterLabel": "记到「等你回复」",
-    "laterHint": "这句话是让对方等你回时打开，免得漏掉。"
+    "laterHint": "这句话是让对方等你回时打开，免得漏掉。",
+    "laterStops": "过 {time}，他没再说话就继续",
+    "laterKeeps": "过 {time}继续",
+    "laterAfter": "过多久",
+    "laterUnit": "单位",
+    "unit": {
+      "minute": "分钟",
+      "hour": "小时",
+      "day": "天"
+    },
+    "laterQuiet": "晚上 10 点到早上 9 点之间到时间的，早上 9 点再发。",
+    "laterHeard": "他中间又说话了",
+    "heard": {
+      "stop": "后面的就不做了",
+      "go": "照样继续"
+    },
+    "laterUsual": "走到这里要是还没回过话，当时会先按平时的方式回答他。"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -3083,7 +3134,9 @@
       "missed": "还没人回",
       "new": "还没人回",
       "filled": "资料问齐了",
-      "left": "下班留言"
+      "left": "下班留言",
+      "due": "该跟进了",
+      "unsent": "没发出去"
     },
     "waitingWhy": {
       "upset": "对方有点着急。",
@@ -3094,7 +3147,9 @@
       "new": "最后一句还没有人回。",
       "humanGroup": "群里有人要找你。机器人在群里照常回。",
       "filled": "对方把资料都填好了，在等你确认。",
-      "left": "对方在非工作时间留了言，机器人说了你会回。"
+      "left": "对方在非工作时间留了言，机器人说了你会回。",
+      "due": "到了你约好跟进的时间，要做什么写在客户资料的「约好再联系」里。",
+      "unsent": "你约好发给对方的消息没有发出去，请自己发一次。"
     },
     "handled": "不用回了",
     "unanswered": "对方最后一句还没人回",
@@ -3244,7 +3299,38 @@
     "idCopied": "已复制编号",
     "saved": "已保存",
     "undo": "撤销",
-    "tagRemoved": "已去掉标签「{tag}」"
+    "tagRemoved": "已去掉标签「{tag}」",
+    "followUp": {
+      "title": "约好再联系",
+      "add": "约个时间",
+      "fired": "到时间了",
+      "does": {
+        "flow": "流程会接着走",
+        "send": "发给他",
+        "remind": "提醒我"
+      },
+      "remove": "去掉「{text}」",
+      "action": "到时候做什么",
+      "onlyRemind": "这个平台不能主动给对方发消息，到时候会提醒你来联系。",
+      "when": "什么时候",
+      "soon": {
+        "1": "明天上午",
+        "3": "3 天后",
+        "7": "一周后"
+      },
+      "past": "这个时间已经过了",
+      "needText": "写一句要做的事",
+      "text": {
+        "send": "到时候发什么",
+        "remind": "提醒我做什么"
+      },
+      "example": {
+        "send": "例如：你好，上次看的那款到货了。",
+        "remind": "例如：问问他考虑得怎么样了"
+      },
+      "stops": "他先来说话就不发了",
+      "save": "约好"
+    }
   },
   "NotFoundPage": {
     "title": "找不到这个页面",

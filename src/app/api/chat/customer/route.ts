@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { CustomerChangeSchema, getProfile, listTags, listVisits, saveProfile } from '@/lib/customers/profile';
+import { listFollowUps } from '@/lib/follow-ups/store';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 /** 私聊里这个人的资料，会话页右边显示。备注名、标签和备注只有主人看得到 */
@@ -10,12 +11,14 @@ export async function GET(request: NextRequest) {
   if (!botId || !peerId) return NextResponse.json({ error: 'bot_id and peer_id required' }, { status: 400 });
   const { error, bot } = await apiRequireBotAccess(botId, 'read');
   if (error) return error;
-  const [profile, tags, visits] = await Promise.all([
+  const [profile, tags, visits, followUps] = await Promise.all([
     getProfile(bot!.id, peerId),
     listTags(bot!.id),
     listVisits(bot!.platform, bot!.id, peerId),
+    // 刚升级、还没执行数据库迁移时没有这张表，页面上先不显示
+    listFollowUps(bot!.id, peerId).catch(() => null),
   ]);
-  return NextResponse.json({ profile, knownTags: tags.map((x) => x.tag).slice(0, 50), visits });
+  return NextResponse.json({ profile, knownTags: tags.map((x) => x.tag).slice(0, 50), visits, followUps });
 }
 
 export async function PATCH(request: NextRequest) {

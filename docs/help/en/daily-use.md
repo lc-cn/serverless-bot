@@ -35,6 +35,15 @@ In private chats, the customer’s details are on the right. On smaller screens,
 - The AI writes the **summary** from the chat only when you ask, and it uses one AI request.
 - Deleting the bot deletes these details too.
 
+### Follow-ups
+
+Under “Follow-ups” in the customer’s details, choose “Plan one”, pick a time and write the text:
+
+- **Send to them**: the bot sends it at that time. It isn’t sent if they write first, unless you turn that off. If it can’t be delivered, the chat is listed under “Waiting”.
+- **Remind me**: the chat is listed under “Waiting” at that time, and you’re told wherever “Tell me when I’m needed” points. WeChat and website chat bots can’t start a message, so they only have reminders.
+
+Flows that are waiting to go on are listed here too. Choose the cross to drop one. To have the bot do this by itself, for example asking again a day later, see “Continue later” in “Set up auto replies”.
+
 ## Broadcast
 
 Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. You can send to everyone who has messaged the bot privately, or to only some of them. If you’ve tagged customers, you can choose people by tag. Groups are never chosen for you.
@@ -49,7 +58,7 @@ On Discord you can only send to channels, because its rules don’t let bots mes
 
 ## Scheduled messages
 
-Under “Scheduled messages”, choose “New scheduled message”, then pick the bot, who to send to, the message and the time. For example, remind a group every morning at 9.
+Under “Scheduled messages”, choose “New scheduled message”, then pick the bot, who to send to, the message and the time. For example, remind a group every morning at 9. To send something a single time, choose “Once” and pick the date.
 
 “Send to” lists the people and groups that have talked to the bot. If you don’t see yourself, send the bot a message from your account. Times use your local time zone, and you can change it.
 

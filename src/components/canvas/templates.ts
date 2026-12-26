@@ -53,6 +53,8 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
     ['menu', 'answer', [[newStart('message', words('menu'))], [says('menu'), '1']]],
     ['order', 'answer', [[newStart('message', words('order'))], [says('order', 'wait'), '1'], [newStep('fetch', defaults), '2']]],
     ['signup', 'answer', [[{ ...newStart('message', words('signup')), ...privately }], [{ kind: 'ask', items: [...defaults.asks, custom('signup')] }, '1'], [says('signup'), '2'], ...(canPush(platform) ? [[notify, '3'] as Step] : [])]],
+    ['remind', 'answer', [[{ ...newStart('message'), ...privately }], [{ kind: 'later', amount: 1, unit: 'day', keeps: false }, '1'], [says('remind'), '2']]],
+    ['unpaid', 'answer', [[{ ...newStart('message', words('unpaid')), ...privately }], [says('unpaid', 'wait'), '1'], [{ kind: 'later', amount: 3, unit: 'hour', keeps: true }, '2'], [{ ...newCheck('tag'), tag: t('unpaid.tag') }, '3'], [says('unpaid'), '4 no']]],
     ['offhours', 'answer', [[newStart('message')], [{ ...newCheck('hours'), hours: { from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5, 6, 0] } }, '1'], [{ ...says('offhours'), later: true } as NodeData, '2 no']]],
     ['follow', 'answer', [[newStart('follow')], [says('follow'), '1'], [{ kind: 'tag', op: 'add', tag: t('follow.tag') }, '2']]],
     ['welcome', 'manage', [[newStart('join')], [{ kind: 'wait', seconds: 3 }, '1'], [says('welcome'), '2']]],

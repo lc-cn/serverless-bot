@@ -145,8 +145,17 @@ Then add steps one after another. Besides replying, AI answers, asking for detai
 
 - **Choose a path**: by what they said, whether it’s a picture, the time, who they are, whether they’re a group admin, a tag, or something noted earlier.
 - **Pick something out**: an order number or phone, for example. Give it a name and write `{name}` in later steps to use it.
+- **Continue later**: do the next steps after some minutes, hours or days. For example, ask “Do you still need this?” if they go quiet for a day after hearing the price.
 - **Tag the customer**: saved with the customer. Broadcasts can pick people by tag.
 - **Look after a group**: accept or decline requests, delete ads, mute or remove people, forward messages to you. What works depends on the platform, and the bot has to be a group admin.
+
+“Continue later” works in private chats only. WeChat and website chat bots can’t start a message, so it isn’t offered there.
+
+- If they write in the meantime, the rest is skipped. For things that should go out anyway, such as a deposit reminder, choose “Go on anyway”.
+- If nothing was said before this step, the bot first answers the usual way, so nobody is left waiting.
+- With hours or days, anything due between 10 pm and 9 am waits until 9 am.
+- It’s skipped if at that time you’re answering the chat yourself, the bot is paused, or they opted out.
+- The examples “Ask again if they go quiet” and “Remind them about the deposit” are ready to use.
 
 If a side of “Choose a path” has no next step, the message is handled as usual. If the bot has already replied by then, it ends there.
 

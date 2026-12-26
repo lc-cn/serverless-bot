@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { MATCHES, toMatch } from '@/lib/bots/match-words';
 import { cleanExtras, DraftExtrasSchema, type ReplyExtras } from '@/lib/bots/reply-extras';
+import { UNITS } from '@/lib/follow-ups/due';
 import { canForward, canModerate, canPush, canRecall, followsByMessage, hasGroups, knowsRoles, sendsMedia, tells } from '@/lib/bots/platform-abilities';
 import { AskItemSchema, goodAsks, MAX_ASKS, type AskItem } from '@/lib/customers/ask';
-import { REPEATS } from '@/lib/shared/schedule-time';
+import { isPast, REPEATS } from '@/lib/shared/schedule-time';
 
 /** 画布上的流程：节点和连线。浏览器和服务端共用 */
 
@@ -22,6 +23,7 @@ export const MEDIA = ['image', 'audio', 'video', 'file'] as const;
 export const PICKS = ['number', 'phone', 'email', 'link', 'after', 'regex'] as const;
 export const VALUE_OPS = ['has', 'is', 'more', 'less', 'filled'] as const;
 const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** 写在 {} 里用的名称 */
 const NameSchema = z.string().trim().max(20).regex(/^[^{}]*$/);
 
@@ -41,6 +43,7 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
       time: TimeSchema,
       weekday: z.number().int().min(0).max(6),
       day: z.number().int().min(1).max(31),
+      date: DateSchema.optional(),
     }),
     timezone: text(100),
     to: RecipientSchema,
@@ -94,6 +97,8 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('moderate'), remove: z.boolean(), minutes: z.number().int().min(1).max(43_200) }),
   z.object({ kind: z.literal('approve'), accept: z.boolean(), reason: text(200) }),
   z.object({ kind: z.literal('wait'), seconds: z.number().int().min(1).max(30) }),
+  // 过一段时间再走后面的；keeps：对方中间说过话也照样走
+  z.object({ kind: z.literal('later'), amount: z.number().int().min(1).max(365), unit: z.enum(UNITS), keeps: z.boolean() }),
 ]);
 export type NodeData = z.infer<typeof NodeDataSchema>;
 export type StartData = Extract<NodeData, { kind: 'start' }>;
@@ -162,13 +167,49 @@ export function mergeOf(nodes: Pick<CanvasNode, 'id' | 'data'>[], links: CanvasL
     .find((m, _i, all) => all.every((other) => reach(links, m).has(other)));
 }
 
-/** 有的分支后面没有步骤：走到那里就按平时的方式回答 */
+/** 回话、办事的步骤；只看了看、记了记的不算 */
+const acts = (d: NodeData) => !['start', 'check', 'pick', 'wait', 'later'].includes(d.kind) && !(d.kind === 'ai' && d.save?.trim());
+
+/** 走到这一步之前可能回过话、办过事 */
+export const actsBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) =>
+  nodes.some((n) => n.id !== id && acts(n.data) && reach(links, n.id).has(id));
+
+/** 有一条路走到这一步时还什么都没回。问资料的，要是都已经知道就一句也不问 */
+export const silentBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) => {
+  const seen = new Set<string>();
+  const queue = nodes.filter((n) => n.data.kind === 'start').map((n) => n.id);
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (at === id) return true;
+    const d = nodes.find((n) => n.id === at)?.data;
+    if (seen.has(at) || !d || (acts(d) && d.kind !== 'ask')) continue;
+    seen.add(at);
+    for (const l of links) if (l.from === at) queue.push(l.to);
+  }
+  return false;
+};
+
+/** 只是约好过一段时间再做什么，当时什么都不说不做：不占这条消息，谁来回答都照样约 */
+export const onlyPlans = (graph: Graph) => {
+  const start = startOf(graph);
+  const seen = new Set<string>();
+  const queue = [start.id];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (seen.has(at)) continue;
+    seen.add(at);
+    const kind = graph.nodes.find((n) => n.id === at)!.data.kind;
+    if (!['start', 'check', 'pick', 'later'].includes(kind)) return false;
+    if (kind !== 'later') for (const l of graph.links) if (l.from === at) queue.push(l.to);
+  }
+  return start.data.event === 'message' && graph.nodes.some((n) => seen.has(n.id) && n.data.kind === 'later');
+};
+
+/** 有的分支后面没有步骤，或者还没回话就要过一段时间：走到那里就按平时的方式回答 */
 export const passesOn = (graph: Graph) => {
   const start = startOf(graph);
   const used = reach(graph.links, start.id);
   return (
     start.data.event === 'message' &&
-    graph.nodes.some((n) => used.has(n.id) && n.data.kind === 'check' && outsOf('check').some((out) => !nextOf(graph.links, n.id, out)))
+    graph.nodes.some((n) => used.has(n.id) && (n.data.kind === 'later' ? silentBefore(graph, n.id) : n.data.kind === 'check' && outsOf('check').some((out) => !nextOf(graph.links, n.id, out))))
   );
 };
 
@@ -247,6 +288,7 @@ export function kindsFor(platform: string, event: CanvasEvent): StepKind[] {
     human: talks(platform, event),
     // 公众号要在 5 秒内回复
     wait: platform !== 'wechat_mp',
+    later: canPush(platform) && talks(platform, event),
     notify: canPush(platform),
     fetch: true,
     pick: writes(event),
@@ -309,7 +351,7 @@ const isBody = (body: string, names: string[]) => {
 
 export type ProblemCode =
   | 'text' | 'model' | 'words' | 'to' | 'url' | 'button' | 'ask' | 'private' | 'step' | 'unsupported'
-  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body' | 'json' | 'number';
+  | 'pattern' | 'media' | 'days' | 'people' | 'tag' | 'name' | 'value' | 'group' | 'body' | 'json' | 'number' | 'past';
 export type Problem = { id: string; code: ProblemCode };
 
 export const isWebUrl = (url: string) => /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim());
@@ -359,6 +401,7 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
   if (d.kind === 'start') {
     if (!eventsFor(platform).includes(d.event) || (d.where !== 'all' && !hasGroups(platform))) return 'unsupported';
     if (d.event === 'time' && !d.to.id.trim()) return 'to';
+    if (d.event === 'time' && isPast(d.at, d.timezone)) return 'past';
     if (d.event === 'message' && needsPattern(d)) return 'pattern';
     return nextOf(graph.links, node.id, 'out') ? null : 'step';
   }
@@ -373,6 +416,9 @@ function problemOf(node: CanvasNode, graph: Graph, platform: string, event: Canv
     case 'ask':
       if (!goodAsks(d.items)) return 'ask';
       return hasGroups(platform) && event === 'message' && startOf(graph).data.where !== 'private' ? 'private' : null;
+    case 'later':
+      if (hasGroups(platform) && event === 'message' && startOf(graph).data.where !== 'private') return 'private';
+      return nextOf(graph.links, node.id, 'out') ? null : 'step';
     case 'check':
       return checkProblem(d, graph, platform, event);
     case 'notify':

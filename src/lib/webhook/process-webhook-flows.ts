@@ -34,6 +34,7 @@ import { clearWaiting, getWaiting, markWaiting, REASONS, type WaitingReason } fr
 import { isWithin } from '@/lib/shared/work-hours';
 import { angryWord } from '@/lib/bots/reply-marks';
 import { continueAsking, forgetAsking } from '@/lib/customers/asking';
+import { dropWhenHeard } from '@/lib/follow-ups/store';
 import { saveMood } from '@/lib/customers/profile';
 import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
@@ -315,6 +316,10 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
   }
 
+  // 对方又说话了，约好“没下文再问”的就不问了；要在流程重新约之前
+  const from = platform !== 'sandbox' && !onlyFlowIds ? resolveChatMemoryPeer(event) : null;
+  if (from?.peerType === 'contact') await dropWhenHeard(botId, from.peerId);
+
   try {
     await bot.noteIncoming(event);
   } catch (e) {
@@ -322,7 +327,7 @@ export async function runWebhookFlowPipeline(params: {
   }
 
   const loadCanvases = async () =>
-    owner ? loadCanvasFlows(owner, { id: botId, platform }, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [] };
+    owner ? loadCanvasFlows(owner, { id: botId, platform }, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [], plans: new Set<string>() };
   /** 专门为刚关注、刚加好友搭了流程的，由流程来欢迎 */
   const hasOwnGreeting = async () => (await loadCanvases()).triggers.some((x) => x.scope?.event?.allowHappenings?.includes('follow'));
 
@@ -376,11 +381,19 @@ export async function runWebhookFlowPipeline(params: {
       chatter =
         // QQ 的群主可以打开“接收全部消息”，这时也只插关键词的话
         event.type === 'message' && event.subType === 'group' && (settings.groupMentionOnly || platform === 'qq') && !(await bot.isAddressed(event));
+      const { plans } = canvases;
       const snapshot = {
-        flows: withOrder([...saved.flows, ...canvases.flows], settings.replyOrder),
+        flows: withOrder([...saved.flows, ...canvases.flows.filter((f) => !plans.has(f.id))], settings.replyOrder),
         jobs: [...saved.jobs, ...canvases.jobs],
         triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
+      // 只约时间的流程先记下，再照常回答：不管是关键词、AI 还是正在问资料
+      if (plans.size && event.type === 'message' && event.subType === 'private' && !onlyFlowIds) {
+        const planned = await flowProcessor.process(event, bot, { ...snapshot, flows: canvases.flows.filter((f) => plans.has(f.id)) }, { traceId });
+        const failed = planned.find((r) => r.error);
+        if (failed) await reportFailure(bot, { at: Date.now(), flowId: failed.flowId, error: failed.error! }, settings.alertEmail).catch(() => undefined);
+        await clearFailure(bot.id, planned.filter((r) => r.matched && !r.error).map((r) => r.flowId)).catch(() => undefined);
+      }
       // “我要取消预订”里有“预订”，但不是要开始问资料。没有别的流程能答时要主人来
       let callsOff = false;
       if (event.type === 'message' && cancelsAsk(messageTextFromMessageEvent(event as MessageEvent))) {

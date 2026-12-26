@@ -9,7 +9,7 @@ export function useWhenText() {
   return (cron: string) => {
     const at = fromCron(cron);
     if (!at) return cron;
-    const { repeat, time, weekday, day } = at;
-    return t(`whenText.${repeat}`, { time, minute: Number(time.slice(3)), day, weekday: t(`weekday.${weekday}` as 'weekday.0') });
+    const { repeat, time, weekday, day, date = '' } = at;
+    return t(`whenText.${repeat}`, { time, date, minute: Number(time.slice(3)), day, weekday: t(`weekday.${weekday}` as 'weekday.0') });
   };
 }

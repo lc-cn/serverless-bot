@@ -9,6 +9,7 @@ import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import type { CustomerField } from '@/lib/customers/profile';
 import { cn } from '@/lib/shared/utils';
 import { AutoSaveField } from './auto-save-field';
+import { FollowUpForm, FollowUpList } from './follow-ups';
 import { PeerAvatar } from './peer-avatar';
 import type { Customer } from './use-customer';
 
@@ -41,6 +42,7 @@ export function CustomerPanel({
   found,
   canEdit,
   canAskAi,
+  canPush,
 }: {
   peer: Peer;
   customer: Customer;
@@ -48,16 +50,19 @@ export function CustomerPanel({
   found: { key: 'phone' | 'email'; value: string } | null;
   canEdit: boolean;
   canAskAi: boolean;
+  /** 平台允许随时给对方发消息 */
+  canPush: boolean;
 }) {
   const t = useTranslations('Customer');
   const locale = useLocale();
   const [adding, setAdding] = useState<'choose' | Known | 'custom' | null>(null);
   const [customName, setCustomName] = useState('');
+  const [planning, setPlanning] = useState(false);
   const [summing, setSumming] = useState(false);
   const { info, failed, load, save, summarize } = customer;
   if (!info) return failed ? <div className="p-4"><ErrorAlert error={t('loadFailed')} onRetry={() => void load()} /></div> : <div className="p-4"><LoadingBlock label={t('loading')} lines={6} /></div>;
 
-  const { profile, knownTags, visits } = info;
+  const { profile, knownTags, visits, followUps } = info;
   const date = (at: number) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at);
   const labelOf = (field: Pick<CustomerField, 'key' | 'label'>) => (isKnown(field.key) ? t(`field.${field.key}`) : field.label || field.key.replace(/^custom:/, ''));
   const saveField = (key: string, label: string, value: string, source: 'owner' | 'ai' = 'owner') => save({ field: { key, label, value, source } });
@@ -267,6 +272,23 @@ export function CustomerPanel({
           </form>
         ) : null}
       </Section>
+
+      {followUps && (canEdit || followUps.length) ? (
+        <Section
+          title={t('followUp.title')}
+          action={
+            canEdit && !planning ? (
+              <Button type="button" variant="ghost" size="sm" className="-mr-2 font-normal text-muted-foreground" onClick={() => setPlanning(true)}>
+                <Plus aria-hidden />
+                {t('followUp.add')}
+              </Button>
+            ) : null
+          }
+        >
+          {planning ? <FollowUpForm canSend={canPush} onSave={customer.plan} onClose={() => setPlanning(false)} /> : null}
+          {followUps.length ? <FollowUpList items={followUps} canEdit={canEdit} onRemove={customer.unplan} /> : null}
+        </Section>
+      ) : null}
 
       <Section title={t('note')}>
         <div className="-mx-2">

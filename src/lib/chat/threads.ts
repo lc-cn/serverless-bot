@@ -39,6 +39,9 @@ export type ChatThread = {
   found?: string;
 };
 
+/** 主人约好的事到了时间：和对方多久没说话无关 */
+const isPlanned = (reason?: string) => reason === 'due' || reason === 'unsent';
+
 type Row = { peer_type: PeerType; peer_id: string; id: string; role: string; content: string; created_at: string };
 
 /** 命中内容前后各留一点，长消息里也看得到查的词 */
@@ -97,6 +100,18 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     listMoods(bot.id).catch(() => null),
     words ? peersByTagText(bot.id, words).catch(() => null) : null,
   ]);
+  // 约好跟进的人可能很久没说话，不在最近的会话里，也要列出来
+  const listed = new Set(rows.map((r) => `${r.peer_type}:${r.peer_id}`));
+  for (const [key, mark] of marks ?? []) {
+    if (!isPlanned(mark.reason) || listed.has(key) || mark.at < Date.now() - WAITING_MS) continue;
+    const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    const row = await db.queryOne<Row>(
+      `SELECT peer_type, peer_id, id, role, content, created_at FROM messages WHERE platform = ? AND bot_id = ? AND peer_type = ? AND peer_id = ? AND ${NOT_BROADCAST} ORDER BY created_at DESC LIMIT 1`,
+      [bot.platform, bot.id, type, id],
+    );
+    // 聊天记录过期删掉了，人还是要列出来
+    rows.push(row ?? { peer_type: type as PeerType, peer_id: id, id: '', role: 'assistant', content: '', created_at: new Date(mark.at).toISOString() });
+  }
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
   // 等着的人后来又说了别的，要给主人看的是当时没答上的那句
@@ -123,7 +138,8 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     const isNew = row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
     const peer = { type: row.peer_type, id: row.peer_id };
     const { name, unnamed, nick, avatar } = looks.get(keyOfPeer(peer))!;
-    const waiting = at < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null;
+    const since = isPlanned(mark?.reason) ? mark!.at : at;
+    const waiting = since < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null;
     threads.set(key, {
       ...peer,
       name,

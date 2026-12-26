@@ -1,13 +1,14 @@
 import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
+import { finishReminders, reopenReminders } from '@/lib/follow-ups/store';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
-/** upset 着急或不满；human 要找真人；filled 问的资料都答完了；left 下班时留的言；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回。要紧的在前 */
-export const REASONS = ['upset', 'human', 'filled', 'left', 'unsure', 'failed', 'missed'] as const;
+/** upset 着急或不满；human 要找真人；filled 问的资料都答完了；left 下班时留的言；due 到了约好跟进的时间；unsent 约好发给他的没发出去；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回。要紧的在前 */
+export const REASONS = ['upset', 'human', 'filled', 'left', 'due', 'unsent', 'unsure', 'failed', 'missed'] as const;
 export type WaitingReason = (typeof REASONS)[number];
-/** done：主人看过，不用回了 */
 /** 过了这么久还没回的，不再算在等 */
 export const WAITING_MS = 7 * 24 * 60 * 60 * 1000;
+/** done：主人看过，不用回了 */
 type Mark = { reason: WaitingReason | 'done'; at: number };
 
 const keyOf = (peer: ChatPeer) => `${peer.peerType}:${peer.peerId}`;
@@ -31,7 +32,7 @@ export async function markWaiting(botId: string, peer: ChatPeer, reason: Waiting
     const old = REASONS.indexOf(row?.reason as WaitingReason);
     const stale = Number(row?.marked_at) < Date.now() - WAITING_MS;
     // 又填完一份资料是新的事，从这次重新算
-    const another = reason === 'filled' && row?.reason === 'filled';
+    const another = (reason === 'filled' || reason === 'due') && row?.reason === reason;
     if (old >= 0 && old <= REASONS.indexOf(reason) && !stale && !another) return false;
     await save(botId, peer, reason);
     return true;
@@ -46,14 +47,19 @@ export async function restoreWaiting(botId: string, peer: ChatPeer, reason: Wait
   const now = await listWaiting(botId).catch(() => null);
   if (now?.get(keyOf(peer))?.reason !== 'done') return;
   if (!reason) return clearWaiting(botId, peer);
+  await reopenReminders(botId, peer.peerId).catch((e) => console.warn('[Chat] reopen reminder failed', e));
   await save(botId, peer, reason, Math.min(since, Date.now())).catch((e) => console.warn('[Chat] restore waiting failed', e));
 }
 
 /** 主人说不用回了 */
-export const markHandled = (botId: string, peer: ChatPeer) => save(botId, peer, 'done');
+export async function markHandled(botId: string, peer: ChatPeer): Promise<void> {
+  await finishReminders(botId, peer.peerId);
+  await save(botId, peer, 'done');
+}
 
 /** 主人回复了；only：机器人又答上来了，只去掉这一种 */
 export async function clearWaiting(botId: string, peer: ChatPeer, only?: WaitingReason): Promise<void> {
+  if (!only) await finishReminders(botId, peer.peerId);
   await db
     .execute(`DELETE FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?${only ? ' AND reason = ?' : ''}`, [
       botId,

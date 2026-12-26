@@ -1,7 +1,13 @@
 import CronExpressionParser from 'cron-parser';
+import { readOnce, zonedTime } from '@/lib/shared/schedule-time';
 
 /** 从某个时间往后，下一次该运行的时间；写法不对时返回 null */
 export function nextRunAt(cronExpr: string, timezone: string, from: number): number | null {
+  const once = readOnce(cronExpr);
+  if (once) {
+    const at = zonedTime(once[1], once[2], timezone?.trim());
+    return at !== null && at > from ? at : null;
+  }
   try {
     const opts: import('cron-parser').CronExpressionOptions = { currentDate: new Date(from) };
     const tz = timezone?.trim();
@@ -29,6 +35,8 @@ export function validateCronExpression(
   cronExpr: string,
   timezone: string,
 ): { ok: true } | { ok: false; error: string } {
+  const once = readOnce(cronExpr);
+  if (once) return zonedTime(once[1], once[2], timezone?.trim()) === null ? { ok: false, error: cronExpr } : { ok: true };
   try {
     const opts: import('cron-parser').CronExpressionOptions = {
       currentDate: new Date(),

@@ -16,7 +16,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { ArrowLeft, ArrowRight, ChevronDown, Plus, Replace, Trash2, X } from 'lucide-react';
-import { nextOf, outsOf, reach, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
+import { actsBefore, nextOf, outsOf, reach, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH } from '@/lib/canvas/layout';
 import { cn } from '@/lib/shared/utils';
 import { useEditor, type CardNodeType } from './editor-context';
@@ -180,7 +180,7 @@ export function EmptyOut({ from, out }: { from: string; out: Out }) {
   const start = nodes.find((n) => n.data.kind === 'start')?.data;
   if (out === 'out' || !connected.has(from) || start?.kind !== 'start' || start.event !== 'message') return null;
   // 前面已经回过话、办过事的，走到这里就结束，不会再按平时的方式回答
-  const acted = nodes.some((n) => !['start', 'check', 'pick', 'wait'].includes(n.data.kind) && n.id !== from && reach(links, n.id).has(from));
+  const acted = actsBefore({ nodes, links }, from);
   return <span className="text-xs whitespace-nowrap text-muted-foreground">{t(acted ? 'endsHere' : 'asUsual')}</span>;
 }
 
