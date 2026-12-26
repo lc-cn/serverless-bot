@@ -109,7 +109,8 @@ export async function listThreads(bot: { id: string; platform: string }, words =
       `SELECT peer_type, peer_id, id, role, content, created_at FROM messages WHERE platform = ? AND bot_id = ? AND peer_type = ? AND peer_id = ? AND ${NOT_BROADCAST} ORDER BY created_at DESC LIMIT 1`,
       [bot.platform, bot.id, type, id],
     );
-    if (row) rows.push(row);
+    // 聊天记录过期删掉了，人还是要列出来
+    rows.push(row ?? { peer_type: type as PeerType, peer_id: id, id: '', role: 'assistant', content: '', created_at: new Date(mark.at).toISOString() });
   }
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));

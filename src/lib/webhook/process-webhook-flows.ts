@@ -392,6 +392,7 @@ export async function runWebhookFlowPipeline(params: {
         const planned = await flowProcessor.process(event, bot, { ...snapshot, flows: canvases.flows.filter((f) => plans.has(f.id)) }, { traceId });
         const failed = planned.find((r) => r.error);
         if (failed) await reportFailure(bot, { at: Date.now(), flowId: failed.flowId, error: failed.error! }, settings.alertEmail).catch(() => undefined);
+        await clearFailure(bot.id, planned.filter((r) => r.matched && !r.error).map((r) => r.flowId)).catch(() => undefined);
       }
       // “我要取消预订”里有“预订”，但不是要开始问资料。没有别的流程能答时要主人来
       let callsOff = false;

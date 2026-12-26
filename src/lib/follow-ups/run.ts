@@ -14,7 +14,7 @@ import { withHistory } from '@/lib/chat/record-history';
 import { markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import type { BotConfig } from '@/types';
-import { claim, listDue, type FollowUp } from './store';
+import { claim, listDue, TOO_LATE_MS, type FollowUp } from './store';
 import '@/adapters';
 
 /** 每分钟每个主人最多做几件，剩下的下一分钟接着做，不会撞上每分钟的发送上限 */
@@ -63,6 +63,8 @@ async function act(x: FollowUp, config: BotConfig): Promise<void> {
   let outcome: Outcome = null;
   if (x.action === 'flow') outcome = await runFlow(x, bot, config, settings);
   else if (x.action === 'remind') outcome = { needs: 'due', said: x.text };
+  // 机器人停用了很久才重新启用：话可能已经不合时宜，交给主人决定
+  else if (x.dueAt < Date.now() - TOO_LATE_MS) outcome = { needs: 'unsent', said: x.text };
   else {
     const sent = await withHistory(bot)
       .sendMessage({ type: 'private', userId: x.peerId }, [{ type: 'text', data: { text: x.text } }])

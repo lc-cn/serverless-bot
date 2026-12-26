@@ -86,17 +86,19 @@ export const dropWhenHeard = (botId: string, peerId: string) =>
   );
 
 /** 主人回了，或说不用回了：提醒过的这件事就算办完 */
-export const finishReminders = (botId: string, peerId: string) =>
-  db.execute('UPDATE follow_ups SET fired = 2 WHERE bot_id = ? AND peer_id = ? AND fired = 1', [botId, peerId]).then(
-    () => undefined,
-    (e) => console.warn('[follow-up] finish failed', e),
-  );
-
-/** 点错了“不用回了”：最近办完的那件放回去 */
-export async function reopenReminder(botId: string, peerId: string): Promise<void> {
-  const row = await db.queryOne<{ at: number | null }>('SELECT MAX(due_at) AS at FROM follow_ups WHERE bot_id = ? AND peer_id = ? AND fired = 2', [botId, peerId]);
-  if (row?.at) await db.execute('UPDATE follow_ups SET fired = 1 WHERE bot_id = ? AND peer_id = ? AND fired = 2 AND due_at = ?', [botId, peerId, Number(row.at)]);
+export async function finishReminders(botId: string, peerId: string): Promise<void> {
+  try {
+    // 只留这一次办完的，点错了才知道该放回哪些
+    await db.execute('DELETE FROM follow_ups WHERE bot_id = ? AND peer_id = ? AND fired = 2', [botId, peerId]);
+    await db.execute('UPDATE follow_ups SET fired = 2 WHERE bot_id = ? AND peer_id = ? AND fired = 1', [botId, peerId]);
+  } catch (e) {
+    console.warn('[follow-up] finish failed', e);
+  }
 }
+
+/** 点错了“不用回了”：刚才办完的放回去 */
+export const reopenReminders = async (botId: string, peerId: string) =>
+  void (await db.execute('UPDATE follow_ups SET fired = 1 WHERE bot_id = ? AND peer_id = ? AND fired = 2', [botId, peerId]));
 
 /** 这句话之后，他有没有又说过别的 */
 export const hasSaidMore = async (platform: string, botId: string, peerId: string, messageId: string) =>
@@ -109,7 +111,7 @@ export const hasSaidMore = async (platform: string, botId: string, peerId: strin
   );
 
 /** 晚了这么久才轮到（例如服务停过），流程里的不再发，免得说得莫名其妙 */
-const TOO_LATE_MS = DAY_MS;
+export const TOO_LATE_MS = DAY_MS;
 /** 停用的机器人：流程里的不做了，主人约的等它重新启用 */
 const READY = "f.fired = 0 AND f.due_at <= ? AND (b.enabled = 1 OR f.action = 'flow')";
 

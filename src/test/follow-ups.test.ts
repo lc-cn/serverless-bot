@@ -170,7 +170,8 @@ it('停用的机器人和约得多的主人不耽误别人；重新启用后接�
   const bot = { platform: 'telegram' as const, config: { accessToken: 'x' }, createdAt: 1, updatedAt: 1 };
   await data.saveBot({ ...bot, id: 'off', name: '停用的', enabled: false, ownerId: 'bob' });
   const { planByOwner } = await import('@/lib/follow-ups/store');
-  const one = (botId: string, peerId: string) => planByOwner({ botId, peerId, action: 'send', text: `${botId} ${peerId}`, dueAt: 1, keeps: true });
+  const dueAt = Date.now() - 1000;
+  const one = (botId: string, peerId: string) => planByOwner({ botId, peerId, action: 'send', text: `${botId} ${peerId}`, dueAt, keeps: true });
   for (let i = 0; i < 15; i++) await one('off', String(i));
   await one('b1', '7');
   expect(await pass()).toEqual([{ to: '7', text: 'b1 7' }]);
@@ -178,6 +179,16 @@ it('停用的机器人和约得多的主人不耽误别人；重新启用后接�
   await data.updateBot({ ...bot, id: 'off', name: '停用的', enabled: true, ownerId: 'bob' });
   expect(await pass()).toHaveLength(10);
   expect(await pass()).toHaveLength(5);
+  // 停了很久才启用的，不再直接发，交给主人
+  await planByOwner({ botId: 'off', peerId: 'old', action: 'send', text: '周六活动', dueAt: Date.now() - 2 * 86_400_000, keeps: true });
+  const before = state.sent.length;
+  await (await import('@/lib/follow-ups/run')).runDueFollowUps();
+  expect(state.sent.slice(before)).toEqual([]);
+  const { listWaiting } = await import('@/lib/chat/waiting');
+  expect([...(await listWaiting('off')).values()].map((w) => w.reason)).toEqual(['unsent']);
+  // 没有聊天记录的人也列出来
+  const { listThreads } = await import('@/lib/chat/threads');
+  expect((await listThreads({ id: 'off', platform: 'telegram' })).map((x) => x.id)).toContain('old');
 });
 
 it('前面记下的内容过后还能用；后面能接着问、叫人来', async () => {
