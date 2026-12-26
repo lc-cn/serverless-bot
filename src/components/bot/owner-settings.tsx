@@ -74,7 +74,12 @@ export function HoursFields({ settings, set }: { settings: BotSettings; set: Cha
   const c = useTranslations('Canvas');
   const week = useTranslations('Dashboard.schedule');
   const { hours, timezone } = settings;
-  const patch = (x: Partial<NonNullable<BotSettings['hours']>>) => hours && set({ hours: { ...hours, ...x } });
+  const patch = (x: Partial<NonNullable<BotSettings['hours']>>) => {
+    if (!hours) return;
+    const next = { ...hours, ...x };
+    // 没改过的那句话里写着时间，跟着一起变
+    set({ hours: hours.reply === t('default', { from: hours.from, to: hours.to }) && x.reply === undefined ? { ...next, reply: t('default', { from: next.from, to: next.to }) } : next });
+  };
   return (
     <>
       <div className="flex items-start justify-between gap-4">
@@ -82,7 +87,7 @@ export function HoursFields({ settings, set }: { settings: BotSettings; set: Cha
           <Label htmlFor="set-hours">{t('label')}</Label>
           <p className="text-xs text-muted-foreground">{t('hint')}</p>
         </div>
-        <Switch id="set-hours" checked={Boolean(hours)} onCheckedChange={(on) => set({ hours: on ? { from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5, 6, 0], reply: t('default') } : null })} />
+        <Switch id="set-hours" checked={Boolean(hours)} onCheckedChange={(on) => set({ hours: on ? { from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5, 6, 0], reply: t('default', { from: '09:00', to: '18:00' }) } : null })} />
       </div>
       {hours ? (
         <>

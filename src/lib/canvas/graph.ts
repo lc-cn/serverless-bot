@@ -174,6 +174,15 @@ const acts = (d: NodeData) => !['start', 'check', 'pick', 'wait', 'later'].inclu
 export const actsBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) =>
   nodes.some((n) => n.id !== id && acts(n.data) && reach(links, n.id).has(id));
 
+/** 这句回复之后还要主人来回：勾了“晚点回他”；没动过这个开关时，接在“不在营业时间”后面的就算 */
+export const saysLater = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, { id, data }: Pick<CanvasNode, 'id' | 'data'>) =>
+  data.kind === 'reply' &&
+  (data.later ??
+    links.some((l) => {
+      const from = l.to === id && l.out === 'no' ? nodes.find((n) => n.id === l.from)?.data : undefined;
+      return from?.kind === 'check' && from.by === 'hours';
+    }));
+
 /** 有一条路走到这一步时还什么都没回。问资料的，要是都已经知道就一句也不问 */
 export const silentBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) => {
   const seen = new Set<string>();

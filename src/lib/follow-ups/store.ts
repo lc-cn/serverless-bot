@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { db } from '@/lib/data-layer';
+import { db, getKvRedis } from '@/lib/data-layer';
 import { messageRowId } from '@/lib/persistence/chat-store';
 import { generateId } from '@/lib/shared/utils';
 
@@ -84,6 +84,19 @@ export const dropWhenHeard = (botId: string, peerId: string) =>
     () => undefined,
     (e) => console.warn('[follow-up] drop failed', e),
   );
+
+const settledKey = (botId: string, peerId: string) => `follow-up:settled:${botId}:${peerId}`;
+const SETTLED_SEC = 3 * 24 * 60 * 60;
+
+/** 刚把资料填齐（例如下了单）：这几天不再问他“昨天的事还需要帮忙吗” */
+export const noteSettled = (botId: string, peerId: string) =>
+  getKvRedis()
+    .set(settledKey(botId, peerId), 1, { ex: SETTLED_SEC })
+    .then(
+      () => undefined,
+      (e) => console.warn('[follow-up] note settled failed', e),
+    );
+export const isSettled = async (botId: string, peerId: string) => (await getKvRedis().get(settledKey(botId, peerId)).catch(() => null)) != null;
 
 /** 主人回了，或说不用回了：提醒过的这件事就算办完 */
 export async function finishReminders(botId: string, peerId: string): Promise<void> {

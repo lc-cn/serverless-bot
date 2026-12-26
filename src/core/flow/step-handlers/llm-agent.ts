@@ -9,7 +9,7 @@ import { markWaiting, type WaitingReason } from '@/lib/chat/waiting';
 import { takeMark, UPSET_PROMPT } from '@/lib/bots/reply-marks';
 import { saveMood } from '@/lib/customers/profile';
 import { withoutMarks } from '@/lib/shared/plain-marks';
-import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply } from '@/lib/bots/unanswered';
+import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply, withoutInstructions } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { getChatStore, storage } from '@/lib/persistence';
@@ -583,6 +583,8 @@ async function runLlmAgent(
       }
     }
   }
+
+  if (lastContent.trim()) lastContent = withoutInstructions(lastContent) || unsureReply(askedText);
 
   if (!lastContent.trim() && !usedTools) {
     throw new Error('大模型没有返回任何内容，请检查模型名称和接口设置');

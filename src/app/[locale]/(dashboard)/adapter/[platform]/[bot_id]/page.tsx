@@ -5,7 +5,7 @@ import { BotNotFound } from '@/components/bot/bot-not-found';
 import { adapterRegistry } from '@/core';
 import { getAuthSettings } from '@/lib/auth/auth-settings';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
-import { isBotPaused } from '@/lib/bots/bot-settings';
+import { getBotSettings, isBotPaused } from '@/lib/bots/bot-settings';
 import { isMember } from '@/lib/bots/members';
 import { listBotItems } from '@/lib/bots/bot-list';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
@@ -33,13 +33,14 @@ export default async function BotPage({ params }: BotPageProps) {
 
   const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
   const canEdit = can('bots:update', 'bots:manage', 'adapters:manage');
-  const [[item], replyOptions, canvases, auth, tasks] = await Promise.all([
+  const [[item], replyOptions, canvases, auth, tasks, settings] = await Promise.all([
     listBotItems([bot], await getLocale()),
     getReplyOptions(user),
     // 升级后还没更新数据库时没有这张表，页面照常打开
     listBotCanvases(bot.id).catch(() => []),
     getAuthSettings(),
     storage.listScheduledTasksForUser(user.id),
+    getBotSettings(bot.id).catch(() => null),
   ]);
   const adapter = adapterRegistry.get(platform);
   const showToken = platform === 'wechat_mp' && canEdit && item.state === 'address' && typeof bot.config.token === 'string';
@@ -59,6 +60,7 @@ export default async function BotPage({ params }: BotPageProps) {
       canEditReplies={canEdit && bot.ownerId === user.id && can('flows:update', 'flows:manage')}
       canDelete={can('bots:delete', 'bots:manage')}
       canInvite={canEdit && bot.ownerId === user.id}
+      untold={canEdit && settings !== null && !settings.notifyTo && !settings.notifyUrl}
     />
   );
 }

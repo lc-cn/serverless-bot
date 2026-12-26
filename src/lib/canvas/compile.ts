@@ -3,7 +3,7 @@ import { environments, escapeRegex, splitWords, toMatch } from '@/lib/bots/match
 import { followsByMessage } from '@/lib/bots/platform-abilities';
 import type { Flow, Job, Step, Trigger } from '@/types';
 import { PASS } from '@/core/flow/flow-run-policy';
-import { namesOf, nextOf, numberOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
+import { namesOf, nextOf, numberOf, passesOn, reach, saysLater, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
 
 /** 把画布变成引擎能运行的触发器、步骤和流程。只在运行时生成，不存进数据库 */
 
@@ -360,7 +360,8 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
       if (yes !== following) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: yes });
       return;
     }
-    for (const step of stepsOf(node, i, context)) items.push({ node: node.id, ...step });
+    const said = data.kind === 'reply' ? { ...node, data: { ...data, later: saysLater(graph, node) } } : node;
+    for (const step of stepsOf(said, i, context)) items.push({ node: node.id, ...step });
     const next = data.kind === 'later' && !options.quick ? (passes ? PASS : null) : (nextOf(graph.links, node.id, 'out') ?? null);
     if (next !== (following ?? null)) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: next });
   });

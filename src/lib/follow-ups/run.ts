@@ -8,13 +8,14 @@ import { tellBroken, tellWaiting } from '@/lib/bots/owner-notice';
 import { isOptedOut } from '@/lib/broadcast/store';
 import { carry, compileJob } from '@/lib/canvas/compile';
 import { privateEvent, replyingTo } from '@/lib/canvas/run';
+import { silentBefore } from '@/lib/canvas/graph';
 import { getCanvas } from '@/lib/canvas/store';
 import { platformName } from '@/lib/chat/peer-name';
 import { withHistory } from '@/lib/chat/record-history';
-import { markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
+import { getWaiting, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import type { BotConfig } from '@/types';
-import { claim, listDue, TOO_LATE_MS, type FollowUp } from './store';
+import { claim, isSettled, listDue, TOO_LATE_MS, type FollowUp } from './store';
 import '@/adapters';
 
 /** 每分钟每个主人最多做几件，剩下的下一分钟接着做，不会撞上每分钟的发送上限 */
@@ -29,6 +30,10 @@ async function flowToRun(x: Flow, config: BotConfig, settings: BotSettings) {
   if (settings.paused) return null;
   const canvas = await getCanvas(x.canvasId, x.botId);
   if (!canvas?.enabled || !canvas.graph.nodes.some((n) => n.id === x.node && n.data.kind === 'later')) return null;
+  // “没下文再问一句”：他已经填齐资料，或者还在等主人回，再问就不合适了
+  if (!x.keeps && silentBefore(canvas.graph, x.node)) {
+    if ((await isSettled(x.botId, x.peerId)) || (await getWaiting(x.botId, { peerType: 'contact', peerId: x.peerId }))) return null;
+  }
   if (!userCanAccessBot({ user: { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) } }, config)) return null;
   if ((await getChatPausedUntil(x.botId, { peerType: 'contact', peerId: x.peerId })) !== null) return null;
   return (await isOptedOut(x.botId, x.peerId).catch(() => false)) ? null : canvas;

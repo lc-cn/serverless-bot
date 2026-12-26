@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { startBroadcast } from '@/lib/broadcast/send';
-import { listBroadcasts, listTargets, resumeBroadcast, stopBroadcast } from '@/lib/broadcast/store';
+import { cancelPlanned, listBroadcasts, listTargets, resumeBroadcast, stopBroadcast } from '@/lib/broadcast/store';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 export const maxDuration = 300;
@@ -19,14 +19,16 @@ export async function GET(_request: NextRequest, { params }: Route) {
   return NextResponse.json({ targets: await listTargets(bot!.id, id) });
 }
 
-/** 停止，或接着发剩下的 */
+/** 停止、取消约好的，或接着发剩下的 */
 export async function PATCH(request: NextRequest, { params }: Route) {
   const { bot_id, id } = await params;
   const { error, bot } = await apiRequireBotAccess(bot_id, 'write');
   if (error) return error;
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'action required' }, { status: 400 });
-  if (parsed.data.action === 'stop') await stopBroadcast(bot!.id, id, 'user');
+  if (parsed.data.action === 'stop') {
+    if (!(await cancelPlanned(bot!.id, id))) await stopBroadcast(bot!.id, id, 'user');
+  }
   else if (!bot!.enabled) return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
   else if (await resumeBroadcast(bot!.id, id)) startBroadcast(id);
   else return NextResponse.json({ error: await apiMessage('broadcast.busy') }, { status: 409 });

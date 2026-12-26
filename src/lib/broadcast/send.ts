@@ -8,7 +8,7 @@ import { storage } from '@/lib/persistence';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import type { Message } from '@/types';
 import { gapOf, withOptOut } from './rules';
-import { isOptedOut, LEASE_MS, stopBroadcast, type TargetState } from './store';
+import { isOptedOut, LEASE_MS, startPlanned, stopBroadcast, type TargetState } from './store';
 import '@/adapters';
 
 /** 一次最多发这么久，剩下的由每分钟一次的检查接着发。小于接口的 maxDuration */
@@ -137,8 +137,9 @@ export async function runBroadcast(id: string): Promise<void> {
   }
 }
 
-/** 接着发因为重启、超时或限流停下的群发 */
+/** 到时间的开始发，也接着发因为重启、超时或限流停下的群发 */
 export async function resumeBroadcasts(): Promise<void> {
+  await startPlanned().catch(() => undefined);
   const rows = await db
     .query<{ id: string }>("SELECT id FROM broadcasts WHERE status = 'sending' AND lease_until <= ? ORDER BY created_at LIMIT 20", [Date.now()])
     // 刚升级、还没执行数据库迁移时没有这张表

@@ -44,8 +44,8 @@ const json = (method: string, body: object) => new NextRequest('http://t/api', {
 const state = async (botId = 'tg') => (await (await list(new NextRequest('http://t/api?audience=1'), params(botId))).json()) as any;
 
 let n = 0;
-const post = (to: string[], { id = `broadcast-${++n}`, text = '周六八折', botId = 'tg' } = {}) =>
-  create(json('POST', { id, text, to: to.map((x) => ({ type: x.split(':')[0], id: x.split(':')[1] })) }), params(botId));
+const post = (to: string[], { id = `broadcast-${++n}`, text = '周六八折', botId = 'tg', sendAt = undefined as number | undefined } = {}) =>
+  create(json('POST', { id, text, send_at: sendAt, to: to.map((x) => ({ type: x.split(':')[0], id: x.split(':')[1] })) }), params(botId));
 const act = (id: string, action: string, bot_id = 'tg') => change(json('PATCH', { action }), { params: Promise.resolve({ bot_id, id }) });
 const flush = async () => {
   for (const run of later.splice(0)) await run();
@@ -283,6 +283,37 @@ it('收到过群发的人能退订和重新订阅；没收到过的人也算退�
   await say(1, '订阅');
   now = await state();
   expect(now.peers.map((x: any) => x.id)).toContain('1');
+});
+
+it('约好时间的到点才发，能取消；过去和太远的时间不收；晚太久不自动发', async () => {
+  const soon = Date.now() + 3_600_000;
+  expect((await post(['contact:1'], { sendAt: Date.now() - 1000 })).status).toBe(400);
+  expect((await post(['contact:1'], { sendAt: Date.now() + 61 * 86_400_000 })).status).toBe(400);
+  expect((await post(['contact:1', 'contact:2'], { id: 'planned-one', sendAt: soon })).status).toBe(200);
+  expect((await post(['contact:1'], { id: 'planned-two', sendAt: soon + 1000, text: '取消的' })).status).toBe(200);
+  await flush();
+  await resumeBroadcasts();
+  expect(sent).toEqual([]);
+  expect((await state()).broadcasts.slice(0, 2).map((x: any) => [x.id, x.status, x.startsAt])).toEqual([['planned-one', 'planned', soon], ['planned-two', 'planned', soon + 1000]]);
+  // 约着的不挡现在发的
+  expect((await post(['contact:3'])).status).toBe(200);
+  await flush();
+  expect(sent.map((x) => x.to)).toEqual(['3']);
+  session.id = 'bob';
+  expect((await act('planned-two', 'stop')).status).toBeGreaterThanOrEqual(403);
+  session.id = 'alice';
+  expect((await act('planned-two', 'stop')).status).toBe(200);
+  expect((await state()).broadcasts.map((x: any) => x.id)).not.toContain('planned-two');
+  sent = [];
+  await db.execute("UPDATE broadcasts SET started_at = ?, lease_until = ? WHERE id = 'planned-one'", [Date.now() - 1000, Date.now() - 1000]);
+  await Promise.all([resumeBroadcasts(), resumeBroadcasts()]);
+  expect(sent.map((x) => x.to).sort()).toEqual(['1', '2']);
+  sent = [];
+  await post(['contact:1'], { id: 'planned-late', sendAt: soon });
+  await db.execute("UPDATE broadcasts SET started_at = ? WHERE id = 'planned-late'", [Date.now() - 13 * 3_600_000]);
+  await resumeBroadcasts();
+  expect(sent).toEqual([]);
+  expect((await state()).broadcasts.find((x: any) => x.id === 'planned-late')).toMatchObject({ status: 'stopped', reason: 'late' });
 });
 
 it('认得出退订的说法，不误伤普通的话', () => {

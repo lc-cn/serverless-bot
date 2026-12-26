@@ -173,7 +173,7 @@ export function SidebarNav({
 const SEGMENT_LABELS = [
   'dashboard', 'help', 'job', 'flow', 'trigger', 'schedule', 'chat', 'step', 'agents', 'users', 'roles', 'profile', 'llm',
   'vendors', 'skills', 'tools', 'mcp', 'discord', 'qq', 'settings', 'auth', 'platform', 'billing', 'message', 'request',
-  'notice', 'commands', 'new', 'edit',
+  'notice', 'commands', 'new', 'edit', 'customers',
 ] as const;
 
 /** 只是网址里的一层，没有自己的页面，不能点 */

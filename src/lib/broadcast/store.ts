@@ -13,15 +13,18 @@ const RECENT = 5;
 export const LEASE_MS = 5 * 60 * 1000;
 
 export type Peer = { type: PeerType; id: string; name: string; /** 主人贴的标签，只在选人时用 */ tags?: string[] };
-export type StopReason = 'user' | 'errors' | 'limited' | 'quota' | 'botOff' | 'incomplete';
+export type StopReason = 'user' | 'errors' | 'limited' | 'quota' | 'botOff' | 'incomplete' | 'late';
 /** blocked：对方拉黑了、退群了或没有发言权限；unknown：发到一半中断，不确定有没有送到 */
 export type TargetState = 'todo' | 'sending' | 'sent' | 'failed' | 'blocked' | 'skipped' | 'unknown';
 export type Broadcast = {
   id: string;
   text: string;
-  status: 'sending' | 'done' | 'stopped';
+  /** planned：约好了时间，还没到 */
+  status: 'planned' | 'sending' | 'done' | 'stopped';
   reason: StopReason | null;
   createdAt: number;
+  /** 什么时候开始发，或打算什么时候发 */
+  startsAt: number;
   total: number;
   counts: Record<TargetState, number>;
 };
@@ -64,11 +67,11 @@ const sameBroadcast = (botId: string, id: string) =>
 
 /**
  * 建一次群发。id 由页面给出，重复提交同一次不会再发一遍。
- * 同一个机器人一次只发一个。
+ * 同一个机器人一次只发一个；约好时间的到时候再排队。
  */
 export async function createBroadcast(
   botId: string,
-  { id, text, peers }: { id: string; text: string; peers: Peer[] },
+  { id, text, peers, sendAt }: { id: string; text: string; peers: Peer[]; sendAt?: number },
 ): Promise<'created' | 'exists' | 'busy' | 'tooMany'> {
   if (await sameBroadcast(botId, id)) return 'exists';
   const now = Date.now();
@@ -78,9 +81,9 @@ export async function createBroadcast(
   // 名单写完之前占着，不让别的进程开始发
   const { changes } = await db.execute(
     `INSERT INTO broadcasts (id, bot_id, content, total, status, reason, lease_until, started_at, created_at)
-     SELECT ?, ?, ?, ?, 'sending', NULL, ?, ?, ? FROM (SELECT 1 AS one) x
-     WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE bot_id = ? AND status = 'sending')`,
-    [id, botId, text, peers.length, now + LEASE_MS, now, now, botId],
+     SELECT ?, ?, ?, ?, ?, NULL, ?, ?, ? FROM (SELECT 1 AS one) x
+     ${sendAt ? '' : "WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE bot_id = ? AND status = 'sending')"}`,
+    [id, botId, text, peers.length, sendAt ? 'planned' : 'sending', sendAt ?? now + LEASE_MS, sendAt ?? now, now, ...(sendAt ? [] : [botId])],
   );
   if (!changes) return (await sameBroadcast(botId, id)) ? 'exists' : 'busy';
   for (let from = 0; from < peers.length; from += INSERT_BATCH) {
@@ -90,13 +93,14 @@ export async function createBroadcast(
       batch.flatMap((p, i) => [id, from + i, p.type, p.id, p.name.slice(0, 200)]),
     );
   }
-  await db.execute('UPDATE broadcasts SET lease_until = 0 WHERE id = ?', [id]);
+  if (!sendAt) await db.execute('UPDATE broadcasts SET lease_until = 0 WHERE id = ?', [id]);
   return 'created';
 }
 
 export async function listBroadcasts(botId: string): Promise<Broadcast[]> {
-  const rows = await db.query<{ id: string; content: string; status: Broadcast['status']; reason: StopReason | null; total: number; created_at: number }>(
-    `SELECT id, content, status, reason, total, created_at FROM broadcasts WHERE bot_id = ? ORDER BY created_at DESC LIMIT ${RECENT}`,
+  const rows = await db.query<{ id: string; content: string; status: Broadcast['status']; reason: StopReason | null; total: number; started_at: number; created_at: number }>(
+    `SELECT id, content, status, reason, total, started_at, created_at FROM broadcasts WHERE bot_id = ?
+     ORDER BY CASE WHEN status = 'planned' THEN 0 ELSE 1 END, CASE WHEN status = 'planned' THEN started_at END, created_at DESC LIMIT ${RECENT + MAX_PER_DAY}`,
     [botId],
   );
   return Promise.all(
@@ -113,6 +117,7 @@ export async function listBroadcasts(botId: string): Promise<Broadcast[]> {
         status: row.status,
         reason: row.reason,
         createdAt: Number(row.created_at),
+        startsAt: Number(row.started_at),
         total: Number(row.total),
         counts,
       };
@@ -135,6 +140,28 @@ export async function listTargets(botId: string, id: string): Promise<Target[]> 
 export async function stopBroadcast(botId: string, id: string, reason: StopReason): Promise<boolean> {
   const { changes } = await db.execute("UPDATE broadcasts SET status = 'stopped', reason = ? WHERE id = ? AND bot_id = ? AND status = 'sending'", [reason, id, botId]);
   return changes > 0;
+}
+
+/** 还没到时间的，取消就是没有这回事 */
+export async function cancelPlanned(botId: string, id: string): Promise<boolean> {
+  const { changes } = await db.execute("DELETE FROM broadcasts WHERE id = ? AND bot_id = ? AND status = 'planned'", [id, botId]);
+  return changes > 0;
+}
+
+/** 到时间时服务停着，晚了这么久就不再自动发：通知可能已经过时 */
+const LATE_MS = 12 * 60 * 60 * 1000;
+
+/** 把到时间的改成正在发。同一个机器人正在发别的时，等它发完 */
+export async function startPlanned(now = Date.now()): Promise<void> {
+  await db.execute("UPDATE broadcasts SET status = 'stopped', reason = 'late', lease_until = 0 WHERE status = 'planned' AND started_at < ?", [now - LATE_MS]);
+  const due = await db.query<{ id: string; bot_id: string }>("SELECT id, bot_id FROM broadcasts WHERE status = 'planned' AND started_at <= ? ORDER BY started_at LIMIT 50", [now]);
+  for (const { id, bot_id: botId } of due) {
+    await db.execute(
+      `UPDATE broadcasts SET status = 'sending', lease_until = 0 WHERE id = ? AND status = 'planned'
+         AND NOT EXISTS (SELECT 1 FROM (SELECT id FROM broadcasts WHERE bot_id = ? AND status = 'sending') busy)`,
+      [id, botId],
+    );
+  }
 }
 
 /** 接着发剩下的。已经有别的在发时不行 */

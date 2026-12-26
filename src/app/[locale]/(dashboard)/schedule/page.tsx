@@ -35,7 +35,7 @@ export default async function SchedulePage() {
     nextRunAt: nextRunAt(task.cronExpr, task.timezone, now),
   }));
   // 在画布里搭的、到点开始的流程也列在这里
-  for (const { id, botId, name, enabled, event, graph } of canvases) {
+  for (const { id, botId, name, enabled, event, graph, lastRunAt } of canvases) {
     if (event !== 'time') continue;
     const { at, timezone, to } = startOf(graph).data;
     const steps = stepsOf(graph);
@@ -53,6 +53,7 @@ export default async function SchedulePage() {
       botName: botOf.get(botId)?.name ?? botId,
       platform: botOf.get(botId)?.platform ?? '',
       nextRunAt: nextRunAt(cronExpr, timezone, now),
+      lastRunAt,
     });
   }
   const newTask = (

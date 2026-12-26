@@ -21,6 +21,7 @@ export type ScheduleRow = Pick<ScheduledItem, 'id' | 'cronExpr' | 'timezone' | '
   jobName: string;
   platform: string;
   nextRunAt: number | null;
+  lastRunAt: number | null;
   /** 在画布里搭的，到画布里改 */
   canvas?: boolean;
 };
@@ -69,7 +70,7 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
                   {' · '}
                   {task.enabled && task.nextRunAt !== null
                     ? t.rich('nextRun', { datetime: () => <LocalTime value={task.nextRunAt!} zone={task.timezone} /> })
-                    : t(task.enabled && readOnce(task.cronExpr) ? 'onceDone' : 'off')}
+                    : !task.enabled || !readOnce(task.cronExpr) ? t('off') : task.lastRunAt ? t.rich('onceRan', { datetime: () => <LocalTime value={task.lastRunAt!} zone={task.timezone} /> }) : t('onceDone')}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">

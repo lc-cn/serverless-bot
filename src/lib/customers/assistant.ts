@@ -2,6 +2,7 @@ import { listAutoReplies } from '@/lib/bots/auto-reply';
 import { knowledgePrompt, listDocuments } from '@/lib/bots/knowledge';
 import { listReplyModels } from '@/lib/bots/reply-options';
 import { takeMark } from '@/lib/bots/reply-marks';
+import { withoutInstructions } from '@/lib/bots/unanswered';
 import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { recordLlmUsage } from '@/lib/billing/credits';
 import { managedChat } from '@/lib/billing/managed-chat';
@@ -131,7 +132,7 @@ export async function draftReply(
   );
   const from = takeMark(content, 'FROM');
   const unsure = takeMark(from.content, 'NO_ANSWER');
-  const text = takeMark(unsure.content, 'UPSET').content.trim();
+  const text = withoutInstructions(takeMark(unsure.content, 'UPSET').content.trim());
   if (!text) throw new Error('empty reply');
   return {
     text,

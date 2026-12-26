@@ -155,6 +155,7 @@ Then add steps one after another. Besides replying, AI answers, asking for detai
 - If nothing was said before this step, the bot first answers the usual way, so nobody is left waiting.
 - With hours or days, anything due between 10 pm and 9 am waits until 9 am.
 - It’s skipped if at that time you’re answering the chat yourself, the bot is paused, or they opted out.
+- If no reply comes before this step (as in “Ask again if they go quiet”), people who just filled in the details you asked for, or who are still listed under “Waiting”, aren’t asked.
 - The examples “Ask again if they go quiet” and “Remind them about the deposit” are ready to use.
 
 If a side of “Choose a path” has no next step, the message is handled as usual. If the bot has already replied by then, it ends there.

@@ -136,7 +136,8 @@
       "invalid": "Write a message and choose who to send it to",
       "nobody": "None of the people you chose can be reached anymore. Refresh and choose again",
       "busy": "The last broadcast is still going. Wait for it to finish or stop it first",
-      "tooMany": "You can send up to {max} broadcasts in 24 hours. Try again later"
+      "tooMany": "You can send up to {max} broadcasts in 24 hours. Try again later",
+      "tooFar": "You can schedule up to {days} days ahead"
     },
     "export": {
       "bot": "Bot",
@@ -1531,7 +1532,8 @@
       "previewNobody": "someone you haven’t chosen yet",
       "date": "Date",
       "past": "This time has passed. Choose one in the future.",
-      "onceDone": "One time only, already past"
+      "onceDone": "One time only, already past",
+      "onceRan": "Ran <datetime></datetime>"
     }
   },
   "FlowTemplateHint": {
@@ -1890,7 +1892,7 @@
       "hint": "Outside these hours the AI still answers. When you are needed, people are told when to expect you.",
       "from": "From",
       "reply": "What to say first",
-      "default": "We’re off right now. I’ve noted this down and someone will answer as soon as we’re back."
+      "default": "We’re closed right now, but we’ve got your message. Someone is here from {from} to {to} and will reply first thing."
     }
   },
   "Knowledge": {
@@ -2682,7 +2684,7 @@
         "prompt": "Write a short good-morning greeting. Word it differently each day, two sentences at most."
       },
       "offhours": {
-        "name": "Reply after hours",
+        "name": "After hours, only take messages",
         "first": "Are you there?",
         "example": "We’re closed now. We’ll reply after 9 am.",
         "reply": "We’re closed now. We’ll reply after 9 am. If it’s urgent, leave your phone number."
@@ -3143,7 +3145,7 @@
     "autoOffUntil": "Bot off until {time}",
     "botPaused": "Auto reply is paused for this bot",
     "resume": "Hand back",
-    "takeOver": "I’ll take over",
+    "takeOver": "I’ll reply",
     "pauseHint": "After you reply, the bot stays quiet here for 1 hour so you don’t both answer.",
     "byOwner": "Me",
     "delivery": {
@@ -3219,7 +3221,11 @@
     "assignFailed": "Couldn’t change who handles it. Try again.",
     "byPerson": "A person",
     "personSaid": "A person: {text}",
-    "someoneElse": "{name} is handling this chat. If you reply too, the customer hears from both of you."
+    "someoneElse": "{name} is handling this chat. If you reply too, the customer hears from both of you.",
+    "untold": "When someone waits for you, it only shows here.",
+    "untoldSet": "Send me a message instead",
+    "untoldClose": "No, thanks",
+    "becomeMine": "I’ll take over"
   },
   "Composer": {
     "placeholder": "Reply to {name}",
@@ -3459,7 +3465,8 @@
       "limited": "Stopped because the platform kept limiting messages. Continue later.",
       "botOff": "Stopped because the bot was turned off.",
       "incomplete": "Interrupted before it started. Nothing was sent. Please send it again.",
-      "quota": "Stopped because this month’s messages on the platform are used up. Upgrade the plan or wait until next month, then continue."
+      "quota": "Stopped because this month’s messages on the platform are used up. Upgrade the plan or wait until next month, then continue.",
+      "late": "It couldn’t start on time and is now long overdue, so it wasn’t sent. Send it now if it’s still needed."
     },
     "whyBlocked": {
       "contact": "They stopped or blocked the bot",
@@ -3489,7 +3496,20 @@
     "separator": ", ",
     "cancel": "Cancel",
     "whySkipped": "Opted out",
-    "byTag": "Only people with these tags"
+    "byTag": "Only people with these tags",
+    "when": "When",
+    "whenIs": {
+      "now": "Now",
+      "later": "At a set time"
+    },
+    "time": "Send at",
+    "past": "That time has passed. Choose a later one.",
+    "confirmPlan": "This goes to {who} on {time}. You can cancel it until then.",
+    "plan": "Schedule it",
+    "planned": "Scheduled. It will be sent at that time",
+    "plannedTitle": "Scheduled",
+    "plannedFor": "{time}, to {count}",
+    "cancelPlan": "Cancel"
   },
   "AskFields": {
     "label": "Ask these in order",

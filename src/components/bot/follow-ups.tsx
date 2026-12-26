@@ -11,20 +11,11 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { FollowUpView } from '@/lib/follow-ups/store';
 import { cn } from '@/lib/shared/utils';
+import { morning, toLocal } from './local-time';
 
 export type Plan = { action: 'send' | 'remind'; text: string; due_at: number; keeps: boolean };
 
 const ICONS = { flow: Workflow, send: Send, remind: Bell };
-const pad = (n: number) => String(n).padStart(2, '0');
-/** 时间框要的写法，按浏览器的时区 */
-const toLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-/** 几天后的早上 10 点 */
-const morning = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  d.setHours(10, 0, 0, 0);
-  return toLocal(d);
-};
 const SOON = [1, 3, 7] as const;
 
 /** 和这个人约好的：流程里等着继续的，和主人自己约的 */
