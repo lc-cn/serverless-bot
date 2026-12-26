@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback, type FormEvent, type ReactNode } from 'react';
 import { signIn } from 'next-auth/react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
+import { pageAfterSignIn } from '@/lib/auth/after-sign-in';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -67,7 +68,7 @@ function usePublicAuthConfig(): PublicAuthConfig | null {
 }
 
 function authHref(path: '/sign-in' | '/sign-up', callbackUrl: string): string {
-  if (!callbackUrl || callbackUrl === '/') return path;
+  if (callbackUrl === '/dashboard') return path;
   return `${path}?${new URLSearchParams({ callbackUrl }).toString()}`;
 }
 
@@ -118,7 +119,8 @@ export function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tForm = useTranslations('SignInUpForm');
-  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
+  const locale = useLocale();
+  const callbackUrl = pageAfterSignIn(searchParams.get('callbackUrl'));
 
   const cfg = usePublicAuthConfig();
 
@@ -134,7 +136,7 @@ export function SignInForm() {
     setLoading(provider);
     setError(null);
     try {
-      await signIn(provider, { callbackUrl });
+      await signIn(provider, { callbackUrl: `/${locale}${callbackUrl}` });
     } catch {
       setError(tForm(failed));
       setLoading(null);
@@ -318,7 +320,8 @@ export function SignUpForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tForm = useTranslations('SignInUpForm');
-  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
+  const locale = useLocale();
+  const callbackUrl = pageAfterSignIn(searchParams.get('callbackUrl'));
 
   const cfg = usePublicAuthConfig();
 
@@ -403,7 +406,7 @@ export function SignUpForm() {
           disabled={loading !== null}
           onClick={() => {
             setLoading('profilehub');
-            signIn('profilehub', { callbackUrl }).catch(() => {
+            signIn('profilehub', { callbackUrl: `/${locale}${callbackUrl}` }).catch(() => {
               setError(tForm('errProfilehub'));
               setLoading(null);
             });

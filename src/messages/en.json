@@ -187,6 +187,10 @@
       "bot": "Bot",
       "nick": "Name on the platform",
       "id": "User ID"
+    },
+    "members": {
+      "expired": "This invitation link no longer works. Ask for a new one.",
+      "full": "No more people can join this bot"
     }
   },
   "Common": {
@@ -467,7 +471,7 @@
     "waitingTitle": "Waiting for you",
     "waitingMore": "{count} more. Open a bot’s chats to see them",
     "byBot": "Bot: {text}",
-    "byOwner": "Me: {text}",
+    "byOwner": "A person: {text}",
     "reason": {
       "upset": "Upset",
       "human": "Needs you",
@@ -3063,7 +3067,8 @@
     "needsReply": "{name} is waiting for a reply",
     "try": "Try it",
     "dayNone": "No messages in the last 24 hours",
-    "waiting": "{count} waiting for you"
+    "waiting": "{count} waiting for you",
+    "shared": "Shared with you"
   },
   "SpecialCases": {
     "title": "Special cases",
@@ -3138,7 +3143,7 @@
     "autoOffUntil": "Bot off until {time}",
     "botPaused": "Auto reply is paused for this bot",
     "resume": "Hand back",
-    "takeOver": "I’ll reply",
+    "takeOver": "I’ll take over",
     "pauseHint": "After you reply, the bot stays quiet here for 1 hour so you don’t both answer.",
     "byOwner": "Me",
     "delivery": {
@@ -3204,7 +3209,17 @@
     "resumeShort": "Hand back",
     "byBroadcast": "Broadcast",
     "mayKeepHint": "Some accounts can't send messages first. If this one can't, your reply is saved and goes out when they next write.",
-    "searchHint": "Name, tag, text"
+    "searchHint": "Name, tag, text",
+    "mineOnly": "Mine",
+    "noneMine": "No chats are assigned to you",
+    "handledBy": "{name}",
+    "assignee": "Who handles this chat",
+    "unassigned": "Unassigned",
+    "assignedMe": "Me",
+    "assignFailed": "Couldn’t change who handles it. Try again.",
+    "byPerson": "A person",
+    "personSaid": "A person: {text}",
+    "someoneElse": "{name} is handling this chat. If you reply too, the customer hears from both of you."
   },
   "Composer": {
     "placeholder": "Reply to {name}",
@@ -3288,7 +3303,7 @@
     "loading": "Loading",
     "loadFailed": "Could not load this customer's details",
     "saveFailed": "Could not save. Try again",
-    "remark": "Your name for them. Only you see it",
+    "remark": "Your name for them. They can’t see it",
     "remarkPlaceholder": "Rename {name}",
     "visits": "{count} visits since {date}",
     "firstVisit": "First visit",
@@ -3320,7 +3335,7 @@
     "keep": "Save",
     "ignore": "Ignore",
     "note": "Note",
-    "notePlaceholder": "Only you see this",
+    "notePlaceholder": "They can’t see this",
     "before": "Earlier visits",
     "copyId": "Copy user ID",
     "idCopied": "ID copied",
@@ -3764,5 +3779,33 @@
     "prev": "Previous",
     "next": "Next",
     "page": "Page {page} of {pages}"
+  },
+  "Team": {
+    "title": "People who help you answer",
+    "hint": "They can see every chat and customer details, and answer customers. They can’t change the bot, broadcast or export.",
+    "invite": "Invite someone",
+    "renew": "Make a new link",
+    "cancel": "Turn the link off",
+    "cancelled": "The link no longer works",
+    "link": "Invitation link",
+    "linkHint": "Send it to the people you work with. They sign in and join with one click. It works for 7 days and for several people. You won’t see this link again after leaving the page.",
+    "active": "An invitation link is still active until {date}.",
+    "remove": "Remove {name}",
+    "removed": "{name} can no longer see this bot",
+    "failed": "That didn’t work. Try again.",
+    "joinTitle": "Help answer customers of “{name}”",
+    "joinHint": "You’ll see its chats and customer details, and can answer customers directly.",
+    "join": "Join",
+    "joinAs": "Signed in as {name}",
+    "joinFailed": "Couldn’t join. Try again.",
+    "expired": "This invitation link no longer works",
+    "expiredHint": "Ask for a new one.",
+    "home": "Back to my bots",
+    "sharedHint": "You answer customers here together with others",
+    "leave": "Leave",
+    "leaveTitle": "Stop answering customers of “{name}”?",
+    "leaveHint": "You won’t see these chats anymore. To come back, ask the owner for a new invitation link.",
+    "stay": "Stay",
+    "removedLink": "The invitation link was turned off too"
   }
 }

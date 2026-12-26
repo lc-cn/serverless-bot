@@ -56,19 +56,19 @@ export async function howToAnswer(bot: Bot, to: SendTarget['type'], peer: ChatPe
 }
 
 /** 以主人的身份发给对方：记进会话、不再算等着，机器人在私聊里先停一会儿，避免两边同时答 */
-export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string): Promise<SendResult & { pausedUntil: number | null; kept?: boolean }> {
+export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string, by?: string): Promise<SendResult & { pausedUntil: number | null; kept?: boolean }> {
   const target: SendTarget = peer.peerType === 'group' ? { type: 'group', groupId: peer.peerId } : { type: 'private', userId: peer.peerId };
   const content: Message = [{ type: 'text', data: { text } }];
   // 网页聊天的访客直接从聊天记录里取，写的时候要标明是人回的
-  const result = bot.platform === 'web' ? await saveWebReply(bot.id, peer.peerId, content, 'person') : await bot.sendMessage(target, content);
+  const result = bot.platform === 'web' ? await saveWebReply(bot.id, peer.peerId, content, 'person', by) : await bot.sendMessage(target, content);
   const kept = !result.success && (await canKeep(bot, peer, result.error));
   if (!result.success && !kept) return { ...result, pausedUntil: null };
   if (kept) {
     // 长回复发到一半才失败：前面的对方已经收到，只存剩下的
     const { sent, unsent } = result.partial ?? { sent: '', unsent: text };
-    if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], 'owner');
+    if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], 'owner', by);
     await keepReply(bot, peer, unsent);
-  } else await recordBotMessage(bot, peer, content, 'owner');
+  } else await recordBotMessage(bot, peer, content, 'owner', by);
   await clearWaiting(bot.id, peer);
   return { success: true, messageId: result.messageId, kept, pausedUntil: await holdAutoReply(bot.id, peer) };
 }

@@ -101,10 +101,10 @@ export type Customer = ReturnType<typeof useCustomer>;
 /** 这个机器人的话术，整个会话页共用一份 */
 export function usePhrases(botId: string) {
   const t = useTranslations('Phrases');
-  const [data, setData] = useState<{ phrases: Phrase[]; canAskAi: boolean; canPush: CanPush } | null>(null);
+  const [data, setData] = useState<{ phrases: Phrase[]; canAskAi: boolean; canPush: CanPush; canManage: boolean } | null>(null);
   const url = `/api/bots/${encodeURIComponent(botId)}/phrases`;
   const load = useCallback(async () => {
-    setData(await getJson<{ phrases: Phrase[]; canAskAi: boolean; canPush: CanPush }>(url, '').catch(() => null));
+    setData(await getJson<{ phrases: Phrase[]; canAskAi: boolean; canPush: CanPush; canManage: boolean }>(url, '').catch(() => null));
   }, [url]);
   useEffect(() => {
     void load();
@@ -112,12 +112,14 @@ export function usePhrases(botId: string) {
 
   const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown) => {
     const done = await sendJson<{ phrases: Phrase[] }>(url + path, method, body, t('saveFailed'));
-    if (done) setData((now) => ({ canAskAi: now?.canAskAi ?? false, canPush: now?.canPush ?? 'yes', phrases: done.phrases }));
+    if (done) setData((now) => ({ canAskAi: now?.canAskAi ?? false, canPush: now?.canPush ?? 'yes', canManage: now?.canManage ?? false, phrases: done.phrases }));
     return done !== null;
   };
   return {
     phrases: data?.phrases ?? null,
     canAskAi: data?.canAskAi ?? false,
+    /** 同事只能用，不能改 */
+    canManage: data?.canManage ?? false,
     /** no：这个公众号不能主动发消息，回复要等对方下次说话时送达；unknown：还没试过 */
     canPush: data?.canPush ?? 'yes',
     add: (phrases: PhraseInput[]) => send('', 'POST', { phrases }),

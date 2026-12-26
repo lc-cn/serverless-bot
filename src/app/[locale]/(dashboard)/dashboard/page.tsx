@@ -10,7 +10,7 @@ import { EmptyState, PageHeader } from '@/components/ui/page';
 import { adapterRegistry } from '@/core';
 import { cn } from '@/lib/shared/utils';
 import { Link } from '@/i18n/navigation';
-import { listAccessibleBots, requireAuth } from '@/lib/auth/permissions';
+import { listAccessibleBots, listSharedBots, requireAuth } from '@/lib/auth/permissions';
 import { listAddBotPlatforms } from '@/lib/bots/add-bot-platforms';
 import { listBotItems, RECENT, type BotListItem } from '@/lib/bots/bot-list';
 import type { ChatThread } from '@/lib/chat/threads';
@@ -23,7 +23,9 @@ const SHOWN_WAITING = 5;
 export default async function DashboardPage() {
   const { user } = await requireAuth();
   const t = await getTranslations('DashboardPage');
-  const bots = await listAccessibleBots();
+  const [own, sharedBots] = await Promise.all([listAccessibleBots(), listSharedBots()]);
+  const bots = [...own, ...sharedBots.filter((bot) => !own.some((x) => x.id === bot.id))];
+  const shared = new Set(bots.slice(own.length).map((bot) => bot.id));
   const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
   const canCreate = can('bots:create', 'bots:manage');
 
@@ -85,7 +87,7 @@ export default async function DashboardPage() {
           )}
         >
           {items.map((bot) => (
-            <BotCard key={bot.id} bot={bot} platformName={platformOf(bot.platform)} canEdit={can('bots:update', 'bots:manage')} />
+            <BotCard key={bot.id} bot={bot} platformName={platformOf(bot.platform)} canEdit={!shared.has(bot.id) && can('bots:update', 'bots:manage')} shared={shared.has(bot.id)} />
           ))}
         </div>
         <section className="thread-panel min-w-0 rounded-2xl p-2 min-[70rem]:col-start-2">

@@ -33,6 +33,7 @@ export function PhraseMenu({
   onPoint,
   onSave,
   onManage,
+  canManage,
   onStarters,
 }: {
   id: string;
@@ -47,6 +48,7 @@ export function PhraseMenu({
   onPoint: (index: number) => void;
   onSave: () => void;
   onManage: () => void;
+  canManage: boolean;
   onStarters: () => Promise<unknown>;
 }) {
   const t = useTranslations('Phrases');
@@ -65,7 +67,7 @@ export function PhraseMenu({
         {total === 0 ? (
           <div className="space-y-3 p-4 text-center text-sm text-muted-foreground">
             <p>{t('empty')}</p>
-            <Button
+            {canManage ? <Button
               type="button"
               variant="outline"
               size="sm"
@@ -78,7 +80,7 @@ export function PhraseMenu({
             >
               {adding ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
               {t('starters')}
-            </Button>
+            </Button> : null}
           </div>
         ) : phrases.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted-foreground">{t('noMatch')}</p>
@@ -109,10 +111,12 @@ export function PhraseMenu({
             {t('saveThis')}
           </Button>
         ) : null}
-        <Button type="button" variant="ghost" size="sm" onClick={onManage}>
-          <Pencil aria-hidden />
-          {t('manage')}
-        </Button>
+        {canManage ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onManage}>
+            <Pencil aria-hidden />
+            {t('manage')}
+          </Button>
+        ) : null}
         <span className="ml-auto px-2 text-xs text-muted-foreground pointer-coarse:hidden max-pad:hidden">{t('keys')}</span>
       </div>
     </div>

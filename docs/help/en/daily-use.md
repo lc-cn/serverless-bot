@@ -29,7 +29,7 @@ Pausing affects only that conversation. Everyone else still gets auto replies.
 
 In private chats, the customer’s details are on the right. On smaller screens, choose “Details”.
 
-- Only you see **your name for them**, **tags** and the **note**. You can search chats by name and tag.
+- Only you and the people who help you answer see **your name for them**, **tags** and the **note**. You can search chats by name and tag.
 - **Call them** is used in saved replies and AI drafts, so the customer does see it. If it’s empty, their name on the platform is used.
 - When they mention a phone number or email, you’re asked whether to save it.
 - The AI writes the **summary** from the chat only when you ask, and it uses one AI request.
@@ -51,6 +51,15 @@ Under “Follow-ups” in the customer’s details, choose “Plan one”, pick 
 - **Remind me**: the chat is listed under “Waiting” at that time, and you’re told wherever “Tell me when I’m needed” points. WeChat and website chat bots can’t start a message, so they only have reminders.
 
 Flows that are waiting to go on are listed here too. Choose the cross to drop one. To have the bot do this by itself, for example asking again a day later, see “Continue later” in “Set up auto replies”.
+
+### Answer together with others
+
+In the bot’s “Settings”, find “People who help you answer”, choose “Invite someone” and send them the link. They sign in and choose “Join”. The link works for 7 days.
+
+- They can see all of this bot’s chats, answer customers, edit customer details, and use AI drafts and summaries (counted in your usage). They can’t change the bot, broadcast, export or invite others.
+- Whoever answers first, or chooses “I’ll reply”, handles that chat. You can hand it to someone else at the top of the chat, and show only “Mine” in the list. “No reply needed”, “Hand back to the bot” or three days without a reply clear it. If someone else is handling a chat, a note above the box tells you.
+- Once others help you, replies written in the chat page show who wrote them. Customers don’t see this. WeChat replies that were saved for later and replies made by quoting a Telegram notification only show “A person”.
+- To stop, choose the cross next to their name in the same place. They lose access right away, any open invitation link stops working, and what they wrote stays.
 
 ## Broadcast
 

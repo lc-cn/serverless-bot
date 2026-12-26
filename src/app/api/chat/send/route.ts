@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
+import { claimChat, listTeam } from '@/lib/bots/members';
 import { sendAsOwner } from '@/lib/chat/answer-from-app';
 import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'bot_id, peer_id and text required' }, { status: 400 });
     }
 
-    const { error, bot: botConfig } = await apiRequireBotAccess(String(body.bot_id), 'write');
+    const { error, bot: botConfig, session } = await apiRequireChatAccess(String(body.bot_id), 'write', { peerType, peerId });
     if (error) return error;
     const adapter = adapterRegistry.get(botConfig!.platform);
     if (!adapter || !botConfig!.enabled) {
@@ -31,10 +32,15 @@ export async function POST(req: NextRequest) {
     }
 
     const bot = adapter.getOrCreateBot(botConfig!);
-    const { pausedUntil, kept, ...result } = await sendAsOwner(bot, { peerType, peerId }, text);
+    const team = await listTeam(botConfig!).catch(() => []);
+    // 有同事一起回时，记下这句是谁回的
+    const by = team.find((m) => m.id === session!.user.id)?.name;
+    const { pausedUntil, kept, ...result } = await sendAsOwner(bot, { peerType, peerId }, text, by);
     if (!result.success) {
       return NextResponse.json({ error: await apiMessage('sendFailed', { reason: result.error ?? '' }) }, { status: 502 });
     }
+
+    if (by) await claimChat(botConfig!, { peerType, peerId }, session!.user.id);
 
     const message: ChatMessage = {
       id: `${OWNER_MESSAGE}${crypto.randomUUID()}`,
@@ -43,6 +49,7 @@ export async function POST(req: NextRequest) {
       timestamp: Date.now(),
       peerId,
       peerType,
+      ...(by ? { from: by } : {}),
       ...(kept ? { delivery: 'waiting' } : {}),
     };
     return NextResponse.json({ success: true, message, pausedUntil });

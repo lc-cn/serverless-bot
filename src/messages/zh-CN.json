@@ -187,6 +187,10 @@
       "bot": "机器人",
       "nick": "平台上的名字",
       "id": "用户编号"
+    },
+    "members": {
+      "expired": "这条邀请链接已经失效，请对方再发一条",
+      "full": "这个机器人的同事已经满了"
     }
   },
   "Common": {
@@ -467,7 +471,7 @@
     "waitingTitle": "等你回复",
     "waitingMore": "还有 {count} 个，在各个机器人的会话里",
     "byBot": "机器人：{text}",
-    "byOwner": "我：{text}",
+    "byOwner": "人工：{text}",
     "reason": {
       "upset": "着急",
       "human": "要找你",
@@ -3063,7 +3067,8 @@
     "needsReply": "{name}的消息还没人回",
     "try": "去试一句",
     "dayNone": "近 24 小时没有新消息",
-    "waiting": "{count} 人在等你"
+    "waiting": "{count} 人在等你",
+    "shared": "同事请你一起接待"
   },
   "SpecialCases": {
     "title": "遇到特定情况",
@@ -3138,7 +3143,7 @@
     "autoOffUntil": "机器人停到 {time}",
     "botPaused": "自动回复已整体暂停",
     "resume": "交还给机器人",
-    "takeOver": "我来回复",
+    "takeOver": "换我来跟",
     "pauseHint": "你回复后，机器人在这个会话里先停 1 小时，免得两边一起答。",
     "byOwner": "我",
     "delivery": {
@@ -3204,7 +3209,17 @@
     "resumeShort": "交还",
     "byBroadcast": "群发",
     "mayKeepHint": "有的公众号不能主动发消息。发不出去时会先存下，等对方下次说话时送达。",
-    "searchHint": "搜名字、标签…"
+    "searchHint": "搜名字、标签…",
+    "mineOnly": "我的",
+    "noneMine": "没有归你跟的会话",
+    "handledBy": "{name} 在跟",
+    "assignee": "谁在跟这个会话",
+    "unassigned": "没人跟",
+    "assignedMe": "我在跟",
+    "assignFailed": "没有转过去，请重试",
+    "byPerson": "人工",
+    "personSaid": "人工：{text}",
+    "someoneElse": "{name} 正在跟这个会话。你也回的话，对方会收到两个人的话。"
   },
   "Composer": {
     "placeholder": "回复{name}",
@@ -3288,7 +3303,7 @@
     "loading": "加载中",
     "loadFailed": "客户资料没有加载出来",
     "saveFailed": "没有保存成功，请重试",
-    "remark": "备注名，只有你能看到",
+    "remark": "备注名，对方看不到",
     "remarkPlaceholder": "给 {name} 起个备注名",
     "visits": "来过 {count} 次，最早 {date}",
     "firstVisit": "第一次来",
@@ -3320,7 +3335,7 @@
     "keep": "存下",
     "ignore": "不用",
     "note": "备注",
-    "notePlaceholder": "只有你能看到，对方看不到",
+    "notePlaceholder": "给自己人看的，对方看不到",
     "before": "以前来过",
     "copyId": "复制用户编号",
     "idCopied": "已复制编号",
@@ -3764,5 +3779,33 @@
     "prev": "上一页",
     "next": "下一页",
     "page": "第 {page} / {pages} 页"
+  },
+  "Team": {
+    "title": "一起接待的同事",
+    "hint": "同事能看到所有会话和客户资料，也能回客人；不能改机器人的设置，不能群发和导出。",
+    "invite": "请同事加入",
+    "renew": "换一条新链接",
+    "cancel": "让链接失效",
+    "cancelled": "链接已经失效",
+    "link": "邀请链接",
+    "linkHint": "发给同事，登录后点一下就能加入。7 天内有效，几个人都能用。离开这个页面后就看不到这条链接了。",
+    "active": "还有一条邀请链接，{date}前有效。",
+    "remove": "去掉 {name}",
+    "removed": "{name} 不能再看这个机器人了",
+    "failed": "没有成功，请重试",
+    "joinTitle": "一起接待「{name}」的客人",
+    "joinHint": "加入后，你能看到它的会话和客户资料，也能直接回客人。",
+    "join": "加入",
+    "joinAs": "现在登录的是 {name}",
+    "joinFailed": "没有加入成功，请重试",
+    "expired": "这条邀请链接已经失效",
+    "expiredHint": "请对方再发一条新的。",
+    "home": "回到我的机器人",
+    "sharedHint": "你和同事一起接待这里的客人",
+    "leave": "退出",
+    "leaveTitle": "不再接待「{name}」的客人？",
+    "leaveHint": "退出后就看不到这里的会话了。想回来，要请主人再发一条邀请链接。",
+    "stay": "再想想",
+    "removedLink": "原来的邀请链接也已经失效"
   }
 }

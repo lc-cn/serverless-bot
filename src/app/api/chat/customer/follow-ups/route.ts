@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { FOLLOW_UP_LIMITS, listFollowUps, planByOwner, removeFollowUp } from '@/lib/follow-ups/store';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   const parsed = Plan.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('customer.followUpIncomplete') }, { status: 400 });
   const { bot_id, peer_id: peerId, action, text, due_at: dueAt, keeps } = parsed.data;
-  const { error, bot } = await apiRequireBotAccess(bot_id, 'write');
+  const { error, bot } = await apiRequireChatAccess(bot_id, 'write', { peerType: 'contact', peerId });
   if (error) return error;
   if (action === 'send' && !canPush(bot!.platform)) return NextResponse.json({ error: await apiMessage('customer.cannotPush') }, { status: 400 });
   if (dueAt <= Date.now()) return NextResponse.json({ error: await apiMessage('schedule.past') }, { status: 400 });
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const parsed = Peer.extend({ id: z.string().min(1).max(64) }).safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'bot_id, peer_id and id required' }, { status: 400 });
-  const { error, bot } = await apiRequireBotAccess(parsed.data.bot_id, 'write');
+  const { error, bot } = await apiRequireChatAccess(parsed.data.bot_id, 'write');
   if (error) return error;
   await removeFollowUp(bot!.id, parsed.data.peer_id, parsed.data.id);
   return list(bot!.id, parsed.data.peer_id);

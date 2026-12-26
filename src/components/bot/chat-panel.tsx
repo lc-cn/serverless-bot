@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Segmented } from '@/components/ui/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { ShortTime } from '@/components/ui/short-time';
 import { tailOf } from '@/lib/chat/peer-tail';
@@ -37,6 +38,12 @@ const POLL_MS = 5_000;
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'nick' | 'avatar'>;
 type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean; delivery?: 'waiting' | 'sent' | 'lost'; content?: Content };
 
+type Team = { people: { id: string; name: string }[]; me: string };
+const NO_TEAM: Team = { people: [], me: '' };
+const nameIn = (team: Team, id: string) => team.people.find((x) => x.id === id)?.name ?? '';
+/** 下拉框里不能用空值 */
+const NOBODY = '*';
+
 const keyOf = (peer: Pick<Peer, 'type' | 'id'>) => `${peer.type}:${peer.id}`;
 
 /** 着急的最前，等着处理的其次，等得久的先回；其余按时间 */
@@ -62,6 +69,7 @@ function Conversation({
   botId,
   peer,
   thread,
+  team,
   next,
   phrases,
   botPaused,
@@ -77,6 +85,7 @@ function Conversation({
   botId: string;
   peer: Peer;
   thread: ChatThread | undefined;
+  team: Team;
   /** 除了这个人，下一个该回的 */
   next: ChatThread | undefined;
   phrases: Phrases;
@@ -181,9 +190,13 @@ function Conversation({
     setPausing(false);
   };
 
+  const assign = async (userId: string) => {
+    if (await sendJson('/api/chat/assign', 'PUT', { bot_id: botId, peer_id: peer.id, peer_type: peer.type, user_id: userId === NOBODY ? null : userId }, t('assignFailed'))) onChanged();
+  };
+
   const markHandled = async () => {
     if (Date.now() - openedAt.current < JUST_OPENED_MS) return;
-    const before = { reason: waiting ?? 'new', paused_until: pausedUntil, since: thread?.waitingSince ?? null };
+    const before = { reason: waiting ?? 'new', paused_until: pausedUntil, since: thread?.waitingSince ?? null, assignee: thread?.assignee ?? null };
     setPausing(true);
     const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type };
     if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) {
@@ -271,6 +284,21 @@ function Conversation({
                   : t('autoOffUntil', { time: `${day(pausedUntil) === day(Date.now()) ? '' : `${day(pausedUntil)} `}${clock(pausedUntil)}` })}</span>
           </p>
         </div>
+        {team.people.length > 0 && canSend && thread ? (
+          <Select value={thread.assignee ?? NOBODY} onValueChange={(id) => void assign(id)}>
+            <SelectTrigger className="h-8 w-auto max-w-32 shrink-0 text-[13px]" aria-label={t('assignee')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NOBODY}>{t('unassigned')}</SelectItem>
+              {team.people.map((x) => (
+                <SelectItem key={x.id} value={x.id}>
+                  {x.id === team.me ? t('assignedMe') : x.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         {/* 还在等回复时只留“不用回了”，它也会让机器人接着回 */}
         {canSend && !botPaused && !(mine && waiting) ? (
           <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={t(mine ? 'resume' : 'takeOver')} disabled={pausing} onClick={() => void setPaused(!mine)}>
@@ -313,7 +341,7 @@ function Conversation({
         {messages?.map((m, i) => {
           const before = messages[i - 1];
           const newDay = !before || day(before.timestamp) !== day(m.timestamp);
-          const speaker = m.from && (newDay || before.from !== m.from || before.role === 'bot') ? m.from : null;
+          const speaker = m.role !== 'bot' && m.from && (newDay || before.from !== m.from || before.role === 'bot') ? m.from : null;
           const theirs = m.role !== 'bot';
           const image = extrasOf(m.content ?? []).image;
           const owner = !theirs && m.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE);
@@ -339,7 +367,7 @@ function Conversation({
                 {m.text}
               </p>
               <p className={cn('text-[11px] tabular-nums text-muted-foreground', (m.delivery === 'waiting' || m.delivery === 'lost') && 'text-warning')}>
-                {theirs ? null : `${t(m.broadcast ? 'byBroadcast' : owner ? 'byOwner' : 'byBot')} · `}
+                {theirs ? null : `${m.from ?? t(m.broadcast ? 'byBroadcast' : !owner ? 'byBot' : team.people.length > 0 ? 'byPerson' : 'byOwner')} · `}
                 {clock(m.timestamp)}
                 {m.delivery ? ` · ${t(`delivery.${m.delivery}`)}` : null}
               </p>
@@ -352,6 +380,14 @@ function Conversation({
       <div className="border-t border-border p-3 short:p-2">
         <div className="mx-auto max-w-[52rem] space-y-2">
         {error ? <ErrorAlert error={error} /> : null}
+        {canSend && thread?.assignee && thread.assignee !== team.me ? (
+          <div className="flex items-center gap-2 rounded-lg bg-warning-soft py-1 pl-3 pr-1 text-[13px] text-warning">
+            <p className="min-w-0 flex-1">{t('someoneElse', { name: nameIn(team, thread.assignee) })}</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => void assign(team.me)}>
+              {t('takeOver')}
+            </Button>
+          </div>
+        ) : null}
         {canSend ? (
           <Composer
             botId={botId}
@@ -367,7 +403,7 @@ function Conversation({
       </div>
     </div>
       {/* 够宽时一直放在右边，不够宽时点“资料”打开 */}
-      <div className="hidden w-80 shrink-0 flex-col border-l border-border wide:flex 3xl:w-88 min-[140rem]:w-[30rem]">
+      <div className={cn('hidden w-80 shrink-0 flex-col border-l border-border 3xl:w-88 min-[140rem]:w-[30rem]', (peer.type === 'contact' || aside) && 'wide:flex')}>
         {peer.type === 'contact' && aside ? (
           <div className="flex min-h-14 shrink-0 items-center border-b border-border px-3">
             <Segmented
@@ -409,11 +445,14 @@ export function ChatPanel({
   onSelect,
   onThreads,
   aside,
+  shared,
 }: {
   platform: string;
   botId: string;
   botPaused: boolean;
   canSend: boolean;
+  /** 是别人请我一起接待的：不能群发 */
+  shared?: boolean;
   /** 打开的会话，写成 contact:编号 */
   selected: string | null;
   onSelect: (key: string | null) => void;
@@ -428,7 +467,9 @@ export function ChatPanel({
   const [search, setSearch] = useState('');
   /** 电脑上没有选会话时打开在等的人，没有就打开最近的，之后来了新消息也不换走 */
   const [first, setFirst] = useState<string | null>(null);
-  const [show, setShow] = useState<'all' | 'waiting'>('all');
+  const [show, setShow] = useState<'all' | 'waiting' | 'mine'>('all');
+  /** 一起接待的人；只有自己时为空 */
+  const [team, setTeam] = useState<Team>(NO_TEAM);
   /** 按内容查到的，words 是查的字 */
   const [found, setFound] = useState<{ words: string; threads: ChatThread[] } | null>(null);
   const phrases = usePhrases(botId);
@@ -438,8 +479,10 @@ export function ChatPanel({
   const load = useCallback(
     async (quiet = false) => {
       try {
-        const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
+        const data = await getJson<{ threads: ChatThread[]; team?: Team['people']; me?: string }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
         setThreads(data.threads);
+        setTeam(data.team ? { people: data.team, me: data.me ?? '' } : NO_TEAM);
+        if (!data.team) setShow((now) => (now === 'mine' ? 'all' : now));
         told.current(data.threads);
         const top = data.threads.toSorted(inOrder)[0];
         setFirst((now) => now ?? (top ? keyOf(top) : null));
@@ -487,9 +530,10 @@ export function ChatPanel({
     };
   }, [words, botId]);
   const list = (words ? (found?.words === words ? found.threads : null) : threads)
-    ?.filter((x) => show === 'all' || x.waiting)
+    ?.filter((x) => show === 'all' || (show === 'mine' ? x.assignee === team.me : x.waiting))
     .toSorted((a, b) => Number(Boolean(b.tag)) - Number(Boolean(a.tag)) || inOrder(a, b));
-  const next = threads?.filter((x) => x.waiting && keyOf(x) !== opened).toSorted(inOrder)[0];
+  // 别的同事在跟的，不用我接着回
+  const next = threads?.filter((x) => x.waiting && keyOf(x) !== opened && (!x.assignee || x.assignee === team.me)).toSorted(inOrder)[0];
   const thread = threads?.find((x) => keyOf(x) === opened);
   const peer = useMemo((): Peer | null => {
     if (!opened) return null;
@@ -518,7 +562,7 @@ export function ChatPanel({
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input value={search} className="pl-9" aria-label={t('search')} placeholder={t('searchHint')} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            {canSend && canBroadcast(platform) ? <Broadcast botId={botId} platform={platform} /> : null}
+            {canSend && !shared && canBroadcast(platform) ? <Broadcast botId={botId} platform={platform} /> : null}
           </div>
           <Segmented
             label={t('show')}
@@ -527,12 +571,13 @@ export function ChatPanel({
             options={[
               { value: 'all', label: t('all') },
               { value: 'waiting', label: t('waitingCount', { count: waiting }) },
+              ...(team.people.length > 0 ? [{ value: 'mine' as const, label: t('mineOnly') }] : []),
             ]}
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {list ? null : <LoadingBlock label={t('loading')} lines={5} />}
-          {list?.length === 0 ? <p className="p-4 text-center text-sm text-muted-foreground">{t(words ? 'noMatch' : 'nobodyWaiting')}</p> : null}
+          {list?.length === 0 ? <p className="p-4 text-center text-sm text-muted-foreground">{t(words ? 'noMatch' : show === 'mine' ? 'noneMine' : 'nobodyWaiting')}</p> : null}
           <ul className="space-y-0.5">
             {list?.map((x) => {
               const key = keyOf(x);
@@ -561,8 +606,9 @@ export function ChatPanel({
                       </span>
                       <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate">
-                          {!active && unsentText(botId, x) ? <span className="text-warning">{t('unsent')} {unsentText(botId, x)}</span> : x.found ?? (x.waiting && x.waiting !== 'new' && x.asked ? x.asked : x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from === 'owner' ? 'mineSaid' : 'botSaid', { text: x.last.text }))}
+                          {!active && unsentText(botId, x) ? <span className="text-warning">{t('unsent')} {unsentText(botId, x)}</span> : x.found ?? (x.waiting && x.waiting !== 'new' && x.asked ? x.asked : x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from !== 'owner' ? 'botSaid' : team.people.length > 0 ? 'personSaid' : 'mineSaid', { text: x.last.text }))}
                         </span>
+                        {x.assignee && x.assignee !== team.me ? <span className="max-w-20 shrink-0 truncate text-[11px]">{t('handledBy', { name: nameIn(team, x.assignee) })}</span> : null}
                         {x.tag ? <span className="max-w-24 shrink-0 truncate rounded-full bg-primary-soft px-2 text-[11px] leading-5 text-brand">{x.tag}</span> : null}
                         {x.waiting ? (
                           <span className={cn('shrink-0 rounded-full px-2 text-[11px] font-medium leading-5', x.waiting === 'upset' ? 'bg-danger-soft text-destructive' : 'bg-warning-soft text-warning')}>{t(`waitingFor.${x.waiting}`)}</span>
@@ -586,6 +632,7 @@ export function ChatPanel({
             botId={botId}
             peer={peer}
             thread={thread}
+            team={team}
             next={next}
             phrases={phrases}
             botPaused={botPaused}

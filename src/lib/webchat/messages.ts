@@ -47,14 +47,14 @@ export async function saveVisitorMessage(botId: string, visitorId: string, id: s
 }
 
 /** 访客的窗口从聊天记录里取回复，写进去就是发出去了 */
-export async function saveWebReply(botId: string, visitorId: string, message: Message, by: 'bot' | 'person'): Promise<SendResult> {
+export async function saveWebReply(botId: string, visitorId: string, message: Message, by: 'bot' | 'person', name?: string): Promise<SendResult> {
   const text = messageText(message);
   if (!text) return { success: false, error: '消息是空的' };
   const id = `${by === 'person' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`;
   const peer = { peerType: 'contact' as const, peerId: visitorId };
   const plain = message.every((seg) => seg.type === 'text');
   try {
-    await saveMessage({ platform: 'web', botId, ...peer, message: { id, role: 'bot', text, timestamp: Date.now(), ...peer, content: plain ? undefined : message }, cap: CAP });
+    await saveMessage({ platform: 'web', botId, ...peer, message: { id, role: 'bot', text, timestamp: Date.now(), ...peer, from: name, content: plain ? undefined : message }, cap: CAP });
     stopTyping(botId, visitorId);
     return { success: true, messageId: id };
   } catch (e) {

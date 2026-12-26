@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiRequireBotAccess } from '@/lib/auth/permissions';
+import { apiRequireChatAccess } from '@/lib/auth/permissions';
 import { findBrain, summarizeChat } from '@/lib/customers/assistant';
 import { getProfile, saveSummary } from '@/lib/customers/profile';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -14,7 +14,7 @@ const Body = z.object({ bot_id: z.string().min(1), peer_id: z.string().min(1).ma
 export async function POST(request: NextRequest) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'bot_id and peer_id required' }, { status: 400 });
-  const { error, bot } = await apiRequireBotAccess(parsed.data.bot_id, 'write');
+  const { error, bot } = await apiRequireChatAccess(parsed.data.bot_id, 'write');
   if (error) return error;
   const brain = await findBrain(bot!);
   if (!brain) return NextResponse.json({ error: await apiMessage('customer.noAi') }, { status: 400 });

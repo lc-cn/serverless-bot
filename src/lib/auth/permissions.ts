@@ -1,3 +1,5 @@
+import { hasChat, isMember, listSharedBotIds } from '@/lib/bots/members';
+import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { auth } from './next-auth';
 import { getBot, hasPermission, hasAnyPermission, listBotsForConsole } from '@/lib/persistence';
 import { NextResponse } from 'next/server';
@@ -206,6 +208,37 @@ export async function apiRequireBotAccess(botId: string, level: BotAccessLevel):
   }
 
   return { error: null, session: sess, bot };
+}
+
+/**
+ * 会话页的接口：主人按原来的权限；被请来一起接待的同事也可以。
+ * 只用在看会话、回客人和客户资料上，其他接口一律用 apiRequireBotAccess
+ */
+export async function apiRequireChatAccess(
+  botId: string,
+  level: 'read' | 'write',
+  /** 要主动发给谁：同事只能发给和机器人聊过的人 */
+  to?: ChatPeer,
+): Promise<{
+  error: NextResponse | null;
+  session: ExtendedSession | null;
+  bot: BotConfig | null;
+}> {
+  const { error, session } = await apiRequireAuth();
+  if (error || !session) return { error, session: null, bot: null };
+  if (await isMember(botId, session.user.id)) {
+    const bot = await getBot(botId);
+    if (bot && to && !(await hasChat(bot, to))) return { error: NextResponse.json({ error: 'chat not found' }, { status: 404 }), session: null, bot: null };
+    if (bot) return { error: null, session, bot };
+  }
+  return apiRequireBotAccess(botId, level);
+}
+
+/** 请我一起接待的机器人；自己的不算 */
+export async function listSharedBots(): Promise<BotConfig[]> {
+  const { user } = await requireAuth();
+  const bots = await Promise.all((await listSharedBotIds(user.id)).map(getBot));
+  return bots.filter((bot): bot is BotConfig => bot !== null && bot.ownerId !== user.id);
 }
 
 // ==================== 权限常量 ====================
