@@ -10,7 +10,7 @@ import { getKvRedis } from '@/lib/data-layer';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotEvent, MessageEvent } from '@/types';
-import { answerLater, AskingSchema, takeAnswer, withAnswers, type Answer, type Asking, type Other } from './ask';
+import { answerLater, AskingSchema, isWorthTelling, takeAnswer, withAnswers, type Answer, type Asking, type Other } from './ask';
 import { askingKey } from './asking-key';
 import { setField } from './profile';
 
@@ -65,12 +65,13 @@ export function eventWithAnswers<T extends BotEvent>(event: T, asking: Pick<Aski
 }
 
 export type Continued =
-  | { results: FlowExecutionResult[] }
+  /** filled：资料问齐了，要告诉主人的内容 */
+  | { results: FlowExecutionResult[]; filled?: string }
   /**
    * 这句话交给 without 以外的流程回答，用 event 代替原来的那条。
    * 回答完再调用 after，接着问；没人回答时告诉对方，返回 true 表示要主人来回
    */
-  | { without: string; event?: MessageEvent; after?: (answered: boolean) => Promise<boolean> };
+  | { without: string; event?: MessageEvent; filled?: string; after?: (answered: boolean) => Promise<boolean> };
 
 /** 连着发来两句时排队：后一句等前一句问出下一项再处理，才不会都当成同一项的回答 */
 async function inTurn<T>(event: BotEvent, work: () => Promise<T>): Promise<T> {
@@ -122,7 +123,7 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (ca
       return null;
     }
     const text = messageTextFromMessageEvent(event).trim();
-    const turn = takeAnswer(saved.asking, text, startsOver(canvas.graph, text) ? 'again' : isOther(canvasId));
+    const turn = takeAnswer(saved.asking, text, startsOver(canvas.graph, text) ? 'again' : isOther(canvasId), startOf(canvas.graph).data.timezone || undefined);
     if (turn.do === 'aside') {
       const { asking } = turn;
       const [item] = saved.asking.left;
@@ -170,5 +171,6 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (ca
   const { results } = result(next.canvas.id, done.error, [done]);
   results[0].rateLimited = done.rateLimited;
   // 走到没有下一步的分支，按平时的方式回答
-  return isPassed(results[0]) ? { without: next.canvas.id, event: eventWithAnswers(event, next.asking) } : { results };
+  const filled = isWorthTelling(next.asking.got) ? withAnswers(next.asking) : undefined;
+  return isPassed(results[0]) ? { without: next.canvas.id, event: eventWithAnswers(event, next.asking), filled } : { results, filled };
 }

@@ -22,6 +22,7 @@ import type { BotConnection } from '@/lib/bots/telegram-connect';
 import { answersButton } from '@/lib/bots/button-answers';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { downloadFile } from '@/lib/http/download-file';
+import { hookKind } from '@/lib/bots/hook-notice';
 import { cleanExtras } from '@/lib/bots/reply-extras';
 import { canGreet, hearsWholeGroup } from '@/lib/bots/platform-abilities';
 import { errorText } from '@/lib/http/api-wire-error';
@@ -29,6 +30,7 @@ import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { usePlatformText } from './platform-text';
+import { HoursFields, NotifyFields } from './owner-settings';
 import { ReplyExtrasFields } from './reply-extras-fields';
 import { SettingsGroup } from './settings-group';
 import type { BotFlow } from './special-cases';
@@ -147,6 +149,11 @@ export function BotSettingsForm({
   const deletes = settings.keepDays > 0 && (saved.settings.keepDays === 0 || settings.keepDays < saved.settings.keepDays);
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (settings.notifyUrl.trim() && !hookKind(settings.notifyUrl)) {
+      toast.error(t('notify.urlBad'));
+      document.getElementById('set-notifyUrl')?.focus();
+      return;
+    }
     if (!cleanExtras(settings.welcomeExtras)) {
       toast.error(f('needButton'));
       return;
@@ -234,6 +241,14 @@ export function BotSettingsForm({
       ) : null}
       <fieldset disabled={!canEdit || busy} className="grid items-start gap-6 xl:grid-cols-2 min-[140rem]:grid-cols-3">
         <div className="grid min-w-0 gap-6 min-[140rem]:contents">
+          {canEdit ? (
+            <SettingsGroup icon={BellRing} title={t('group.alerts')} hint={t('group.alertsHint')}>
+              <NotifyFields bot={bot} settings={settings} set={set} />
+              {/* 管理员没配置发信邮箱时用不了，不显示 */}
+              {mailReady ? toggle('alertEmail') : null}
+              <HoursFields settings={settings} set={set} />
+            </SettingsGroup>
+          ) : null}
           <SettingsGroup icon={MessageSquareQuote} title={t('group.texts')} hint={t('group.textsHint')}>
             {canGreet(bot.platform) ? (
               <div className="space-y-2">
@@ -261,7 +276,7 @@ export function BotSettingsForm({
                   const aiDailyLimit = Math.max(0, Math.floor(Number(e.target.value) || 0));
                   // 第一次设上限时先写好一句，免得对方以为机器人坏了
                   const first = aiDailyLimit > 0 && settings.aiDailyLimit === 0 && !settings.aiLimitReply;
-                  set({ aiDailyLimit, timezone: localTimeZone(), ...(first ? { aiLimitReply: t('aiLimitReply.default') } : {}) });
+                  set({ aiDailyLimit, ...(settings.hours ? {} : { timezone: localTimeZone() }), ...(first ? { aiLimitReply: t('aiLimitReply.default') } : {}) });
                 }}
               />
               <p className="text-xs text-muted-foreground">{t('aiDailyLimit.hint')}</p>
@@ -366,12 +381,6 @@ export function BotSettingsForm({
                 </Button>
                 <p className="text-xs text-muted-foreground">{t('records.exportHint')}</p>
               </div>
-            </SettingsGroup>
-          ) : null}
-          {/* 管理员没配置发信邮箱时用不了，不显示 */}
-          {mailReady ? (
-            <SettingsGroup icon={BellRing} title={t('group.alerts')}>
-              {toggle('alertEmail')}
             </SettingsGroup>
           ) : null}
         </div>

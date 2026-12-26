@@ -1,0 +1,96 @@
+'use client';
+
+import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { Loader2, Send } from 'lucide-react';
+import { toast } from 'sonner';
+import { TimeZoneSelect } from '@/components/schedule/time-zone';
+import { RecipientPicker } from '@/components/schedule/recipient-picker';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import type { BotSettings } from '@/lib/bots/bot-settings';
+import { hookKind } from '@/lib/bots/hook-notice';
+import { canPush } from '@/lib/bots/platform-abilities';
+import { sendJson } from '@/lib/http/send-json';
+import { cn } from '@/lib/shared/utils';
+
+type Change = (patch: Partial<BotSettings>) => void;
+const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
+
+/** 有人等着回时通知谁 */
+export function NotifyFields({ bot, settings, set }: { bot: { id: string; platform: string }; settings: BotSettings; set: Change }) {
+  const t = useTranslations('BotSettings.notify');
+  const [busy, setBusy] = useState(false);
+  const { notifyTo, notifyUrl } = settings;
+  const bad = Boolean(notifyUrl.trim()) && !hookKind(notifyUrl);
+  const test = async () => {
+    setBusy(true);
+    if (await sendJson(`/api/bots/${encodeURIComponent(bot.id)}/notify-test`, 'POST', { notifyTo, notifyUrl }, t('testFailed'))) toast.success(t('tested'));
+    setBusy(false);
+  };
+  return (
+    <>
+      {canPush(bot.platform) ? (
+        <RecipientPicker bot={bot} optional label={t('to')} value={notifyTo ?? { type: 'private', id: '', name: '' }} onChange={(to) => set({ notifyTo: to.id.trim() ? to : null })} />
+      ) : null}
+      <div className="space-y-2">
+        <Label htmlFor="set-notifyUrl">{t(canPush(bot.platform) ? 'url' : 'urlOnly')}</Label>
+        <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => set({ notifyUrl: e.target.value })} />
+        <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{t(bad ? 'urlBad' : hookKind(notifyUrl) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
+      </div>
+      {notifyTo || (notifyUrl.trim() && !bad) ? (
+        <Button type="button" variant="outline" className="w-fit" disabled={busy || bad} onClick={() => void test()}>
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+          {t('test')}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/** 什么时候有人工回复 */
+export function HoursFields({ settings, set }: { settings: BotSettings; set: Change }) {
+  const t = useTranslations('BotSettings.hours');
+  const c = useTranslations('Canvas');
+  const week = useTranslations('Dashboard.schedule');
+  const { hours, timezone } = settings;
+  const patch = (x: Partial<NonNullable<BotSettings['hours']>>) => hours && set({ hours: { ...hours, ...x } });
+  return (
+    <>
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <Label htmlFor="set-hours">{t('label')}</Label>
+          <p className="text-xs text-muted-foreground">{t('hint')}</p>
+        </div>
+        <Switch id="set-hours" checked={Boolean(hours)} onCheckedChange={(on) => set({ hours: on ? { from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5, 6, 0], reply: t('default') } : null })} />
+      </div>
+      {hours ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input type="time" className="w-32" aria-label={t('from')} value={hours.from} onChange={(e) => e.target.value && patch({ from: e.target.value })} />
+            <span className="text-sm text-muted-foreground">{c('until')}</span>
+            <Input type="time" className="w-32" aria-label={c('hoursEnd')} value={hours.to} onChange={(e) => e.target.value && patch({ to: e.target.value })} />
+            <TimeZoneSelect value={timezone} onChange={(zone) => set({ timezone: zone })} />
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={c('daysLabel')}>
+            {DAYS.map((day) => {
+              const on = hours.days.includes(day);
+              return (
+                <Button key={day} type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on} onClick={() => patch({ days: on ? hours.days.filter((x) => x !== day) : [...hours.days, day] })}>
+                  {week(`weekday.${day}`)}
+                </Button>
+              );
+            })}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="set-away">{t('reply')}</Label>
+            <Textarea id="set-away" rows={2} required maxLength={500} value={hours.reply} onChange={(e) => patch({ reply: e.target.value })} />
+          </div>
+        </>
+      ) : null}
+    </>
+  );
+}

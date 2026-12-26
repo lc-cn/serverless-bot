@@ -21,5 +21,5 @@ export async function executeAskHuman(action: FlowAction, context: JobContext): 
     }
   }
   if (action.config.target) await executeSendMessage(action, context);
-  return { type: 'ask_human', botId: bot.id };
+  return { type: 'ask_human', botId: bot.id, needs: 'human' };
 }

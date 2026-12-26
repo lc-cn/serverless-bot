@@ -1,5 +1,5 @@
 import { cleanExtras } from '@/lib/bots/reply-extras';
-import { environments, escapeRegex, toMatch } from '@/lib/bots/match-words';
+import { environments, escapeRegex, splitWords, toMatch } from '@/lib/bots/match-words';
 import { followsByMessage } from '@/lib/bots/platform-abilities';
 import type { Flow, Job, Step, Trigger } from '@/types';
 import { PASS } from '@/core/flow/flow-run-policy';
@@ -49,7 +49,7 @@ const TAG = /\{([^{}$]{1,40})\}/g;
 function exprOf(tag: string, names: string[]): string | null {
   const name = tag.trim();
   // 问的资料也可能叫“名字”，还没答时用平台上的名字
-  if (name === '名字' || name === 'name') return `(${names.includes(name) ? `${valueOf(names, name)} || ` : ''}event.sender.nickname || "")`;
+  if (name === '名字' || name === '称呼' || name === 'name') return `(${names.includes(name) ? `${valueOf(names, name)} || ` : ''}event.sender.nickname || "")`;
   if (names.includes(name)) return valueOf(names, name);
   if (name === '原话' || name === 'message') return TEXT;
   if (name === '群名' || name === 'group') return '(event.groupName || "")';
@@ -173,7 +173,7 @@ function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, canvasId =
   switch (d.kind) {
     case 'reply': {
       const texts = d.texts.map((x) => fill(x.trim())).filter(Boolean);
-      const extras = cleanExtras(d.extras) ?? {};
+      const extras = { ...cleanExtras(d.extras), ...(d.later && event === 'message' ? { later: true } : {}) };
       return texts.length > 1
         ? [{ type: 'random_reply', config: { messageType: 'text', replies: texts, ...extras } }]
         : [{ type: 'send_message', config: { messageType: 'text', content: texts[0] ?? '', ...extras } }];
@@ -195,6 +195,7 @@ function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, canvasId =
             node: id,
             items: d.items.map((x) => ({ ...x, label: x.label.trim(), question: x.question.trim() })),
             saveAs: saved,
+            ...(start.words.length ? { onWords: true } : {}),
             values: Object.fromEntries(names.map((name) => [name, varOf(names, name)])),
           },
         },
@@ -235,6 +236,13 @@ const CHECK_TEXT = {
   contains: (words: string) => `${words}.some(w => String(${TEXT}).toLowerCase().includes(w))`,
   exact: (words: string) => `${words}.includes(String(${TEXT}).trim().toLowerCase())`,
   prefix: (words: string) => `${words}.some(w => String(${TEXT}).trim().toLowerCase().startsWith(w))`,
+};
+
+/** 写了几个就是说到哪个都算；“1,024”是一个数 */
+const eitherOf = (to: string): string[] => {
+  const one = to.trim();
+  const list = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(one) ? [one] : splitWords(one);
+  return list.length ? list : [one];
 };
 
 /** 走“是”那边的条件；有的要先查一下 */
@@ -278,14 +286,14 @@ function conditionOf(d: CheckData, index: number, { start, names }: Context, pla
     case 'value': {
       const { name, op, to } = d.value ?? { name: '', op: 'filled' as const, to: '' };
       const value = `${valueOf(names, name)}.trim()`;
-      const want = literal(to.trim().toLowerCase());
+      const wants = literal(eitherOf(to).map((w) => w.toLowerCase()));
       // “99 元”“1,024”也能比大小
       const number = `parseFloat(${value}.replaceAll(",", ""))`;
       const limit = String(numberOf(to) ?? 0);
       const conditions = {
         filled: `${value} !== ""`,
-        has: `${value}.toLowerCase().includes(${want})`,
-        is: `${value}.toLowerCase() === ${want}`,
+        has: `${wants}.some(w => ${value}.toLowerCase().includes(w))`,
+        is: `${wants}.includes(${value}.toLowerCase())`,
         more: `${number} > ${limit}`,
         less: `${number} < ${limit}`,
       };

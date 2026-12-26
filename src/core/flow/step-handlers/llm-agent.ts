@@ -1,11 +1,11 @@
 import type { FlowAction, MessageEvent, Step } from '@/types';
 import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
-import { allowChatterAi } from '@/lib/bots/chatter-limit';
+import { allowChatterAi, refundChatterAi } from '@/lib/bots/chatter-limit';
 import { knowledgePrompt } from '@/lib/bots/knowledge';
 import { loadImages, rememberImages } from '@/lib/chat/images';
 import { isAnsweredWithLater } from '@/lib/chat/quick-messages';
-import { markWaiting } from '@/lib/chat/waiting';
+import { markWaiting, type WaitingReason } from '@/lib/chat/waiting';
 import { takeMark, UPSET_PROMPT } from '@/lib/bots/reply-marks';
 import { saveMood } from '@/lib/customers/profile';
 import { withoutMarks } from '@/lib/shared/plain-marks';
@@ -126,6 +126,9 @@ export async function executeLlmAgent(
   const cleanups: (() => void)[] = [];
   try {
     return await runLlmAgent(action, context, runToolSteps, (cleanup) => cleanups.push(cleanup));
+  } catch (e) {
+    await refundChatterAi(context.bot.id, context.event);
+    throw e;
   } finally {
     for (const cleanup of cleanups) cleanup();
   }
@@ -549,11 +552,13 @@ async function runLlmAgent(
   }
 
   // 没要求写时模型也可能照着前面的例子写，都要去掉
+  let needs: WaitingReason | undefined;
   const upset = takeMark(lastContent, 'UPSET');
   if (upset.text !== null) {
     lastContent = upset.content || unsureReply(askedText);
     const peer = watchesMood && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
     if (peer?.peerType === 'contact') {
+      needs = 'upset';
       await markWaiting(peer.botId, peer, 'upset');
       await saveMood(peer.botId, peer.peerId, upset.text, Date.now()).catch((e) => console.warn('[llm_agent] save mood failed', e));
     }
@@ -572,7 +577,10 @@ async function runLlmAgent(
         );
       }
       const peer = resolveChatMemoryPeer(context.event);
-      if (peer?.peerType === 'contact') await markWaiting(peer.botId, peer, wantsPerson ? 'human' : 'unsure');
+      if (peer?.peerType === 'contact') {
+        needs ??= wantsPerson ? 'human' : 'unsure';
+        await markWaiting(peer.botId, peer, wantsPerson ? 'human' : 'unsure');
+      }
     }
   }
 
@@ -593,6 +601,7 @@ async function runLlmAgent(
     type: 'llm_agent',
     saveAs: varName,
     contentLength: lastContent.length,
+    needs,
     hasRaw: Boolean(config.saveRawAs?.trim()),
   };
 }

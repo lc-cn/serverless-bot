@@ -23,10 +23,19 @@ type Library = { documents: DocumentSummary[]; limits: Limits };
 /** 没写名称时，用内容的第一行 */
 const titleOf = (content: string) => (content.trim().split('\n')[0] ?? '').replace(/^(#+|问[：:]|Q[：:])\s*/i, '').slice(0, 30);
 
+const readDraft = (key: string): DocumentInput | null => {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
 function DocumentForm({
   initial,
   maxChars,
   pageApi,
+  draftKey,
   onSave,
   onCancel,
 }: {
@@ -34,12 +43,17 @@ function DocumentForm({
   maxChars: number;
   /** 读取网页的接口；修改已有资料时不传，也就不显示导入 */
   pageApi?: string;
+  /** 还没保存的内容记在这个名字下，不小心离开了再打开还在 */
+  draftKey: string;
   onSave: (input: DocumentInput) => Promise<void>;
   onCancel: () => void;
 }) {
   const t = useTranslations('Knowledge');
   const format = useFormatter();
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState<DocumentInput>(() => readDraft(draftKey) ?? initial);
+  useEffect(() => {
+    if (form.content !== initial.content || form.name !== initial.name) sessionStorage.setItem(draftKey, JSON.stringify(form));
+  }, [draftKey, form, initial]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [url, setUrl] = useState('');
@@ -163,7 +177,10 @@ function DocumentForm({
         />
       </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => {
+            sessionStorage.removeItem(draftKey);
+            onCancel();
+          }}>
           {t('cancel')}
         </Button>
         <Button type="submit" disabled={busy || reading !== null}>
@@ -393,6 +410,7 @@ export function Knowledge({ botId, canEdit }: { botId: string; canEdit: boolean 
           <DocumentForm
             initial={dialog.type === 'edit' ? dialog.document : { name: '', content: '' }}
             maxChars={library.limits.charsPerDocument}
+            draftKey={`knowledge:${botId}:${dialog.type === 'edit' ? dialog.id : 'new'}`}
             pageApi={dialog.type === 'add' ? `${base}/page` : undefined}
             onCancel={() => setDialog(null)}
             onSave={async (input) => {
@@ -400,7 +418,9 @@ export function Knowledge({ botId, canEdit }: { botId: string; canEdit: boolean 
                 dialog.type === 'edit'
                   ? await sendJson(`${base}/${encodeURIComponent(dialog.id)}`, 'PUT', input, t('saveFailed'))
                   : await sendJson(base, 'POST', input, t('saveFailed'));
-              if (ok) await done(t('saved'));
+              if (!ok) return;
+              sessionStorage.removeItem(`knowledge:${botId}:${dialog.type === 'edit' ? dialog.id : 'new'}`);
+              await done(t('saved'));
             }}
           />
         ) : null}

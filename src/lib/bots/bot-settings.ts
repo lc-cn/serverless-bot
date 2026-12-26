@@ -3,7 +3,10 @@ import { askingKey } from '@/lib/customers/asking-key';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { ReplyExtrasSchema } from './reply-extras';
 import { WebChatSchema } from '@/lib/webchat/look';
+import { hookKind } from './hook-notice';
 import type { PeerType } from '@/lib/persistence/chat-store';
+
+const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 /** 聊天记录可以选的保留天数；0 表示一直保留 */
 export const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
@@ -13,9 +16,9 @@ export const BotSettingsSchema = z.object({
   welcome: z.string().trim().max(2000).default(''),
   /** 欢迎语带的图片和按钮 */
   welcomeExtras: ReplyExtrasSchema.default({}),
-  /** 自动回复出错时发给对方；空表示不发 */
-  /** 每日次数按这个时区的零点重新计算 */
+  /** 每日次数按这个时区的零点重新计算，人工回复的时间也按它算 */
   timezone: z.string().max(64).default('Asia/Shanghai'),
+  /** 自动回复出错时发给对方；空表示不发 */
   failureReply: z.string().trim().max(500).default(''),
   /** 每个人每天最多问几次 AI；0 表示不限 */
   aiDailyLimit: z.number().int().min(0).max(10_000).default(0),
@@ -25,6 +28,12 @@ export const BotSettingsSchema = z.object({
   groupMentionOnly: z.boolean().default(false),
   /** 自动回复出错时发邮件给机器人的主人 */
   alertEmail: z.boolean().default(true),
+  /** 什么时候有人工回复；这以外需要人来回的，先发 reply 告诉对方。null 表示不分时间 */
+  hours: z.object({ from: TimeSchema, to: TimeSchema, days: z.array(z.number().int().min(0).max(6)).max(7), reply: z.string().trim().max(500) }).nullable().default(null),
+  /** 有人等着回、自动回复出错时，用这个机器人告诉谁 */
+  notifyTo: z.object({ type: z.enum(['private', 'group']), id: z.string().trim().min(1).max(200), name: z.string().max(200) }).nullable().default(null),
+  /** 同时发到飞书、企业微信或钉钉的群机器人 */
+  notifyUrl: z.string().trim().max(500).refine((x) => !x || hookKind(x) !== null).default(''),
   /** 聊天记录保留多少天，过期自动删除；0 表示一直保留 */
   keepDays: z.literal(KEEP_DAYS).default(0),
   /** 主人暂停了自动回复：消息照样收下，只是不回 */

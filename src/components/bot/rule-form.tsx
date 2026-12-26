@@ -14,6 +14,7 @@ import { carryDraft } from '@/components/canvas/carried-draft';
 import { useRouter } from '@/i18n/navigation';
 import type { AutoReply, ReplyWhere } from '@/lib/bots/auto-reply';
 import { answersButton } from '@/lib/bots/button-answers';
+import { splitWords } from '@/lib/bots/match-words';
 import { canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { cleanExtras, hasExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { asAskRule, asHumanRule, type Graph, type NodeData, type Recipient } from '@/lib/canvas/graph';
@@ -49,7 +50,6 @@ const askGraph = (words: string[], where: ReplyWhere, items: AskItem[], texts: s
   };
 };
 
-const splitWords = (text: string) => text.split(/[,，、\n]+/).map((w) => w.trim()).filter(Boolean);
 
 /** 「地址」「在哪」 */
 export function useWordList() {

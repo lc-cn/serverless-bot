@@ -18,6 +18,18 @@ export function toMatch(words: string[], how: Match = 'contains'): MatchRule {
   return { type: 'regex', pattern: words.map(escapeRegex).join('|'), ignoreCase: true };
 }
 
+/**
+ * 把写在一起的几个词分开。用逗号、顿号或换行；中文之间的空格也算，“地址 在哪”不会被当成一个词。
+ * 英文词组里的空格留着，“加 我 微 信”这样一个字一个字隔开的也留着。
+ */
+export function splitWords(text: string): string[] {
+  const parts = text.split(/[,，、;；\n]+/).flatMap((part) => {
+    const bits = part.trim().split(/\s+/);
+    return bits.length > 1 && bits.every((x) => /^\p{Script=Han}{2,}$/u.test(x)) ? bits : [part.trim()];
+  });
+  return [...new Set(parts.filter(Boolean))];
+}
+
 /** toMatch 的反向；不是由它生成的规则返回 null */
 export function toWords(match: MatchRule): string[] | null {
   if (match.type === 'always') return [];

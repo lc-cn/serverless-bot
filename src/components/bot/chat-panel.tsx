@@ -560,7 +560,7 @@ export function ChatPanel({
                       </span>
                       <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate">
-                          {!active && unsentText(botId, x) ? <span className="text-warning">{t('unsent')} {unsentText(botId, x)}</span> : x.found ?? (x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from === 'owner' ? 'mineSaid' : 'botSaid', { text: x.last.text }))}
+                          {!active && unsentText(botId, x) ? <span className="text-warning">{t('unsent')} {unsentText(botId, x)}</span> : x.found ?? (x.waiting && x.waiting !== 'new' && x.asked ? x.asked : x.last.from === 'them' ? x.last.text : x.waiting && x.asked ? x.asked : t(x.last.from === 'owner' ? 'mineSaid' : 'botSaid', { text: x.last.text }))}
                         </span>
                         {x.tag ? <span className="max-w-24 shrink-0 truncate rounded-full bg-primary-soft px-2 text-[11px] leading-5 text-brand">{x.tag}</span> : null}
                         {x.waiting ? (

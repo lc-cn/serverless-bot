@@ -1,0 +1,78 @@
+import type { Bot } from '@/core/bot';
+import { howToAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
+import type { WaitingReason } from '@/lib/chat/waiting';
+import { getKvRedis } from '@/lib/data-layer';
+import { outboundFetch } from '@/lib/http/outbound-fetch';
+import { allowBotAction } from '@/lib/security/rate-limit';
+import type { SendTarget } from '@/types';
+import { type BotSettings, type ChatPeer } from './bot-settings';
+import { hookBody, hookError, hookKind } from './hook-notice';
+import { canPush } from './platform-abilities';
+
+type Where = Pick<BotSettings, 'notifyTo' | 'notifyUrl'>;
+export const targetOf = ({ type, id }: NonNullable<Where['notifyTo']>): SendTarget => (type === 'group' ? { type, groupId: id } : { type, userId: id });
+
+/** 发到飞书、企业微信或钉钉的群；没成时抛出那边说的原因 */
+export async function sendHook(address: string, text: string): Promise<void> {
+  const kind = hookKind(address);
+  if (!kind) throw new Error('unknown address');
+  const res = await outboundFetch(address.trim(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(hookBody(kind, text.slice(0, 1800))),
+    // Workers 不支持 error；跳转的状态码不是 2xx，下面会当成出错
+    redirect: 'manual',
+    signal: AbortSignal.timeout(8000),
+  });
+  const error = res.ok ? hookError(kind, await res.json().catch(() => null)) : `HTTP ${res.status}`;
+  if (error) throw new Error(error);
+}
+
+const WHY: Record<WaitingReason, { zh: string; en: string }> = {
+  upset: { zh: '有点着急', en: 'seems upset' },
+  human: { zh: '要找你', en: 'asks for you' },
+  filled: { zh: '的资料问齐了', en: 'filled in the details' },
+  left: { zh: '在非工作时间留言', en: 'left a message outside working hours' },
+  unsure: { zh: '问的事机器人没答上来', en: 'asked something the bot could not answer' },
+  failed: { zh: '的消息机器人没有回成功', en: 'did not get an answer because of an error' },
+  missed: { zh: '发来消息，机器人停着', en: 'sent a message while the bot is off' },
+};
+
+/** 有人在等主人回：告诉主人。done：流程里已经通知过这个人，只发群机器人。这里出错不影响别的 */
+export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & { name: string; reason: WaitingReason; said: string }, done: boolean): Promise<void> {
+  const to = !done && settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
+  if (!to && !settings.notifyUrl) return;
+  if (!(await allowBotAction(bot.ownerId || 'global'))) return;
+  const zh = /\p{Script=Han}/u.test(about.said + about.name + bot.name);
+  const why = WHY[about.reason][zh ? 'zh' : 'en'];
+  const head = zh ? `🔔 ${about.name}${/^[的]/.test(why) ? '' : ' '}${why}` : `🔔 ${about.name} ${why}`;
+  const text = `${head}\n${about.said.slice(0, 1200)}`;
+  const jobs: Promise<unknown>[] = [];
+  if (to) {
+    jobs.push(
+      (async () => {
+        const target = targetOf(to);
+        const sent = await bot.sendMessage(target, [{ type: 'text', data: { text: text + (await howToAnswer(bot, to.type, about, about.said)) } }]);
+        if (!sent.success) throw new Error(sent.error || 'send failed');
+        await rememberNotice(bot, target, sent, about);
+      })(),
+    );
+  }
+  // 群机器人发到的群里可能有好几个机器人的提醒，写上是哪个。钉钉要求内容里有设好的关键词“机器人”，英文里也带上
+  if (settings.notifyUrl) jobs.push((async () => sendHook(settings.notifyUrl, `${zh ? '机器人' : 'Bot (机器人)'}「${bot.name}」\n${text}${await howToAnswer(bot, 'group', about, about.said)}`))());
+  for (const x of await Promise.allSettled(jobs)) if (x.status === 'rejected') console.warn('[notice] tell owner failed', { botId: bot.id }, String(x.reason).slice(0, 120));
+}
+
+/** 机器人坏了会让每个人都等着，一小时说一次就够 */
+const BROKEN_SEC = 60 * 60;
+
+export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
+  const to = settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
+  if (!to && !settings.notifyUrl) return;
+  if ((await getKvRedis().set(`bots:broken-notice:${bot.id}`, 1, { nx: true, ex: BROKEN_SEC })) == null) return;
+  const zh = /\p{Script=Han}/u.test(bot.name + (to?.name ?? '')) || Boolean(settings.notifyUrl && !settings.notifyUrl.includes('larksuite'));
+  const text = zh
+    ? `⚠️ 机器人「${bot.name}」刚才有一条消息没有回成功，客人可能还在等。原因和办法在控制台的「记录」里。`
+    : `⚠️ Your bot (机器人) “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Log in the console.`;
+  await Promise.allSettled([to ? bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }]) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text) : null]);
+}

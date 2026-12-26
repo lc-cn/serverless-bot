@@ -53,7 +53,7 @@ export function useTemplates(platform: string, options: { modelId: string; canUs
     ['menu', 'answer', [[newStart('message', words('menu'))], [says('menu'), '1']]],
     ['order', 'answer', [[newStart('message', words('order'))], [says('order', 'wait'), '1'], [newStep('fetch', defaults), '2']]],
     ['signup', 'answer', [[{ ...newStart('message', words('signup')), ...privately }], [{ kind: 'ask', items: [...defaults.asks, custom('signup')] }, '1'], [says('signup'), '2'], ...(canPush(platform) ? [[notify, '3'] as Step] : [])]],
-    ['offhours', 'answer', [[newStart('message')], [newCheck('hours'), '1'], [says('offhours'), '2 no']]],
+    ['offhours', 'answer', [[newStart('message')], [{ ...newCheck('hours'), hours: { from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5, 6, 0] } }, '1'], [{ ...says('offhours'), later: true } as NodeData, '2 no']]],
     ['follow', 'answer', [[newStart('follow')], [says('follow'), '1'], [{ kind: 'tag', op: 'add', tag: t('follow.tag') }, '2']]],
     ['welcome', 'manage', [[newStart('join')], [{ kind: 'wait', seconds: 3 }, '1'], [says('welcome'), '2']]],
     ['request', 'manage', [[newStart('request')], [{ ...newCheck('words'), words: words('request') }, '1'], [{ kind: 'approve', accept: true, reason: '' }, '2 yes'], ...(canPush(platform) ? [[{ kind: 'notify', to: NOBODY, text: t('request.note', tags) }, '2 no'] as Step] : [])]],

@@ -163,7 +163,12 @@
     "discordLiveUnavailable": "This installation can’t keep a connection to Discord",
     "discordUnreachable": "Can’t reach Discord right now. Try again in a moment.",
     "botNotFound": "Bot not found",
-    "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab."
+    "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab.",
+    "notify": {
+      "badAddress": "Paste the URL of a Feishu, WeCom or DingTalk group bot",
+      "test": "🔔 Alerts from your bot “{bot}” will arrive here. (机器人)",
+      "failed": "Not sent: {reason}"
+    }
   },
   "Common": {
     "home": "Home",
@@ -448,7 +453,9 @@
       "unsure": "Bot wasn’t sure",
       "failed": "Failed",
       "missed": "No answer",
-      "new": "No answer"
+      "new": "No answer",
+      "filled": "Details in",
+      "left": "After hours"
     },
     "summary": "Last 7 days: {received, number} received, {replied, number} answered{failed, plural, =0 {} other {, # failed}}",
     "recentTitle": "Recent chats",
@@ -844,7 +851,8 @@
     "forgot": "Forgot your password?",
     "forgotHint": "Ask the site administrator to reset it.",
     "forgotProfilehub": "If you signed up with ProfileHub, use “Sign in with ProfileHub” below and recover it there. Otherwise ask the site administrator.",
-    "passwordChanged": "Password changed and all devices signed out. Sign in with the new password"
+    "passwordChanged": "Password changed and all devices signed out. Sign in with the new password",
+    "errOffline": "No connection. Check your network and sign in again"
   },
   "LogoutPage": {
     "signingOut": "Signing out…"
@@ -1073,7 +1081,8 @@
     "alertJsonInvalid": "Extra fields must be valid JSON",
     "alertAddFailed": "Could not add model",
     "confirmDeleteModel": "Delete this preset model? Agents using it will be unlinked.",
-    "alertDeleteFailed": "Delete failed"
+    "alertDeleteFailed": "Delete failed",
+    "saveAnyway": "Save anyway"
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord commands",
@@ -1715,10 +1724,16 @@
       "unanswered": "Not answered. Nothing is set up for it",
       "manual": "The bot is stopped, needs your reply",
       "handled": "The bot was stopped. You handled it",
-      "waiting": "The bot answered, but this still needs you"
+      "waiting": "The bot answered, but this still needs you",
+      "unsure": "Could not answer. Waiting for you"
     },
     "sent": "Sent",
-    "optOutName": "Broadcast opt-out"
+    "optOutName": "Broadcast opt-out",
+    "needs": {
+      "filled": "Details collected. Added to Waiting for you",
+      "left": "Told them you’ll reply later. Added to Waiting for you",
+      "human": "Asked for you. Added to Waiting for you"
+    }
   },
   "FailureNotice": {
     "hint": {
@@ -1734,7 +1749,8 @@
       "wechatSecret": "WeChat doesn't accept this AppID or AppSecret. Check them in the WeChat console. If you reset the AppSecret, enter the new one in the bot settings.",
       "wechatWindow": "WeChat only allows messages to people who wrote to you in the last 48 hours, and only a few in a row. You can send again after they write.",
       "wechatQuota": "Today's WeChat API calls are used up. They reset tomorrow.",
-      "wechatLeft": "This person has unfollowed the account, so nothing can reach them until they follow again."
+      "wechatLeft": "This person has unfollowed the account, so nothing can reach them until they follow again.",
+      "gone": "The AI model used here was deleted. Pick another one."
     },
     "raw": "Show details",
     "fix": "Check the AI model"
@@ -1762,7 +1778,7 @@
     "welcome": {
       "label": "Welcome message",
       "placeholder": "For example: Hi, ask me about products and prices.",
-      "hint": "Sent when someone first opens the chat. Leave empty to use auto replies.",
+      "hint": "Sent when someone first opens the chat. Write '{name}' to insert their name. Leave empty to use your auto replies.",
       "needText": "A welcome message with buttons also needs some text or an image"
     },
     "failureReply": {
@@ -1795,8 +1811,9 @@
       "textsHint": "Sent as written at these moments.",
       "limits": "AI usage",
       "limitsHint": "Keep spending under control.",
-      "alerts": "Alerts",
-      "records": "Chat history"
+      "alerts": "Tell me when I’m needed",
+      "records": "Chat history",
+      "alertsHint": "Get told right away when someone waits for you, finishes the details you ask for, or the bot breaks."
     },
     "keepDays": {
       "label": "Keep for",
@@ -1814,6 +1831,25 @@
       "exporting": "Exporting",
       "exportHint": "Downloads a spreadsheet file (CSV) for Excel or similar. It contains what customers wrote, so keep it safe.",
       "exportFailed": "Could not export. Try again"
+    },
+    "notify": {
+      "to": "Who this bot tells",
+      "url": "Also post to a Feishu, WeCom or DingTalk group",
+      "urlPlaceholder": "Paste the group bot’s webhook URL",
+      "urlHint": "Add a custom bot in the group settings and paste its URL here. Leave empty if you don’t need it.",
+      "urlBad": "This is not a Feishu, WeCom or DingTalk bot URL. Copy the whole address",
+      "dingtalk": "In DingTalk’s security settings choose custom keywords and enter: 机器人",
+      "test": "Send a test",
+      "tested": "Sent. Check that it arrived",
+      "testFailed": "Could not send it. Try again",
+      "urlOnly": "Post to a Feishu, WeCom or DingTalk group"
+    },
+    "hours": {
+      "label": "I only answer at certain hours",
+      "hint": "Outside these hours the AI still answers. When you are needed, people are told when to expect you.",
+      "from": "From",
+      "reply": "What to say first",
+      "default": "We’re off right now. I’ve noted this down and someone will answer as soon as we’re back."
     }
   },
   "Knowledge": {
@@ -2158,8 +2194,9 @@
     "shared": "This AI is also used elsewhere. Edit it on <link>its page</link>.",
     "noPermission": "Your account can’t change AI settings.",
     "needText": "Enter a reply",
-    "needModel": "Enter your API key first, then pick a model",
-    "needButton": "Finish the buttons: each needs its own text, and addresses start with https://"
+    "needModel": "Pick a model, or type its name",
+    "needButton": "Finish the buttons: each needs its own text, and addresses start with https://",
+    "needKey": "Enter your API key first, then pick a model"
   },
   "ReplyExtras": {
     "image": "picture",
@@ -2910,7 +2947,9 @@
     "failHint": "Add “Choose a path” afterwards to check for a result.",
     "startPatternLabel": "Starts when their message matches",
     "pretend": "Pretend that",
-    "now": "Now"
+    "now": "Now",
+    "laterLabel": "Add to Waiting for you",
+    "laterHint": "Turn this on when this reply tells them to wait for you, so nobody is missed."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
@@ -3042,7 +3081,9 @@
       "unsure": "Bot wasn’t sure",
       "failed": "Failed",
       "missed": "No answer",
-      "new": "No answer"
+      "new": "No answer",
+      "filled": "Details in",
+      "left": "After hours"
     },
     "waitingWhy": {
       "upset": "They seem upset.",
@@ -3051,7 +3092,9 @@
       "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
       "missed": "The bot was stopped when they wrote this. It won’t go back to it, so please answer.",
       "new": "Nobody has answered the last message.",
-      "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups."
+      "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups.",
+      "filled": "They filled in all the details and are waiting for you to confirm.",
+      "left": "They wrote outside your hours, and the bot said you’d reply."
     },
     "handled": "No reply needed",
     "unanswered": "Their last message is still unanswered",
