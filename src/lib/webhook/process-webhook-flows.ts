@@ -413,7 +413,7 @@ export async function runWebhookFlowPipeline(params: {
       if (results.some(isChatterLimited)) handledBy = 'limited';
       else if (!answered && results.some(isMerged)) handledBy = 'merged';
       // 只拦下了问资料的，没有别的流程能答：先应一声，再叫主人
-      callsOff = callsOff && !answered && !results.some((r) => r.matched);
+      callsOff = callsOff && !turn && !answered && !results.some((r) => r.matched);
       if (callsOff) {
         const zh = /\p{Script=Han}/u.test(messageTextFromMessageEvent(event as MessageEvent));
         answered = await withHistory(bot).reply(event, [{ type: 'text', data: { text: zh ? '收到，我转告一下，稍后有人回复你。' : 'Got it. I’ll pass this on and someone will get back to you.' } }]).then((x) => x.success, () => false);
@@ -453,7 +453,7 @@ export async function runWebhookFlowPipeline(params: {
     else if (answered) await clearWaiting(botId, peer, 'failed');
   }
   // 刚开始等的才说，主人没回以前不重复提醒；又填完一份资料的每次都说。出错另有提醒；已经叫过人的，后面的话转给他了
-  const filled = needs?.reason === 'filled';
+  const filled = needs?.said !== undefined;
   const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') && (settings.notifyTo || settings.notifyUrl) ? await getWaiting(botId, peer) : null;
   if (peer && waits && (filled || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : waits.at))) {
     const { notifyTo } = settings;

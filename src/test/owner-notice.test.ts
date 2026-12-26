@@ -183,6 +183,17 @@ it('下班留言记到“等你回复”，不再加一句休息时间的话', a
   expect(await reasonOf(4)).toBe('left');
 });
 
+it('已经在等你时又填完一份资料，流程后面还叫了人，也照样告诉主人', async () => {
+  await set({ notifyTo: { type: 'private', id: '99', name: '我' } });
+  await flow(line(start({ words: ['预约'], where: 'private' }), { kind: 'ask', items: [{ key: 'custom', label: '哪天', question: '哪天来？' }] }, { kind: 'human', to: NOBODY }));
+  await say(7, '我要取消预约');
+  expect(toOwner()).toHaveLength(1);
+  expect(await say(7, '我要预约')).toEqual(['哪天来？']);
+  await say(7, '周六');
+  expect(toOwner()).toHaveLength(2);
+  expect(toOwner()[1]).toContain('资料问齐了');
+});
+
 it('“我要取消预约”不开始问资料；只问称呼的不打扰主人', async () => {
   await set({});
   await flow(ORDER);
