@@ -7,6 +7,7 @@ import type { BotConfig } from '@/types';
 /** 每天、每周的总结 */
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-digest-'));
+let refuse = false;
 const sent: { to: string; text: string }[] = [];
 const MONDAY = Date.parse('2026-12-21T01:30:00Z'); // 上海周一早上 9:30
 const HALF_HOUR = 30 * 60 * 1000;
@@ -32,6 +33,7 @@ beforeAll(async () => {
   stats = await import('@/lib/bots/bot-stats');
   const { TelegramBot } = await import('@/adapters/telegram/bot');
   vi.spyOn(TelegramBot.prototype, 'sendMessage').mockImplementation(async (target, message) => {
+    if (refuse) return { success: false, error: 'HTTP 502' };
     sent.push({ to: String((target as { userId?: string }).userId), text: message.map((s) => (s.data as { text?: string }).text ?? '').join('') });
     return { success: true, messageId: '1' };
   });
@@ -62,13 +64,21 @@ it('周一早上 9 点到晚上 9 点发上周的，每天的发昨天的', () =
   expect(period('daily', MONDAY + 86_400_000)).toEqual({ today: '2026-12-22', days: 1, from: '2026-12-21' });
   expect(period('daily', MONDAY + 12 * 3_600_000)).toBeNull();
   expect(period('off', MONDAY)).toBeNull();
+  expect(digest.digestPeriod({ digest: 'daily', timezone: 'Mars/X' }, MONDAY)).toBeNull();
 });
 
 it('没设通知的不发；设了的只发一次，数字按当地的日子算', async () => {
   await digest.sendDigestsIfDue(MONDAY);
   expect(sent).toEqual([]);
   await settings.saveBotSettings('b1', { ...settings.DEFAULT_BOT_SETTINGS, notifyTo: { type: 'private', id: '99', name: '店主' } });
+  await digest.sendDigestsIfDue(MONDAY + 300_000);
+  expect(sent).toEqual([]);
+  await settings.updateBotSettings('b1', (old) => ({ ...old, digest: 'weekly' }));
+  refuse = true;
   await digest.sendDigestsIfDue(MONDAY + 600_000);
+  expect(sent).toEqual([]);
+  refuse = false;
+  await digest.sendDigestsIfDue(MONDAY + 1_800_000);
   await digest.sendDigestsIfDue(MONDAY + 1_200_000);
   expect(sent).toHaveLength(1);
   expect(sent[0].to).toBe('99');
@@ -87,8 +97,8 @@ it('没设通知的不发；设了的只发一次，数字按当地的日子算'
 
 it('没有人来过不发；英文机器人写英文；没升级数据库时照样能看数字', async () => {
   const period = { today: '2026-12-02', days: 1, from: '2026-12-01' };
-  expect(await digest.writeDigest(bot, 'Asia/Shanghai', period)).toBeNull();
-  const text = await digest.writeDigest({ ...bot, name: 'Shop' }, 'Europe/London', { today: '2026-12-21', days: 7, from: '2026-12-14' });
+  expect(await digest.writeDigest(bot, settings.DEFAULT_BOT_SETTINGS, period)).toBeNull();
+  const text = await digest.writeDigest({ ...bot, name: 'Shop' }, { ...settings.DEFAULT_BOT_SETTINGS, timezone: 'Europe/London' }, { today: '2026-12-21', days: 7, from: '2026-12-14' });
   expect(text).toContain('📊 Bot (机器人) “Shop”, last week (Dec 14 – Dec 20)');
   await stats.recordOutcome('b1', { needed: 1, handed: 0, filled: 0 });
   await stats.recordOutcome('b1', { needed: 2, handed: 1, filled: 1 });

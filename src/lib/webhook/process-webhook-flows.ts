@@ -513,15 +513,15 @@ export async function runWebhookFlowPipeline(params: {
     const retrying = willRetry(results);
     try {
       await recordBotStats(botId, event.sender?.userId, {
-        // 重试时不重复计数
-        received: onlyFlowIds ? 0 : 1,
+        // 重试时不重复计数；主人引用提醒回客人的不算。连着说几句、合在一起答的都算答了
+        received: onlyFlowIds || handledBy === 'passed' ? 0 : 1,
         // 先回了“稍等”、后来出错的只算出错
-        replied: !failed && !retrying && (answered || params.replied) ? 1 : 0,
+        replied: handledBy !== 'passed' && !failed && !retrying && (answered || params.replied || handledBy === 'merged') ? 1 : 0,
         ai: results.some((r) => !(retrying && isFailedFlowResult(r)) && r.jobs.some((j) => j.steps.some(isAiAnswer))) ? 1 : 0,
         failed: failed && !retrying ? 1 : 0,
       });
       // 停着的时候说的话也要主人来回；资料问齐了是好事，不算
-      const yours = !retrying && ((needs && needs.reason !== 'filled') || (event.subType === 'private' && (handledBy === 'off' || handledBy === 'paused')));
+      const yours = !retrying && ((needs && needs.reason !== 'filled') || (event.subType === 'private' && !bot.isGreeting(event) && (handledBy === 'off' || handledBy === 'paused')));
       await recordOutcome(botId, { needed: yours ? 1 : 0, handed: yours && !failed && (answered || params.replied) ? 1 : 0, filled: filled ? 1 : 0 });
     } catch (e) {
       console.warn('[Webhook] record stats failed', e);
