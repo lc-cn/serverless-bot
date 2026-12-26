@@ -173,6 +173,20 @@
       "badAddress": "地址不对，请粘贴飞书、企业微信或钉钉群机器人的地址",
       "test": "🔔 机器人「{bot}」的提醒会发到这里。",
       "failed": "没有发出去：{reason}"
+    },
+    "customers": {
+      "name": "名字",
+      "callName": "称呼",
+      "phone": "电话",
+      "email": "邮箱",
+      "address": "地址",
+      "birthday": "生日",
+      "tags": "标签",
+      "note": "备注",
+      "lastAt": "最近说话",
+      "bot": "机器人",
+      "nick": "平台上的名字",
+      "id": "用户编号"
     }
   },
   "Common": {
@@ -354,12 +368,14 @@
     "navUsage": "用量",
     "groupAdmin": "管理",
     "groupDeveloper": "开发者",
-    "tagline": "聊天机器人控制台"
+    "tagline": "聊天机器人控制台",
+    "navCustomers": "客户"
   },
   "Breadcrumb": {
     "job": "步骤流水线",
     "flow": "事件路由",
     "trigger": "触发器",
+    "customers": "客户",
     "schedule": "定时消息",
     "adapter": "适配器",
     "onebot11": "OneBot 11",
@@ -3707,5 +3723,35 @@
     "yes": "能用",
     "no": "不能用",
     "maybe": "没查到"
+  },
+  "Customers": {
+    "title": "客户",
+    "description": "私聊过的人和他们留下的资料，都在这里。",
+    "search": "搜名字、电话、标签、备注",
+    "show": "看哪些人",
+    "all": "全部",
+    "details": "留了资料的",
+    "allBots": "所有机器人",
+    "allTags": "所有标签",
+    "botFilter": "机器人",
+    "tagFilter": "标签",
+    "count": "{count} 人",
+    "export": "导出表格",
+    "exporting": "正在导出",
+    "exportFailed": "没有导出成功，请重试",
+    "exportName": "客户",
+    "columnName": "客户",
+    "columnDetails": "资料",
+    "columnTags": "标签和备注",
+    "columnLast": "最近说话",
+    "expired": "没有聊天记录",
+    "emptyTitle": "还没有客户",
+    "emptyHint": "有人私聊机器人后会出现在这里。想让机器人主动问电话、地址，可以在机器人页面的“遇到特定情况”里添加“报名、预约，问清资料”。",
+    "noneTitle": "没有符合的人",
+    "noneHint": "换个条件再试试。",
+    "clear": "清除条件",
+    "prev": "上一页",
+    "next": "下一页",
+    "page": "第 {page} / {pages} 页"
   }
 }

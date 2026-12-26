@@ -173,6 +173,20 @@
       "badAddress": "Paste the URL of a Feishu, WeCom or DingTalk group bot",
       "test": "🔔 Alerts from your bot “{bot}” will arrive here. (机器人)",
       "failed": "Not sent: {reason}"
+    },
+    "customers": {
+      "name": "Name",
+      "callName": "How to address them",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "birthday": "Birthday",
+      "tags": "Tags",
+      "note": "Note",
+      "lastAt": "Last message",
+      "bot": "Bot",
+      "nick": "Name on the platform",
+      "id": "User ID"
     }
   },
   "Common": {
@@ -354,12 +368,14 @@
     "navUsage": "Usage",
     "groupAdmin": "Administration",
     "groupDeveloper": "Developer",
-    "tagline": "Chatbot console"
+    "tagline": "Chatbot console",
+    "navCustomers": "Customers"
   },
   "Breadcrumb": {
     "job": "Step pipelines",
     "flow": "Event routing",
     "trigger": "Triggers",
+    "customers": "Customers",
     "schedule": "Scheduled messages",
     "adapter": "Adapters",
     "onebot11": "OneBot 11",
@@ -3707,5 +3723,35 @@
     "yes": "Available",
     "no": "Not available",
     "maybe": "Unknown"
+  },
+  "Customers": {
+    "title": "Customers",
+    "description": "Everyone who messaged your bots privately, with the details they left.",
+    "search": "Search names, phones, tags and notes",
+    "show": "Who to show",
+    "all": "Everyone",
+    "details": "Left details",
+    "allBots": "All bots",
+    "allTags": "All tags",
+    "botFilter": "Bot",
+    "tagFilter": "Tag",
+    "count": "{count, plural, one {# person} other {# people}}",
+    "export": "Export",
+    "exporting": "Exporting",
+    "exportFailed": "The export failed. Try again.",
+    "exportName": "Customers",
+    "columnName": "Customer",
+    "columnDetails": "Details",
+    "columnTags": "Tags and note",
+    "columnLast": "Last message",
+    "expired": "No messages",
+    "emptyTitle": "No customers yet",
+    "emptyHint": "People appear here after they message a bot privately. To have the bot ask for a phone number or address, open the bot and add “Take sign-ups and bookings” under “Special cases”.",
+    "noneTitle": "Nobody matches",
+    "noneHint": "Try different filters.",
+    "clear": "Clear filters",
+    "prev": "Previous",
+    "next": "Next",
+    "page": "Page {page} of {pages}"
   }
 }

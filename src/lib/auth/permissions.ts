@@ -171,7 +171,7 @@ export async function getAccessibleBot(botId: string): Promise<BotConfig | null>
 
 export type BotAccessLevel = 'read' | 'write' | 'admin';
 
-const BOT_ACCESS_PERM: Record<BotAccessLevel, string[]> = {
+export const BOT_ACCESS_PERM: Record<BotAccessLevel, string[]> = {
   read: ['bots:read', 'bots:create', 'bots:update', 'bots:delete', 'bots:manage', 'adapters:manage'],
   write: ['bots:update', 'bots:manage', 'adapters:manage'],
   admin: ['bots:manage', 'adapters:manage'],
