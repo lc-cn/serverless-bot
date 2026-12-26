@@ -30,9 +30,19 @@ type Person = {
 export type CustomerRow = Person & { name: string; nick: string; unnamed: boolean; avatar: string | null };
 
 export const CUSTOMERS_PER_PAGE = 50;
-const AT_ONCE = 200;
+const AT_ONCE = 1000;
 const marks = (list: unknown[]) => list.map(() => '?').join(', ');
 const keyOf = (botId: string, peerId: string) => `${botId}\n${peerId}`;
+
+/** 一行写坏了不影响别的客户 */
+function readFields(json: string): CustomerField[] {
+  try {
+    const fields: unknown = JSON.parse(json);
+    return Array.isArray(fields) ? fields.filter((f): f is CustomerField => typeof f?.key === 'string' && typeof f.value === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 /** 私聊过的人，加上主人记过资料的人，最近说过话的在前 */
 async function loadPeople(bots: Bot[]): Promise<Person[]> {
@@ -40,10 +50,15 @@ async function loadPeople(bots: Bot[]): Promise<Person[]> {
   const ids = bots.map((b) => b.id);
   const byId = new Map(bots.map((b) => [b.id, b]));
   const [talked, profiles, tags] = await Promise.all([
-    db.query<{ bot_id: string; peer_id: string; last_at: string }>(
-      `SELECT bot_id, peer_id, MAX(created_at) AS last_at FROM messages
-       WHERE bot_id IN (${marks(ids)}) AND peer_type = 'contact' AND role = 'user' AND peer_id <> '' GROUP BY bot_id, peer_id`,
-      ids,
+    // 一个机器人查一次、带上平台，才能只读索引（idx_messages_thread），不翻每一条消息
+    Promise.all(
+      bots.map((bot) =>
+        db.query<{ bot_id: string; peer_id: string; last_at: string }>(
+          `SELECT bot_id, peer_id, MAX(created_at) AS last_at FROM messages
+           WHERE bot_id = ? AND platform = ? AND peer_type = 'contact' AND role = 'user' AND peer_id <> '' GROUP BY bot_id, peer_id`,
+          [bot.id, bot.platform],
+        ),
+      ),
     ),
     db.query<{ bot_id: string; peer_id: string; remark: string; fields_json: string; note: string }>(
       `SELECT bot_id, peer_id, remark, fields_json, note FROM customer_profiles
@@ -59,19 +74,20 @@ async function loadPeople(bots: Bot[]): Promise<Person[]> {
     if (!person) people.set(key, (person = { bot: byId.get(botId)!, peerId, lastAt: null, remark: '', fields: [], tags: [], note: '' }));
     return person;
   };
-  for (const x of talked) of(x.bot_id, x.peer_id).lastAt = new Date(x.last_at).getTime();
-  for (const x of profiles) Object.assign(of(x.bot_id, x.peer_id), { remark: x.remark, note: x.note, fields: JSON.parse(x.fields_json) as CustomerField[] });
+  for (const x of talked.flat()) of(x.bot_id, x.peer_id).lastAt = new Date(x.last_at).getTime();
+  for (const x of profiles) Object.assign(of(x.bot_id, x.peer_id), { remark: x.remark, note: x.note, fields: readFields(x.fields_json) });
   for (const x of tags) of(x.bot_id, x.peer_id).tags.push(x.tag);
   return [...people.values()].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
 }
 
 /** 平台上的名字里有这些字的人 */
 async function named(bots: Bot[], words: string): Promise<Set<string>> {
-  const rows = await db.query<{ bot_id: string; peer_id: string }>(
-    `SELECT bot_id, peer_id FROM contacts WHERE bot_id IN (${marks(bots)}) AND LOWER(name) LIKE ? ESCAPE '!'`,
-    [...bots.map((b) => b.id), `%${words.replaceAll(/[!%_]/g, '!$&')}%`],
+  const rows = await db.query<{ bot_id: string; peer_id: string; name: string | null }>(
+    `SELECT bot_id, peer_id, name FROM contacts WHERE bot_id IN (${marks(bots)})`,
+    bots.map((b) => b.id),
   );
-  return new Set(rows.map((r) => keyOf(r.bot_id, r.peer_id)));
+  // SQLite 的 LOWER 只认英文字母，在这里比
+  return new Set(rows.filter((r) => r.name?.toLowerCase().includes(words)).map((r) => keyOf(r.bot_id, r.peer_id)));
 }
 
 /** bots 必须是当前用户能看的那些 */

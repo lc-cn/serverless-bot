@@ -81,6 +81,18 @@ it('按机器人、标签、留没留资料、名字、电话和备注找', asyn
   expect(await find({ q: '没有这个人' })).toEqual([]);
 });
 
+it('写坏的资料不影响别的客户；名字不分大小写', async () => {
+  const { db } = await import('@/lib/data-layer');
+  for (const [i, json] of ['{', 'null', '[null, {"key":"phone"}]'].entries()) {
+    await db.execute("INSERT INTO customer_profiles (bot_id, peer_id, remark, fields_json, ignored_json, note, summary, mood, updated_at) VALUES ('b2', ?, ?, ?, '[]', '', '', '', 1)", [`bad${i}`, `坏${i}`, json]);
+  }
+  await db.execute("UPDATE contacts SET name = 'Élodie' WHERE peer_id = '2'");
+  expect(names((await list.findCustomers(bots, { q: '坏' })).people).sort()).toEqual(['bad0', 'bad1', 'bad2']);
+  expect(names((await list.findCustomers(bots, { q: 'élo' })).people)).toEqual(['2']);
+  await db.execute("DELETE FROM customer_profiles WHERE peer_id LIKE 'bad%'");
+  await db.execute("UPDATE contacts SET name = '=cmd()' WHERE peer_id = '2'");
+});
+
 it('导出筛出来的人：自己加的项目各占一列，公式不会执行；没有权限的不能导出', async () => {
   const { GET } = await import('@/app/api/customers/export/route');
   const get = (query = '') => GET(new NextRequest(`http://x/api/customers/export?timezone=Asia/Shanghai${query}`));

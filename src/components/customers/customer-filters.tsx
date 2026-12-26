@@ -20,24 +20,32 @@ export function CustomerFilters({ filter, bots, tags, count }: { filter: Filter;
   const [pending, start] = useTransition();
   const [words, setWords] = useState(filter.q);
   const asked = useRef(filter.q);
+  /** 最后一次选的条件，页面还没更新时接着选也不会丢 */
+  const wanted = useRef(filter);
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const go = (patch: Partial<Filter>) => {
-    const query = Object.fromEntries(Object.entries({ ...filter, q: words.trim(), ...patch }).filter(([, value]) => value));
-    asked.current = query.q ?? '';
+    clearTimeout(typing.current);
+    wanted.current = { ...wanted.current, q: words.trim(), ...patch };
+    asked.current = wanted.current.q;
+    const query = Object.fromEntries(Object.entries(wanted.current).filter(([, value]) => value));
     start(() => router.replace({ pathname: '/customers', query }, { scroll: false }));
   };
   const latest = useRef(go);
   latest.current = go;
   useEffect(() => {
     if (words.trim() === asked.current) return;
-    const timer = setTimeout(() => latest.current({}), TYPING_MS);
-    return () => clearTimeout(timer);
+    typing.current = setTimeout(() => latest.current({}), TYPING_MS);
+    return () => clearTimeout(typing.current);
   }, [words]);
   // 点“清除条件”或后退时，框里的字跟着变
+  const { q, bot, tag, show } = filter;
   useEffect(() => {
-    if (filter.q === asked.current) return;
-    asked.current = filter.q;
-    setWords(filter.q);
-  }, [filter.q]);
+    if (pending) return;
+    wanted.current = { q, bot, tag, show };
+    if (q === asked.current) return;
+    asked.current = q;
+    setWords(q);
+  }, [q, bot, tag, show, pending]);
 
   const pick = (label: string, any: string, value: string, options: { value: string; label: string }[], onChange: (value: string) => void) => (
     <Select value={value || ANY} onValueChange={(next) => onChange(next === ANY ? '' : next)}>

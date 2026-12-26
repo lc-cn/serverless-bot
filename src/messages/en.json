@@ -3744,7 +3744,7 @@
     "columnDetails": "Details",
     "columnTags": "Tags and note",
     "columnLast": "Last message",
-    "expired": "Chat deleted",
+    "expired": "No messages",
     "emptyTitle": "No customers yet",
     "emptyHint": "People appear here after they message a bot privately. To have the bot ask for a phone number or address, open the bot and add “Take sign-ups and bookings” under “Special cases”.",
     "noneTitle": "Nobody matches",
