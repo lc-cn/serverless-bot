@@ -17,7 +17,8 @@ import { Switch } from '@/components/ui/switch';
 import { withHttps } from '@/lib/shared/with-https';
 import { Textarea } from '@/components/ui/textarea';
 import { canGiveReason, canPush, hasGroups } from '@/lib/bots/platform-abilities';
-import { checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
+import { UNITS } from '@/lib/follow-ups/due';
+import { actsBefore, checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
 import { cn } from '@/lib/shared/utils';
@@ -159,6 +160,43 @@ function TagField({ value, hint, onChange }: { value: string; hint: string; onCh
   );
 }
 
+function LaterFields({ id, data }: { id: string; data: Extract<NodeData, { kind: 'later' }> }) {
+  const t = useTranslations('Canvas');
+  const { edit, nodes, links } = useEditor();
+  const set = (patch: Partial<typeof data>) => edit(id, patch);
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor="step-later">{t('laterAfter')}</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            id="step-later"
+            type="number"
+            min={1}
+            max={365}
+            className="w-24"
+            defaultValue={data.amount}
+            onChange={(e) => {
+              const amount = Math.round(Number(e.target.value));
+              if (amount >= 1 && amount <= 365) set({ amount });
+            }}
+          />
+          <Segmented label={t('laterUnit')} value={data.unit} onChange={(unit) => set({ unit })} options={UNITS.map((x) => ({ value: x, label: t(`unit.${x}`) }))} />
+        </div>
+        {data.unit === 'minute' ? null : <p className="text-xs text-muted-foreground">{t('laterQuiet')}</p>}
+      </div>
+      <Choice
+        id="step-keeps"
+        label={t('laterHeard')}
+        value={data.keeps ? 'go' : 'stop'}
+        options={(['stop', 'go'] as const).map((x) => ({ value: x, label: t(`heard.${x}`) }))}
+        onChange={(x) => set({ keeps: x === 'go' })}
+      />
+      {actsBefore({ nodes, links }, id) ? null : <p className="rounded-lg bg-primary-soft px-3 py-2 text-[13px]">{t('laterUsual')}</p>}
+    </>
+  );
+}
+
 function StartFields({ id, data }: { id: string; data: StartData }) {
   const t = useTranslations('Canvas');
   const rules = useTranslations('ReplyRules');
@@ -178,7 +216,7 @@ function StartFields({ id, data }: { id: string; data: StartData }) {
           <RecipientPicker bot={bot} value={data.to} onChange={(to) => set({ to })} />
           <div className="space-y-2">
             <Label htmlFor="task-repeat">{schedule('when')}</Label>
-            <TimeFields at={data.at} onChange={(at) => set({ at })}>
+            <TimeFields timezone={data.timezone} at={data.at} onChange={(at) => set({ at })}>
               <TimeZoneSelect value={data.timezone} onChange={(timezone) => set({ timezone })} />
             </TimeFields>
           </div>
@@ -478,6 +516,8 @@ function Fields({ id, data }: { id: string; data: NodeData }) {
           <p className="text-xs text-muted-foreground">{t('approveHint')}</p>
         </>
       );
+    case 'later':
+      return <LaterFields id={id} data={data} />;
     case 'wait':
       return (
         <div className="space-y-2">

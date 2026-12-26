@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
+import { readOnce } from '@/lib/shared/schedule-time';
 import { useZoneName } from './time-zone';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { useWhenText } from './use-when-text';
@@ -68,7 +69,7 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
                   {' · '}
                   {task.enabled && task.nextRunAt !== null
                     ? t.rich('nextRun', { datetime: () => <LocalTime value={task.nextRunAt!} zone={task.timezone} /> })
-                    : t('off')}
+                    : t(task.enabled && readOnce(task.cronExpr) ? 'onceDone' : 'off')}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">

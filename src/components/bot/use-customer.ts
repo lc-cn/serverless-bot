@@ -5,10 +5,18 @@ import { useTranslations } from 'next-intl';
 import type { CustomerChange, CustomerProfile } from '@/lib/customers/profile';
 import type { Phrase, PhraseInput } from '@/lib/customers/phrases';
 import type { CanPush } from '@/lib/chat/kept-replies';
+import type { FollowUpView } from '@/lib/follow-ups/store';
 import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
+import type { Plan } from './follow-ups';
 
-export type CustomerInfo = { profile: CustomerProfile; knownTags: string[]; visits: { at: number; text: string }[] };
+export type CustomerInfo = {
+  profile: CustomerProfile;
+  knownTags: string[];
+  visits: { at: number; text: string }[];
+  /** null：数据库还没升级，暂时用不了 */
+  followUps: FollowUpView[] | null;
+};
 
 /** 私聊里这个人的资料；群里没有。seen 变了（对方又说话了）就重新取 */
 export function useCustomer(botId: string, peerId: string | null, seen: number, onRemark: () => void) {
@@ -79,7 +87,14 @@ export function useCustomer(botId: string, peerId: string | null, seen: number, 
   const summarize = async () =>
     keep(await sendJson<{ profile: CustomerProfile }>('/api/chat/customer/summary', 'POST', { bot_id: botId, peer_id: peerId }, t('saveFailed')));
 
-  return { info: info?.of === peerId ? info : null, failed, load, save, summarize };
+  const setFollowUps = async (method: 'POST' | 'DELETE', body: object) => {
+    const data = await sendJson<{ followUps: FollowUpView[] }>('/api/chat/customer/follow-ups', method, { bot_id: botId, peer_id: peerId, ...body }, t('saveFailed'));
+    saves.current++;
+    if (data) setInfo((now) => (now?.of === peerId ? { ...now, followUps: data.followUps } : now));
+    return data !== null;
+  };
+
+  return { info: info?.of === peerId ? info : null, failed, load, save, summarize, plan: (plan: Plan) => setFollowUps('POST', plan), unplan: (id: string) => setFollowUps('DELETE', { id }) };
 }
 export type Customer = ReturnType<typeof useCustomer>;
 

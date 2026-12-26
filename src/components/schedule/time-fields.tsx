@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { REPEATS, toCron, type Repeat, type ScheduleTime } from '@/lib/shared/schedule-time';
+import { dateIn, isPast, REPEATS, toCron, type Repeat, type ScheduleTime } from '@/lib/shared/schedule-time';
 
 const CUSTOM = 'custom';
 
@@ -31,10 +31,12 @@ export function TimeFields({
   onChange,
   custom,
   children,
+  timezone,
 }: {
   at: ScheduleTime;
   onChange: (at: ScheduleTime) => void;
   custom?: { on: boolean; cron: string; setOn: (on: boolean) => void; setCron: (cron: string) => void };
+  timezone: string;
   /** 放在同一行的时区 */
   children?: React.ReactNode;
 }) {
@@ -48,7 +50,7 @@ export function TimeFields({
           onValueChange={(key) => {
             custom?.setOn(key === CUSTOM);
             if (key === CUSTOM) custom?.setCron(toCron(at));
-            else onChange({ ...at, repeat: key as Repeat });
+            else onChange({ ...at, repeat: key as Repeat, ...(key === 'once' && !at.date ? { date: dateIn(timezone, 1) } : {}) });
           }}
         >
           <SelectTrigger id="task-repeat" className="w-40">
@@ -67,6 +69,9 @@ export function TimeFields({
           <Input className="w-48 font-mono" required aria-label={t('cron')} value={custom.cron} onChange={(e) => custom.setCron(e.target.value)} />
         ) : (
           <>
+            {at.repeat === 'once' ? (
+              <Input type="date" required className="w-40" aria-label={t('date')} min={dateIn(timezone)} value={at.date ?? ''} onChange={(e) => onChange({ ...at, date: e.target.value || undefined })} />
+            ) : null}
             {at.repeat === 'weekly' ? (
               <Select value={String(at.weekday)} onValueChange={(day) => onChange({ ...at, weekday: Number(day) })}>
                 <SelectTrigger className="w-28" aria-label={t('weekdayLabel')}>
@@ -109,6 +114,7 @@ export function TimeFields({
         {children}
       </div>
       {custom?.on ? <p className="text-xs text-muted-foreground">{t('cronHint')}</p> : null}
+      {!custom?.on && isPast(at, timezone) ? <p className="text-xs text-warning">{t('past')}</p> : null}
       {!custom?.on && at.repeat === 'hourly' ? <p className="text-xs text-muted-foreground">{t('hourlyHint')}</p> : null}
       {!custom?.on && at.repeat === 'monthly' && at.day > 28 ? <p className="text-xs text-muted-foreground">{t('shortMonthHint')}</p> : null}
     </>

@@ -33,6 +33,8 @@ const WHY: Record<WaitingReason, { zh: string; en: string }> = {
   human: { zh: '要找你', en: 'asks for you' },
   filled: { zh: '的资料问齐了', en: 'filled in the details' },
   left: { zh: '在非工作时间留言', en: 'left a message outside working hours' },
+  due: { zh: '该跟进了', en: 'is due for a follow-up' },
+  unsent: { zh: '没收到约好发给他的消息', en: 'did not get the message you planned' },
   unsure: { zh: '问的事机器人没答上来', en: 'asked something the bot could not answer' },
   failed: { zh: '的消息机器人没有回成功', en: 'did not get an answer because of an error' },
   missed: { zh: '发来消息，机器人停着', en: 'sent a message while the bot is off' },

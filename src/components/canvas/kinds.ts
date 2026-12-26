@@ -1,6 +1,6 @@
 import { useTranslations } from 'next-intl';
 import {
-  Ban, Bell, Bot, CalendarClock, Clock, ClipboardList, DoorOpen, Forward, GitFork, Globe, HeartHandshake, MessageCircle, MessageSquare, PanelBottom,
+  Ban, Bell, Bot, CalendarClock, Clock, ClipboardList, DoorOpen, Forward, GitFork, Globe, HeartHandshake, Hourglass, MessageCircle, MessageSquare, PanelBottom,
   Tag, TextSelect, Trash2, UserCheck, UserMinus, UserPlus, UserRound, UserRoundX, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useExtrasText } from '@/components/bot/reply-extras-fields';
@@ -26,6 +26,7 @@ export const KINDS: Record<StepKind, { icon: LucideIcon; tone: Tone }> = {
   notify: { icon: Bell, tone: 'success' },
   fetch: { icon: Globe, tone: 'success' },
   wait: { icon: Clock, tone: 'plain' },
+  later: { icon: Hourglass, tone: 'plain' },
   approve: { icon: UserCheck, tone: 'success' },
   pick: { icon: TextSelect, tone: 'plain' },
   tag: { icon: Tag, tone: 'success' },
@@ -48,7 +49,7 @@ export const EVENT_ICONS: Record<CanvasEvent, LucideIcon> = {
 /** 加一步时的分组；more 平时收起来 */
 export const GROUPS = [
   { key: 'answer', kinds: ['reply', 'ai', 'ask'] },
-  { key: 'decide', kinds: ['check', 'wait'] },
+  { key: 'decide', kinds: ['check', 'wait', 'later'] },
   { key: 'act', kinds: ['approve', 'human', 'notify', 'fetch'] },
   { key: 'more', kinds: ['pick', 'tag', 'forward', 'recall', 'moderate'] },
 ] as const satisfies { key: string; kinds: StepKind[] }[];
@@ -88,6 +89,8 @@ export function newStep(kind: StepKind, defaults: StepDefaults): NodeData {
       return { kind, url: '', save: defaults.keepAs };
     case 'wait':
       return { kind, seconds: 3 };
+    case 'later':
+      return { kind, amount: 1, unit: 'day', keeps: false };
     case 'approve':
       return { kind, accept: true, reason: '' };
     case 'pick':
@@ -175,7 +178,7 @@ export function useDescribe() {
             ? whom + t(`startText.${event}`)
             : at.repeat === 'hourly'
               ? t('startHourly', { minute: Number(at.time.slice(3)) })
-              : [s(`preset.${at.repeat}`), day, at.time].filter(Boolean).join(' ');
+              : at.repeat === 'once' ? [at.date, at.time].filter(Boolean).join(' ') : [s(`preset.${at.repeat}`), day, at.time].filter(Boolean).join(' ');
       return { label: t(`event.${event}`), text: text.charAt(0).toUpperCase() + text.slice(1) };
     }
     const label = t(`kind.${data.kind}.label`);
@@ -200,6 +203,8 @@ export function useDescribe() {
         return { label, text: data.save?.trim() && data.url.trim() ? t('keepAs', { name: data.save }) : data.url.trim() };
       case 'wait':
         return { label, text: t('waitFor', { seconds: data.seconds }) };
+      case 'later':
+        return { label, text: t(data.keeps ? 'laterKeeps' : 'laterStops', { time: t(`${data.unit}s`, { count: data.amount }) }) };
       case 'approve':
         return { label, text: t(data.accept ? 'accepts' : 'refuses') };
       case 'pick':

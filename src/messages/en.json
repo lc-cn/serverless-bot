@@ -59,7 +59,8 @@
       "invalidCron": "The schedule is not valid: {reason}",
       "jobMissing": "The pipeline to run does not exist",
       "botMissing": "That bot does not exist or is turned off",
-      "incomplete": "Choose a bot and a recipient, and enter the message and time"
+      "incomplete": "Choose a bot and a recipient, and enter the message and time",
+      "past": "This time has passed. Choose one in the future"
     },
     "botSettingsChanged": "“Keep for” was changed in another window. Reload the page and try again",
     "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
@@ -120,7 +121,11 @@
       "full": "It's full. Please remove some first",
       "noAi": "No AI is set up yet. Add one under Replies",
       "nothingYet": "They haven't said anything yet",
-      "aiFailed": "The AI couldn't write it: {reason}"
+      "aiFailed": "The AI couldn't write it: {reason}",
+      "followUpIncomplete": "Choose a time and write something",
+      "cannotPush": "This platform doesn’t let the bot message people first. Choose a reminder instead",
+      "tooFar": "Choose a date within one year",
+      "tooManyFollowUps": "Too many follow-ups. Remove some first"
     },
     "phrase": {
       "invalid": "Enter a name and the text, up to 2000 characters",
@@ -455,7 +460,9 @@
       "missed": "No answer",
       "new": "No answer",
       "filled": "Details in",
-      "left": "After hours"
+      "left": "After hours",
+      "due": "Follow up",
+      "unsent": "Not sent"
     },
     "summary": "Last 7 days: {received, number} received, {replied, number} answered{failed, plural, =0 {} other {, # failed}}",
     "recentTitle": "Recent chats",
@@ -1430,7 +1437,8 @@
         "weekly": "Every week",
         "monthly": "Every month",
         "hourly": "Every hour",
-        "custom": "Custom"
+        "custom": "Custom",
+        "once": "Once"
       },
       "weekdayLabel": "Day of week",
       "dayLabel": "Day of month",
@@ -1448,7 +1456,8 @@
         "weekdays": "Weekdays at {time}",
         "weekly": "Every {weekday} at {time}",
         "monthly": "Day {day} of every month at {time}",
-        "hourly": "Every hour at minute {minute}"
+        "hourly": "Every hour at minute {minute}",
+        "once": "Once, on {date} at {time}"
       },
       "runsJob": "Runs “{name}”",
       "fromTo": "{bot} to {to}",
@@ -1499,7 +1508,10 @@
       "off": "Off",
       "preview": "How it will look",
       "previewTo": "To {name}",
-      "previewNobody": "someone you haven’t chosen yet"
+      "previewNobody": "someone you haven’t chosen yet",
+      "date": "Date",
+      "past": "This time has passed. Choose one in the future.",
+      "onceDone": "One time only, already past"
     }
   },
   "FlowTemplateHint": {
@@ -1569,7 +1581,8 @@
       "ask_human": "Call the owner",
       "ask_customer": "Ask for details",
       "customer_tag": "Tag the customer",
-      "moderate_member": "Mute or remove a member"
+      "moderate_member": "Mute or remove a member",
+      "follow_up": "Continue later"
     },
     "descriptions": {
       "send_message": "Send a message to a user or group",
@@ -1598,7 +1611,8 @@
       "ask_human": "Marks the chat for the owner and stops the bot in private chats",
       "ask_customer": "Asks the customer a few things in order, then goes on. Used in the canvas",
       "customer_tag": "Adds or removes a customer tag, or checks for one. Used in the canvas",
-      "moderate_member": "Mutes the person who spoke in the group, or removes them. Used in the canvas"
+      "moderate_member": "Mutes the person who spoke in the group, or removes them. Used in the canvas",
+      "follow_up": "Goes on after some hours or days, and can stop if the customer writes first. Used in the canvas"
     }
   },
   "LlmAssetForms": {
@@ -2447,6 +2461,10 @@
       "moderate": {
         "label": "Mute or remove",
         "hint": "For people who misbehave in the group"
+      },
+      "later": {
+        "label": "Continue later",
+        "hint": "For example, ask again a day later if they go quiet"
       }
     },
     "group": {
@@ -2483,7 +2501,8 @@
       "group": "Works in groups only: open the first step and choose “Groups”",
       "body": "A header name isn’t valid. Open to fix it",
       "json": "The body isn’t valid JSON. Open to fix it",
-      "number": "Open to enter a number to compare with"
+      "number": "Open to enter a number to compare with",
+      "past": "Open to choose a time in the future"
     },
     "addStep": "Add a step",
     "addHere": "Add a step here",
@@ -2657,6 +2676,21 @@
         "example": "Please don’t post ads here.",
         "words": "earn $|crypto signal|work from home",
         "reply": "Please don’t post ads here."
+      },
+      "remind": {
+        "name": "Ask again if they go quiet",
+        "first": "How much is this one?",
+        "example": "Hi, do you still need help with this?",
+        "reply": "Hi {name}, do you still need help with what you asked yesterday? Just let me know."
+      },
+      "unpaid": {
+        "name": "Remind them about the deposit",
+        "first": "I want to order",
+        "example": "We haven’t received the deposit yet. We’ll hold it until tonight.",
+        "words": "order|deposit",
+        "wait": "Great. Send me a screenshot once you’ve paid the deposit and I’ll hold it for you.",
+        "tag": "Deposit paid",
+        "reply": "{name}, we haven’t received the deposit yet. We’ll hold your spot until tonight."
       }
     },
     "needsAi": "Needs an AI model",
@@ -2902,7 +2936,8 @@
       "forward": "Forwarded to {name}",
       "recall": "Deleted the message",
       "mute": "Muted them",
-      "remove": "Removed them from the group"
+      "remove": "Removed them from the group",
+      "later": "This would go on after {time}. Skipping ahead here"
     },
     "moderateLabel": "Action",
     "moderate": {
@@ -2949,7 +2984,23 @@
     "pretend": "Pretend that",
     "now": "Now",
     "laterLabel": "Add to Waiting for you",
-    "laterHint": "Turn this on when this reply tells them to wait for you, so nobody is missed."
+    "laterHint": "Turn this on when this reply tells them to wait for you, so nobody is missed.",
+    "laterStops": "After {time}, if they haven’t written",
+    "laterKeeps": "After {time}",
+    "laterAfter": "How long",
+    "laterUnit": "Unit",
+    "unit": {
+      "minute": "Minutes",
+      "hour": "Hours",
+      "day": "Days"
+    },
+    "laterQuiet": "If it falls between 10 pm and 9 am, it goes out at 9 am.",
+    "laterHeard": "If they write in the meantime",
+    "heard": {
+      "stop": "Skip the rest",
+      "go": "Go on anyway"
+    },
+    "laterUsual": "Nothing is said before this step, so the bot first answers the usual way."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",
@@ -3083,7 +3134,9 @@
       "missed": "No answer",
       "new": "No answer",
       "filled": "Details in",
-      "left": "After hours"
+      "left": "After hours",
+      "due": "Follow up",
+      "unsent": "Not sent"
     },
     "waitingWhy": {
       "upset": "They seem upset.",
@@ -3094,7 +3147,9 @@
       "new": "Nobody has answered the last message.",
       "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups.",
       "filled": "They filled in all the details and are waiting for you to confirm.",
-      "left": "They wrote outside your hours, and the bot said you’d reply."
+      "left": "They wrote outside your hours, and the bot said you’d reply.",
+      "due": "It’s time for the follow-up you planned. See “Follow-ups” in the customer details.",
+      "unsent": "The message you planned to send didn’t go out. Please send it yourself."
     },
     "handled": "No reply needed",
     "unanswered": "Their last message is still unanswered",
@@ -3244,7 +3299,38 @@
     "idCopied": "ID copied",
     "saved": "Saved",
     "undo": "Undo",
-    "tagRemoved": "Removed “{tag}”"
+    "tagRemoved": "Removed “{tag}”",
+    "followUp": {
+      "title": "Follow-ups",
+      "add": "Plan one",
+      "fired": "Due now",
+      "does": {
+        "flow": "Flow goes on",
+        "send": "Send to them",
+        "remind": "Remind me"
+      },
+      "remove": "Remove “{text}”",
+      "action": "What should happen",
+      "onlyRemind": "This platform doesn’t let the bot message people first, so you’ll get a reminder to contact them.",
+      "when": "When",
+      "soon": {
+        "1": "Tomorrow",
+        "3": "In 3 days",
+        "7": "In a week"
+      },
+      "past": "This time has passed",
+      "needText": "Write what it’s about",
+      "text": {
+        "send": "Message to send",
+        "remind": "What to remind me about"
+      },
+      "example": {
+        "send": "For example: Hi, the one you liked is back in stock.",
+        "remind": "For example: ask if they’ve decided"
+      },
+      "stops": "Don’t send it if they write first",
+      "save": "Plan it"
+    }
   },
   "NotFoundPage": {
     "title": "Page not found",

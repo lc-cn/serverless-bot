@@ -47,8 +47,15 @@ function timedEvent(platform: string, botId: string, to: Recipient, name: string
   };
 }
 
+/** 过一段时间接着走流程时，当成对方当时说的那句话 */
+export const privateEvent = (platform: string, botId: string, peerId: string, name: string, said: string): MessageEvent => ({
+  ...timedEvent(platform, botId, { type: 'private', id: peerId, name }, name),
+  content: said ? [{ type: 'text', data: { text: said } }] : [],
+  rawContent: said,
+});
+
 /** 到点运行没有可以回复的消息，“回复”改成直接发给收件人 */
-const replyingTo = (bot: Bot, to: Recipient): Bot =>
+export const replyingTo = (bot: Bot, to: Recipient): Bot =>
   new Proxy(bot, {
     get(target, prop) {
       if (prop === 'reply') return (_event: BotEvent, message: MessageEvent['content']) => target.sendMessage(targetOf(to), message);

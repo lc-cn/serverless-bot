@@ -25,6 +25,7 @@ import type { Message as Content } from '@/types';
 import { Broadcast } from './broadcast';
 import { Composer, unsentText } from './composer';
 import { CustomerPanel } from './customer-panel';
+import { canPush } from '@/lib/bots/platform-abilities';
 import { PeerAvatar } from './peer-avatar';
 import { useCustomer, usePhrases, type Phrases } from './use-customer';
 import { usePoll } from './use-poll';
@@ -227,7 +228,7 @@ function Conversation({
   const profile = customer.info?.profile;
   const found = profile ? findContact(theirs.map((m) => m.text), { values: profile.fields.map((f) => f.value), ignored: profile.ignored }) : null;
   const callName = peer.type === 'contact' ? profile?.fields.find((f) => f.key === 'callName')?.value || peer.nick : '';
-  const panel = <CustomerPanel peer={peer} customer={customer} found={found} canEdit={canSend} canAskAi={phrases.canAskAi} />;
+  const panel = <CustomerPanel peer={peer} customer={customer} found={found} canEdit={canSend} canAskAi={phrases.canAskAi} canPush={canPush(platform)} />;
   const keeps = phrases.canPush === 'no' || messages?.some((m) => m.delivery);
   const clock = (at: number) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   return (

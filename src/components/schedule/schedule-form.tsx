@@ -134,7 +134,7 @@ export function ScheduleForm({
 
         <fieldset className="space-y-2">
           <Label htmlFor="task-repeat">{t('when')}</Label>
-          <TimeFields at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }}>
+          <TimeFields timezone={timezone} at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }}>
             <TimeZoneSelect value={timezone} onChange={setTimezone} />
           </TimeFields>
         </fieldset>

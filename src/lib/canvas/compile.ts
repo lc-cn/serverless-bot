@@ -3,7 +3,7 @@ import { environments, escapeRegex, splitWords, toMatch } from '@/lib/bots/match
 import { followsByMessage } from '@/lib/bots/platform-abilities';
 import type { Flow, Job, Step, Trigger } from '@/types';
 import { PASS } from '@/core/flow/flow-run-policy';
-import { namesOf, nextOf, numberOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
+import { actsBefore, namesOf, nextOf, numberOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
 
 /** 把画布变成引擎能运行的触发器、步骤和流程。只在运行时生成，不存进数据库 */
 
@@ -82,6 +82,8 @@ const ASK: Record<CanvasEvent, string> = {
   time: 'Follow the instructions above and write the message to send now.',
 };
 
+const ASK_LATER = `Some time has passed since they last wrote: "${SAID}". Follow the instructions above and write the message to send them now.`;
+
 /** 问完资料接着往下走时，把问之前记下的和刚问到的都带上 */
 export function carry(graph: Graph, values: Record<string, string> = {}, got: { label: string; value: string }[]): Record<string, string> {
   const names = namesOf(graph.nodes);
@@ -99,6 +101,8 @@ type CompileOptions = {
   canvasId?: string;
   /** 从这一步的后面开始：客人答完资料以后接着走 */
   after?: string;
+  /** 过了一段时间才走到这里 */
+  later?: boolean;
   /** 试一试时假装这几个判断的结果 */
   pretend?: Record<string, boolean>;
 };
@@ -163,7 +167,7 @@ function fetchStep(d: Extract<NodeData, { kind: 'fetch' }>, saved: string, names
   ];
 }
 
-function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, canvasId = '', start, names }: Context): (Draft & { goto?: null })[] {
+function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, later, canvasId = '', start, names }: Context): (Draft & { goto?: null })[] {
   const saved = `canvas_${index}`;
   const { event } = start;
   const fill = (text: string) => fillWith(text, names);
@@ -182,7 +186,7 @@ function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, canvasId =
       return [
         {
           type: 'llm_agent',
-          config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: ASK[event], saveAs: saved, ...(event === 'message' && !d.save?.trim() ? { askOwner: true } : {}) },
+          config: { modelId: d.modelId, systemPrompt: fill(d.prompt), userPrompt: later ? ASK_LATER : ASK[event], saveAs: saved, ...(event === 'message' && !later && !d.save?.trim() ? { askOwner: true } : {}) },
         },
         ...keepOrSend(saved, d.save, names),
       ];
@@ -225,6 +229,11 @@ function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, canvasId =
       return [{ type: 'moderate_member', config: { remove: d.remove, minutes: d.minutes } }];
     case 'approve':
       return [{ type: 'handle_request', config: { approve: d.accept, reason: d.accept ? undefined : fill(d.reason.trim()) || undefined, strict: true } }];
+    case 'later':
+      // 试一试时马上接着走
+      return quick
+        ? [{ type: 'delay', config: { seconds: 0 } }]
+        : [{ type: 'follow_up', config: { canvasId, node: id, amount: d.amount, unit: d.unit, keeps: d.keeps, timeZone: start.timezone, values: Object.fromEntries(names.map((name) => [name, varOf(names, name)])) } }];
     case 'wait':
       return [{ type: 'delay', config: { seconds: quick ? 0 : d.seconds } }];
     default:
@@ -351,7 +360,7 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
       return;
     }
     for (const step of stepsOf(node, i, context)) items.push({ node: node.id, ...step });
-    const next = nextOf(graph.links, node.id, 'out') ?? null;
+    const next = data.kind === 'later' && !options.quick ? (passes && !actsBefore(graph, node.id) ? PASS : null) : (nextOf(graph.links, node.id, 'out') ?? null);
     if (next !== (following ?? null)) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: next });
   });
   if (passes) {

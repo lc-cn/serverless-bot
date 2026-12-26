@@ -61,7 +61,7 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
 
   const go = async (said: string) => {
     const first: Line =
-      event === 'message' || waiting ? { from: 'me', text: said } : { from: 'note', text: event === 'time' ? t('timeCame', { time: at.time }) : t(`happened.${event}`, { name }) };
+      event === 'message' || waiting ? { from: 'me', text: said } : { from: 'note', text: event === 'time' ? t('timeCame', { time: at.repeat === 'once' && at.date ? `${at.date} ${at.time}` : at.time }) : t(`happened.${event}`, { name }) };
     setLines((l) => [...l, first, ...(event === 'request' && !waiting && said ? [{ from: 'me' as const, text: said }] : [])]);
     setText('');
     setRun(null);
@@ -83,6 +83,8 @@ export function TryPanel({ graph, sample, setRun, onClose }: { graph: Graph; sam
       switch (data.kind) {
         case 'wait':
           return note(t('waited', { seconds: data.seconds }));
+        case 'later':
+          return note(t('did.later', { time: t(`${data.unit}s`, { count: data.amount }) }));
         case 'approve':
           return note(t(data.accept ? 'did.accept' : 'did.refuse'));
         case 'recall':

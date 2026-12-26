@@ -144,7 +144,7 @@ describe('定时消息', () => {
   it('选的时间和 Cron 能互相转换，认不出的留给自定义', async () => {
     const { fromCron, toCron, REPEATS } = await import('@/lib/shared/schedule-time');
     for (const repeat of REPEATS) {
-      const cron = toCron({ repeat, time: '08:05', weekday: 0, day: 31 });
+      const cron = toCron({ repeat, time: '08:05', weekday: 0, day: 31, date: '2026-12-30' });
       expect(toCron(fromCron(cron)!)).toBe(cron);
       expect(fromCron(cron)!.repeat).toBe(repeat);
     }

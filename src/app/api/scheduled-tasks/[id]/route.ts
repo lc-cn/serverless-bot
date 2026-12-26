@@ -3,7 +3,7 @@ import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { apiMessage } from '@/lib/i18n/api-message';
-import { validateCronExpression } from '@/lib/runtime/cron-due';
+import { nextRunAt, validateCronExpression } from '@/lib/runtime/cron-due';
 import {
   buildMessageJob,
   deleteMessageJob,
@@ -12,6 +12,7 @@ import {
   scheduledMessageName,
   ScheduledMessageSchema,
 } from '@/lib/bots/scheduled-message';
+import { readOnce } from '@/lib/shared/schedule-time';
 import type { ScheduledTask } from '@/types';
 
 interface RouteParams {
@@ -84,6 +85,10 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       timezone: timezone || 'UTC',
       updatedAt: Date.now(),
     };
+
+    if (enabled && readOnce(cronExpr) && nextRunAt(cronExpr, updated.timezone, updated.updatedAt) === null) {
+      return NextResponse.json({ error: await apiMessage('schedule.past') }, { status: 400 });
+    }
 
     if (messageJob) await (messageJob.id === job.id ? storage.updateJob(messageJob) : storage.saveJob(messageJob));
     const ok = await storage.updateScheduledTaskForUser(updated, userId);

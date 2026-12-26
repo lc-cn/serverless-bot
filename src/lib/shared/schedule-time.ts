@@ -1,5 +1,5 @@
 /** 定时的几种常用重复方式；其余写法是 custom，直接编辑 Cron 表达式 */
-export const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'hourly'] as const;
+export const REPEATS = ['once', 'daily', 'weekdays', 'weekly', 'monthly', 'hourly'] as const;
 export type Repeat = (typeof REPEATS)[number];
 export type ScheduleTime = {
   repeat: Repeat;
@@ -8,12 +8,44 @@ export type ScheduleTime = {
   /** 0 是周日 */
   weekday: number;
   day: number;
+  /** 只发一次的那天，YYYY-MM-DD */
+  date?: string;
 };
 
-export function toCron({ repeat, time, weekday, day }: ScheduleTime): string {
+/** 那个时区的今天，往后数几天 */
+export const dateIn = (timeZone: string, days = 0, now = Date.now()) => new Date(now + days * 86_400_000).toLocaleDateString('en-CA', { timeZone: timeZone || 'UTC' });
+
+/** 某个时区的几月几日几点，换成时间戳；日期或时区不对时返回 null */
+export function zonedTime(date: string, time: string, timeZone: string): number | null {
+  const wall = Date.parse(`${date}T${time}:00Z`);
+  // 2 月 30 日会被当成 3 月 2 日
+  if (Number.isNaN(wall) || new Date(wall).toISOString().slice(0, 10) !== date) return null;
+  try {
+    const format = new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const wallAt = (t: number) => {
+      const p = Object.fromEntries(format.formatToParts(t).map((x) => [x.type, x.value]));
+      return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute));
+    };
+    // 换夏令时前后差一次，再算一遍就准了
+    const first = wall - (wallAt(wall) - wall);
+    return first - (wallAt(first) - wall);
+  } catch {
+    return null;
+  }
+}
+
+/** 只发一次的写成 once 2026-12-30 09:30，其余是 Cron 表达式 */
+export const readOnce = (cron: string) => /^once (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(cron.trim());
+
+/** 只发一次的，时间已经过了或日期不对 */
+export const isPast = ({ repeat, date, time }: ScheduleTime, timeZone: string, now = Date.now()) => repeat === 'once' && (zonedTime(date ?? '', time, timeZone) ?? 0) <= now;
+
+export function toCron({ repeat, time, weekday, day, date }: ScheduleTime): string {
   const [hour, minute] = time.split(':').map(Number);
   const at = `${minute} ${hour}`;
   switch (repeat) {
+    case 'once':
+      return `once ${date ?? ''} ${time}`;
     case 'hourly':
       return `${minute} * * * *`;
     case 'daily':
@@ -29,6 +61,8 @@ export function toCron({ repeat, time, weekday, day }: ScheduleTime): string {
 
 /** 认不出来时返回 null */
 export function fromCron(cron: string): ScheduleTime | null {
+  const once = readOnce(cron);
+  if (once) return { repeat: 'once', time: once[2], weekday: 1, day: 1, date: once[1] };
   const [minute, hour, day, month, weekday, ...rest] = cron.trim().split(/\s+/);
   const base: ScheduleTime = { repeat: 'daily', time: '09:00', weekday: 1, day: 1 };
   const time = `${(hour === '*' ? '0' : (hour ?? '')).padStart(2, '0')}:${(minute ?? '').padStart(2, '0')}`;
