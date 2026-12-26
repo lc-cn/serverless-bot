@@ -2,7 +2,7 @@
 
 ## Take over a chat
 
-“Chats” on the bot page shows the messages from every person and group. Chats that need you are listed under “Waiting”, with the reason: they want a person, the bot couldn’t answer, the reply failed, or nobody has answered yet. Choose “No reply needed” to clear one.
+“Chats” on the bot page shows the messages from every person and group. Chats that need you are listed under “Waiting”, with the reason: they want a person, they filled in the details you asked for, they wrote outside your hours, the bot couldn’t answer, the reply failed, or nobody has answered yet. Choose “No reply needed” to clear one.
 
 - After you reply, the bot stays quiet in that chat for 1 hour so you don’t both answer. To keep it stopped, choose “I’ll reply” first, then “Hand back” when you’re done.
 - You can also choose “I’ll reply” first and take your time.
@@ -64,11 +64,20 @@ Look for “Chat history” in the bot’s “Settings”:
 
 The latest 500 messages are kept for each person, and 1,000 for each group.
 
+## Tell me when I’m needed
+
+Look for “Tell me when I’m needed” in the bot’s “Settings”. When someone starts waiting for you, you’re told who it is, why, and what they said. The same person won’t trigger another notice until you’ve answered.
+
+- **Who this bot tells**: pick yourself or a staff group. If you’re not listed, send the bot a message from your own account. WeChat and website chat bots can’t start a message, so use the next option.
+- **Also post to a Feishu, WeCom or DingTalk group**: add a custom bot in the group settings and paste the address it gives you. In DingTalk, choose custom keywords and enter 机器人.
+- Choose “Send a test” and check that it arrives, then save.
+- **I only answer at certain hours**: outside these hours the AI still answers. When you’re needed, your message is sent first, at most once every 6 hours to the same person.
+
 ## Failure notices
 
 If a message wasn’t handled in the last 24 hours, “My bots” and the bot page show it, with the reason and what to do. Once the problem is fixed, the notice goes away when the reply that failed works again, or after 24 hours.
 
-If “Email me when replies fail” is on, you also get an email, at most one every 6 hours. This needs an email address on your account and outgoing mail set up on this site.
+If you’ve set up “Tell me when I’m needed”, failures go there too, at most once an hour. If “Email me when replies fail” is on, you also get an email, at most one every 6 hours. This needs an email address on your account and outgoing mail set up on this site.
 
 Common causes:
 

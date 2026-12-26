@@ -13,6 +13,26 @@ function today(timeZone: string): string {
   }
 }
 
+/** 那个人今天问的次数存在哪 */
+const usedKey = (botId: string, timezone: string, chatter: string) => `bots:ai-daily:${botId}:${today(timezone)}:${chatter}`;
+const seenKey = (botId: string, eventId: string) => `bots:ai-daily-event:${botId}:${eventId}`;
+
+/** 没有答成，把刚才算的那一次还给他 */
+export async function refundChatterAi(botId: string, event: BotEvent): Promise<void> {
+  const chatter = event.type === 'message' && event.platform !== 'sandbox' ? event.sender?.userId : null;
+  if (!chatter || !event.id) return;
+  try {
+    const { aiDailyLimit, timezone } = await getBotSettings(botId);
+    const kv = getKvRedis();
+    if (!aiDailyLimit || Number(await kv.get(seenKey(botId, event.id))) !== 1) return;
+    const key = usedKey(botId, timezone, chatter);
+    await kv.set(key, Math.max(0, Number((await kv.get<number>(key)) ?? 0) - 1), { ex: DAY_MS / 1000 });
+    await kv.del(seenKey(botId, event.id));
+  } catch (e) {
+    console.warn('[chatter-limit] 退回失败', e);
+  }
+}
+
 /** 到点运行时合成的事件，编号都以它开头 */
 export const TIMED_EVENT_PREFIX = 'canvas:';
 
@@ -29,9 +49,8 @@ export async function allowChatterAi(botId: string, event: BotEvent): Promise<bo
     if (aiDailyLimit === 0) return true;
     const kv = getKvRedis();
     const ttl = DAY_MS / 1000;
-    const day = today(timezone);
-    const key = `bots:ai-daily:${botId}:${day}:${chatter}`;
-    const seen = `bots:ai-daily-event:${botId}:${event.id}`;
+    const key = usedKey(botId, timezone, chatter);
+    const seen = seenKey(botId, event.id);
     const allowed = await kv.get<number>(seen);
     if (allowed != null) return Number(allowed) === 1;
     // 被拒绝的不累加，主人调高上限后当天就能继续问

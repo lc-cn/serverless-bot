@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { Match } from '@/lib/bots/match-words';
+import { splitWords, type Match } from '@/lib/bots/match-words';
 import { namesOf, reach, strangeTags, type Recipient } from '@/lib/canvas/graph';
 import { cn } from '@/lib/shared/utils';
 import { useEditor } from './editor-context';
@@ -16,7 +16,6 @@ import { NOBODY, useJoinWords, useTags } from './kinds';
 
 /** 步骤编辑框里反复用到的几样 */
 
-const splitWords = (text: string) => [...new Set(text.split(/[,，、\n]+/).map((w) => w.trim()).filter(Boolean))].slice(0, 20);
 
 export function Choice<T extends string>({ id, label, value, options, hint, onChange }: { id: string; label: string; value: T | ''; options: { value: T; label: string }[]; hint?: string; onChange: (value: T) => void }) {
   return (
@@ -66,7 +65,7 @@ export function Words({ label, hint, value, match, onChange }: { label: string; 
   const joinWords = useJoinWords();
   const how = match ?? 'contains';
   const [text, setText] = useState(how === 'regex' ? (value[0] ?? '') : joinWords(value));
-  const read = (written: string, as: Match) => ({ words: as === 'regex' ? (written.trim() ? [written.trim().slice(0, 200)] : []) : splitWords(written).map((w) => w.slice(0, 200)), match: as });
+  const read = (written: string, as: Match) => ({ words: as === 'regex' ? (written.trim() ? [written.trim().slice(0, 200)] : []) : splitWords(written).slice(0, 20).map((w) => w.slice(0, 200)), match: as });
   return (
     <>
       <div className="space-y-2">

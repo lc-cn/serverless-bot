@@ -73,8 +73,7 @@ export default function EditVendorProfilePage() {
     load();
   }, [id]);
 
-  const saveProfile = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveProfile = async (force = false) => {
     setSaving(true);
     try {
       const trimmedExtra = form.profileExtraJson.trim();
@@ -93,6 +92,7 @@ export default function EditVendorProfilePage() {
         extraJson: trimmedExtra || null,
       };
       if (form.apiKey.trim()) body.apiKey = form.apiKey;
+      if (force) body.force = true;
       const r = await fetch(`/api/llm/vendor-profiles/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -100,7 +100,7 @@ export default function EditVendorProfilePage() {
       });
       const d = await r.json();
       if (!r.ok) {
-        toast.error(d.error || tUi('saveFailed'));
+        toast.error(d.error || tUi('saveFailed'), d.canForce ? { duration: 15_000, action: { label: t('saveAnyway'), onClick: () => void saveProfile(true) } } : undefined);
         return;
       }
       setProfile(d.profile);
@@ -185,7 +185,12 @@ export default function EditVendorProfilePage() {
           <p className="text-xs font-mono text-muted-foreground">{id}</p>
         </CardHeader>
         <CardContent>
-          <form onSubmit={saveProfile} className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveProfile();
+            }}
+            className="space-y-4">
             <div>
               <label className="text-sm font-medium">{t('labelVendorKind')}</label>
               <Select value={form.vendorKind} onValueChange={(v) => setForm({ ...form, vendorKind: v })}>

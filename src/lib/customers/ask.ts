@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dayText, readDay, todayIn } from './day';
 import { FIELD_KEYS } from './fields';
 
 /** 机器人依次问几项资料，每句回答算哪一项。只管怎么问怎么记，不碰数据库；浏览器和服务端共用 */
@@ -58,6 +59,9 @@ export const withAnswers = ({ said, got }: Pick<Asking, 'said' | 'got'>) => {
   return [said, ...got.map((x) => `${x.label}${colon}${x.value}`)].filter(Boolean).join('\n');
 };
 
+/** 只问了怎么称呼的，不算有事找主人 */
+export const isWorthTelling = (got: Pick<Answer, 'key'>[]) => got.some((x) => x.key !== 'callName');
+
 const MAX_MISSES = 3;
 const END = String.raw`[\s。.!！~～]*$`;
 /** 最后一小句是这些就不填了：“算了，不约了”“临时有事，下次吧”。“算了，还是周六吧”不是 */
@@ -96,6 +100,8 @@ const CARD = /^\[(?:位置|投票|清单|名片)\]/;
 const WANTS_MEDIA = /图|照片|文件|截屏|凭证|身份证|证件|简历|收据|发票|receipt|resume|语音|视频|photo|picture|image|screenshot|file|video/i;
 /** 这一项问的也可能是号码 */
 const WANTS_NUMBER = /电话|手机|号|联系|微信|phone|mobile|number|contact|wechat|whatsapp/i;
+/** “9 分钟后”“明天下午”说的是时间，不是名字 */
+const WHEN = /^(?:大约|大概)?[\d一二两三四五六七八九十半]+\s*(?:个)?(?:半?(?:分钟|小时|钟头)|天[后内]|点(?:半|钟|到|左右|前|后|\d|$))|^(?:今天|明天|后天|今晚|明晚|上午|下午|晚上)/;
 /** 号码前面只有“我的手机号是”“换个号码”这类话 */
 const JUST_NUMBER = /^(?:[我的新换个重发一下手机电话号码是这：:，,\s]*|(?:my )?(?:new )?(?:phone )?(?:number)?(?: is)?:?\s*)$/i;
 const WRONG = /错|应该是|改成|wrong|typo/i;
@@ -108,6 +114,15 @@ function isCancel(item: AskItem, text: string): boolean {
   const last = parts.pop() ?? '';
   return CANCEL.test(last) || (LATER.test(last) && !parts.some((x) => HAS_AMOUNT.test(x))) || (item.key !== 'custom' && NO_NEED.test(last));
 }
+
+/** “我要取消预订”“不想约了”：说到了开始问资料的词，但不是要开始 */
+const CALLS_OFF = /取消|退掉|不(?:想|要|用|能)?(?:再)?(?:约|订|定|报名|报|预约|预订|来|去)了|(?:改|换)(?:一下|个|到|成)?(?:时间|日期|日子|天)|(?:改|换)到|改期|延期|推迟|\b(?:cancel|reschedule|postpone)/i;
+export const cancelsAsk = (text: string) => CALLS_OFF.test(text);
+
+/** 这一项问的是接下来的哪一天。生日、上次来的日期这些本来就是过去的 */
+const COMING_DAY = /哪天|哪一天|几号|日期|什么时候|何时|时间|周几/;
+const PAST_DAY = /生日|出生|上次|之前|以前|曾|购买|下单|买的|发生|毕业|开始用/;
+const asksDay = ({ key, label, question }: AskItem) => key === 'custom' && COMING_DAY.test(label + question) && !PAST_DAY.test(label + question);
 
 function valueFrom({ key, label, question }: AskItem, text: string): string | null {
   if (key === 'phone') {
@@ -123,8 +138,8 @@ function valueFrom({ key, label, question }: AskItem, text: string): string | nu
   if (HELLO.test(value)) return null;
   if (key === 'callName') {
     if (CARD.test(value)) return null;
-    value = value.replace(/^(你好|您好)?[，,\s]*(我的名字(是|叫)|我叫|我是|叫我|(my name is|i['’]m|i am|call me)\s)\s*/i, '').replace(/[\s。.!！~～]+$/, '');
-    if (YES.test(value) || /^[\d\s+-]+$/.test(value)) return null;
+    value = value.replace(/^(你好|您好)?[，,\s]*(我的名字(是|叫)|我叫|我是|叫我|免贵姓|我?姓|(my name is|i['’]m|i am|call me)\s)\s*/i, '').replace(/[\s。.!！~～]+$/, '');
+    if (YES.test(value) || /^[\d\s+-]+$/.test(value) || WHEN.test(value)) return null;
   }
   return value ? Array.from(value).slice(0, 300).join('') : null;
 }
@@ -153,7 +168,8 @@ export type Turn =
 /** 这句话不像回答：要找真人；正好是别的回复要的词（多半是点了按钮）；又说了一遍开始时的词 */
 export type Other = 'human' | 'word' | 'again';
 
-export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
+/** timeZone：商家所在的时区，用来算“后天”是哪天 */
+export function takeAnswer(asking: Asking, text: string, other?: Other, timeZone = 'Asia/Shanghai', now = new Date()): Turn {
   const [item, ...left] = asking.left;
   const { said } = asking;
   if (isCancel(item, text)) return { do: 'cancel', say: isChinese(item) ? '好的，那先不填了。需要时再跟我说。' : "No problem, we'll leave it there. Just tell me if you need it later." };
@@ -182,7 +198,14 @@ export function takeAnswer(asking: Asking, text: string, other?: Other): Turn {
   if (other === 'again' && !insists) return goOn ? { do: 'ask', say: item.question, asking: missed } : { do: 'aside' };
   const aside = other ? other === 'human' || !insists : !insists && !answered && !(strict && value) && isQuestion(item, text);
   if (aside) return { do: 'aside', asking: goOn ? missed : undefined };
-  if (value) return next({ key: item.key, label: item.label.trim(), value });
+  if (value) {
+    const when = asksDay(item) ? readDay(value, todayIn(timeZone, now)) : null;
+    // 又说一遍就照他说的记
+    if (when?.past && goOn && asking.aside !== text.slice(0, 300)) {
+      return { do: 'ask', say: `${dayText(when.day)}已经过了，再说一下是哪天？`, asking: missed };
+    }
+    return next({ key: item.key, label: item.label.trim(), value: when?.relative ? `${value}（${dayText(when.day)}）` : value });
+  }
   // 说了几次都不对，按平时的方式回答，不一直追着问
   return goOn ? { do: 'ask', say: strict ? again(item) : item.question, asking: missed } : { do: 'aside' };
 }

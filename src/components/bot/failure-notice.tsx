@@ -14,7 +14,10 @@ export function FailureText({ error, href }: { error: string; /** 机器人的�
     <div className="space-y-1 text-[13px]">
       <p>{wechat ? t(`hint.${wechat.kind}`, { ip: wechat.ip }) : t(`hint.${kind ?? url ?? 'other'}`)}</p>
       {href && kind && kind !== 'busy' ? (
-        <Link href={href} className="inline-block font-medium text-brand underline-offset-4 hover:underline">
+        <Link
+          href={href}
+          onClick={() => setTimeout(() => document.getElementById('usual-reply')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)}
+          className="inline-block font-medium text-brand underline-offset-4 hover:underline">
           {t('fix')}
         </Link>
       ) : null}

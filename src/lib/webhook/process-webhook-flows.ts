@@ -21,12 +21,17 @@ import {
   getBotSettings,
   getChatPausedUntil,
   type BotSettings,
+  type ChatPeer,
 } from '@/lib/bots/bot-settings';
 import { addExtras } from '@/lib/bots/reply-images';
 import { recordBotStats } from '@/lib/bots/bot-stats';
+import { fillName } from '@/lib/bots/fill-name';
+import { tellBroken, tellWaiting } from '@/lib/bots/owner-notice';
+import { cancelsAsk } from '@/lib/customers/ask';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
-import { clearWaiting, markWaiting } from '@/lib/chat/waiting';
+import { clearWaiting, getWaiting, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
+import { isWithin } from '@/lib/shared/work-hours';
 import { angryWord } from '@/lib/bots/reply-marks';
 import { continueAsking, forgetAsking } from '@/lib/customers/asking';
 import { saveMood } from '@/lib/customers/profile';
@@ -121,8 +126,8 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
   });
 }
 
-/** 机器人在这个会话里成功发出消息时通知；发到别处（例如通知主人）的不算 */
-function watchReplies(bot: Bot, event: BotEvent, onReplied: () => void): Bot {
+/** 机器人在这个会话里成功发出消息时通知 onReplied；发到别处（例如通知主人）的只告诉 onSent */
+function watchReplies(bot: Bot, event: BotEvent, onReplied: () => void, onSent: (to: ChatPeer) => void): Bot {
   const here = resolveChatMemoryPeer(event);
   const isHere = (to: BotEvent | SendTarget) => {
     if (to === event) return true;
@@ -135,6 +140,8 @@ function watchReplies(bot: Bot, event: BotEvent, onReplied: () => void): Bot {
         return async (to: BotEvent & SendTarget, message: Message) => {
           const result = await target[prop](to, message);
           if (result.success && isHere(to)) onReplied();
+          const peer = result.success && !('platform' in to) ? peerOfTarget(to) : null;
+          if (peer) onSent(peer);
           return result;
         };
       }
@@ -225,9 +232,35 @@ async function followUp(params: {
         { at: Date.now(), flowId: failed.flowId, error: failed.error! },
         settings.alertEmail,
       );
+      await tellBroken(bot, settings);
     }
   } catch (e) {
     console.warn('[Webhook] failure follow-up failed', e);
+  }
+}
+
+/** 流程走完后留下的、要主人来回的事 */
+function needsOf(results: FlowExecutionResult[], filled?: string): { reason: WaitingReason; said?: string } | undefined {
+  const done = results.flatMap((r) => r.jobs.flatMap((j) => j.steps)).flatMap((s) => (s.success && s.data ? [s.data as { filled?: string; needs?: WaitingReason }] : []));
+  const said = filled ?? done.find((x) => x.filled)?.filled;
+  const reasons = done.flatMap((x) => x.needs ?? []);
+  const reason = REASONS.find((x) => reasons.includes(x) || (x === 'filled' && said !== undefined));
+  return reason && { reason, said };
+}
+
+const AWAY_SEC = 6 * 60 * 60;
+
+/** 不在人工回复的时间里：告诉对方什么时候回。自己写了下班留言的流程已经说过，不再说 */
+async function sayAway(bot: Bot, event: BotEvent, { hours, timezone }: BotSettings, reason: WaitingReason): Promise<void> {
+  const peer = resolveChatMemoryPeer(event);
+  if (!hours?.reply || reason === 'left' || peer?.peerType !== 'contact') return;
+  try {
+    if (isWithin(hours, timezone)) return;
+    const key = `bots:away:${bot.id}:${event.platform}:${peer.peerId}`;
+    if (event.platform !== 'sandbox' && (await getKvRedis().set(key, 1, { nx: true, ex: AWAY_SEC })) == null) return;
+    await withHistory(bot).reply(event, [{ type: 'text', data: { text: fillName(hours.reply, event.sender?.nickname) } }]);
+  } catch (e) {
+    console.warn('[Webhook] away reply failed', e);
   }
 }
 
@@ -252,11 +285,19 @@ export async function runWebhookFlowPipeline(params: {
     await noteOwnerSaid(params.bot, event.ownerSaid);
     return [];
   }
+  const startedAt = Date.now();
   let replied = params.replied ?? false;
-  const bot = watchReplies(params.bot, event, () => {
-    replied = true;
-    params.onReplied?.();
-  });
+  /** 这次运行里发到别处的消息都发给了谁 */
+  const told = new Set<string>();
+  const bot = watchReplies(
+    params.bot,
+    event,
+    () => {
+      replied = true;
+      params.onReplied?.();
+    },
+    (to) => told.add(`${to.peerType}:${to.peerId}`),
+  );
   const owner = bot.ownerId ?? null;
   const settings = await getBotSettings(botId).catch((e) => {
     // 刚升级、还没执行数据库迁移时没有这张表，按默认设置继续回复
@@ -290,6 +331,8 @@ export async function runWebhookFlowPipeline(params: {
   let chatter = false;
   /** 对方岔开问的事没人回答 */
   let unsure = false;
+  /** 这条消息要主人来回的原因，和告诉主人时写的话 */
+  let needs: { reason: WaitingReason; said?: string } | undefined;
   let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout' | undefined;
   try {
     // 主人引用提醒回话，转给对方；暂停时也可以
@@ -307,7 +350,7 @@ export async function runWebhookFlowPipeline(params: {
       handledBy = 'paused';
     } else if ((settings.welcome || settings.welcomeExtras.image) && bot.isGreeting(event) && !(await hasOwnGreeting())) {
       const started = Date.now();
-      const sent = await withHistory(bot).reply(event, addExtras([{ type: 'text', data: { text: settings.welcome } }], settings.welcomeExtras));
+      const sent = await withHistory(bot).reply(event, addExtras([{ type: 'text', data: { text: fillName(settings.welcome, event.sender?.nickname) } }], settings.welcomeExtras));
       handledBy = 'welcome';
       const result: FlowExecutionResult = {
         flowId: 'welcome',
@@ -334,6 +377,15 @@ export async function runWebhookFlowPipeline(params: {
         jobs: [...saved.jobs, ...canvases.jobs],
         triggers: [...saved.triggers, ...canvases.triggers].filter((x) => !chatter || x.match.type !== 'always'),
       };
+      // “我要取消预订”里有“预订”，但不是要开始问资料。没有别的流程能答时要主人来
+      let callsOff = false;
+      if (event.type === 'message' && cancelsAsk(messageTextFromMessageEvent(event as MessageEvent))) {
+        const asking = new Set(canvases.jobs.filter((j) => j.steps.some((s) => s.type === 'ask_customer')).map((j) => j.id));
+        const wordless = new Set(snapshot.triggers.filter((x) => x.match.type === 'always' || cancelsAsk(x.match.pattern)).map((x) => x.id));
+        const all = snapshot.flows;
+        snapshot.flows = all.filter((f) => !f.jobIds.some((id) => asking.has(id)) || f.triggerIds.some((id) => wordless.has(id)));
+        callsOff = event.subType === 'private' && snapshot.flows.length < all.length;
+      }
       const without = (id: string) => ({ ...snapshot, flows: snapshot.flows.filter((f) => f.id !== id) });
       // 正在问资料时先当成回答；在问别的、点了按钮或要找真人时照常回答，再接着问
       const asks = !onlyFlowIds && event.type === 'message' && event.subType === 'private' && canvases.jobs.some((j) => j.steps.some((s) => s.type === 'ask_customer'));
@@ -355,6 +407,8 @@ export async function runWebhookFlowPipeline(params: {
       await followUp({ event, bot, results, settings, replied, willRetry: willRetry(results) });
       if (results.some(isChatterLimited)) handledBy = 'limited';
       else if (!answered && results.some(isMerged)) handledBy = 'merged';
+      needs = needsOf(results, turn && 'filled' in turn ? turn.filled : undefined) ?? (unsure || handledBy === 'limited' ? { reason: 'unsure' } : callsOff && !answered && !results.some((r) => r.matched) ? { reason: 'human' } : undefined);
+      if (needs) await sayAway(bot, event, settings, needs.reason);
     }
   } finally {
     await bot.finishEvent(event);
@@ -364,6 +418,8 @@ export async function runWebhookFlowPipeline(params: {
   if (handledBy === 'off' || handledBy === 'paused' || handledBy === 'optout') await forgetAsking(event);
 
   const peer = event.type === 'message' && platform !== 'sandbox' ? resolveChatMemoryPeer(event) : null;
+  /** 机器人停着时，这句话已经转给了之前叫的人 */
+  let forwarded = false;
   if (peer?.peerType === 'contact') {
     if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
       const angry = angryWord(messageTextFromMessageEvent(event as MessageEvent));
@@ -375,14 +431,26 @@ export async function runWebhookFlowPipeline(params: {
         const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;
         try {
           const sent = await params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]);
+          forwarded = sent.success;
           await rememberNotice(params.bot, owner, sent, { ...peer, name: event.sender?.nickname || peer.peerId });
         } catch (e) {
           console.warn('[Webhook] tell owner failed', e);
         }
       }
-    } else if (handledBy === 'limited' || unsure) await markWaiting(botId, peer, 'unsure');
+    } else if (needs) await markWaiting(botId, peer, needs.reason);
     else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');
     else if (answered) await clearWaiting(botId, peer, 'failed');
+  }
+  // 刚开始等的才说，主人没回以前不重复提醒。出错另有提醒；已经叫过人的，后面的话转给他了
+  const waits = peer && (settings.notifyTo || settings.notifyUrl) ? await getWaiting(botId, peer) : null;
+  if (peer && waits && waits.at >= startedAt && waits.reason !== 'failed' && !forwarded) {
+    const { notifyTo } = settings;
+    await tellWaiting(
+      params.bot,
+      settings,
+      { ...peer, name: event.sender?.nickname || peer.peerId, reason: waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+      Boolean(notifyTo && told.has(`${notifyTo.type === 'group' ? 'group' : 'contact'}:${notifyTo.id}`)),
+    ).catch((e) => console.warn('[Webhook] tell owner failed', e));
   }
 
   if (chatter && !results.some((r) => r.matched)) return results;
@@ -401,6 +469,7 @@ export async function runWebhookFlowPipeline(params: {
       summary: {
         text: event.type === 'message' ? messageTextFromMessageEvent(event as MessageEvent).slice(0, 200) : undefined,
         handledBy,
+        needs: needs?.reason,
         flowResults: results.filter((r) => !isChatterLimited(r)).map((r) => ({
           flowId: r.flowId,
           matched: r.matched,

@@ -33,7 +33,7 @@ export function toDraft(replies: (SimpleReply | undefined)[], options: ReplyOpti
 type Content = Pick<AutoReplyUpdate, 'texts' | 'extras' | 'prompt' | 'modelId' | 'connection'>;
 
 /** 提交给接口的内容；没填完时返回缺了什么 */
-export function draftContent(kind: ReplyKind, draft: ReplyDraft, vendors: ReplyVendor[]): Content | 'needText' | 'needButton' | 'needModel' {
+export function draftContent(kind: ReplyKind, draft: ReplyDraft, vendors: ReplyVendor[]): Content | 'needText' | 'needButton' | 'needModel' | 'needKey' {
   if (kind === 'text') {
     const texts = draft.texts.map((x) => x.trim()).filter(Boolean);
     const extras = cleanExtras(draft.extras);
@@ -41,7 +41,7 @@ export function draftContent(kind: ReplyKind, draft: ReplyDraft, vendors: ReplyV
     return texts.length || extras.image ? { texts: texts.length ? texts : [''], extras } : 'needText';
   }
   const model = modelInput(draft.model, vendors);
-  return model ? { prompt: draft.prompt, ...model } : 'needModel';
+  return model ? { prompt: draft.prompt, ...model } : draft.model.apiKey.trim() ? 'needModel' : 'needKey';
 }
 
 /** 用在别处的 Agent 或者没有权限时，AI 的内容不能在这里改 */

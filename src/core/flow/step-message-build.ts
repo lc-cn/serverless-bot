@@ -1,6 +1,7 @@
 import type { Message } from '@/types';
 import { MessageBuilder } from './message-builder';
 import type { JobContext } from './types';
+import { fillName } from '@/lib/bots/fill-name';
 import { interpolate } from './step-template';
 
 /** 构建消息：text / template / segments */
@@ -41,7 +42,8 @@ export function buildMessage(
     case 'text':
     default: {
       const text = config.content || config.text || config.template || '';
-      const interpolated = interpolate(text, context);
+      // 先填名字再算变量：客人说的话里有 {名字} 时照原样
+      const interpolated = interpolate(fillName(text, context.event?.sender?.nickname), context);
       return [{ type: 'text', data: { text: interpolated } }];
     }
   }

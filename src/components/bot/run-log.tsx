@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronRight, CircleAlert, CircleCheck, CircleMinus, Hand } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, Hand } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
 import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
@@ -14,19 +14,21 @@ import { FailureText } from './failure-notice';
 import { usePoll } from './use-poll';
 
 const POLL_MS = 10_000;
-type Outcome = 'replied' | 'failed' | 'unanswered' | 'manual';
+type Outcome = 'replied' | 'failed' | 'unsure' | 'unanswered' | 'manual';
 const SHOWS = ['all', 'waiting', 'failed'] as const;
 export type RunLogShow = (typeof SHOWS)[number];
 
-const outcomeOf = ({ runs, handledBy }: RunLogEntry): Outcome => {
+const outcomeOf = ({ runs, handledBy, needs }: RunLogEntry): Outcome => {
   if (runs.some((r) => r.error)) return 'failed';
   if (handledBy === 'limited') return 'unanswered';
+  if (needs === 'unsure') return 'unsure';
   if (handledBy === 'off' || handledBy === 'paused') return 'manual';
   return runs.length > 0 || handledBy === 'welcome' || handledBy === 'passed' || handledBy === 'optout' ? 'replied' : 'unanswered';
 };
 const LOOK = {
   replied: { icon: CircleCheck, className: 'text-success' },
   failed: { icon: CircleAlert, className: 'text-destructive' },
+  unsure: { icon: CircleHelp, className: 'text-warning' },
   unanswered: { icon: CircleMinus, className: 'text-muted-foreground' },
   manual: { icon: Hand, className: 'text-warning' },
 } as const;
@@ -117,6 +119,8 @@ export function RunLog({
                         ? t('merged')
                       : outcome === 'replied' && entry.type === 'notice'
                         ? t('sent')
+                      : outcome === 'replied' && (entry.needs === 'filled' || entry.needs === 'left' || entry.needs === 'human')
+                        ? t(`needs.${entry.needs}`)
                       : outcome === 'replied' && by && !latest.has(entry)
                         ? t('repliedBy', { name: shortName(by) })
                         : outcome === 'replied' && peer && latest.has(entry)

@@ -163,7 +163,12 @@
     "discordLiveUnavailable": "现在运行的方式不能和 Discord 保持连接",
     "discordUnreachable": "现在连不上 Discord，请过一会儿再试",
     "botNotFound": "找不到这个机器人",
-    "lineTokenInvalid": "LINE 不认可这个 Channel access token，请到 Messaging API 页重新复制"
+    "lineTokenInvalid": "LINE 不认可这个 Channel access token，请到 Messaging API 页重新复制",
+    "notify": {
+      "badAddress": "地址不对，请粘贴飞书、企业微信或钉钉群机器人的地址",
+      "test": "🔔 机器人「{bot}」的提醒会发到这里。",
+      "failed": "没有发出去：{reason}"
+    }
   },
   "Common": {
     "home": "首页",
@@ -448,7 +453,9 @@
       "unsure": "没答上来",
       "failed": "回复出错",
       "missed": "还没人回",
-      "new": "还没人回"
+      "new": "还没人回",
+      "filled": "资料问齐了",
+      "left": "下班留言"
     },
     "summary": "近 7 天收到 {received, number} 条，自动回了 {replied, number} 条{failed, plural, =0 {} other {，# 次出错}}",
     "recentTitle": "最近的会话",
@@ -844,7 +851,8 @@
     "forgot": "忘记密码？",
     "forgotHint": "请联系网站管理员帮你重设。",
     "forgotProfilehub": "用 ProfileHub 注册的，点下面的「使用 ProfileHub 登录」，在那边找回。其他账号请联系网站管理员重设。",
-    "passwordChanged": "密码已修改，所有设备都已退出。请用新密码登录"
+    "passwordChanged": "密码已修改，所有设备都已退出。请用新密码登录",
+    "errOffline": "连不上网络，请检查后再点一次登录"
   },
   "LogoutPage": {
     "signingOut": "正在退出登录…"
@@ -1073,7 +1081,8 @@
     "alertJsonInvalid": "额外参数须为合法 JSON",
     "alertAddFailed": "添加失败",
     "confirmDeleteModel": "删除该预置模型？引用它的 Agent 将解除关联。",
-    "alertDeleteFailed": "删除失败"
+    "alertDeleteFailed": "删除失败",
+    "saveAnyway": "仍然保存"
   },
   "DiscordCommandCreator": {
     "pageTitle": "Discord 命令",
@@ -1715,10 +1724,16 @@
       "unanswered": "没有回复，没设置过怎么答",
       "manual": "机器人停着，要你来回",
       "handled": "当时机器人停着，你已处理",
-      "waiting": "机器人回了，但还需要你处理"
+      "waiting": "机器人回了，但还需要你处理",
+      "unsure": "没答上来，在等你回复"
     },
     "sent": "已发出",
-    "optOutName": "退订群发"
+    "optOutName": "退订群发",
+    "needs": {
+      "filled": "资料问齐了，记到「等你回复」了",
+      "left": "已告诉对方晚点回，记到「等你回复」了",
+      "human": "对方要找你，记到「等你回复」了"
+    }
   },
   "FailureNotice": {
     "hint": {
@@ -1734,7 +1749,8 @@
       "wechatSecret": "微信不认这个 AppID 或 AppSecret。到公众平台核对，重置过 AppSecret 的话要在机器人的「设置」里换成新的。",
       "wechatWindow": "微信只允许发给 48 小时内联系过你的人，而且连续发的条数有限。等对方再发消息后就能发。",
       "wechatQuota": "今天调用微信接口的次数用完了，明天会恢复。",
-      "wechatLeft": "对方已经取消关注，发不到了。对方重新关注后会恢复。"
+      "wechatLeft": "对方已经取消关注，发不到了。对方重新关注后会恢复。",
+      "gone": "这里用的 AI 模型已经被删掉了，请重新选一个。"
     },
     "raw": "查看原始信息",
     "fix": "去检查 AI 模型"
@@ -1762,7 +1778,7 @@
     "welcome": {
       "label": "欢迎语",
       "placeholder": "例如：你好，我是小助手，可以直接问我产品和价格。",
-      "hint": "对方第一次打开聊天或关注公众号时发送。留空则按自动回复处理。",
+      "hint": "对方第一次打开聊天或关注公众号时发送。写 '{名字}' 会换成对方的名字。留空则按自动回复处理。",
       "needText": "欢迎语有按钮时，还要写一句话或加一张图片"
     },
     "failureReply": {
@@ -1795,8 +1811,9 @@
       "textsHint": "这几种时候，机器人直接说这些。",
       "limits": "AI 用量",
       "limitsHint": "控制花费，防止有人刷。",
-      "alerts": "提醒",
-      "records": "聊天记录"
+      "alerts": "有事通知我",
+      "records": "聊天记录",
+      "alertsHint": "有人等你回、资料问齐了或者机器人出错时，马上告诉你。"
     },
     "keepDays": {
       "label": "保留多久",
@@ -1814,6 +1831,25 @@
       "exporting": "正在导出",
       "exportHint": "下载成表格文件（CSV），可以用 Excel 或 WPS 打开。里面有客户说的话，请妥善保管。",
       "exportFailed": "没有导出成功，请重试"
+    },
+    "notify": {
+      "to": "用这个机器人发给谁",
+      "url": "同时发到飞书、企业微信或钉钉群",
+      "urlPlaceholder": "粘贴群机器人的 Webhook 地址",
+      "urlHint": "在群设置里添加「自定义机器人」，把它给的地址粘贴到这里。不需要就留空。",
+      "urlBad": "这不是飞书、企业微信或钉钉群机器人的地址，请整个复制过来",
+      "dingtalk": "在钉钉的安全设置里选「自定义关键词」，填：机器人",
+      "test": "发一条试试",
+      "tested": "发出去了，去看看收到没有",
+      "testFailed": "没有发出去，请重试",
+      "urlOnly": "发到飞书、企业微信或钉钉群"
+    },
+    "hours": {
+      "label": "只在这些时间有人回",
+      "hint": "这以外 AI 照常回答；要你来回的，先告诉对方什么时候有人回。",
+      "from": "从几点开始",
+      "reply": "先告诉对方什么",
+      "default": "现在是休息时间，已经记下了，上班后第一时间回复你。"
     }
   },
   "Knowledge": {
@@ -2158,8 +2194,9 @@
     "shared": "这个 AI 还用在别的地方，请到<link>它的页面</link>修改。",
     "noPermission": "你的账号不能修改 AI 设置。",
     "needText": "请填写回复内容",
-    "needModel": "请先填 API 密钥，再选模型",
-    "needButton": "按钮还没填好：写上按钮上的字（不能重复），网址要以 https:// 开头"
+    "needModel": "还没选用哪个模型，请选一个或填上模型名称",
+    "needButton": "按钮还没填好：写上按钮上的字（不能重复），网址要以 https:// 开头",
+    "needKey": "请先填 API 密钥，再选模型"
   },
   "ReplyExtras": {
     "image": "图片",
@@ -2910,7 +2947,9 @@
     "failHint": "后面可以加一步「看情况分两路」，看结果有没有内容。",
     "startPatternLabel": "对方的话符合这个规则才开始",
     "pretend": "假装是这样",
-    "now": "按现在"
+    "now": "按现在",
+    "laterLabel": "记到「等你回复」",
+    "laterHint": "这句话是让对方等你回时打开，免得漏掉。"
   },
   "AutoReplySwitch": {
     "label": "自动回复",
@@ -3038,11 +3077,13 @@
     "nobodyWaiting": "没有人在等你",
     "waitingFor": {
       "upset": "着急",
-      "human": "想找真人",
+      "human": "要找你",
       "unsure": "没答上来",
       "failed": "回复出错",
       "missed": "还没人回",
-      "new": "还没人回"
+      "new": "还没人回",
+      "filled": "资料问齐了",
+      "left": "下班留言"
     },
     "waitingWhy": {
       "upset": "对方有点着急。",
@@ -3051,7 +3092,9 @@
       "failed": "刚才机器人回答时出错了，这个问题还没答上。原因在「记录」里。",
       "missed": "对方说这句时机器人停着，它不会补答，要你来回。",
       "new": "最后一句还没有人回。",
-      "humanGroup": "群里有人要找你。机器人在群里照常回。"
+      "humanGroup": "群里有人要找你。机器人在群里照常回。",
+      "filled": "对方把资料都填好了，在等你确认。",
+      "left": "对方在非工作时间留了言，机器人说了你会回。"
     },
     "handled": "不用回了",
     "unanswered": "对方最后一句还没人回",

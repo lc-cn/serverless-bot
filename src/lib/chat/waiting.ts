@@ -2,8 +2,8 @@ import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
-/** upset 着急或不满；human 要找真人；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回 */
-export const REASONS = ['upset', 'human', 'unsure', 'failed', 'missed'] as const;
+/** upset 着急或不满；human 要找真人；filled 问的资料都答完了；left 下班时留的言；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回。要紧的在前 */
+export const REASONS = ['upset', 'human', 'filled', 'left', 'unsure', 'failed', 'missed'] as const;
 export type WaitingReason = (typeof REASONS)[number];
 /** done：主人看过，不用回了 */
 type Mark = { reason: WaitingReason | 'done'; at: number };
@@ -57,6 +57,14 @@ export async function clearWaiting(botId: string, peer: ChatPeer, only?: Waiting
       ...(only ? [only] : []),
     ])
     .catch((e) => console.warn('[Chat] clear waiting failed', e));
+}
+
+/** 这个会话在等什么、从什么时候开始 */
+export async function getWaiting(botId: string, peer: ChatPeer): Promise<{ reason: WaitingReason; at: number } | null> {
+  const row = await db
+    .queryOne<{ reason: Mark['reason']; marked_at: number }>('SELECT reason, marked_at FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?', [botId, peer.peerType, peer.peerId])
+    .catch(() => null);
+  return row && row.reason !== 'done' ? { reason: row.reason, at: Number(row.marked_at) } : null;
 }
 
 /** 键是 contact:编号 或 group:编号 */

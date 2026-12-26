@@ -1,5 +1,7 @@
 import { after } from 'next/server';
 import { adapterRegistry, type Bot } from '@/core';
+import { fillName, hasName } from '@/lib/bots/fill-name';
+import { platformName } from '@/lib/chat/peer-name';
 import { recordBotMessage } from '@/lib/chat/record-history';
 import { db } from '@/lib/data-layer';
 import { storage } from '@/lib/persistence';
@@ -45,8 +47,9 @@ async function claim(id: string): Promise<number | null> {
   return (await setLease(id, Number(row.lease_until), now + LEASE_MS)) ? now + LEASE_MS : null;
 }
 
-async function send(bot: Bot, target: Target, text: string): Promise<{ state: TargetState; error?: string }> {
+async function send(bot: Bot, target: Target, written: string): Promise<{ state: TargetState; error?: string }> {
   const group = target.peer_type === 'group';
+  const text = hasName(written) ? fillName(written, group ? '' : await platformName(bot, target.peer_id).catch(() => '')) : written;
   const message: Message = [{ type: 'text', data: { text: group ? text : withOptOut(text), ...(group ? { mentionAll: true } : {}) } }];
   const result = await bot
     .sendMessage(group ? { type: 'group', groupId: target.peer_id } : { type: 'private', userId: target.peer_id }, message)

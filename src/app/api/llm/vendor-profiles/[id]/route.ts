@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { tryModel } from '@/lib/bots/auto-reply';
+import { apiMessage } from '@/lib/i18n/api-message';
+import { savedVendorKey } from '@/lib/persistence/data';
+import { allowAiRequest } from '@/lib/security/rate-limit';
+
+export const maxDuration = 60;
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -25,6 +31,20 @@ export async function PUT(req: NextRequest, { params }: Params) {
   try {
     const body = await req.json();
     const ex = body.extraJson;
+    const newKey = String(body.apiKey ?? '').trim();
+    const address = String(body.apiBaseUrl ?? existing.apiBaseUrl).trim();
+    const [model] = await storage.getLlmVendorModelsByProfile(id, session!.user.id);
+    // 换了密钥或地址先试一下：存进坏的，用到它的机器人会马上都不回话。force：试不通也要存
+    if (model && !body.force && (newKey || address.replace(/\/+$/, '') !== existing.apiBaseUrl)) {
+      if (!(await allowAiRequest(session!.user.id))) return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
+      try {
+        const apiKey = newKey || (await savedVendorKey(id, session!.user.id));
+        await tryModel({ vendorKind: String(body.vendorKind ?? existing.vendorKind), vendorName: existing.name, apiBaseUrl: address, apiKey, model: model.modelId });
+      } catch (e) {
+        const reason = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+        return NextResponse.json({ error: await apiMessage('quickStart.modelFailed', { reason }), canForce: true }, { status: 400 });
+      }
+    }
     const profile = await storage.saveLlmVendorProfile(session!.user.id, {
       id,
       vendorKind:
@@ -33,9 +53,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       apiBaseUrl:
         body.apiBaseUrl !== undefined ? String(body.apiBaseUrl) : existing.apiBaseUrl,
       apiKey:
-        body.apiKey !== undefined && String(body.apiKey).length > 0
-          ? String(body.apiKey)
-          : undefined,
+        newKey || undefined,
       extraJson:
         ex !== undefined
           ? ex === null || String(ex).trim() === ''

@@ -45,7 +45,8 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
     timezone: text(100),
     to: RecipientSchema,
   }),
-  z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10), extras: DraftExtrasSchema.optional() }),
+  // later：说的是晚点回他，记到“等你回复”里
+  z.object({ kind: z.literal('reply'), texts: z.array(text(4000)).min(1).max(10), extras: DraftExtrasSchema.optional(), later: z.boolean().optional() }),
   // save：先不发，记下来后面用
   z.object({ kind: z.literal('ai'), prompt: text(8000), modelId: text(200), save: NameSchema.optional() }),
   // 依次问几项资料，记进客户资料；对方都答完了才走下一步

@@ -1,5 +1,6 @@
 'use client';
 
+import { withHttps } from '@/lib/shared/with-https';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, ImagePlus, Loader2, SquareMousePointer, X } from 'lucide-react';
@@ -130,6 +131,7 @@ export function ReplyExtrasFields({
                       value={button.url}
                       placeholder="https://"
                       onChange={(e) => setButton(i, { url: e.target.value })}
+                      onBlur={() => setButton(i, { url: withHttps(button.url!) })}
                     />
                   )}
                 </div>

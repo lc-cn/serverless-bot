@@ -53,6 +53,10 @@
 .bot-canvas .react-flow__edgelabel-renderer:has([role='menu']) {
   z-index: 2000 !important;
 }
+/* 小地图在所有步骤上面，菜单展开时先让开 */
+.bot-canvas:has(.react-flow__renderer [role='menu'], .react-flow__node-toolbar [role='menu']) .react-flow__minimap {
+  visibility: hidden;
+}
 .bot-canvas .react-flow__minimap {
   margin: 14px;
   overflow: hidden;

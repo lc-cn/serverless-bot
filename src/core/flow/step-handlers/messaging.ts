@@ -45,6 +45,8 @@ export async function executeSendMessage(
     replyToEvent?: boolean;
     /** 发给主人的提醒，说的是这条消息的发送人 */
     aboutSender?: boolean;
+    /** 说的是“晚点回你”，要记到“等你回复”里 */
+    later?: boolean;
   } & ReplyExtras;
 
   const message = byOwner(addExtras(buildMessage(config, context), extrasIn(config)), config, context);
@@ -75,6 +77,7 @@ export async function executeSendMessage(
     type: 'send_message',
     message,
     sendResult,
+    ...(config.later ? { needs: 'left' } : {}),
   };
 }
 
@@ -116,6 +119,7 @@ export async function executeRandomReply(
     } | string>;
     messageType?: 'text' | 'template';
     saveAs?: string;
+    later?: boolean;
   } & ReplyExtras;
 
   if (!config.replies || config.replies.length === 0) {
@@ -143,7 +147,7 @@ export async function executeRandomReply(
   if (!sendResult.success) {
     throw new Error(sendResult.error || 'random_reply send failed');
   }
-  return { type: 'random_reply', message, sendResult };
+  return { type: 'random_reply', message, sendResult, ...(config.later ? { needs: 'left' } : {}) };
 }
 
 export async function executeTemplateMessage(

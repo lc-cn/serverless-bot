@@ -2,6 +2,7 @@ import { getEventLogs } from '@/lib/kv/kv-logs';
 import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { listOwnerCanvases } from '@/lib/canvas/store';
 import { storage } from '@/lib/persistence';
+import type { WaitingReason } from '@/lib/chat/waiting';
 import type { BotConfig } from '@/types';
 
 export type RunLogEntry = {
@@ -17,6 +18,8 @@ export type RunLogEntry = {
   text?: string;
   /** 没有交给流程：主人暂停了自动回复，正在人工接手，发送欢迎语，或对方的 AI 次数用完 */
   handledBy?: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout';
+  /** 要主人来回的原因 */
+  needs?: WaitingReason;
   /** 只列匹配到的流程；为空表示没有流程处理这条消息 */
   runs: { flowId: string; name: string | null; error?: string; duration: number }[];
 };
@@ -46,7 +49,7 @@ export async function getRunLog(
   return logs
     .flatMap((entries, i) =>
       entries.map((entry) => {
-        const summary = entry.summary as { text?: string; handledBy?: RunLogEntry['handledBy']; flowResults?: FlowSummary[] } | undefined;
+        const summary = entry.summary as { text?: string; handledBy?: RunLogEntry['handledBy']; needs?: WaitingReason; flowResults?: FlowSummary[] } | undefined;
         return {
           id: entry.id,
           botId: bots[i].id,
@@ -62,6 +65,7 @@ export async function getRunLog(
               : undefined,
           text: summary?.text,
           handledBy: summary?.handledBy,
+          needs: summary?.needs,
           runs: (summary?.flowResults ?? [])
             .filter((r) => r.matched)
             .map(({ flowId, error, duration }) => ({

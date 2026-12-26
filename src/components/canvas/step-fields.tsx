@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
+import { Switch } from '@/components/ui/switch';
+import { withHttps } from '@/lib/shared/with-https';
 import { Textarea } from '@/components/ui/textarea';
 import { canGiveReason, canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
@@ -258,7 +260,7 @@ function FetchFields({ id, data, canSend }: { id: string; data: FetchData; canSe
     <>
       <div className="space-y-2">
         <Label htmlFor="step-url">{t('urlLabel')}</Label>
-        <Input id="step-url" data-tags type="text" inputMode="url" maxLength={2000} value={data.url} placeholder="https://" onChange={(e) => set({ url: e.target.value })} />
+        <Input id="step-url" data-tags type="text" inputMode="url" maxLength={2000} value={data.url} placeholder="https://" onChange={(e) => set({ url: e.target.value })} onBlur={() => set({ url: withHttps(data.url) })} />
         {custom ? null : <p className="text-xs text-muted-foreground">{t('urlHint')}</p>}
       </div>
       <Choice
@@ -368,6 +370,15 @@ function Fields({ id, data }: { id: string; data: NodeData }) {
             options={{ models, vendors, canUseImages, canUseAi: true }}
           />
           <TagBar id={id} />
+          {start.event === 'message' ? (
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="step-later">{t('laterLabel')}</Label>
+                <p className="text-xs text-muted-foreground">{t('laterHint')}</p>
+              </div>
+              <Switch id="step-later" checked={Boolean(data.later)} onCheckedChange={(later) => set({ later: later || undefined })} />
+            </div>
+          ) : null}
         </>
       );
     case 'ai':

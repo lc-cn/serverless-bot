@@ -149,6 +149,12 @@ export function SignInForm() {
     }
     setLoading('password');
     setError(null);
+    // 断网时 next-auth 会跳到出错页，填的内容就没了
+    if (!(await fetch('/api/auth/public-config', { cache: 'no-store' }).then((r) => r.ok, () => false))) {
+      setError(tForm('errOffline'));
+      setLoading(null);
+      return;
+    }
     try {
       const res = await signIn('credentials-password', {
         identifier: identifier.trim(),

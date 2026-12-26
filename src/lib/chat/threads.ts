@@ -84,8 +84,8 @@ export async function listThreads(bot: { id: string; platform: string }, words =
        ORDER BY m.created_at DESC`,
       [bot.platform, bot.id, bot.platform, bot.id],
     ),
-    db.query<{ peer_type: PeerType; peer_id: string; content: string }>(
-      `SELECT m.peer_type, m.peer_id, m.content FROM messages m
+    db.query<{ peer_type: PeerType; peer_id: string; content: string; created_at: string }>(
+      `SELECT m.peer_type, m.peer_id, m.content, m.created_at FROM messages m
        JOIN (
          SELECT peer_type, peer_id, MAX(created_at) AS last_at FROM messages
          WHERE platform = ? AND bot_id = ? AND peer_id <> '' AND role = 'user'
@@ -101,6 +101,17 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   ]);
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
+  // 等着的人后来又说了别的，要给主人看的是当时没答上的那句
+  const lastSaid = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, new Date(x.created_at).getTime()]));
+  const since = [...(marks ?? [])].filter(([key, mark]) => mark.reason !== 'done' && (lastSaid.get(key) ?? 0) > mark.at);
+  await Promise.all(since.map(async ([key, mark]) => {
+    const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    const row = await db.queryOne<{ content: string }>(
+      `SELECT content FROM messages WHERE platform = ? AND bot_id = ? AND peer_type = ? AND peer_id = ? AND role = 'user' AND created_at <= ? ORDER BY created_at DESC LIMIT 1`,
+      [bot.platform, bot.id, type, id, new Date(mark.at).toISOString()],
+    );
+    if (row) asked.set(key, row.content.slice(0, 200));
+  }));
   const looks = await lookOfPeers(bot, rows.map((row) => ({ type: row.peer_type, id: row.peer_id })), locale);
   const threads = new Map<string, ChatThread>();
   for (const row of rows) {

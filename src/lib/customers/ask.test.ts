@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { beginAsking, goodAsks, takeAnswer, withAnswers, type AskItem, type Asking } from './ask';
+import { beginAsking, cancelsAsk, goodAsks, takeAnswer, withAnswers, type AskItem, type Asking } from './ask';
 
 const name: AskItem = { key: 'callName', label: '称呼', question: '怎么称呼你？' };
 const phone: AskItem = { key: 'phone', label: '电话', question: '留个电话吧' };
@@ -102,4 +102,35 @@ it('问句里的回答算数；和别的词一样的，再说一遍就算', () =
   expect(takeAnswer(once.asking, '营业时间', 'word').do).toBe('aside');
   expect(takeAnswer(once.asking, '找真人', 'human').do).toBe('aside');
   expect(takeAnswer(at(name), '预约', 'again')).toMatchObject({ do: 'ask', say: name.question });
+});
+
+it('问哪天：过去的再问一遍，“后天”写上日期，说不清的照原样记', () => {
+  const day: AskItem = { key: 'custom', label: '哪天', question: '哪天来？' };
+  const now = new Date('2026-12-26T03:00:00Z'); // 周六
+  const answer = (text: string, item = day, aside?: string) => takeAnswer({ ...at(item), aside }, text, undefined, 'Asia/Shanghai', now);
+  const value = (text: string, item = day) => {
+    const turn = answer(text, item);
+    return 'saved' in turn ? turn.saved?.value : turn.do;
+  };
+  expect(answer('12月1号')).toMatchObject({ do: 'ask', say: '12月1日 周二已经过了，再说一下是哪天？', asking: { misses: 1 } });
+  // 又说一遍就照他说的
+  expect(answer('12月1号', day, '12月1号')).toMatchObject({ do: 'done', saved: { value: '12月1号' } });
+  expect(value('后天下午三点')).toBe('后天下午三点（12月28日 周一）');
+  expect(value('周三')).toBe('周三（12月30日 周三）');
+  expect(value('下周六')).toBe('下周六（1月2日 周六）');
+  expect(value('这周五')).toBe('ask');
+  for (const same of ['12月28日', '1月5号', '十二月三十一号', '12 月 30 号到 1 月 2 号', '周六或者周日', '下午三点', '2月30号', '都行']) expect([same, value(same)]).toEqual([same, same]);
+  expect(value('12月1号', { ...day, label: '购买日期', question: '哪天买的？' })).toBe('12月1号');
+  expect(value('后天', { ...day, label: '人数', question: '几位？' })).toBe('后天');
+});
+
+it('称呼：去掉“我姓”，时间不当成名字', () => {
+  expect(takeAnswer(at(name), '我姓陈')).toMatchObject({ saved: { value: '陈' } });
+  for (const text of ['9分钟后', '明天下午', '大概两点到']) expect([text, takeAnswer(at(name), text).do]).toEqual([text, 'ask']);
+  for (const text of ['陈小姐', '天天', '一点红', '小明天']) expect(takeAnswer(at(name), text)).toMatchObject({ do: 'done', saved: { value: text } });
+});
+
+it('认得出是要取消、改时间，不是要开始', () => {
+  for (const text of ['我要取消预订', '不想约了', '预约能改时间吗', '改到周日行吗预约', 'cancel my booking']) expect([text, cancelsAsk(text)]).toEqual([text, true]);
+  for (const text of ['我要预约', '预订周六', '订两个蛋糕', '来预约一下']) expect([text, cancelsAsk(text)]).toEqual([text, false]);
 });

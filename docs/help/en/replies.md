@@ -59,6 +59,8 @@ The bot asks one question at a time and saves each answer to that customer’s d
 - If the customer asks something else halfway, the bot answers, then carries on asking. If it has no answer, it says someone will reply later and marks the chat for you. Once you reply yourself, it stops asking. Your “hand over to you” words still work.
 - Customers can reply “skip” to leave one out, or “cancel” to stop. After two hours without an answer, the bot stops waiting.
 - Phone numbers and emails are checked for a valid format, and the bot asks again if one looks wrong.
+- Once everything is answered, the chat is listed under “Waiting” with the reason “Details in”.
+- If someone wants to cancel or move a booking, the bot doesn’t start asking from the top. It calls you instead.
 
 ## Let the AI answer from your content
 
@@ -100,7 +102,7 @@ You can describe its role, its tone and what it must not answer. For example:
 
 In “Settings”:
 
-- **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask.
+- **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask. Write {name} to insert their name. This also works in fixed replies and broadcasts.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram and LINE groups, QQ groups that let the bot receive all messages, and Discord bots that listen to channel messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.

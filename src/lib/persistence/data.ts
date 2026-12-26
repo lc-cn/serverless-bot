@@ -2309,6 +2309,13 @@ export async function getLlmVendorProfileForOwner(
   return row ? mapVendorProfileRowPublic(row) : null;
 }
 
+/** 只在服务器上用来试连接，不能返回给页面 */
+export async function savedVendorKey(id: string, ownerId: string): Promise<string> {
+  const row = await db.queryOne<{ api_key_encrypted: string }>('SELECT api_key_encrypted FROM llm_vendor_profiles WHERE id = ? AND owner_id = ?', [id, ownerId]);
+  if (!row) throw new Error('Profile not found or access denied');
+  return decryptAgentApiKey(row.api_key_encrypted);
+}
+
 export interface SaveLlmVendorProfileInput {
   id?: string;
   vendorKind: string;
