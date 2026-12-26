@@ -86,7 +86,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       updatedAt: Date.now(),
     };
 
-    if (enabled && readOnce(cronExpr) && nextRunAt(cronExpr, updated.timezone, updated.updatedAt) === null) {
+    // 已经发过的一次性定时，改别的内容时不拦
+    const retimed = !existing.enabled || cronExpr !== existing.cronExpr || updated.timezone !== existing.timezone;
+    if (enabled && retimed && readOnce(cronExpr) && nextRunAt(cronExpr, updated.timezone, updated.updatedAt) === null) {
       return NextResponse.json({ error: await apiMessage('schedule.past') }, { status: 400 });
     }
 

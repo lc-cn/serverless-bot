@@ -18,7 +18,7 @@ import { withHttps } from '@/lib/shared/with-https';
 import { Textarea } from '@/components/ui/textarea';
 import { canGiveReason, canPush, hasGroups } from '@/lib/bots/platform-abilities';
 import { UNITS } from '@/lib/follow-ups/due';
-import { actsBefore, checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
+import { silentBefore, checksFor, MEDIA, nextOf, PICKS, repliesTo, VALUE_OPS, type CheckData, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { sendJson } from '@/lib/http/send-json';
 import { useEditor } from './editor-context';
 import { cn } from '@/lib/shared/utils';
@@ -192,7 +192,7 @@ function LaterFields({ id, data }: { id: string; data: Extract<NodeData, { kind:
         options={(['stop', 'go'] as const).map((x) => ({ value: x, label: t(`heard.${x}`) }))}
         onChange={(x) => set({ keeps: x === 'go' })}
       />
-      {actsBefore({ nodes, links }, id) ? null : <p className="rounded-lg bg-primary-soft px-3 py-2 text-[13px]">{t('laterUsual')}</p>}
+      {silentBefore({ nodes, links }, id) ? <p className="rounded-lg bg-primary-soft px-3 py-2 text-[13px]">{t('laterUsual')}</p> : null}
     </>
   );
 }

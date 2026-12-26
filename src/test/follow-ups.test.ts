@@ -139,6 +139,47 @@ it('什么都没回就要过一段时间：当时照常回答，关键词流程�
   expect(await pass()).toEqual([{ to: '1', text: '还在吗' }]);
 });
 
+it('分两路后汇到同一步，没回过话的那边照常回答', async () => {
+  await flow(graph([start(), { kind: 'check', words: ['价格'] }, say1('99'), later(), say1('还要吗')], ['0 out 1', '1 yes 2', '2 out 3', '1 no 3', '3 out 4']));
+  await flow(graph([start({ where: 'all' }), say1('平时的回答')]));
+  expect(await say(1, '价格')).toEqual(['99']);
+  expect(await say(1, '在吗')).toEqual(['平时的回答']);
+  expect(await planned()).toBe(1);
+});
+
+it('要问的都已经知道、一句没问时，也照常回答；肯定回过话的才算占下这条消息', async () => {
+  const { takesAll } = await import('@/lib/canvas/graph');
+  const { setField } = await import('@/lib/customers/profile');
+  const ask = graph([start(), { kind: 'ask', items: [{ key: 'phone', label: '电话', question: '电话？' }] }, later(), say1('还要吗')]);
+  expect(takesAll(ask)).toBe(false);
+  expect(takesAll(graph([start({ where: 'all' }), say1('好'), later(), say1('还要吗')]))).toBe(true);
+  await setField('b1', '1', { key: 'phone', label: '电话', value: '13800138000', source: 'owner' });
+  await flow(ask);
+  await flow(graph([start({ where: 'all' }), say1('平时的回答')]));
+  expect(await say(1, '在吗')).toEqual(['平时的回答']);
+  expect(await planned()).toBe(1);
+});
+
+it('两句话同时走到同一步，只约一次', async () => {
+  await flow(graph([start(), say1('好'), later(), say1('还在吗')]));
+  await Promise.all([say(1, 'a'), say(1, 'b'), say(1, 'c')]);
+  expect(await planned()).toBe(1);
+});
+
+it('停用的机器人和约得多的主人不耽误别人；重新启用后接着发', async () => {
+  const bot = { platform: 'telegram' as const, config: { accessToken: 'x' }, createdAt: 1, updatedAt: 1 };
+  await data.saveBot({ ...bot, id: 'off', name: '停用的', enabled: false, ownerId: 'bob' });
+  const { planByOwner } = await import('@/lib/follow-ups/store');
+  const one = (botId: string, peerId: string) => planByOwner({ botId, peerId, action: 'send', text: `${botId} ${peerId}`, dueAt: 1, keeps: true });
+  for (let i = 0; i < 15; i++) await one('off', String(i));
+  await one('b1', '7');
+  expect(await pass()).toEqual([{ to: '7', text: 'b1 7' }]);
+  expect(await planned()).toBe(15);
+  await data.updateBot({ ...bot, id: 'off', name: '停用的', enabled: true, ownerId: 'bob' });
+  expect(await pass()).toHaveLength(10);
+  expect(await pass()).toHaveLength(5);
+});
+
 it('前面记下的内容过后还能用；后面能接着问、叫人来', async () => {
   await flow(graph([start({ words: ['订单'] }), { kind: 'pick', what: 'number', pattern: '', name: '单号' }, say1('好'), later(), say1('{单号} 收到了吗'), { kind: 'human', to: NOBODY }]));
   await say(1, '订单 1024');
@@ -197,9 +238,12 @@ it('提醒我：到时间进“等你回复”并通知主人，处理完才消�
   expect((await listThreads({ id: 'b1', platform: 'telegram' })).find((x) => x.id === '1')?.waiting).toBe('due');
   const { listFollowUps } = await import('@/lib/follow-ups/store');
   expect(await listFollowUps('b1', '1')).toMatchObject([{ fired: true }]);
-  const { markHandled } = await import('@/lib/chat/waiting');
-  await markHandled('b1', { peerType: 'contact', peerId: '1' });
+  const { markHandled, restoreWaiting } = await import('@/lib/chat/waiting');
+  const peer = { peerType: 'contact' as const, peerId: '1' };
+  await markHandled('b1', peer);
   expect(await listFollowUps('b1', '1')).toEqual([]);
+  await restoreWaiting('b1', peer, 'due');
+  expect(await listFollowUps('b1', '1')).toHaveLength(1);
 });
 
 it('别人的机器人约不了；过去的时间、发不了的平台、太多个都不收', async () => {

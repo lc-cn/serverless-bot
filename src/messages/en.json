@@ -3000,7 +3000,7 @@
       "stop": "Skip the rest",
       "go": "Go on anyway"
     },
-    "laterUsual": "Nothing is said before this step, so the bot first answers the usual way."
+    "laterUsual": "If nothing has been said by this step, the bot first answers the usual way."
   },
   "AutoReplySwitch": {
     "label": "Auto reply",

@@ -17,9 +17,6 @@ import type { BotConfig } from '@/types';
 import { claim, listDue, type FollowUp } from './store';
 import '@/adapters';
 
-/** 晚了这么久才轮到（例如服务停过），流程里的不再发，免得说得莫名其妙 */
-const TOO_LATE_MS = 24 * 60 * 60 * 1000;
-const BATCH = 500;
 /** 每分钟每个主人最多做几件，剩下的下一分钟接着做，不会撞上每分钟的发送上限 */
 const PER_OWNER = 10;
 const BUDGET_MS = 120_000;
@@ -29,7 +26,7 @@ type Outcome = { needs: WaitingReason; said: string } | null;
 
 /** 流程、机器人和这个会话都还开着，对方也没有退订 */
 async function flowToRun(x: Flow, config: BotConfig, settings: BotSettings) {
-  if (settings.paused || x.dueAt < Date.now() - TOO_LATE_MS) return null;
+  if (settings.paused) return null;
   const canvas = await getCanvas(x.canvasId, x.botId);
   if (!canvas?.enabled || !canvas.graph.nodes.some((n) => n.id === x.node && n.data.kind === 'later')) return null;
   if (!userCanAccessBot({ user: { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) } }, config)) return null;
@@ -78,30 +75,36 @@ async function act(x: FollowUp, config: BotConfig): Promise<void> {
   await tellWaiting(bot, settings, { ...peer, name: (await platformName(config, x.peerId)) || x.peerId, reason: outcome.needs, said: outcome.said }, false);
 }
 
+async function runOne(x: FollowUp): Promise<void> {
+  try {
+    const config = await storage.getBot(x.botId);
+    if (!(await claim(x)) || !config?.enabled) return;
+    try {
+      await act(x, config);
+    } catch (e) {
+      // 已经占下、不会再发了，至少要让主人知道
+      if (x.action !== 'flow') await markWaiting(x.botId, { peerType: 'contact', peerId: x.peerId }, x.action === 'send' ? 'unsent' : 'due');
+      throw e;
+    }
+  } catch (e) {
+    console.error('[follow-up] failed', { id: x.id, botId: x.botId }, e);
+  }
+}
+
+/** 同时做几个主人的 */
+const AT_ONCE = 5;
+
 /** 每分钟检查一次，做约好的事 */
 export async function runDueFollowUps(): Promise<void> {
   const started = Date.now();
   try {
-    const due = await listDue(started, BATCH);
-    const bots = new Map<string, BotConfig | null>();
-    const done = new Map<string, number>();
-    for (const x of due) {
-      if (Date.now() - started > BUDGET_MS) return;
-      if (!bots.has(x.botId)) bots.set(x.botId, await storage.getBot(x.botId));
-      const config = bots.get(x.botId);
-      // 停用的机器人：流程里的不做了，主人约的等它重新启用
-      if (!config?.enabled && x.action !== 'flow') continue;
-      const owner = config?.ownerId || 'global';
-      if ((done.get(owner) ?? 0) >= PER_OWNER) continue;
-      try {
-        if (!(await claim(x))) continue;
-        if (!config?.enabled) continue;
-        done.set(owner, (done.get(owner) ?? 0) + 1);
-        await act(x, config);
-      } catch (e) {
-        console.error('[follow-up] failed', { id: x.id, botId: x.botId }, e);
+    const queue = (await listDue(started, PER_OWNER)).sort(() => Math.random() - 0.5);
+    const work = async () => {
+      for (let mine = queue.pop(); mine; mine = queue.pop()) {
+        for (const x of mine) if (Date.now() - started < BUDGET_MS) await runOne(x);
       }
-    }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, work));
   } catch (e) {
     // 刚升级、还没执行数据库迁移时没有这张表
     console.warn('[follow-up] check failed', e);

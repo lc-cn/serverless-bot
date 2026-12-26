@@ -3,7 +3,7 @@ import { environments, escapeRegex, splitWords, toMatch } from '@/lib/bots/match
 import { followsByMessage } from '@/lib/bots/platform-abilities';
 import type { Flow, Job, Step, Trigger } from '@/types';
 import { PASS } from '@/core/flow/flow-run-policy';
-import { actsBefore, namesOf, nextOf, numberOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
+import { namesOf, nextOf, numberOf, passesOn, reach, startOf, type CanvasEvent, type CanvasNode, type CheckData, type Graph, type NodeData, type Recipient, type StartData } from './graph';
 
 /** 把画布变成引擎能运行的触发器、步骤和流程。只在运行时生成，不存进数据库 */
 
@@ -337,6 +337,7 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
   const first = options.after === undefined ? start.id : nextOf(graph.links, options.after, 'out');
   if (!first) return [];
   const order = inOrder(graph, first);
+  // 走哪条路要到运行时才知道：到了“过一段时间”还什么都没回的，要留给平时的回答
   const passes = passesOn(graph);
   type Item = Draft & { node: string; goto?: string | null };
   const items: Item[] = [];
@@ -360,7 +361,7 @@ export function compileSteps(graph: Graph, platform: string, options: CompileOpt
       return;
     }
     for (const step of stepsOf(node, i, context)) items.push({ node: node.id, ...step });
-    const next = data.kind === 'later' && !options.quick ? (passes && !actsBefore(graph, node.id) ? PASS : null) : (nextOf(graph.links, node.id, 'out') ?? null);
+    const next = data.kind === 'later' && !options.quick ? (passes ? PASS : null) : (nextOf(graph.links, node.id, 'out') ?? null);
     if (next !== (following ?? null)) items.push({ node: '', type: 'conditional', config: { condition: 'false' }, goto: next });
   });
   if (passes) {

@@ -1,6 +1,6 @@
 import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
-import { finishReminders } from '@/lib/follow-ups/store';
+import { finishReminders, reopenReminder } from '@/lib/follow-ups/store';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
 /** upset 着急或不满；human 要找真人；filled 问的资料都答完了；left 下班时留的言；due 到了约好跟进的时间；unsent 约好发给他的没发出去；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回。要紧的在前 */
@@ -47,6 +47,7 @@ export async function restoreWaiting(botId: string, peer: ChatPeer, reason: Wait
   const now = await listWaiting(botId).catch(() => null);
   if (now?.get(keyOf(peer))?.reason !== 'done') return;
   if (!reason) return clearWaiting(botId, peer);
+  if (reason === 'due') await reopenReminder(botId, peer.peerId).catch((e) => console.warn('[Chat] reopen reminder failed', e));
   await save(botId, peer, reason, Math.min(since, Date.now())).catch((e) => console.warn('[Chat] restore waiting failed', e));
 }
 

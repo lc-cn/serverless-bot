@@ -167,9 +167,26 @@ export function mergeOf(nodes: Pick<CanvasNode, 'id' | 'data'>[], links: CanvasL
     .find((m, _i, all) => all.every((other) => reach(links, m).has(other)));
 }
 
-/** 走到这一步之前回过话、办过事；只看了看、记了记的不算 */
+/** 回话、办事的步骤；只看了看、记了记的不算 */
+const acts = (d: NodeData) => !['start', 'check', 'pick', 'wait', 'later'].includes(d.kind) && !(d.kind === 'ai' && d.save?.trim());
+
+/** 走到这一步之前可能回过话、办过事 */
 export const actsBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) =>
-  nodes.some(({ id: from, data: d }) => from !== id && !['start', 'check', 'pick', 'wait', 'later'].includes(d.kind) && !(d.kind === 'ai' && d.save?.trim()) && reach(links, from).has(id));
+  nodes.some((n) => n.id !== id && acts(n.data) && reach(links, n.id).has(id));
+
+/** 有一条路走到这一步时还什么都没回。问资料的，要是都已经知道就一句也不问 */
+export const silentBefore = ({ nodes, links }: { nodes: Pick<CanvasNode, 'id' | 'data'>[]; links: CanvasLink[] }, id: string) => {
+  const seen = new Set<string>();
+  const queue = nodes.filter((n) => n.data.kind === 'start').map((n) => n.id);
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (at === id) return true;
+    const d = nodes.find((n) => n.id === at)?.data;
+    if (seen.has(at) || !d || (acts(d) && d.kind !== 'ask')) continue;
+    seen.add(at);
+    for (const l of links) if (l.from === at) queue.push(l.to);
+  }
+  return false;
+};
 
 /** 只是约好过一段时间再做什么，当时什么都不说不做：不占这条消息，谁来回答都照样约 */
 export const onlyPlans = (graph: Graph) => {
@@ -192,7 +209,7 @@ export const passesOn = (graph: Graph) => {
   const used = reach(graph.links, start.id);
   return (
     start.data.event === 'message' &&
-    graph.nodes.some((n) => used.has(n.id) && (n.data.kind === 'later' ? !actsBefore(graph, n.id) : n.data.kind === 'check' && outsOf('check').some((out) => !nextOf(graph.links, n.id, out))))
+    graph.nodes.some((n) => used.has(n.id) && (n.data.kind === 'later' ? silentBefore(graph, n.id) : n.data.kind === 'check' && outsOf('check').some((out) => !nextOf(graph.links, n.id, out))))
   );
 };
 
