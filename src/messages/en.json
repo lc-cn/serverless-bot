@@ -3143,7 +3143,7 @@
     "autoOffUntil": "Bot off until {time}",
     "botPaused": "Auto reply is paused for this bot",
     "resume": "Hand back",
-    "takeOver": "I’ll reply",
+    "takeOver": "I’ll take over",
     "pauseHint": "After you reply, the bot stays quiet here for 1 hour so you don’t both answer.",
     "byOwner": "Me",
     "delivery": {
@@ -3218,7 +3218,8 @@
     "assignedMe": "Me",
     "assignFailed": "Couldn’t change who handles it. Try again.",
     "byPerson": "A person",
-    "personSaid": "A person: {text}"
+    "personSaid": "A person: {text}",
+    "someoneElse": "{name} is handling this chat. If you reply too, the customer hears from both of you."
   },
   "Composer": {
     "placeholder": "Reply to {name}",
@@ -3804,6 +3805,7 @@
     "leave": "Leave",
     "leaveTitle": "Stop answering customers of “{name}”?",
     "leaveHint": "You won’t see these chats anymore. To come back, ask the owner for a new invitation link.",
-    "stay": "Stay"
+    "stay": "Stay",
+    "removedLink": "The invitation link was turned off too"
   }
 }

@@ -3143,7 +3143,7 @@
     "autoOffUntil": "机器人停到 {time}",
     "botPaused": "自动回复已整体暂停",
     "resume": "交还给机器人",
-    "takeOver": "我来回复",
+    "takeOver": "换我来跟",
     "pauseHint": "你回复后，机器人在这个会话里先停 1 小时，免得两边一起答。",
     "byOwner": "我",
     "delivery": {
@@ -3218,7 +3218,8 @@
     "assignedMe": "我在跟",
     "assignFailed": "没有转过去，请重试",
     "byPerson": "人工",
-    "personSaid": "人工：{text}"
+    "personSaid": "人工：{text}",
+    "someoneElse": "{name} 正在跟这个会话。你也回的话，对方会收到两个人的话。"
   },
   "Composer": {
     "placeholder": "回复{name}",
@@ -3804,6 +3805,7 @@
     "leave": "退出",
     "leaveTitle": "不再接待「{name}」的客人？",
     "leaveHint": "退出后就看不到这里的会话了。想回来，要请主人再发一条邀请链接。",
-    "stay": "再想想"
+    "stay": "再想想",
+    "removedLink": "原来的邀请链接也已经失效"
   }
 }

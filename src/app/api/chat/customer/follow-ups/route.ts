@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   const parsed = Plan.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('customer.followUpIncomplete') }, { status: 400 });
   const { bot_id, peer_id: peerId, action, text, due_at: dueAt, keeps } = parsed.data;
-  const { error, bot } = await apiRequireChatAccess(bot_id, 'write');
+  const { error, bot } = await apiRequireChatAccess(bot_id, 'write', { peerType: 'contact', peerId });
   if (error) return error;
   if (action === 'send' && !canPush(bot!.platform)) return NextResponse.json({ error: await apiMessage('customer.cannotPush') }, { status: 400 });
   if (dueAt <= Date.now()) return NextResponse.json({ error: await apiMessage('schedule.past') }, { status: 400 });

@@ -130,11 +130,15 @@ it('去掉或自己退出后马上看不到，跟着的会话也放下', async (
   const { DELETE } = await import('@/app/api/bots/[bot_id]/members/[user_id]/route');
   await members.addMember(BOT, 'other');
   await members.assignChat(BOT, peer, 'mate');
+  const { token } = await members.createInvite(BOT);
   as('owner');
   expect((await DELETE(request('DELETE'), { params: Promise.resolve({ bot_id: BOT, user_id: 'mate' }) })).status).toBe(200);
   expect((await members.listAssignees(BOT)).size).toBe(0);
   as('mate');
   expect((await threads()).status).toBeGreaterThanOrEqual(403);
+  // 原来那条链接跟着作废，不能再用它回来
+  const { POST } = await import('@/app/api/join/route');
+  expect((await POST(request('POST', { token }))).status).toBe(404);
   as('other');
   expect((await threads()).status).toBe(200);
   expect((await DELETE(request('DELETE'), { params: Promise.resolve({ bot_id: BOT, user_id: 'other' }) })).status).toBe(200);
@@ -159,6 +163,27 @@ it('谁先接手归谁，能转给同事，不能转给外人，处理完放下'
   expect(await who()).toBe('owner');
   expect((await handled.PUT(request('PUT', chat))).status).toBe(200);
   expect(await who()).toBe(null);
+  // 点错了可以恢复，也还给原来的人；不在一起接待的人不行
+  const undo = { reason: 'human', paused_until: null };
+  await handled.PUT(request('PUT', { ...chat, undo: { ...undo, assignee: 'stranger' } }));
+  expect(await who()).toBe(null);
+  await handled.PUT(request('PUT', { ...chat, undo: { ...undo, assignee: 'owner' } }));
+  expect(await who()).toBe('owner');
+  // 过了很久没再回过，下次谁都能接
+  await db.execute('UPDATE chat_assignees SET assigned_at = 1');
+  expect(await who()).toBe(null);
+  as('mate');
+  await pause.PUT(request('PUT', { ...chat, paused: true }));
+  expect(await who()).toBe('mate');
+});
+
+it('同事只能发给和机器人聊过的人', async () => {
+  const { POST } = await import('@/app/api/chat/send/route');
+  const plan = await import('@/app/api/chat/customer/follow-ups/route');
+  as('mate');
+  expect((await POST(request('POST', { ...chat, peer_id: '12345', text: '你好', platform: 'telegram' }))).status).toBe(404);
+  expect((await plan.POST(request('POST', { bot_id: BOT, peer_id: '12345', action: 'remind', text: '你好', due_at: Date.now() + 60_000, keeps: false }))).status).toBe(404);
+  expect((await plan.POST(request('POST', { bot_id: BOT, peer_id: '9', action: 'remind', text: '你好', due_at: Date.now() + 60_000, keeps: false }))).status).toBe(200);
 });
 
 it('没有同事时不带谁在跟，也不记', async () => {
@@ -173,7 +198,7 @@ it('登录后回到原来那一页，只认本站的地址', () => {
   expect(pageAfterSignIn('/zh-CN/join/abc')).toBe('/join/abc');
   expect(pageAfterSignIn('/en/adapter/telegram/1?with=contact%3A2')).toBe('/adapter/telegram/1?with=contact%3A2');
   expect(pageAfterSignIn('/dashboard')).toBe('/dashboard');
-  for (const bad of [null, '', '/', '/zh-CN', '//evil.test', '/\\evil.test', 'https://evil.test/a', '/zh-CN//evil.test', '/\t/evil.test', 'javascript:alert(1)']) expect(pageAfterSignIn(bad)).toBe('/dashboard');
+  for (const bad of [null, '', '/', '/zh-CN', '//evil.test', '/\\evil.test', 'https://evil.test/a', '/zh-CN//evil.test', '/\t/evil.test', 'javascript:alert(1)', '/\t/[']) expect(pageAfterSignIn(bad)).toBe('/dashboard');
 });
 
 /** 放在最后：删掉这几张表，像刚升级、还没执行迁移时那样 */

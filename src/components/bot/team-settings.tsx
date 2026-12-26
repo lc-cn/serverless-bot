@@ -58,7 +58,10 @@ export function TeamSettings({ botId }: { botId: string }) {
     const data = await sendJson<{ members: Member[] }>(`${url}/${encodeURIComponent(member.id)}`, 'DELETE', undefined, t('failed'));
     if (data) {
       setMembers(data.members);
-      toast.success(t('removed', { name: member.name }));
+      const hadLink = until !== null;
+      setLink('');
+      setUntil(null);
+      toast.success(t('removed', { name: member.name }), hadLink ? { description: t('removedLink') } : undefined);
     }
     setBusy(false);
   };

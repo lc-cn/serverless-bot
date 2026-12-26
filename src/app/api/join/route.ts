@@ -16,6 +16,8 @@ export async function POST(request: NextRequest) {
   const { id } = session!.user;
   if (bot.ownerId !== id) {
     if (!(await addMember(bot.id, id))) return NextResponse.json({ error: await apiMessage('members.full') }, { status: 403 });
+    // 是来帮忙接待的，不用先走一遍“添加机器人”
+    if (!(await storage.getUser(id))?.onboardingCompletedAt) await storage.updateUser(id, { onboardingCompletedAt: Date.now() });
     await writeAuditLog({ actorUserId: id, action: 'bot.join', entityType: 'bot', entityId: bot.id, payload: {}, request });
   }
   return NextResponse.json({ url: `/adapter/${bot.platform}/${bot.id}` });

@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS chat_assignees (
   peer_type TEXT NOT NULL,
   peer_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
+  assigned_at INTEGER NOT NULL,
   PRIMARY KEY (bot_id, peer_type, peer_id),
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

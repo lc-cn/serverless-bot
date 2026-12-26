@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '@/lib/data-layer';
+import { getSqlDialect } from '@/lib/database/sql-dialect';
 import type { ChatPeer } from './bot-settings';
 
 /** 和主人一起接待的同事。只能看会话、回客人；机器人的设置、名单导出和群发仍然只有主人能动 */
@@ -71,29 +72,41 @@ export async function addMember(botId: string, userId: string): Promise<boolean>
   return true;
 }
 
+/** 自己退出，或被主人去掉 */
 export async function removeMember(botId: string, userId: string): Promise<void> {
   await db.execute('DELETE FROM bot_members WHERE bot_id = ? AND user_id = ?', [botId, userId]);
   await db.execute('DELETE FROM chat_assignees WHERE bot_id = ? AND user_id = ?', [botId, userId]);
 }
 
+/** 最后一次接手或回复过了这么久，就不再算他在跟，免得客人下次来时没人接 */
+const ASSIGNED_MS = 3 * 24 * 60 * 60 * 1000;
+
 /** 会话由谁在跟，键是 contact:编号 */
 export async function listAssignees(botId: string): Promise<Map<string, string>> {
-  const rows = await db.query<{ peer_type: string; peer_id: string; user_id: string }>('SELECT peer_type, peer_id, user_id FROM chat_assignees WHERE bot_id = ?', [botId]);
+  const rows = await db.query<{ peer_type: string; peer_id: string; user_id: string }>(
+    'SELECT peer_type, peer_id, user_id FROM chat_assignees WHERE bot_id = ? AND assigned_at > ?',
+    [botId, Date.now() - ASSIGNED_MS],
+  );
   return new Map(rows.map((r) => [`${r.peer_type}:${r.peer_id}`, r.user_id]));
 }
 
 export async function assignChat(botId: string, peer: ChatPeer, userId: string | null): Promise<void> {
-  if (userId) await db.execute('REPLACE INTO chat_assignees (bot_id, peer_type, peer_id, user_id) VALUES (?, ?, ?, ?)', [botId, peer.peerType, peer.peerId, userId]);
-  else await db.execute('DELETE FROM chat_assignees WHERE bot_id = ? AND peer_type = ? AND peer_id = ?', [botId, peer.peerType, peer.peerId]);
+  if (userId) {
+    await db.execute('REPLACE INTO chat_assignees (bot_id, peer_type, peer_id, user_id, assigned_at) VALUES (?, ?, ?, ?, ?)', [botId, peer.peerType, peer.peerId, userId, Date.now()]);
+  } else await db.execute('DELETE FROM chat_assignees WHERE bot_id = ? AND peer_type = ? AND peer_id = ?', [botId, peer.peerType, peer.peerId]);
 }
 
-/** 回了客人或点了“我来回复”，还没有人跟的就归这个人。没有同事的机器人不用记 */
+/** 回了客人或点了“我来回复”，还没有人跟的就归这个人；两个人同时点时先到的算。没有同事的机器人不用记 */
 export async function claimChat(bot: { id: string; ownerId?: string }, peer: ChatPeer, userId: string): Promise<void> {
   try {
-    const team = await listTeam(bot);
-    if (!team.some((m) => m.id === userId)) return;
-    const now = (await listAssignees(bot.id)).get(`${peer.peerType}:${peer.peerId}`);
-    if (!now || !team.some((m) => m.id === now)) await assignChat(bot.id, peer, userId);
+    if (!(await listTeam(bot)).some((m) => m.id === userId)) return;
+    const at = [bot.id, peer.peerType, peer.peerId];
+    const now = Date.now();
+    await db.execute('DELETE FROM chat_assignees WHERE bot_id = ? AND peer_type = ? AND peer_id = ? AND assigned_at <= ?', [...at, now - ASSIGNED_MS]);
+    const insert = getSqlDialect() === 'mysql' ? 'INSERT IGNORE' : 'INSERT OR IGNORE';
+    await db.execute(`${insert} INTO chat_assignees (bot_id, peer_type, peer_id, user_id, assigned_at) VALUES (?, ?, ?, ?, ?)`, [...at, userId, now]);
+    // 还是他在跟，从现在重新算
+    await db.execute('UPDATE chat_assignees SET assigned_at = ? WHERE bot_id = ? AND peer_type = ? AND peer_id = ? AND user_id = ?', [now, ...at, userId]);
   } catch (e) {
     console.warn('[members] claim failed', e);
   }
@@ -101,3 +114,17 @@ export async function claimChat(bot: { id: string; ownerId?: string }, peer: Cha
 
 /** 处理完了，不再归谁 */
 export const releaseChat = (botId: string, peer: ChatPeer) => assignChat(botId, peer, null).catch((e) => console.warn('[members] release failed', e));
+
+/** 点错了“不用回了”，还给原来在跟的人；他已经离开就算了 */
+export async function giveBackChat(bot: { id: string; ownerId?: string }, peer: ChatPeer, userId: string): Promise<void> {
+  try {
+    if ((await listTeam(bot)).some((m) => m.id === userId)) await assignChat(bot.id, peer, userId);
+  } catch (e) {
+    console.warn('[members] give back failed', e);
+  }
+}
+
+/** 这个人或群有没有和机器人聊过 */
+export async function hasChat(bot: { id: string; platform: string }, peer: ChatPeer): Promise<boolean> {
+  return Boolean(await db.queryOne('SELECT id FROM messages WHERE bot_id = ? AND platform = ? AND peer_type = ? AND peer_id = ? LIMIT 1', [bot.id, bot.platform, peer.peerType, peer.peerId]));
+}

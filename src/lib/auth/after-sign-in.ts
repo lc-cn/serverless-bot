@@ -4,6 +4,7 @@ import { routing } from '@/i18n/routing';
 export function pageAfterSignIn(callbackUrl: string | null): string {
   // 浏览器把反斜杠当成斜杠，“/\\别的网站”也会跳出去
   if (!callbackUrl || !/^\/(?![/\\])/.test(callbackUrl)) return '/dashboard';
+  if (!URL.canParse(callbackUrl, 'http://localhost')) return '/dashboard';
   const url = new URL(callbackUrl, 'http://localhost');
   if (url.origin !== 'http://localhost') return '/dashboard';
   const path = url.pathname.replace(new RegExp(`^/(${routing.locales.join('|')})(?=/|$)`), '');

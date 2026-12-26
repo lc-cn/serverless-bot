@@ -196,7 +196,7 @@ function Conversation({
 
   const markHandled = async () => {
     if (Date.now() - openedAt.current < JUST_OPENED_MS) return;
-    const before = { reason: waiting ?? 'new', paused_until: pausedUntil, since: thread?.waitingSince ?? null };
+    const before = { reason: waiting ?? 'new', paused_until: pausedUntil, since: thread?.waitingSince ?? null, assignee: thread?.assignee ?? null };
     setPausing(true);
     const body = { bot_id: botId, peer_id: peer.id, peer_type: peer.type };
     if (await sendJson('/api/chat/handled', 'PUT', body, t('pauseFailed'))) {
@@ -380,6 +380,14 @@ function Conversation({
       <div className="border-t border-border p-3 short:p-2">
         <div className="mx-auto max-w-[52rem] space-y-2">
         {error ? <ErrorAlert error={error} /> : null}
+        {canSend && thread?.assignee && thread.assignee !== team.me ? (
+          <div className="flex items-center gap-2 rounded-lg bg-warning-soft py-1 pl-3 pr-1 text-[13px] text-warning">
+            <p className="min-w-0 flex-1">{t('someoneElse', { name: nameIn(team, thread.assignee) })}</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => void assign(team.me)}>
+              {t('takeOver')}
+            </Button>
+          </div>
+        ) : null}
         {canSend ? (
           <Composer
             botId={botId}
@@ -395,7 +403,7 @@ function Conversation({
       </div>
     </div>
       {/* 够宽时一直放在右边，不够宽时点“资料”打开 */}
-      <div className="hidden w-80 shrink-0 flex-col border-l border-border wide:flex 3xl:w-88 min-[140rem]:w-[30rem]">
+      <div className={cn('hidden w-80 shrink-0 flex-col border-l border-border 3xl:w-88 min-[140rem]:w-[30rem]', (peer.type === 'contact' || aside) && 'wide:flex')}>
         {peer.type === 'contact' && aside ? (
           <div className="flex min-h-14 shrink-0 items-center border-b border-border px-3">
             <Segmented
@@ -474,6 +482,7 @@ export function ChatPanel({
         const data = await getJson<{ threads: ChatThread[]; team?: Team['people']; me?: string }>(`/api/chat/threads?bot_id=${encodeURIComponent(botId)}`, t('loadFailed'));
         setThreads(data.threads);
         setTeam(data.team ? { people: data.team, me: data.me ?? '' } : NO_TEAM);
+        if (!data.team) setShow((now) => (now === 'mine' ? 'all' : now));
         told.current(data.threads);
         const top = data.threads.toSorted(inOrder)[0];
         setFirst((now) => now ?? (top ? keyOf(top) : null));
@@ -521,7 +530,7 @@ export function ChatPanel({
     };
   }, [words, botId]);
   const list = (words ? (found?.words === words ? found.threads : null) : threads)
-    ?.filter((x) => show === 'all' || (show === 'mine' && team.people.length > 0 ? x.assignee === team.me : x.waiting))
+    ?.filter((x) => show === 'all' || (show === 'mine' ? x.assignee === team.me : x.waiting))
     .toSorted((a, b) => Number(Boolean(b.tag)) - Number(Boolean(a.tag)) || inOrder(a, b));
   // 别的同事在跟的，不用我接着回
   const next = threads?.filter((x) => x.waiting && keyOf(x) !== opened && (!x.assignee || x.assignee === team.me)).toSorted(inOrder)[0];

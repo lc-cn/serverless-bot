@@ -4,14 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
-import { requireAuth } from '@/lib/auth/permissions';
+import { localizedRedirect } from '@/i18n/server-redirect';
+import { auth } from '@/lib/auth/next-auth';
 import { findInvite } from '@/lib/bots/members';
 import { storage } from '@/lib/persistence';
 
 /** 同事打开邀请链接；没登录的先去登录，登录后回到这里 */
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
-  const { user } = await requireAuth();
   const { token } = await params;
+  const session = await auth();
+  // 登录过期时也要能回到这条链接
+  if (!session?.user) return localizedRedirect(`/sign-in?${new URLSearchParams({ callbackUrl: `/join/${token}` })}`);
+  const { user } = session;
   const t = await getTranslations('Team');
   const botId = await findInvite(token);
   const bot = botId ? await storage.getBot(botId) : null;

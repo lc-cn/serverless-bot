@@ -56,10 +56,10 @@ Flows that are waiting to go on are listed here too. Choose the cross to drop on
 
 In the bot’s “Settings”, find “People who help you answer”, choose “Invite someone” and send them the link. They sign in and choose “Join”. The link works for 7 days.
 
-- They can see all of this bot’s chats and customer details, and answer customers. They can’t change the bot, broadcast, export or invite others.
-- Whoever answers first, or chooses “I’ll reply”, handles that chat. You can hand it to someone else at the top of the chat, and show only “Mine” in the list. “No reply needed” and “Hand back to the bot” clear it.
-- Once others help you, each reply written by a person shows who wrote it. Customers don’t see this.
-- To stop, choose the cross next to their name in the same place. They lose access right away, and what they wrote stays.
+- They can see all of this bot’s chats, answer customers, edit customer details, and use AI drafts and summaries (counted in your usage). They can’t change the bot, broadcast, export or invite others.
+- Whoever answers first, or chooses “I’ll reply”, handles that chat. You can hand it to someone else at the top of the chat, and show only “Mine” in the list. “No reply needed”, “Hand back to the bot” or three days without a reply clear it. If someone else is handling a chat, a note above the box tells you.
+- Once others help you, replies written in the chat page show who wrote them. Customers don’t see this. WeChat replies that were saved for later and replies made by quoting a Telegram notification only show “A person”.
+- To stop, choose the cross next to their name in the same place. They lose access right away, any open invitation link stops working, and what they wrote stays.
 
 ## Broadcast
 

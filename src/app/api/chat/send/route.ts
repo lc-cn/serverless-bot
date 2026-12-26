@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'bot_id, peer_id and text required' }, { status: 400 });
     }
 
-    const { error, bot: botConfig, session } = await apiRequireChatAccess(String(body.bot_id), 'write');
+    const { error, bot: botConfig, session } = await apiRequireChatAccess(String(body.bot_id), 'write', { peerType, peerId });
     if (error) return error;
     const adapter = adapterRegistry.get(botConfig!.platform);
     if (!adapter || !botConfig!.enabled) {
