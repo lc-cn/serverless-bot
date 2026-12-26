@@ -1872,7 +1872,14 @@
       "test": "Send a test",
       "tested": "Sent. Check that it arrived",
       "testFailed": "Could not send it. Try again",
-      "urlOnly": "Post to a Feishu, WeCom or DingTalk group"
+      "urlOnly": "Post to a Feishu, WeCom or DingTalk group",
+      "digest": "Summary",
+      "digests": {
+        "weekly": "Weekly",
+        "daily": "Daily",
+        "off": "Off"
+      },
+      "digestHint": "At 9 am every Monday or every day, sends how many people wrote, how many the bot handled and who is still waiting. Nothing is sent if nobody wrote."
     },
     "hours": {
       "label": "I only answer at certain hours",
@@ -1933,8 +1940,6 @@
     "loadFailed": "Couldn’t load stats. Refresh and try again.",
     "received": "Messages received",
     "replied": "Auto replies",
-    "share": "{value} of total",
-    "ai": "{count} by AI",
     "failed": "Failed",
     "daily": "Messages per day",
     "peak": "Busiest day: {value}",
@@ -1942,16 +1947,22 @@
     "date": "Date",
     "rangeLabel": "Period",
     "loading": "Loading",
-    "fromPeople": "from {count, plural, one {# person} other {# people}}",
     "unanswered": "Bot didn’t reply",
-    "failedHint": "See why below",
-    "noneFailed": "All good",
     "today": "Today",
     "nobodyToday": "Nobody has written today.",
     "nobody": "Nobody wrote in this period.",
-    "noneMissed": "Nobody right now",
-    "waiting": "Waiting for you",
-    "waitingHint": "Right now, see below"
+    "noneMissed": "Nobody is waiting now",
+    "people": "People who wrote",
+    "peopleSub": "{count} new · {total} messages",
+    "messages": "{total} messages",
+    "solved": "Handled by the bot",
+    "solvedSub": "{count} messages, nothing for you to do",
+    "solvedAi": "{count} messages, nothing for you to do · {ai} AI answers",
+    "filled": "Details collected",
+    "filledSub": "See “Customers”",
+    "needed": "Needed you",
+    "waitingNow": "Chats waiting now: {count}",
+    "failedNow": "Failed to answer: {count}. See the reason in the activity below."
   },
   "DeleteAccount": {
     "title": "Delete account",

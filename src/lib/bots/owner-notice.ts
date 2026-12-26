@@ -65,6 +65,16 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
   for (const x of await Promise.allSettled(jobs)) if (x.status === 'rejected') console.warn('[notice] tell owner failed', { botId: bot.id }, String(x.reason).slice(0, 120));
 }
 
+/** 直接说一段话。钉钉要求内容里有“机器人” */
+export async function tellOwner(bot: Bot, settings: Where, text: string): Promise<void> {
+  const to = settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
+  const jobs = [to ? bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }]) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text) : null];
+  for (const x of await Promise.allSettled(jobs)) {
+    const error = x.status === 'rejected' ? x.reason : x.value && !x.value.success ? x.value.error : null;
+    if (error) console.warn('[notice] tell owner failed', { botId: bot.id }, String(error).slice(0, 120));
+  }
+}
+
 /** 机器人坏了会让每个人都等着，一小时说一次就够 */
 const BROKEN_SEC = 60 * 60;
 
@@ -75,6 +85,6 @@ export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
   const zh = /\p{Script=Han}/u.test(bot.name + (to?.name ?? '')) || Boolean(settings.notifyUrl && !settings.notifyUrl.includes('larksuite'));
   const text = zh
     ? `⚠️ 机器人「${bot.name}」刚才有一条消息没有回成功，客人可能还在等。原因和办法在控制台的「记录」里。`
-    : `⚠️ Your bot (机器人) “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Log in the console.`;
-  await Promise.allSettled([to ? bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }]) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text) : null]);
+    : `⚠️ Your bot (机器人) “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Activity in the console.`;
+  await tellOwner(bot, settings, text);
 }

@@ -88,6 +88,7 @@ Look for “Tell me when I’m needed” in the bot’s “Settings”. When som
 - **Who this bot tells**: pick yourself or a staff group. If you’re not listed, send the bot a message from your own account. WeChat and website chat bots can’t start a message, so use the next option.
 - **Also post to a Feishu, WeCom or DingTalk group**: add a custom bot in the group settings and paste the address it gives you. In DingTalk, choose custom keywords and enter 机器人.
 - Choose “Send a test” and check that it arrives, then save.
+- **Summary**: at 9 am every Monday or every day, sends how many people wrote, how many messages the bot handled alone, who is still waiting and which questions it couldn’t answer. It’s weekly by default and nothing is sent if nobody wrote. Choose “Off” to stop it.
 - **I only answer at certain hours**: outside these hours the AI still answers. When you’re needed, your message is sent first, at most once every 6 hours to the same person.
 
 ## Failure notices
@@ -104,4 +105,4 @@ Common causes:
 
 ## See how it’s going
 
-“Activity” on the bot page shows messages, people, auto replies and failures over the last 7 or 30 days. Below that is each recent message, whether the bot replied, and which setting it used. Open one to see the whole chat.
+“Activity” on the bot page shows, for today or the last 7 or 30 days, how many people wrote, how much the bot handled alone, how many sets of details it collected and how many messages needed you. Below that is each recent message, whether the bot replied, and which setting it used. Open one to see the whole chat.
