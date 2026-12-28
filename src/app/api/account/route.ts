@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { hasEmergencyAdmin, isEmergencyAdmin } from '@/lib/auth/admin';
 import { verifyPassword } from '@/lib/auth/password-hash';
 import { writeAuditLog } from '@/lib/audit';
 import { removeAccount } from '@/lib/bots/remove-bot';
@@ -27,12 +28,7 @@ export async function DELETE(request: NextRequest) {
     return fail(400, 'account.wrongName');
   }
 
-  if (user.roleIds.includes('super_admin')) {
-    const others = (await storage.getUsers()).some(
-      (u) => u.id !== user.id && u.isActive && u.roleIds.includes('super_admin'),
-    );
-    if (!others) return fail(403, 'roleGuard.lastSuperAdmin');
-  }
+  if ((await isEmergencyAdmin(user.id)) && !(await hasEmergencyAdmin(user.id))) return fail(403, 'userGuard.lastEmergencyAdmin');
 
   const removed = await removeAccount(user.id).catch((e) => {
     console.error('[DELETE /api/account]', e);

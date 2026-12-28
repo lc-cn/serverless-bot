@@ -33,13 +33,11 @@ pnpm dev
 
 默认开发端口为 **3001**：http://localhost:3001
 
-### 认证（登录与注册）
+### 认证
 
-应用 **NextAuth**；迁移 `auth_upgrade` 后主策略在数据库表 `auth_settings`（超级管理员在控制台 **设置 → 认证** 修改）：开放/关闭注册、GitHub 与 Passkey 开关、是否允许绑定与 OAuth 自助注册、**SMTP 与邮件模板**（用于后续邮箱验证/重置密码等）等。
+所有人用 **ProfileHub** 登录，账号资料和角色都在 ProfileHub 里管理；谁是管理员也由 ProfileHub 的角色决定。连接信息在控制台 **设置 → 认证** 填写，步骤见 [ProfileHub 登录与管理员](./docs/guides/profilehub.md)。
 
-- **邮箱/用户名 + 密码**：自助注册（若未关闭）与登录；注册默认关闭；还没有管理员时，在注册页填写 `INSTALL_SECRET` 创建第一个 **super_admin**。
-- **GitHub**：在控制台 **设置 → 认证** 填写 OAuth 应用的 Client ID / Secret（写入 `auth_settings`）；是否允许新用户或绑定仍由同页开关控制。回调地址为 `{NEXTAUTH_URL}/api/auth/callback/github`。
-- **Passkey**：依赖 `WEBAUTHN_RP_ID`（生产通常为站点域名，无端口）与 `NEXTAUTH_URL`（须与实际访问 URL 一致）。
+还没有管理员时，在注册页填写 `INSTALL_SECRET` 创建第一个管理员。这个账号用密码登录，之后留作应急。
 
 详见 `.env.example` 与 [docs/runbook/deployment.md](./docs/runbook/deployment.md)。
 
@@ -64,7 +62,7 @@ src/
 │   ├── database/ kv/ install/
 │   ├── persistence/   # data + storage 门面 + chat-store
 │   ├── auth/          # NextAuth、认证设置、permissions
-│   ├── crypto/ steps/ trigger/ onboarding/ runtime/ http/ audit/ mail/ webauthn/ …
+│   ├── crypto/ steps/ trigger/ onboarding/ runtime/ http/ audit/ mail/ …
 │   └── shared/        # 通用 utils（如 shadcn 用的 cn）
 ├── proxy.ts           # 请求边界（安装重定向等；旧名 middleware）
 ├── types/             # 全站类型与 auth 类型

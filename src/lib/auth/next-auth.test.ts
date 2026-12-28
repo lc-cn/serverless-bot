@@ -3,11 +3,11 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** 用真实数据库：User 对象不带密码哈希，模拟的账号测不出真实判断 */
 
-const h = vi.hoisted(() => ({ config: undefined as any, gitlabUrl: '', link: '', sessionUser: '' }));
+const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, link: '', sessionUser: '' }));
 
 vi.mock('next-auth', () => ({
   CredentialsSignin: class extends Error {},
@@ -19,15 +19,13 @@ vi.mock('next-auth', () => ({
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => (h.link ? { value: h.link } : undefined), delete: () => undefined }),
 }));
-vi.mock('./auth-settings', () => {
-  const p = { enabled: true, clientId: 'id', clientSecret: 's', allowSignup: true, allowBind: true };
-  return {
-    getAuthSettings: async () => ({
-      registrationEnabled: true,
-      providers: { github: p, google: p, gitlab: { ...p, baseUrl: h.gitlabUrl }, profilehub: { ...p, clientId: 'cid', baseUrl: 'https://id.example.com' }, passkey: p },
-    }),
-  };
-});
+vi.mock('./auth-settings', async (original) => ({
+  ...(await original<typeof import('./auth-settings')>()),
+  getAuthSettings: async () => ({
+    registrationEnabled: h.open,
+    providers: { profilehub: { enabled: true, clientId: 'cid', clientSecret: 's', baseUrl: 'https://id.example.com', adminRole: h.role } },
+  }),
+}));
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-auth-'));
 let storage: typeof import('@/lib/persistence').storage;
@@ -52,74 +50,18 @@ let n = 0;
 let email = '';
 let lastUser: { email?: string | null } = {};
 const createAccount = (extra: object = {}) =>
-  storage.createUser({ name: 'u', email, roleIds: ['admin'], isActive: true, ...extra });
+  storage.createUser({ name: 'u', email, roleIds: ['member'], isActive: true, ...extra });
 
-const signIn = async (verified = true, provider = 'google') => {
+const signIn = async (verified = true, tokens: object = {}) => {
   const user: { id?: string; email?: string } = { email };
   const ok = await (await h.config()).callbacks.signIn({
     user,
-    account: { provider },
-    profile: {
-      sub: `ext-${n}`,
-      id: n,
-      email,
-      email_verified: verified,
-      confirmed_at: verified ? '2026-01-01' : null,
-    },
+    account: { provider: 'profilehub', ...tokens },
+    profile: { sub: `ext-${n}`, email, email_verified: verified },
   });
   lastUser = user;
   return ok ? user.id : false;
 };
-
-describe('第三方登录按邮箱匹配已有账号', () => {
-  beforeEach(() => {
-    email = `u${++n}@test.local`;
-    h.gitlabUrl = '';
-  });
-
-  it.each(['google', 'github', 'gitlab'])('管理员创建的账号可以首次登录: %s', async (provider) => {
-    const { id } = await createAccount();
-    expect(await signIn(false, provider)).toBe(false);
-    expect(await signIn(true, provider)).toBe(id);
-    expect(await signIn(true, provider)).toBe(id);
-  });
-
-  it('有密码的账号不合并', async () => {
-    const { id } = await createAccount({ passwordHash: 'hash' });
-    expect(await signIn()).toBe(false);
-    expect(await storage.listOAuthAccountsForUser(id)).toEqual([]);
-  });
-
-  it('绑定过其他第三方账号或 Passkey 的账号不合并', async () => {
-    await createAccount({ oauthLinks: [{ provider: 'github', providerAccountId: `other-${n}` }] });
-    expect(await signIn()).toBe(false);
-
-    email = `u${++n}@test.local`;
-    const { id } = await createAccount();
-    await db.execute(
-      `INSERT INTO webauthn_credentials (id, user_id, credential_id, public_key, counter, created_at)
-       VALUES (?, ?, ?, 'k', 0, '2026-01-01')`,
-      [`c${n}`, id, `c${n}`]
-    );
-    expect(await signIn()).toBe(false);
-  });
-
-  it('登录过又移除了全部登录方式的账号不合并', async () => {
-    const { id } = await createAccount();
-    await storage.updateUser(id, { lastLoginAt: new Date().toISOString() });
-    expect(await signIn()).toBe(false);
-  });
-
-  it('停用的账号不能登录，自建 GitLab 的邮箱不作为依据', async () => {
-    await createAccount({ isActive: false });
-    expect(await signIn()).toBe(false);
-
-    email = `u${++n}@test.local`;
-    await createAccount();
-    h.gitlabUrl = 'https://git.example.com';
-    expect(await signIn(true, 'gitlab')).toBe(false);
-  });
-});
 
 describe('ProfileHub 登录', () => {
   beforeEach(() => {
@@ -136,21 +78,47 @@ describe('ProfileHub 登录', () => {
   });
 
   it('首次登录新建账号，之后按 sub 找到同一个账号', async () => {
-    const id = await signIn(true, 'profilehub');
+    const id = await signIn(true);
     expect(id).toBeTruthy();
     email = `changed${n}@test.local`;
-    expect(await signIn(true, 'profilehub')).toBe(id);
+    expect(await signIn(true)).toBe(id);
+  });
+
+  it('没开放新用户时，只有登录过的能进', async () => {
+    const id = await signIn();
+    h.open = false;
+    expect(await signIn()).toBe(id);
+    email = `u${++n}@test.local`;
+    expect(await signIn()).toBe(false);
+    h.open = true;
+  });
+
+  it('停用的账号不能登录', async () => {
+    const id = (await signIn()) as string;
+    await storage.updateUser(id, { isActive: false });
+    expect(await signIn()).toBe(false);
+  });
+
+  it('只有应急管理员能用密码登录', async () => {
+    const { hashPassword } = await import('./password-hash');
+    const passwordHash = await hashPassword('password123');
+    await createAccount({ passwordHash });
+    const boss = await createAccount({ email: 'boss@test.local', passwordHash, roleIds: ['super_admin'] });
+    const provider = (await h.config()).providers.find((p: { options?: { id: string } }) => p.options?.id === 'credentials-password');
+    const login = (identifier: string) => provider.options.authorize({ identifier, password: 'password123' }, new Request('http://x/'));
+    expect(await login(email)).toBeNull();
+    expect((await login('boss@test.local')).id).toBe(boss.id);
   });
 
   it('不按邮箱匹配已有账号，也不新建重复账号', async () => {
     const { id } = await createAccount();
-    expect(await signIn(true, 'profilehub')).toBe(false);
+    expect(await signIn(true)).toBe(false);
     expect(await storage.listOAuthAccountsForUser(id)).toEqual([]);
   });
 
   it('没验证过的邮箱不保存，也不占用别人的邮箱', async () => {
     const { id } = await createAccount();
-    const created = await signIn(false, 'profilehub');
+    const created = await signIn(false);
     expect(created).toBeTruthy();
     expect(created).not.toBe(id);
     expect((await storage.getUser(created as string))?.email).toBeFalsy();
@@ -158,13 +126,13 @@ describe('ProfileHub 登录', () => {
   });
 
   it('只绑定到当前登录的账号', async () => {
-    const { signOAuthLink } = await import('./oauth-link-cookie');
+    const { signProfilehubLink } = await import('./oauth-link-cookie');
     const { id } = await createAccount({ passwordHash: 'hash' });
-    h.link = signOAuthLink('profilehub', id);
+    h.link = signProfilehubLink(id);
     h.sessionUser = 'someone-else';
-    expect(await signIn(true, 'profilehub')).toBe(false);
+    expect(await signIn(true)).toBe(false);
     h.sessionUser = id;
-    expect(await signIn(true, 'profilehub')).toBe(id);
+    expect(await signIn(true)).toBe(id);
     h.link = h.sessionUser = '';
   });
 });
@@ -218,7 +186,7 @@ describe('ProfileHub 停用通知', () => {
 
   it('停用前的会话失效，之后重新登录的有效，重复和晚到的通知不影响', async () => {
     email = `u${++n}@test.local`;
-    const id = (await signIn(true, 'profilehub')) as string;
+    const id = (await signIn(true)) as string;
     const toe = now();
     expect(await isAlive(id)).toBe(true);
     expect(await notify(await sign(`ext-${n}`, { toe }))).toBe(200);
@@ -230,7 +198,7 @@ describe('ProfileHub 停用通知', () => {
 
   it('解绑后，停用前的会话仍然失效', async () => {
     email = `u${++n}@test.local`;
-    const id = (await signIn(true, 'profilehub')) as string;
+    const id = (await signIn(true)) as string;
     const toe = now();
     await notify(await sign(`ext-${n}`, { toe }));
     const [linked] = await storage.listOAuthAccountsForUser(id);
@@ -244,7 +212,7 @@ describe('ProfileHub 停用通知', () => {
     const jwt = (provider: string) =>
       callbacks.jwt({ token: {}, user: { id: 'x' }, account: { provider }, profile: { iat: 123 } });
     expect((await jwt('profilehub')).signedInAt).toBe(123);
-    expect((await jwt('google')).signedInAt).toBeGreaterThan(123);
+    expect((await jwt('credentials-password')).signedInAt).toBeGreaterThan(123);
   });
 
   it('登录时记下时间', async () => {
@@ -255,7 +223,7 @@ describe('ProfileHub 停用通知', () => {
 
   it('不合格的令牌返回 400，不影响会话', async () => {
     email = `u${++n}@test.local`;
-    const id = (await signIn(true, 'profilehub')) as string;
+    const id = (await signIn(true)) as string;
     const sub = `ext-${n}`;
     const other = await generateKeyPair('RS256');
     const bad = [
@@ -273,8 +241,125 @@ describe('ProfileHub 停用通知', () => {
 
   it('事件时间写成将来时，不影响之后的登录', async () => {
     email = `u${++n}@test.local`;
-    const id = (await signIn(true, 'profilehub')) as string;
+    const id = (await signIn(true)) as string;
     expect(await notify(await sign(`ext-${n}`, { toe: now() + 9999 }))).toBe(200);
     expect(await isAlive(id, now() + 2)).toBe(true);
+  });
+});
+
+describe('管理员由 ProfileHub 的角色决定', () => {
+  const MINUTE = 60_000;
+  let codes: string[] = [];
+  let status = 200;
+  let refreshes = 0;
+  let refreshOk = true;
+  const tokens = () => ({ access_token: 'access-token-1', refresh_token: 'refresh-token-1', expires_at: Math.floor(Date.now() / 1000) + 3600 });
+  const isAdmin = async (id: string) => (await import('./admin')).isAdmin(id);
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/oauth/token')) {
+        refreshes++;
+        return refreshOk
+          ? Response.json({ access_token: `a${refreshes + 1}`, refresh_token: `r${refreshes + 1}`, expires_in: 3600 })
+          : Response.json({ error: 'invalid_grant' }, { status: 400 });
+      }
+      expect(new Headers(init.headers).get('authorization')).toMatch(/^Bearer (a\d|access-token-1)$/);
+      return status === 200 ? Response.json({ sub: `ext-${n}`, role_codes: codes }) : new Response('', { status });
+    });
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  beforeEach(() => {
+    email = `u${++n}@test.local`;
+    h.role = 'boss';
+    codes = ['boss'];
+    status = 200;
+    refreshes = 0;
+    refreshOk = true;
+  });
+  afterEach(() => {
+    h.role = undefined;
+  });
+  const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+  it('设了角色才申请权限范围', async () => {
+    const scope = async () => (await h.config()).providers.find((p: { id: string }) => p.id === 'profilehub').authorization.params.scope;
+    expect(await scope()).toBe('openid profile email offline_access permissions');
+    h.role = undefined;
+    expect(await scope()).toBe('openid profile email');
+  });
+
+  it('有角色的是管理员，没有的是普通用户，令牌加密保存', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    expect((lastUser as { permissions?: string[] }).permissions).toContain('users:update');
+    expect(await isAdmin(id)).toBe(true);
+    const [account] = await storage.listOAuthAccountsForUser(id);
+    expect(JSON.stringify(account.metadata)).not.toMatch(/token-1/);
+
+    email = `u${++n}@test.local`;
+    codes = ['clerk'];
+    const other = (await signIn(true, tokens())) as string;
+    expect((lastUser as { permissions?: string[] }).permissions).not.toContain('users:update');
+    expect((await storage.listOAuthAccountsForUser(other))[0].metadata?.admin).toBeUndefined();
+  });
+
+  it('收回角色一分钟后失效，不能自己恢复', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    codes = [];
+    expect(await isAdmin(id)).toBe(true);
+    wait(MINUTE + 1);
+    expect(await isAdmin(id)).toBe(false);
+    codes = ['boss'];
+    expect(await isAdmin(id)).toBe(false);
+    await signIn(true, tokens());
+    expect(await isAdmin(id)).toBe(true);
+  });
+
+  it('令牌过期时只刷新一次，同时来的请求不会重复使用', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    wait(61 * MINUTE);
+    const results = await Promise.all([isAdmin(id), isAdmin(id), isAdmin(id)]);
+    expect(results).toContain(true);
+    expect(refreshes).toBe(1);
+    expect(await isAdmin(id)).toBe(true);
+    refreshOk = false;
+    wait(61 * MINUTE);
+    expect(await isAdmin(id)).toBe(false);
+  });
+
+  it('连不上 ProfileHub 时，确认过的管理员最多再用一小时', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    status = 503;
+    wait(30 * MINUTE);
+    expect(await isAdmin(id)).toBe(true);
+    wait(31 * MINUTE);
+    expect(await isAdmin(id)).toBe(false);
+    status = 200;
+    wait(MINUTE);
+    expect(await isAdmin(id)).toBe(true);
+  });
+
+  it('不覆盖同时收到的停用时间', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    await storage.revokeOAuthSessions('profilehub', `ext-${n}`, 123);
+    wait(MINUTE + 1);
+    codes = [];
+    expect(await isAdmin(id)).toBe(false);
+    expect((await storage.listOAuthAccountsForUser(id))[0].metadata).toEqual({ sessionsRevokedAt: 123 });
+  });
+
+  it('本站的超级管理员：填了角色后只认有密码的应急账号', async () => {
+    const plain = (await createAccount({ roleIds: ['super_admin'] })).id;
+    email = `e${n}@test.local`;
+    const emergency = (await createAccount({ roleIds: ['super_admin'], passwordHash: 'h' })).id;
+    expect([await isAdmin(plain), await isAdmin(emergency)]).toEqual([false, true]);
+    h.role = undefined;
+    expect(await isAdmin(plain)).toBe(true);
   });
 });

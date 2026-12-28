@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { storage } from '@/lib/persistence';
-import { getAuthSettings } from '@/lib/auth';
-import { signUpUsesProfilehub } from '@/lib/auth/auth-settings';
 import { hashPassword } from '@/lib/auth';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
 import { allowRegistration } from '@/lib/security/rate-limit';
@@ -20,6 +18,7 @@ const bodySchema = z.object({
   name: z.string().min(1).max(120).optional(),
 });
 
+/** 凭安装密钥创建应急管理员，只在还没有管理员时可用 */
 export async function POST(req: NextRequest) {
   if (!isRelationalDatabaseConfigured()) {
     return NextResponse.json({ error: 'database_not_configured' }, { status: 503 });
@@ -46,16 +45,12 @@ export async function POST(req: NextRequest) {
   const emailNorm = email.trim().toLowerCase();
 
   await storage.initializeRBAC();
-  const settings = await getAuthSettings();
-  const needsFirstAdmin = !(await storage.hasActiveSuperAdmin());
-  if (needsFirstAdmin) {
-    if (assertInstallMutationAllowed(req)) {
-      return NextResponse.json({ error: 'install_secret_required' }, { status: 403 });
-    }
-  } else if (!settings.registrationEnabled) {
+  // 其他人的账号都在 ProfileHub 注册
+  if (await storage.hasActiveSuperAdmin()) {
     return NextResponse.json({ error: 'registration_disabled' }, { status: 403 });
-  } else if (signUpUsesProfilehub(settings)) {
-    return NextResponse.json({ error: 'use_profilehub' }, { status: 403 });
+  }
+  if (assertInstallMutationAllowed(req)) {
+    return NextResponse.json({ error: 'install_secret_required' }, { status: 403 });
   }
 
   if (await storage.getUserByUsername(usernameNorm)) {
@@ -65,7 +60,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'email_taken' }, { status: 409 });
   }
 
-  const roleIds = needsFirstAdmin ? [SYSTEM_ROLES.SUPER_ADMIN.id] : [SYSTEM_ROLES.MEMBER.id];
   const passwordHash = await hashPassword(password);
 
   try {
@@ -74,7 +68,7 @@ export async function POST(req: NextRequest) {
       email: emailNorm,
       name: name?.trim() || usernameNorm,
       passwordHash,
-      roleIds,
+      roleIds: [SYSTEM_ROLES.SUPER_ADMIN.id],
       isActive: true,
     });
 

@@ -1,40 +1,19 @@
 import { getTranslations } from 'next-intl/server';
+import { getAuthSettings } from '@/lib/auth/auth-settings';
 import { requirePermission } from '@/lib/auth/permissions';
-import { storage } from '@/lib/persistence';
+import { listUsersForAdmin } from '@/lib/auth/user-list';
 import { UserListClient } from '@/components/users/user-list-client';
 
 export default async function UsersPage() {
-  await requirePermission('users:read');
-  const t = await getTranslations('Dashboard.users');
-
-  // 服务端获取数据
-  const users = await storage.getUsers();
-  const roles = await storage.getRoles();
-
-  const oauthByUser = await storage.listOAuthProvidersByUserIds(users.map((u) => u.id));
-
-  const safeUsers = users.map((user) => {
-    const providers = oauthByUser.get(user.id) ?? new Set<string>();
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      image: user.image,
-      roleIds: user.roleIds,
-      roles: user.roleIds
-        .map((rid) => roles.find((r) => r.id === rid)?.name)
-        .filter((name): name is string => !!name),
-      isActive: user.isActive,
-      hasGithub: providers.has('github'),
-      hasGoogle: providers.has('google'),
-      hasGitlab: providers.has('gitlab'),
-      hasProfilehub: providers.has('profilehub'),
-      createdAt: user.createdAt,
-      lastLoginAt: user.lastLoginAt,
-    };
-  });
-
+  const session = await requirePermission('users:read');
+  const [t, users, settings] = await Promise.all([getTranslations('Dashboard.users'), listUsersForAdmin(), getAuthSettings()]);
   return (
-    <UserListClient title={t('title')} description={t('description')} initialUsers={safeUsers} roles={roles} />
+    <UserListClient
+      title={t('title')}
+      description={t('description')}
+      initialUsers={users}
+      me={session.user.id}
+      profilehubUrl={settings.providers.profilehub.baseUrl}
+    />
   );
 }

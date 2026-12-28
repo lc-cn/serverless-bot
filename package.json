@@ -27,8 +27,6 @@
     "@noble/curves": "^2.0.1",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-label": "^2.1.8",
-    "@simplewebauthn/browser": "^13.3.0",
-    "@simplewebauthn/server": "^13.3.0",
     "@tencent-connect/qqbot-connector": "1.2.0",
     "@upstash/redis": "^1.36.1",
     "@vercel/analytics": "^2.0.1",

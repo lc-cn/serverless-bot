@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { hasEmergencyAdmin } from '@/lib/auth/admin';
+import { apiMessage } from '@/lib/i18n/api-message';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import {
   getAuthSettings,
@@ -10,15 +12,6 @@ import {
 
 function redactSecrets(s: AuthSettings): AuthSettings {
   const o = structuredClone(s);
-  if (o.providers.github.clientSecret) {
-    o.providers.github.clientSecret = '********';
-  }
-  if (o.providers.google.clientSecret) {
-    o.providers.google.clientSecret = '********';
-  }
-  if (o.providers.gitlab.clientSecret) {
-    o.providers.gitlab.clientSecret = '********';
-  }
   if (o.providers.profilehub.clientSecret) {
     o.providers.profilehub.clientSecret = '********';
   }
@@ -44,51 +37,14 @@ const patchSchema = z
     registrationEnabled: z.boolean().optional(),
     providers: z
       .object({
-        github: z
-          .object({
-            enabled: z.boolean().optional(),
-            allowBind: z.boolean().optional(),
-            allowSignup: z.boolean().optional(),
-            clientId: z.string().nullable().optional(),
-            clientSecret: z.string().nullable().optional(),
-          })
-          .optional(),
-        google: z
-          .object({
-            enabled: z.boolean().optional(),
-            allowBind: z.boolean().optional(),
-            allowSignup: z.boolean().optional(),
-            clientId: z.string().nullable().optional(),
-            clientSecret: z.string().nullable().optional(),
-          })
-          .optional(),
-        gitlab: z
-          .object({
-            enabled: z.boolean().optional(),
-            allowBind: z.boolean().optional(),
-            allowSignup: z.boolean().optional(),
-            clientId: z.string().nullable().optional(),
-            clientSecret: z.string().nullable().optional(),
-            baseUrl: baseUrlSchema,
-          })
-          .optional(),
         profilehub: z
           .object({
             enabled: z.boolean().optional(),
-            allowBind: z.boolean().optional(),
-            allowSignup: z.boolean().optional(),
             clientId: z.string().nullable().optional(),
             clientSecret: z.string().nullable().optional(),
             baseUrl: baseUrlSchema,
-          })
-          .optional(),
-        passkey: z
-          .object({
-            enabled: z.boolean().optional(),
-            allowBind: z.boolean().optional(),
-            allowSignup: z.boolean().optional(),
-            rpId: z.string().nullable().optional(),
-            rpName: z.string().nullable().optional(),
+            // 与 ProfileHub 的角色编码规则一致
+            adminRole: z.string().trim().regex(/^[a-z0-9_-]*$/).max(64).nullable().optional(),
           })
           .optional(),
       })
@@ -109,8 +65,6 @@ const patchSchema = z
           .optional(),
         templates: z
           .object({
-            verification: emailTemplatePatchSchema.optional(),
-            passwordReset: emailTemplatePatchSchema.optional(),
             generic: emailTemplatePatchSchema.optional(),
           })
           .optional(),
@@ -120,9 +74,9 @@ const patchSchema = z
   .optional();
 
 function mergeEmailTemplate(
-  base: AuthSettings['email']['templates']['verification'],
+  base: AuthSettings['email']['templates']['generic'],
   patch?: z.infer<typeof emailTemplatePatchSchema>,
-): AuthSettings['email']['templates']['verification'] {
+): AuthSettings['email']['templates']['generic'] {
   if (!patch) return base;
   return {
     subject: patch.subject ?? base.subject,
@@ -132,30 +86,6 @@ function mergeEmailTemplate(
 }
 
 function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<typeof patchSchema>>): AuthSettings {
-  const ghPatch = patch.providers?.github;
-  let clientSecret = current.providers.github.clientSecret;
-  if (ghPatch && 'clientSecret' in ghPatch) {
-    const s = ghPatch.clientSecret;
-    if (s != null && s !== '' && s !== '********') clientSecret = s;
-    if (s === '' || s === null) clientSecret = undefined;
-  }
-
-  const goPatch = patch.providers?.google;
-  let googleClientSecret = current.providers.google.clientSecret;
-  if (goPatch && 'clientSecret' in goPatch) {
-    const s = goPatch.clientSecret;
-    if (s != null && s !== '' && s !== '********') googleClientSecret = s;
-    if (s === '' || s === null) googleClientSecret = undefined;
-  }
-
-  const glPatch = patch.providers?.gitlab;
-  let gitlabClientSecret = current.providers.gitlab.clientSecret;
-  if (glPatch && 'clientSecret' in glPatch) {
-    const s = glPatch.clientSecret;
-    if (s != null && s !== '' && s !== '********') gitlabClientSecret = s;
-    if (s === '' || s === null) gitlabClientSecret = undefined;
-  }
-
   const phPatch = patch.providers?.profilehub;
   let profilehubClientSecret = current.providers.profilehub.clientSecret;
   if (phPatch && 'clientSecret' in phPatch) {
@@ -164,11 +94,7 @@ function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<
     if (s === '' || s === null) profilehubClientSecret = undefined;
   }
 
-  const gh = { ...current.providers.github, ...patch.providers?.github };
-  const go = { ...current.providers.google, ...patch.providers?.google };
-  const gl = { ...current.providers.gitlab, ...patch.providers?.gitlab };
   const ph = { ...current.providers.profilehub, ...patch.providers?.profilehub };
-  const pk = { ...current.providers.passkey, ...patch.providers?.passkey };
 
   const em = patch.email;
   let smtpPassword = current.email.smtp.password;
@@ -193,8 +119,6 @@ function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<
   const tpl = current.email.templates;
   const tplPatch = em?.templates;
   const nextTemplates = {
-    verification: mergeEmailTemplate(tpl.verification, tplPatch?.verification),
-    passwordReset: mergeEmailTemplate(tpl.passwordReset, tplPatch?.passwordReset),
     generic: mergeEmailTemplate(tpl.generic, tplPatch?.generic),
   };
 
@@ -202,32 +126,12 @@ function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<
     ...current,
     registrationEnabled: patch.registrationEnabled ?? current.registrationEnabled,
     providers: {
-      github: {
-        ...gh,
-        clientId: gh.clientId ?? undefined,
-        clientSecret,
-      },
-      google: {
-        ...go,
-        clientId: go.clientId ?? undefined,
-        clientSecret: googleClientSecret,
-      },
-      gitlab: {
-        ...gl,
-        clientId: gl.clientId ?? undefined,
-        clientSecret: gitlabClientSecret,
-        baseUrl: gl.baseUrl?.trim() ? gl.baseUrl.trim().replace(/\/+$/, '') : undefined,
-      },
       profilehub: {
         ...ph,
         clientId: ph.clientId ?? undefined,
         clientSecret: profilehubClientSecret,
         baseUrl: ph.baseUrl?.trim() ? ph.baseUrl.trim().replace(/\/+$/, '') : undefined,
-      },
-      passkey: {
-        ...pk,
-        rpId: pk.rpId ?? undefined,
-        rpName: pk.rpName ?? undefined,
+        adminRole: ph.adminRole || undefined,
       },
     },
     email: {
@@ -273,6 +177,11 @@ export async function PATCH(req: NextRequest) {
   const valid = authSettingsSchema.safeParse(candidate);
   if (!valid.success) {
     return NextResponse.json({ error: 'invalid_settings' }, { status: 400 });
+  }
+
+  // 管理员改由 ProfileHub 决定之前，要确认还有人能用密码进来，否则填错了没人能改回去
+  if (valid.data.providers.profilehub.adminRole && !(await hasEmergencyAdmin())) {
+    return NextResponse.json({ error: await apiMessage('auth.needEmergencyAdmin') }, { status: 400 });
   }
 
   await saveAuthSettings(valid.data);
