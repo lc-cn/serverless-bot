@@ -2,6 +2,7 @@ import { createClient, type Client } from '@libsql/client';
 import { MysqlDbClient, createMysqlPool } from './db-mysql';
 import { NodeSqliteDbClient, resolveNodeSqlitePath } from './db-node-sqlite';
 import type { DbClient } from './db-types';
+import { isConnectionError } from './connection-error';
 import { ensureOwnerColumnsLibsql } from './ensure-owner-schema';
 import { isBenignMigrationError } from './migration-errors';
 import { setSqlDialect } from './sql-dialect';
@@ -96,6 +97,10 @@ export function isRelationalDatabaseConfigured(): boolean {
   return resolvePrimarySqlConfig() != null;
 }
 
+/** 只读的语句重做一次没有影响；写入可能已经生效，不能重做 */
+const isRead = (sql: string) => /^\s*SELECT\b/i.test(sql);
+const RETRY_AFTER_MS = 200;
+
 class LibsqlDbClient implements DbClient {
   private client: Client | null = null;
 
@@ -128,10 +133,13 @@ class LibsqlDbClient implements DbClient {
     const client = await this.getClient();
     if (!client) return [];
 
+    const run = () => client.execute({ sql, args: args.map((a) => a ?? null) });
     try {
-      const result = await client.execute({
-        sql,
-        args: args.map((a) => a ?? null),
+      const result = await run().catch(async (error) => {
+        if (!isRead(sql) || !isConnectionError(error)) throw error;
+        // 远端数据库偶尔断一下，马上再读就好
+        await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+        return run();
       });
       return (result.rows || []) as T[];
     } catch (error) {
