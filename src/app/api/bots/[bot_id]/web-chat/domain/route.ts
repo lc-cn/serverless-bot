@@ -34,7 +34,8 @@ export async function PUT(request: NextRequest, { params }: Route) {
   if (domain && !(await allowWebDomain(session!.user.id))) return NextResponse.json({ error: await apiMessage('webChatDomainBusy') }, { status: 429 });
   await setDomain(bot!.id, domain);
   await writeAuditLog({ actorUserId: session!.user.id, action: 'bot.update', entityType: 'bot', entityId: bot!.id, payload: { source: 'web-chat-domain', domain }, request });
-  return state(bot!.id, await checkDomain(bot!.id));
+  // 记录多半还没加，等点了检查再查
+  return state(bot!.id, await getDomain(bot!.id));
 }
 
 /** 再看一次解析 */
