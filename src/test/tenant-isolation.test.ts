@@ -174,6 +174,30 @@ describe('机器人', () => {
     expect((await call(bot.GET, 'GET', undefined, params)).status).toBe(200);
   });
 
+  it('收到消息时一次查齐的流程和单独读的一样，不混进别人的', async () => {
+    const step = (id: string, order: number) => ({ id, type: 'log' as const, name: id, config: { order }, order });
+    const job = (id: string, ownerId: string, count: number) =>
+      data.saveJob({ id, name: id, enabled: true, ownerId, createdAt: 1, updatedAt: 1, steps: Array.from({ length: count }, (_, i) => step(`${id}-${i}`, i)) } as never);
+    const flow = (id: string, ownerId: string, jobIds: string[], triggerIds: string[]) =>
+      data.saveFlow({ id, name: id, enabled: true, eventType: 'message', priority: 1, ownerId, jobIds, triggerIds, targetKind: 'job', haltLowerPriorityAfterMatch: false, createdAt: 1, updatedAt: 1 } as never);
+    const trigger = (id: string, ownerId: string) =>
+      data.saveTrigger({ id, name: id, enabled: true, eventType: 'message', match: { type: 'always', pattern: '' }, permission: { allowRoles: ['normal'], allowEnvironments: ['private'] }, ownerId, createdAt: 1, updatedAt: 1 } as never);
+    await job('ja', 'alice', 3);
+    await job('jb', 'alice', 0);
+    await job('jx', 'bob', 1);
+    await trigger('ta', 'alice');
+    await trigger('tb', 'alice');
+    await flow('fa', 'alice', ['jb', 'ja'], ['ta', 'tb']);
+    await flow('fb', 'alice', ['ja'], []);
+    await flow('fx', 'bob', ['jx'], []);
+    const { flows, jobs } = await data.getWebhookFlowRuntimeSnapshot('alice');
+    expect(flows.find((f) => f.id === 'fa')!.jobIds).toEqual(['jb', 'ja']);
+    expect(jobs.find((j) => j.id === 'ja')!.steps.map((x) => x.id)).toEqual(['ja-0', 'ja-1', 'ja-2']);
+    for (const id of ['fa', 'fb']) expect(flows.find((f) => f.id === id)).toEqual(await data.getFlowForUser(id, 'alice'));
+    for (const id of ['ja', 'jb']) expect(jobs.find((j) => j.id === id)).toEqual(await data.getJobForUser(id, 'alice'));
+    expect([...flows, ...jobs].some((x) => x.ownerId === 'bob')).toBe(false);
+  });
+
   it('管理员可以认领没有归属的机器人，之后执行自己的流程', async () => {
     await data.saveBot({
       id: 'old', platform: 'telegram', name: 'O', enabled: true, config: { a: 1 }, createdAt: 0, updatedAt: 0,

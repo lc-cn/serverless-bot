@@ -103,6 +103,9 @@ async function waitInDelivery(held: Held, delivery: Delivery): Promise<Response>
   const { store } = held;
   const number = ++held.deliveries;
   const isLast = number >= DELIVERIES;
+  // 读机器人配置就用掉了这次的时间，微信已经断开：留给重发的请求，都没赶上时再用别的办法送达。
+  // 要在开始等之前算，等完再算会把刚好等满的也算进来
+  const missed = Date.now() - delivery.receivedAt > delivery.ackWithinMs;
   const take = () => {
     held.taken = true;
     held.onTaken();
@@ -125,9 +128,9 @@ async function waitInDelivery(held: Held, delivery: Delivery): Promise<Response>
     }),
   ]).finally(() => clearTimeout(timer));
   if (finished === null) return success();
-  if (finished || held.taken) return take();
+  if ((finished || held.taken) && !missed) return take();
 
-  if (!isLast) {
+  if (!isLast || missed) {
     await sleep(PAST_DEADLINE_MS);
     return success();
   }
