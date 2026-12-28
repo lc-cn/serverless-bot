@@ -1657,18 +1657,26 @@ export interface GetLlmAgentRuntimeOptions {
   inline?: { modelId: string; systemPrompt: string };
 }
 
+const readAgentLinks = (agentId: string) =>
+  Promise.all([
+    db.query<{ skill_id: string }>('SELECT skill_id FROM llm_agent_skills WHERE agent_id = ?', [agentId]),
+    db.query<{ tool_id: string }>('SELECT tool_id FROM llm_agent_tools WHERE agent_id = ?', [agentId]),
+    db.query<{ mcp_server_id: string }>('SELECT mcp_server_id FROM llm_agent_mcp WHERE agent_id = ?', [agentId]).catch(() => []),
+  ]);
+
+/** 把回答时要读的 Agent 设置先读进内存；不连接它用到的 MCP 服务 */
+export async function warmLlmAgent(id: string, ownerId: string): Promise<void> {
+  const [agent] = await Promise.all([getLlmAgentForOwner(id, ownerId), readAgentLinks(id)]);
+  if (agent?.configuredModelId) await getConfiguredModelRuntimeSource(agent.configuredModelId, ownerId);
+}
+
 export async function getLlmAgentRuntime(
   agentId: string,
   ownerId: string,
   options?: GetLlmAgentRuntimeOptions
 ): Promise<LlmAgentRuntimeConfig | null> {
   // 和 Agent 一起读，少等几个来回；直接给出模型的没有关联这些
-  const linksIn = <T>(sql: string) => (options?.inline ? Promise.resolve<T[]>([]) : db.query<T>(sql, [agentId]));
-  const links = Promise.all([
-    linksIn<{ skill_id: string }>('SELECT skill_id FROM llm_agent_skills WHERE agent_id = ?'),
-    linksIn<{ tool_id: string }>('SELECT tool_id FROM llm_agent_tools WHERE agent_id = ?'),
-    linksIn<{ mcp_server_id: string }>('SELECT mcp_server_id FROM llm_agent_mcp WHERE agent_id = ?').catch(() => []),
-  ]);
+  const links = options?.inline ? Promise.resolve([[], [], []] satisfies Awaited<ReturnType<typeof readAgentLinks>>) : readAgentLinks(agentId);
   // 没有这个 Agent 时用不到；用到时照常抛出
   links.catch(() => undefined);
   const row: Record<string, unknown> | null | undefined = options?.inline

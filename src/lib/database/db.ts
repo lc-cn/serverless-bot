@@ -1,6 +1,7 @@
 import { createClient, type Client } from '@libsql/client';
 import { MysqlDbClient, createMysqlPool } from './db-mysql';
 import { NodeSqliteDbClient, resolveNodeSqlitePath } from './db-node-sqlite';
+import { ConfigCachedDb } from './config-cache';
 import type { DbClient } from './db-types';
 import { isConnectionError } from './connection-error';
 import { ensureOwnerColumnsLibsql } from './ensure-owner-schema';
@@ -101,6 +102,9 @@ export function isRelationalDatabaseConfigured(): boolean {
 const isRead = (sql: string) => /^\s*(SELECT|PRAGMA)\b/i.test(sql);
 const RETRY_AFTER_MS = 200;
 
+/** 自带的 fetch 要等 5 分钟才放弃；连接卡住时，同时进行的请求数很快占满，后面的都得等 */
+const fetchInTime = (request: Request) => fetch(request, { signal: AbortSignal.timeout(60_000) });
+
 class LibsqlDbClient implements DbClient {
   private client: Client | null = null;
 
@@ -118,7 +122,7 @@ class LibsqlDbClient implements DbClient {
     try {
       const c = cfg.isFile
         ? createClient({ url: cfg.url, authToken: cfg.authToken })
-        : createClient({ url: cfg.url, authToken: cfg.authToken! });
+        : createClient({ url: cfg.url, authToken: cfg.authToken!, fetch: fetchInTime });
       this.client = c;
       await ensureOwnerColumnsLibsql(this);
       return this.client;
@@ -127,6 +131,10 @@ class LibsqlDbClient implements DbClient {
       this.client = null;
       return null;
     }
+  }
+
+  connected(): boolean {
+    return this.client !== null;
   }
 
   async query<T = any>(sql: string, args: any[] = []): Promise<T[]> {
@@ -201,4 +209,7 @@ declare global {
   var dbClient: DbClient | undefined;
 }
 
-export const db: DbClient = globalThis.dbClient ?? (globalThis.dbClient = createDbClient());
+/** 常驻的单个进程里记住设置；多实例部署时各自改各自的，不能记 */
+const withCache = (client: DbClient): DbClient => (process.env.LONG_RUNNING === '1' ? new ConfigCachedDb(client) : client);
+
+export const db: DbClient = globalThis.dbClient ?? (globalThis.dbClient = withCache(createDbClient()));

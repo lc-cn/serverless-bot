@@ -1,3 +1,4 @@
+import { keepDbConnected } from '@/lib/database/keep-connected';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { WEB_SIGNATURE, type WebInbound } from '@/adapters/web/adapter';
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   const [allowed, bot] = await Promise.all([allowWebMessage(request.headers, botId, visitorId), openWebBot(botId)]);
   if (!allowed) return refuse('busy', 429);
   if (!bot) return refuse('closed', 404);
+  keepDbConnected();
   const { id, text, image } = said.data;
   if (image && !(await getBotSettings(botId)).webChat.allowImages) return refuse('invalid', 400);
 
