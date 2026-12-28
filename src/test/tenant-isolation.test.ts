@@ -181,7 +181,7 @@ describe('机器人', () => {
     const flow = (id: string, ownerId: string, jobIds: string[], triggerIds: string[]) =>
       data.saveFlow({ id, name: id, enabled: true, eventType: 'message', priority: 1, ownerId, jobIds, triggerIds, targetKind: 'job', haltLowerPriorityAfterMatch: false, createdAt: 1, updatedAt: 1 } as never);
     const trigger = (id: string, ownerId: string) =>
-      data.saveTrigger({ id, name: id, enabled: true, eventType: 'message', match: { type: 'always', pattern: '' }, ownerId, createdAt: 1, updatedAt: 1 } as never);
+      data.saveTrigger({ id, name: id, enabled: true, eventType: 'message', match: { type: 'always', pattern: '' }, permission: { allowRoles: ['normal'], allowEnvironments: ['private'] }, ownerId, createdAt: 1, updatedAt: 1 } as never);
     await job('ja', 'alice', 3);
     await job('jb', 'alice', 0);
     await job('jx', 'bob', 1);
