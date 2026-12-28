@@ -41,7 +41,6 @@
 | `INSTALL_SECRET` | 生产安装变更 API |
 | `FLOW_WORKER_SECRET` | 异步 Flow Worker 请求头 |
 | `CRON_TICK_SECRET` | 定时任务 tick 请求头 |
-| `DEV_DANGEROUS_API_SECRET` | 开发危险 API（可选） |
 
 ### 加密根密钥
 
@@ -81,11 +80,11 @@
 
 ### 已迁移到数据库（勿再依赖 ENV 作为唯一来源）
 
-以下项由 **`platform_settings`**（控制台 **设置 → 平台参数**）或 **`auth_settings`** 管理；新部署以控制台为准（**GitHub OAuth Client ID/Secret 仅保存在 `auth_settings`，不再读取 `GITHUB_CLIENT_*` 环境变量**）：
+以下项由 **`platform_settings`**（控制台 **设置 → 平台参数**）或 **`auth_settings`** 管理；新部署以控制台为准（**ProfileHub Client ID/Secret 仅保存在 `auth_settings`，不再读取 `GITHUB_CLIENT_*` 环境变量**）：
 
 - Flow / Webhook 预算、队列、去重、异步开关、`call_api` 默认超时等 → `platform_settings`
 - 会话刷新间隔、混合聊天 SQL 策略 → `platform_settings`
 - LLM Agent 工具轮次上限（全局默认）→ `platform_settings`
-- 注册 / GitHub / Passkey / 邮件等 → `auth_settings`
+- ProfileHub 登录 / 是否接受新用户 / 邮件等 → `auth_settings`
 
 详见 `.env.example` 与 [runbook/deployment.md](./runbook/deployment.md)。

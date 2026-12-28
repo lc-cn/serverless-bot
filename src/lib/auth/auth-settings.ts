@@ -3,48 +3,14 @@ import { db } from '@/lib/data-layer';
 import { openString, sealString } from '@/lib/crypto/secret-box';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 
-const providerGithubSchema = z.object({
-  enabled: z.boolean(),
-  allowBind: z.boolean(),
-  allowSignup: z.boolean(),
-  clientId: z.string().optional(),
-  clientSecret: z.string().optional(),
-});
-
-const providerGitlabSchema = z.object({
-  enabled: z.boolean(),
-  allowBind: z.boolean(),
-  allowSignup: z.boolean(),
-  clientId: z.string().optional(),
-  clientSecret: z.string().optional(),
-  /** GitLab 实例根 URL，默认 https://gitlab.com；自建填 https://gitlab.example.com（勿尾斜杠） */
-  baseUrl: z.string().optional(),
-});
-
 const providerProfilehubSchema = z.object({
   enabled: z.boolean(),
-  allowBind: z.boolean(),
-  allowSignup: z.boolean(),
   clientId: z.string().optional(),
   clientSecret: z.string().optional(),
   /** ProfileHub 的根地址，须与它的 issuer 完全一致（勿尾斜杠） */
   baseUrl: z.string().optional(),
-});
-
-const providerGoogleSchema = z.object({
-  enabled: z.boolean(),
-  allowBind: z.boolean(),
-  allowSignup: z.boolean(),
-  clientId: z.string().optional(),
-  clientSecret: z.string().optional(),
-});
-
-const providerPasskeySchema = z.object({
-  enabled: z.boolean(),
-  allowBind: z.boolean(),
-  allowSignup: z.boolean(),
-  rpId: z.string().optional(),
-  rpName: z.string().optional(),
+  /** ProfileHub 里哪个角色编码是平台管理员；没填时由本站原来的超级管理员管理 */
+  adminRole: z.string().optional(),
 });
 
 /** 邮件模板：占位符如 {{code}}、{{link}}、{{name}} 可在业务发送时替换 */
@@ -68,8 +34,6 @@ const emailSettingsSchema = z.object({
   enabled: z.boolean(),
   smtp: emailSmtpSchema,
   templates: z.object({
-    verification: emailTemplateSchema,
-    passwordReset: emailTemplateSchema,
     generic: emailTemplateSchema,
   }),
 });
@@ -78,21 +42,20 @@ export const authSettingsSchema = z.object({
   version: z.number(),
   registrationEnabled: z.boolean(),
   providers: z.object({
-    github: providerGithubSchema,
-    google: providerGoogleSchema,
-    gitlab: providerGitlabSchema,
     profilehub: providerProfilehubSchema,
-    passkey: providerPasskeySchema,
   }),
   email: emailSettingsSchema,
 });
 
 export type AuthSettings = z.infer<typeof authSettingsSchema>;
 
-/** 开放 ProfileHub 注册后，账号统一由它管理，不再接受本站的密码注册 */
-export function signUpUsesProfilehub(settings: AuthSettings): boolean {
-  const ph = settings.providers.profilehub;
-  return ph.enabled && ph.allowSignup && Boolean(ph.clientId?.trim() && ph.clientSecret?.trim() && ph.baseUrl?.trim());
+type ProfilehubSettings = AuthSettings['providers']['profilehub'];
+
+/** 已启用并填好，可以用来登录 */
+export function profilehubReady(
+  ph: ProfilehubSettings,
+): ph is ProfilehubSettings & { clientId: string; clientSecret: string; baseUrl: string } {
+  return ph.enabled && Boolean(ph.clientId?.trim() && ph.clientSecret?.trim() && ph.baseUrl?.trim());
 }
 
 const emptyTemplate = (): z.infer<typeof emailTemplateSchema> => ({
@@ -105,30 +68,8 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
   version: 2,
   registrationEnabled: false,
   providers: {
-    github: {
-      enabled: true,
-      allowBind: true,
-      allowSignup: true,
-    },
-    google: {
-      enabled: false,
-      allowBind: true,
-      allowSignup: true,
-    },
-    gitlab: {
-      enabled: false,
-      allowBind: true,
-      allowSignup: true,
-    },
     profilehub: {
       enabled: false,
-      allowBind: true,
-      allowSignup: true,
-    },
-    passkey: {
-      enabled: false,
-      allowBind: true,
-      allowSignup: false,
     },
   },
   email: {
@@ -142,8 +83,6 @@ export const DEFAULT_AUTH_SETTINGS: AuthSettings = {
       fromName: '',
     },
     templates: {
-      verification: emptyTemplate(),
-      passwordReset: emptyTemplate(),
       generic: emptyTemplate(),
     },
   },
@@ -209,7 +148,10 @@ export async function getAuthSettings(): Promise<AuthSettings> {
   const stored = JSON.parse(row.settingsJson) as Record<string, unknown>;
   // 只有建表时写入的初始行带这个字段，说明管理员还没保存过设置，按当前默认值处理（注册关闭）
   if ('loginTokenEnabled' in stored) return DEFAULT_AUTH_SETTINGS;
-  return mapSecrets(parseAuthSettings(stored), openString);
+  const settings = mapSecrets(parseAuthSettings(stored), openString);
+  // 旧版另有「允许 ProfileHub 自助注册」开关，关着的升级后不能变成打开；重新保存后就没有这个字段了
+  const { profilehub } = (stored.providers ?? {}) as { profilehub?: { allowSignup?: boolean } };
+  return profilehub?.allowSignup === false ? { ...settings, registrationEnabled: false } : settings;
 }
 
 /** 只加密密钥字段，其余配置保持可读 */
@@ -218,10 +160,8 @@ export function mapSecrets(
   fn: (value: string, context: string) => string,
 ): AuthSettings {
   const out = structuredClone(settings);
-  for (const p of ['github', 'google', 'gitlab', 'profilehub'] as const) {
-    const secret = out.providers[p].clientSecret;
-    if (secret) out.providers[p].clientSecret = fn(secret, `auth_settings:${p}`);
-  }
+  const ph = out.providers.profilehub;
+  if (ph.clientSecret) ph.clientSecret = fn(ph.clientSecret, 'auth_settings:profilehub');
   if (out.email.smtp.password) {
     out.email.smtp.password = fn(out.email.smtp.password, 'auth_settings:smtp');
   }

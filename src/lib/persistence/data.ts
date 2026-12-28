@@ -895,12 +895,13 @@ function mapUserRow(row: Record<string, unknown>, roleIds: string[]): User {
   };
 }
 
-/** 没有可用的超级管理员时，允许凭安装密钥创建一个（首次安装，或管理员账号丢失） */
-export async function hasActiveSuperAdmin(): Promise<boolean> {
+/** 有没有能用密码登录的管理员。没有时允许凭安装密钥创建一个（首次安装，或管理员账号丢失） */
+export async function hasEmergencyAdmin(exceptUserId = ''): Promise<boolean> {
   const row = await db.queryOne(
     `SELECT 1 AS v FROM users u JOIN user_roles r ON r.user_id = u.id
-     WHERE r.role_id = 'super_admin' AND u.is_active = 1 AND u.id <> ? LIMIT 1`,
-    [PRESET_LIBRARY_OWNER_ID],
+     WHERE r.role_id = 'super_admin' AND u.is_active = 1 AND u.password_hash <> ''
+       AND u.id <> ? AND u.id <> ? LIMIT 1`,
+    [PRESET_LIBRARY_OWNER_ID, exceptUserId],
   );
   return row != null;
 }
@@ -1301,21 +1302,6 @@ export async function getPasswordHash(userId: string): Promise<string | null> {
   return row?.password_hash || null;
 }
 
-/**
- * 管理员创建、从未登录、也没有任何登录方式的账号。
- * 直接查表：User 对象不带 passwordHash，不能用它判断。
- */
-export async function isUnclaimedAccount(userId: string): Promise<boolean> {
-  const row = await db.queryOne<{ id: string }>(
-    `SELECT id FROM users
-     WHERE id = ? AND is_active = 1 AND password_hash IS NULL AND last_login_at IS NULL
-       AND NOT EXISTS (SELECT 1 FROM oauth_accounts WHERE user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM webauthn_credentials WHERE user_id = users.id)`,
-    [userId]
-  );
-  return row !== null;
-}
-
 export async function deleteUser(id: string): Promise<boolean> {
   // 预设资源库是占位账号，删掉会连带删除所有人共用的预设
   if (id === PRESET_LIBRARY_OWNER_ID) return false;
@@ -1369,70 +1355,7 @@ export async function getRole(id: string): Promise<Role | null> {
   };
 }
 
-export async function createRole(roleData: Omit<Role, 'id' | 'createdAt' | 'updatedAt'>): Promise<Role> {
-  const roleId = generateId();
-  const now = new Date().toISOString();
-  
-  await db.execute(
-    `INSERT INTO roles (id, name, description, permissions, is_system, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [roleId, roleData.name, roleData.description, JSON.stringify(roleData.permissions), roleData.isSystem ? 1 : 0, now, now]
-  );
-  
-  return {
-    id: roleId,
-    ...roleData,
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
-export async function updateRole(id: string, updates: Partial<Role>): Promise<Role | null> {
-  const now = new Date().toISOString();
-  const fields: string[] = [];
-  const values: any[] = [];
-  
-  if ('name' in updates) { fields.push('name = ?'); values.push(updates.name); }
-  if ('description' in updates) { fields.push('description = ?'); values.push(updates.description); }
-  if ('permissions' in updates) { fields.push('permissions = ?'); values.push(JSON.stringify(updates.permissions)); }
-  
-  if (fields.length > 0) {
-    fields.push('updated_at = ?');
-    values.push(now);
-    values.push(id);
-    
-    await db.execute(`UPDATE roles SET ${fields.join(', ')} WHERE id = ?`, values as any);
-  }
-  
-  return getRole(id);
-}
-
-export async function deleteRole(id: string): Promise<boolean> {
-  // 不允许删除系统角色
-  const role = await getRole(id);
-  if (role?.isSystem) return false;
-  
-  await db.execute('DELETE FROM roles WHERE id = ?', [id]);
-  return true;
-}
-
 // ==================== 权限相关 ====================
-export async function getUserPermissions(userId: string): Promise<string[]> {
-  const user = await getUser(userId);
-  if (!user) return [];
-  
-  const roles = await Promise.all(user.roleIds.map(roleId => getRole(roleId)));
-  const permissions = new Set<string>();
-  
-  for (const role of roles) {
-    if (role?.permissions) {
-      role.permissions.forEach(p => permissions.add(p));
-    }
-  }
-  
-  return Array.from(permissions);
-}
-
 export function hasPermission(userPermissions: string[], required: string | string[]): boolean {
   if (!userPermissions) return false;
   

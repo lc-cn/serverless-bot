@@ -70,7 +70,7 @@ npx wrangler deploy --secrets-file <密钥文件>   # 首次部署连同密钥�
 
    `failed` 应为空，不为空的行会原样保留；`skipped` 不为 0 时再执行一次。
 6. `failed` 为空后删除 `NEXTAUTH_SECRET_PREVIOUS` 和 `AGENTS_ENCRYPTION_KEY`。
-7. 确定正式域名后更新 `NEXTAUTH_URL`，第三方登录的回调地址也要加上新域名。Passkey 绑定域名，换域名后需要重新添加。
+7. 确定正式域名后更新 `NEXTAUTH_URL`，ProfileHub 客户端的回调地址和停用通知地址也要换成新域名。
 8. 逐个平台重置机器人的 token，填到新站，再把 Webhook 地址改到新域名，每改一个就发一条消息确认。**这一步才会切换线上流量。**
 
 ## 更换加密密钥
@@ -81,7 +81,7 @@ npx wrangler deploy --secrets-file <密钥文件>   # 首次部署连同密钥�
 
 ## 认证设置页打不开
 
-库里保存的认证设置格式不对时，设置页会报错，程序不会用默认值覆盖它；密码登录不受影响。先在数据库里把坏掉的一行改名留底，再到设置页重新填写第三方登录和邮件设置：
+库里保存的认证设置格式不对时，设置页会报错，程序不会用默认值覆盖它；应急管理员的密码登录不受影响。先在数据库里把坏掉的一行改名留底，再到设置页重新填写 ProfileHub 和邮件设置：
 
 ```sql
 UPDATE auth_settings SET id = 'broken-backup' WHERE id = 'default';
