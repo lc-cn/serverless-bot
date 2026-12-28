@@ -1,6 +1,7 @@
 import { createClient, type Client } from '@libsql/client';
 import { MysqlDbClient, createMysqlPool } from './db-mysql';
 import { NodeSqliteDbClient, resolveNodeSqlitePath } from './db-node-sqlite';
+import { ConfigCachedDb } from './config-cache';
 import type { DbClient } from './db-types';
 import { isConnectionError } from './connection-error';
 import { ensureOwnerColumnsLibsql } from './ensure-owner-schema';
@@ -129,6 +130,10 @@ class LibsqlDbClient implements DbClient {
     }
   }
 
+  connected(): boolean {
+    return this.client !== null;
+  }
+
   async query<T = any>(sql: string, args: any[] = []): Promise<T[]> {
     const client = await this.getClient();
     if (!client) return [];
@@ -201,4 +206,7 @@ declare global {
   var dbClient: DbClient | undefined;
 }
 
-export const db: DbClient = globalThis.dbClient ?? (globalThis.dbClient = createDbClient());
+/** 常驻的单个进程里记住设置；多实例部署时各自改各自的，不能记 */
+const withCache = (client: DbClient): DbClient => (process.env.LONG_RUNNING === '1' ? new ConfigCachedDb(client) : client);
+
+export const db: DbClient = globalThis.dbClient ?? (globalThis.dbClient = withCache(createDbClient()));
