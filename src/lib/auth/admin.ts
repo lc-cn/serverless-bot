@@ -23,7 +23,7 @@ const RENEW_TIMEOUT_MS = 6000;
 
 type Tokens = { access: string; refresh?: string; expiresAt: number };
 /** 存在 oauth_accounts.metadata.admin 里，只有管理员才有 */
-type AdminGrant = { checkedAt: number; busyUntil: number; claim: string; tokens: string };
+type AdminGrant = { role: string; checkedAt: number; busyUntil: number; claim: string; tokens: string };
 type Metadata = { admin?: AdminGrant } & Record<string, unknown>;
 
 const sealFor = (accountId: string) => `oauth_accounts:${accountId}`;
@@ -95,7 +95,7 @@ export async function rememberAdminTokens(
     } satisfies Tokens),
     sealFor(accountId),
   );
-  await updateGrant(accountId, () => ({ checkedAt: 0, busyUntil: 0, claim: '', tokens: sealed }));
+  await updateGrant(accountId, () => ({ role: providers.profilehub.adminRole!, checkedAt: 0, busyUntil: 0, claim: '', tokens: sealed }));
   await isProfilehubAdmin(accountId);
 }
 
@@ -106,8 +106,10 @@ async function isProfilehubAdmin(accountId: string): Promise<boolean> {
   if (!role || !profilehubReady(ph)) return false;
   const stored = (await readMetadata(accountId))?.metadata.admin;
   if (!stored) return false;
-  const trusted = (grant: AdminGrant) => Date.now() - grant.checkedAt < TRUSTED_MS;
-  if (Date.now() - stored.checkedAt < RECHECK_MS) return true;
+  // 设置里换了角色编码后，之前的结果不算数
+  const checkedWithin = (grant: AdminGrant, ms: number) => grant.role === role && Date.now() - grant.checkedAt < ms;
+  const trusted = (grant: AdminGrant) => checkedWithin(grant, TRUSTED_MS);
+  if (checkedWithin(stored, RECHECK_MS)) return true;
 
   // 同时只让一个请求去问：刷新令牌用两次会让它们全部作废
   const claim = generateId();
@@ -136,7 +138,7 @@ async function isProfilehubAdmin(accountId: string): Promise<boolean> {
       }
     }
     const admin = Boolean(codes?.includes(role));
-    await save((current) => (admin ? { ...current, checkedAt: Date.now(), busyUntil: 0 } : undefined));
+    await save((current) => (admin ? { ...current, role, checkedAt: Date.now(), busyUntil: 0 } : undefined));
     return admin;
   } catch (e) {
     // 不是对方给出的结论，先按上次的算
@@ -151,16 +153,17 @@ export async function isEmergencyAdmin(userId: string): Promise<boolean> {
   return Boolean(user?.isActive && user.roleIds.includes('super_admin') && (await storage.getPasswordHash(userId)));
 }
 
-export async function hasEmergencyAdmin(exceptUserId?: string): Promise<boolean> {
-  const admins = (await storage.getUsers()).filter((u) => u.id !== exceptUserId && u.roleIds.includes('super_admin'));
-  for (const { id } of admins) if (await isEmergencyAdmin(id)) return true;
-  return false;
-}
-
 export async function isAdmin(userId: string): Promise<boolean> {
-  const { adminRole } = (await getAuthSettings()).providers.profilehub;
-  if (!adminRole) return Boolean((await storage.getUser(userId))?.roleIds.includes('super_admin'));
+  // 先看应急管理员：认证设置读不出来时，也要能进来修
   if (await isEmergencyAdmin(userId)) return true;
+  let adminRole: string | undefined;
+  try {
+    ({ adminRole } = (await getAuthSettings()).providers.profilehub);
+  } catch (e) {
+    console.error('[auth] 读取认证设置失败，只认应急管理员', e instanceof Error ? e.message : e);
+    return false;
+  }
+  if (!adminRole) return Boolean((await storage.getUser(userId))?.roleIds.includes('super_admin'));
   const linked = (await storage.listOAuthAccountsForUser(userId)).filter((a) => a.provider === 'profilehub');
   for (const { id } of linked) if (await isProfilehubAdmin(id)) return true;
   return false;
@@ -176,6 +179,6 @@ export async function getUserPermissions(userId: string): Promise<string[]> {
 export async function shownIdentity(user: User, metadata: (Metadata | undefined)[]): Promise<'emergency' | 'admin' | null> {
   if (await isEmergencyAdmin(user.id)) return 'emergency';
   const { adminRole } = (await getAuthSettings()).providers.profilehub;
-  const admin = adminRole ? metadata.some((m) => m?.admin?.checkedAt) : user.roleIds.includes('super_admin');
+  const admin = adminRole ? metadata.some((m) => m?.admin?.role === adminRole && m.admin.checkedAt) : user.roleIds.includes('super_admin');
   return admin ? 'admin' : null;
 }

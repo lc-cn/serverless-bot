@@ -72,6 +72,28 @@ describe('注册', () => {
     expect(await second.json()).toEqual({ error: 'registration_disabled' });
   });
 
+  it('只剩没有密码的管理员时，可以凭安装密钥再建一个', async () => {
+    const boss = (await storage.getUsers()).find((u) => u.roleIds.includes('super_admin'))!;
+    const hash = await storage.getPasswordHash(boss.id);
+    await db.execute('UPDATE users SET password_hash = NULL WHERE id = ?', [boss.id]);
+    expect((await register(req(account('rescue')))).status).toBe(403);
+    expect((await register(req(account('rescue'), { 'x-install-secret': 'install-secret' }))).status).toBe(200);
+    await storage.deleteUser((await storage.getUserByUsername('rescue'))!.id);
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hash, boss.id]);
+  });
+
+  it('旧版关着 ProfileHub 自助注册的，升级后仍然关着，重新保存后以新开关为准', async () => {
+    const before = await getAuthSettings();
+    const open = { ...before, registrationEnabled: true };
+    await db.execute("UPDATE auth_settings SET settings_json = ? WHERE id = 'default'", [
+      JSON.stringify({ ...open, providers: { github: { enabled: true, allowSignup: true }, profilehub: { enabled: true, allowBind: true, allowSignup: false } } }),
+    ]);
+    expect((await getAuthSettings()).registrationEnabled).toBe(false);
+    await saveAuthSettings({ ...(await getAuthSettings()), registrationEnabled: true });
+    expect((await getAuthSettings()).registrationEnabled).toBe(true);
+    await saveAuthSettings(before);
+  });
+
   it('已有管理员后，打开注册也不能在本站注册', async () => {
     await saveAuthSettings({ ...(await getAuthSettings()), registrationEnabled: true });
     expect((await register(req(account('third'), { 'x-install-secret': 'install-secret' }))).status).toBe(403);

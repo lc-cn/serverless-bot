@@ -784,7 +784,7 @@
     "installSecretLabel": "安装密钥（INSTALL_SECRET）",
     "firstAdminHint": "填写部署时设置的安装密钥。这个账号用密码登录，之后留作应急；其他人都用 ProfileHub 登录。",
     "errInstallSecret": "安装密钥不正确，或服务器还没有设置 INSTALL_SECRET",
-    "errAccessDenied": "没能登录：本站暂不接受新用户，或者你的账号已停用。请联系网站管理员。",
+    "errAccessDenied": "没能登录：本站暂不接受新用户，你的账号已停用，或者邮箱已被一个没关联 ProfileHub 的旧账号占用。请联系网站管理员。",
     "errOAuthFailed": "第三方登录没有完成。请重试；如果一直失败，请联系管理员。",
     "firstAdminTitle": "创建管理员",
     "firstAdminSubmit": "创建管理员",

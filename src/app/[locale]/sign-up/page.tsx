@@ -20,7 +20,7 @@ export default async function SignUpPage({
     await localizedRedirect('/dashboard');
   }
   // 其他人的账号都在 ProfileHub 注册，登录页会带过去
-  if (await storage.hasActiveSuperAdmin()) {
+  if (await storage.hasEmergencyAdmin()) {
     await localizedRedirect('/sign-in');
   }
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import { hasEmergencyAdmin, isEmergencyAdmin } from '@/lib/auth/admin';
+import { isEmergencyAdmin } from '@/lib/auth/admin';
 import { verifyPassword } from '@/lib/auth/password-hash';
 import { writeAuditLog } from '@/lib/audit';
 import { removeAccount } from '@/lib/bots/remove-bot';
@@ -12,7 +12,7 @@ async function fail(status: number, key: string) {
   return NextResponse.json({ error: await apiMessage(key) }, { status });
 }
 
-/** 注销自己的账号。有密码的账号要再输一次密码，其他账号输入自己的名称确认 */
+/** 注销自己的账号。应急管理员要再输一次密码，其他账号输入自己的名称确认 */
 export async function DELETE(request: NextRequest) {
   const session = await auth();
   const user = session?.user?.id ? await storage.getUser(session.user.id) : null;
@@ -20,7 +20,7 @@ export async function DELETE(request: NextRequest) {
 
   const body = (await request.json().catch(() => null)) as { confirm?: unknown } | null;
   const confirm = typeof body?.confirm === 'string' ? body.confirm : '';
-  const hash = await storage.getPasswordHash(user.id);
+  const hash = (await isEmergencyAdmin(user.id)) ? await storage.getPasswordHash(user.id) : null;
   if (hash) {
     if (!(await allowPasswordLogin(request.headers, user.id))) return fail(429, 'tooManyRequests');
     if (!(await verifyPassword(confirm, hash))) return fail(400, 'account.wrongPassword');
@@ -28,7 +28,7 @@ export async function DELETE(request: NextRequest) {
     return fail(400, 'account.wrongName');
   }
 
-  if ((await isEmergencyAdmin(user.id)) && !(await hasEmergencyAdmin(user.id))) return fail(403, 'userGuard.lastEmergencyAdmin');
+  if (user.roleIds.includes('super_admin') && !(await storage.hasEmergencyAdmin(user.id))) return fail(403, 'userGuard.lastEmergencyAdmin');
 
   const removed = await removeAccount(user.id).catch((e) => {
     console.error('[DELETE /api/account]', e);

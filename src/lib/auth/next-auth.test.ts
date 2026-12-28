@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 /** 用真实数据库：User 对象不带密码哈希，模拟的账号测不出真实判断 */
 
-const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, link: '', sessionUser: '' }));
+const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, broken: false, link: '', sessionUser: '' }));
 
 vi.mock('next-auth', () => ({
   CredentialsSignin: class extends Error {},
@@ -21,10 +21,13 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('./auth-settings', async (original) => ({
   ...(await original<typeof import('./auth-settings')>()),
-  getAuthSettings: async () => ({
+  getAuthSettings: async () => {
+    if (h.broken) throw new Error('坏了');
+    return {
     registrationEnabled: h.open,
     providers: { profilehub: { enabled: true, clientId: 'cid', clientSecret: 's', baseUrl: 'https://id.example.com', adminRole: h.role } },
-  }),
+    };
+  },
 }));
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-auth-'));
@@ -361,5 +364,26 @@ describe('管理员由 ProfileHub 的角色决定', () => {
     expect([await isAdmin(plain), await isAdmin(emergency)]).toEqual([false, true]);
     h.role = undefined;
     expect(await isAdmin(plain)).toBe(true);
+  });
+
+  it('换了角色编码后，之前的结果不算数', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    expect(await isAdmin(id)).toBe(true);
+    h.role = 'chief';
+    status = 503;
+    expect(await isAdmin(id)).toBe(false);
+    status = 200;
+    codes = ['chief'];
+    wait(MINUTE);
+    expect(await isAdmin(id)).toBe(true);
+  });
+
+  it('认证设置读不出来时，应急管理员照样是管理员，其他人不会报错', async () => {
+    const id = (await signIn(true, tokens())) as string;
+    email = `e${++n}@test.local`;
+    const emergency = (await createAccount({ roleIds: ['super_admin'], passwordHash: 'h' })).id;
+    h.broken = true;
+    expect([await isAdmin(id), await isAdmin(emergency)]).toEqual([false, true]);
+    h.broken = false;
   });
 });

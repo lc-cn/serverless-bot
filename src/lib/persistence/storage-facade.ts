@@ -67,7 +67,7 @@ export const storage = {
   getUserByUsername: data.getUserByUsername,
   getUserByIdentifier: data.getUserByIdentifier,
   authenticateLocalCredentials: data.authenticateLocalCredentials,
-  hasActiveSuperAdmin: data.hasActiveSuperAdmin,
+  hasEmergencyAdmin: data.hasEmergencyAdmin,
   getUserByOAuthProvider: data.getUserByOAuthProvider,
   getUserByGithubId: data.getUserByGithubId,
   getUserByGitlabId: data.getUserByGitlabId,

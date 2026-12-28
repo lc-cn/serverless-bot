@@ -784,7 +784,7 @@
     "installSecretLabel": "Install secret (INSTALL_SECRET)",
     "firstAdminHint": "Enter the install secret set at deployment. This account signs in with a password and stays as the emergency way in. Everyone else uses ProfileHub.",
     "errInstallSecret": "Wrong install secret, or INSTALL_SECRET is not set on the server",
-    "errAccessDenied": "You couldn’t sign in: this site isn’t taking new people right now, or your account is disabled. Please contact the administrator.",
+    "errAccessDenied": "You couldn’t sign in: this site isn’t taking new people right now, your account is disabled, or your email belongs to an older account that isn’t linked to ProfileHub. Please contact the administrator.",
     "errOAuthFailed": "The sign-in did not finish. Try again, or contact the administrator if it keeps failing.",
     "firstAdminTitle": "Create the admin account",
     "firstAdminSubmit": "Create admin",

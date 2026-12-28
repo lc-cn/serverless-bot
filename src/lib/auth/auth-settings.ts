@@ -148,7 +148,10 @@ export async function getAuthSettings(): Promise<AuthSettings> {
   const stored = JSON.parse(row.settingsJson) as Record<string, unknown>;
   // 只有建表时写入的初始行带这个字段，说明管理员还没保存过设置，按当前默认值处理（注册关闭）
   if ('loginTokenEnabled' in stored) return DEFAULT_AUTH_SETTINGS;
-  return mapSecrets(parseAuthSettings(stored), openString);
+  const settings = mapSecrets(parseAuthSettings(stored), openString);
+  // 旧版另有「允许 ProfileHub 自助注册」开关，关着的升级后不能变成打开；重新保存后就没有这个字段了
+  const { profilehub } = (stored.providers ?? {}) as { profilehub?: { allowSignup?: boolean } };
+  return profilehub?.allowSignup === false ? { ...settings, registrationEnabled: false } : settings;
 }
 
 /** 只加密密钥字段，其余配置保持可读 */

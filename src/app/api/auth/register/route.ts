@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
 
   await storage.initializeRBAC();
   // 其他人的账号都在 ProfileHub 注册
-  if (await storage.hasActiveSuperAdmin()) {
+  if (await storage.hasEmergencyAdmin()) {
     return NextResponse.json({ error: 'registration_disabled' }, { status: 403 });
   }
   if (assertInstallMutationAllowed(req)) {

@@ -48,7 +48,7 @@ export default async function ProfilePage() {
       </Suspense>
       {emergency ? <ChangePassword /> : null}
       <DeveloperMode />
-      <DeleteAccount name={user.name} hasPassword={Boolean(await storage.getPasswordHash(userId))} />
+      <DeleteAccount name={user.name} hasPassword={emergency} />
       </div>
     </div>
   );

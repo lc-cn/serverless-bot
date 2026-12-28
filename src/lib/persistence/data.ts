@@ -879,12 +879,13 @@ function mapUserRow(row: Record<string, unknown>, roleIds: string[]): User {
   };
 }
 
-/** 没有可用的超级管理员时，允许凭安装密钥创建一个（首次安装，或管理员账号丢失） */
-export async function hasActiveSuperAdmin(): Promise<boolean> {
+/** 有没有能用密码登录的管理员。没有时允许凭安装密钥创建一个（首次安装，或管理员账号丢失） */
+export async function hasEmergencyAdmin(exceptUserId = ''): Promise<boolean> {
   const row = await db.queryOne(
     `SELECT 1 AS v FROM users u JOIN user_roles r ON r.user_id = u.id
-     WHERE r.role_id = 'super_admin' AND u.is_active = 1 AND u.id <> ? LIMIT 1`,
-    [PRESET_LIBRARY_OWNER_ID],
+     WHERE r.role_id = 'super_admin' AND u.is_active = 1 AND u.password_hash <> ''
+       AND u.id <> ? AND u.id <> ? LIMIT 1`,
+    [PRESET_LIBRARY_OWNER_ID, exceptUserId],
   );
   return row != null;
 }

@@ -1,6 +1,7 @@
+import { storage } from '@/lib/persistence';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { hasEmergencyAdmin } from '@/lib/auth/admin';
+
 import { apiMessage } from '@/lib/i18n/api-message';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import {
@@ -180,7 +181,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   // 管理员改由 ProfileHub 决定之前，要确认还有人能用密码进来，否则填错了没人能改回去
-  if (valid.data.providers.profilehub.adminRole && !(await hasEmergencyAdmin())) {
+  if (valid.data.providers.profilehub.adminRole && !(await storage.hasEmergencyAdmin())) {
     return NextResponse.json({ error: await apiMessage('auth.needEmergencyAdmin') }, { status: 400 });
   }
 

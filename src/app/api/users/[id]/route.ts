@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
-import { hasEmergencyAdmin, isEmergencyAdmin } from '@/lib/auth/admin';
+import { isEmergencyAdmin } from '@/lib/auth/admin';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
 import { removeAccount } from '@/lib/bots/remove-bot';
@@ -12,7 +12,7 @@ interface Params {
 
 /** 不能停用或删除自己，也不能弄没最后一个应急管理员 */
 async function refuse(actorId: string, id: string): Promise<NextResponse | null> {
-  const reason = actorId === id ? 'self' : (await isEmergencyAdmin(id)) && !(await hasEmergencyAdmin(id)) ? 'lastEmergencyAdmin' : null;
+  const reason = actorId === id ? 'self' : (await isEmergencyAdmin(id)) && !(await storage.hasEmergencyAdmin(id)) ? 'lastEmergencyAdmin' : null;
   return reason && NextResponse.json({ error: await apiMessage(`userGuard.${reason}`) }, { status: 403 });
 }
 
