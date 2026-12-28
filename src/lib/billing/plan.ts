@@ -199,17 +199,19 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
 }
 
 /** 付费版有效时返回它的上限，否则返回 null，由调用方使用免费版的上限 */
-export async function getPaidLimits(userId: string): Promise<UserLimits | null> {
-  try {
-    const plan = await getUserActivePlan(userId);
-    return plan.paid ? plan.limits : null;
-  } catch (error) {
-    console.error('[plan] 读取套餐失败，按免费版处理', error);
-    return null;
-  }
+export const getPaidLimits = (userId: string): Promise<UserLimits | null> => readPaidLimits(userId).catch(asFree);
+
+async function readPaidLimits(userId: string): Promise<UserLimits | null> {
+  const plan = await getUserActivePlan(userId);
+  return plan.paid ? plan.limits : null;
 }
 
-const rateLimits = staleCache('paid-rate-limits', getPaidLimits, { freshMs: 10_000, staleMs: 10 * 60_000 });
+const asFree = (error: unknown) => {
+  console.error('[plan] 读取套餐失败，按免费版处理', error);
+  return null;
+};
+
+const rateLimits = staleCache('paid-rate-limits', readPaidLimits, { freshMs: 10_000, staleMs: 10 * 60_000 });
 
 /** 只用来算每分钟的次数：每条消息都要查，刚买或刚到期时晚几分钟换也没关系 */
-export const getPaidRateLimits = (userId: string): Promise<UserLimits | null> => rateLimits.get(userId);
+export const getPaidRateLimits = (userId: string): Promise<UserLimits | null> => rateLimits.get(userId).catch(asFree);

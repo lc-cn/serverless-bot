@@ -14,6 +14,8 @@ const FAST_MS = 1_500;
 const OPEN_MS = 4_000;
 const IDLE_MS = 20_000;
 const WAIT_MS = 60_000;
+/** 手机换网络时请求可能一直没有回音，不能挡住后面的 */
+const LOAD_TIMEOUT_MS = 10_000;
 /** 往前多取一点，几条几乎同时写入时不会漏 */
 const OVERLAP_MS = 5_000;
 
@@ -68,7 +70,7 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
   const fetchNew = useCallback(async () => {
     const mine = token.current;
     if (!mine) return;
-    const res = await fetch(`${base}/messages?since=${Math.max(0, last.current - OVERLAP_MS)}`, { headers: { Authorization: `Bearer ${mine}` }, cache: 'no-store' }).catch(() => null);
+    const res = await fetch(`${base}/messages?since=${Math.max(0, last.current - OVERLAP_MS)}`, { headers: { Authorization: `Bearer ${mine}` }, cache: 'no-store', signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) }).catch(() => null);
     if (res?.status === 401) return forget(mine);
     if (!res?.ok || token.current !== mine) return;
     const data = (await res.json().catch(() => null)) as { messages: WebMessage[]; typing: boolean } | null;

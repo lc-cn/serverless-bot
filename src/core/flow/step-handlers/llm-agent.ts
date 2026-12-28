@@ -242,12 +242,13 @@ async function runLlmAgent(
   // 后一条要靠聊天记录才知道前面说了什么，没有记忆或记得太少时不合并
   const remembers = runtime.memoryMode === 'sliding_window' && runtime.memoryWindowTurns >= 3;
   if (remembers) await rememberImages(context.event);
-  const loadingHistory = runtime.memoryMode === 'sliding_window' ? loadHistory(context.event, runtime.memoryWindowTurns) : Promise.resolve([]);
   if (config.mergeQuick && remembers && (await isAnsweredWithLater(context.event, agentId))) {
     context.variables[varName] = '';
     return { type: 'llm_agent', saveAs: varName, contentLength: 0, hasRaw: false, merged: true };
   }
 
+  // 要在上面等完以后再读：等的时候机器人可能刚答完前一句
+  const loadingHistory = runtime.memoryMode === 'sliding_window' ? loadHistory(context.event, runtime.memoryWindowTurns) : Promise.resolve([]);
   if (!(await allowChatterAi(context.bot.id, context.event, settings))) {
     throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
   }
