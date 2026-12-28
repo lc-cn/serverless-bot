@@ -1,4 +1,5 @@
 import { db } from '@/lib/data-layer';
+import { inBackground } from '@/lib/shared/in-background';
 import { generateId } from '@/lib/shared/utils';
 import type { LlmTokenUsage } from '@/llm/types';
 import type { ManagedLlmModel } from './managed-llm-settings';
@@ -55,7 +56,10 @@ export interface RecordLlmUsageInput {
   billingMonth?: string;
 }
 
-export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> {
+/** 只是记账，不让对方等它写完 */
+export const recordLlmUsage = (input: RecordLlmUsageInput): void => inBackground(saveLlmUsage(input));
+
+async function saveLlmUsage(input: RecordLlmUsageInput): Promise<void> {
   try {
     const now = Date.now();
     const month = input.billingMonth ?? getCurrentBillingMonth(now);

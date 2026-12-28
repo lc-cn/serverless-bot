@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { listenLive } from '@/lib/http/listen-live';
 import { toJpeg } from '@/lib/http/upload-image';
 import { MAX_VISITOR_IMAGE_BYTES } from '@/lib/webchat/look';
 import type { WebMessage } from '@/lib/webchat/messages';
@@ -6,11 +7,15 @@ import type { WebMessage } from '@/lib/webchat/messages';
 export type Shown = WebMessage & { state?: 'sending' | 'failed'; imageId?: string };
 export type Problem = 'busy' | 'closed' | 'failed' | 'image' | null;
 
-/** 刚发出去、等着回答时勤快些；窗口关着或切到别的页面时慢下来 */
+/** 连着服务器时有消息会马上知道，只隔一会儿来取一次以防漏掉 */
+const LIVE_MS = 15_000;
+/** 没连上时，刚发出去、等着回答时勤快些；窗口关着或切到别的页面时慢下来 */
 const FAST_MS = 1_500;
 const OPEN_MS = 4_000;
 const IDLE_MS = 20_000;
 const WAIT_MS = 60_000;
+/** 手机换网络时请求可能一直没有回音，不能挡住后面的 */
+const LOAD_TIMEOUT_MS = 10_000;
 /** 往前多取一点，几条几乎同时写入时不会漏 */
 const OVERLAP_MS = 5_000;
 
@@ -44,6 +49,10 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
   const [seen, setSeen] = useState(0);
   const last = useRef(0);
   const hurryUntil = useRef(0);
+  const live = useRef(false);
+  const [known, setKnown] = useState(false);
+  const loading = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const isOpen = useRef(open);
   isOpen.current = open;
@@ -53,14 +62,15 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
     if (token.current !== bad) return;
     token.current = null;
     last.current = 0;
+    setKnown(false);
     write(tokenKey, null);
     setSaved([]);
   }, [tokenKey]);
 
-  const load = useCallback(async () => {
+  const fetchNew = useCallback(async () => {
     const mine = token.current;
     if (!mine) return;
-    const res = await fetch(`${base}/messages?since=${Math.max(0, last.current - OVERLAP_MS)}`, { headers: { Authorization: `Bearer ${mine}` }, cache: 'no-store' }).catch(() => null);
+    const res = await fetch(`${base}/messages?since=${Math.max(0, last.current - OVERLAP_MS)}`, { headers: { Authorization: `Bearer ${mine}` }, cache: 'no-store', signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) }).catch(() => null);
     if (res?.status === 401) return forget(mine);
     if (!res?.ok || token.current !== mine) return;
     const data = (await res.json().catch(() => null)) as { messages: WebMessage[]; typing: boolean } | null;
@@ -76,10 +86,27 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
     if (data.messages.at(-1)!.by !== 'visitor' && !data.typing) hurryUntil.current = Math.min(hurryUntil.current, Date.now() + OPEN_MS);
   }, [base, forget]);
 
+  /** 正在取的时候又有变化，取完再取一次 */
+  const load = useCallback((): Promise<void> => {
+    if (loading.current) {
+      again.current = true;
+      return loading.current;
+    }
+    loading.current = (async () => {
+      do {
+        again.current = false;
+        await fetchNew();
+      } while (again.current);
+    })().finally(() => {
+      loading.current = null;
+    });
+    return loading.current;
+  }, [fetchNew]);
+
   const schedule = useCallback(
     function next() {
       clearTimeout(timer.current);
-      const wait = document.hidden || !isOpen.current ? IDLE_MS : Date.now() < hurryUntil.current ? FAST_MS : OPEN_MS;
+      const wait = document.hidden || !isOpen.current ? IDLE_MS : live.current ? LIVE_MS : Date.now() < hurryUntil.current ? FAST_MS : OPEN_MS;
       timer.current = setTimeout(async () => {
         await load();
         next();
@@ -91,6 +118,7 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
   useEffect(() => {
     if (!active) return;
     token.current = read(tokenKey);
+    setKnown(token.current !== null);
     setSeen(Number(read(seenKey)) || 0);
     let gone = false;
     void load().then(() => {
@@ -117,6 +145,33 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
     schedule();
   }, [active, open, load, schedule]);
 
+  useEffect(() => {
+    if (!active || !open || !known) return;
+    let stop: (() => void) | null = null;
+    const leave = () => {
+      stop?.();
+      stop = null;
+      live.current = false;
+    };
+    const sync = () => {
+      if (document.hidden) return leave();
+      stop ??= listenLive(`${base}/live`, {
+        headers: () => ({ Authorization: `Bearer ${token.current}` }),
+        onChange: () => void load(),
+        onLive: (now) => {
+          live.current = now;
+          schedule();
+        },
+      });
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      leave();
+    };
+  }, [active, open, known, base, load, schedule]);
+
   const newest = saved.findLast((m) => m.by !== 'visitor')?.at ?? 0;
   useEffect(() => {
     if (!active || !open || document.hidden || newest <= seen) return;
@@ -135,6 +190,7 @@ export function useWebChat(botId: string, { active, open }: { active: boolean; o
       }
       token.current = data.token as string;
       write(tokenKey, token.current);
+      setKnown(true);
       return token.current;
     })().finally(() => {
       creating.current = null;

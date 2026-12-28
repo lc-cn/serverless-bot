@@ -1662,6 +1662,15 @@ export async function getLlmAgentRuntime(
   ownerId: string,
   options?: GetLlmAgentRuntimeOptions
 ): Promise<LlmAgentRuntimeConfig | null> {
+  // 和 Agent 一起读，少等几个来回；直接给出模型的没有关联这些
+  const linksIn = <T>(sql: string) => (options?.inline ? Promise.resolve<T[]>([]) : db.query<T>(sql, [agentId]));
+  const links = Promise.all([
+    linksIn<{ skill_id: string }>('SELECT skill_id FROM llm_agent_skills WHERE agent_id = ?'),
+    linksIn<{ tool_id: string }>('SELECT tool_id FROM llm_agent_tools WHERE agent_id = ?'),
+    linksIn<{ mcp_server_id: string }>('SELECT mcp_server_id FROM llm_agent_mcp WHERE agent_id = ?').catch(() => []),
+  ]);
+  // 没有这个 Agent 时用不到；用到时照常抛出
+  links.catch(() => undefined);
   const row: Record<string, unknown> | null | undefined = options?.inline
     ? { configured_model_id: options.inline.modelId, preset_system_prompt: options.inline.systemPrompt }
     : await db.queryOne<Record<string, unknown>>(
@@ -1707,10 +1716,7 @@ export async function getLlmAgentRuntime(
   const injectMode = resolveSkillInjectMode(extra, options?.skillInject);
   const loadFullSet = new Set((options?.loadSkillIdsFull || []).map(String));
 
-  const skillLinkRows = await db.query<{ skill_id: string }>(
-    'SELECT skill_id FROM llm_agent_skills WHERE agent_id = ?',
-    [agentId]
-  );
+  const [skillLinkRows, toolLinkRows, mcpLinkRows] = await links;
   const summaryParts: string[] = [];
   const fullParts: string[] = [];
   for (const { skill_id } of skillLinkRows) {
@@ -1751,10 +1757,6 @@ export async function getLlmAgentRuntime(
   const linkedSkillsBlock = linkedSections.length > 0 ? linkedSections.join('\n\n') : '';
   const combinedSkills = linkedSkillsBlock.trim() ? linkedSkillsBlock : null;
 
-  const toolLinkRows = await db.query<{ tool_id: string }>(
-    'SELECT tool_id FROM llm_agent_tools WHERE agent_id = ?',
-    [agentId]
-  );
   const toolObjs: unknown[] = [];
   const toolImplementationStepsByFunctionName: Record<string, Step[]> = {};
   for (const { tool_id } of toolLinkRows) {
@@ -1787,15 +1789,6 @@ export async function getLlmAgentRuntime(
   }
 
   let mcpToolRouter: Record<string, { serverId: string; toolName: string }> = {};
-  let mcpLinkRows: { mcp_server_id: string }[] = [];
-  try {
-    mcpLinkRows = await db.query<{ mcp_server_id: string }>(
-      'SELECT mcp_server_id FROM llm_agent_mcp WHERE agent_id = ?',
-      [agentId]
-    );
-  } catch {
-    mcpLinkRows = [];
-  }
   for (let i = 0; i < mcpLinkRows.length; i++) await options?.beforeMcpConnect?.();
   if (mcpLinkRows.length > 0) {
     try {

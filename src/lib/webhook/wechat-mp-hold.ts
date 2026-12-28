@@ -17,7 +17,8 @@ const PICKUP_MS = 8000;
 
 interface Held {
   store: WechatMpPassiveReplyStore;
-  work: Promise<void>;
+  /** 要对对方说的都说完了，或者处理中途出错 */
+  answered: Promise<void>;
   deliveries: number;
   done: boolean;
   /** 已经有一次请求带着回复响应了 */
@@ -49,13 +50,14 @@ export function joinHeld(delivery: Delivery): Promise<Response> | null {
 export async function holdFirst(
   delivery: Delivery,
   store: WechatMpPassiveReplyStore,
-  work: Promise<void>,
+  /** answered：要对对方说的都说完了，不用等后面的记录和提醒做完就能响应；出错时只有 work 会知道 */
+  { answered, work }: { answered: Promise<void>; work: Promise<void> },
   /** 没有请求来取答案时，用别的办法送达 */
   sendLater: (text: string) => Promise<unknown>,
 ): Promise<Response> {
   let onTaken = () => {};
   const picked = new Promise<void>((resolve) => (onTaken = resolve));
-  const held: Held = { store, work, deliveries: 0, done: false, taken: false, onTaken };
+  const held: Held = { store, answered: Promise.race([answered, work]), deliveries: 0, done: false, taken: false, onTaken };
   heldByKey.set(delivery.key, held);
 
   // 只有请对方稍后来取时才会有这个标记
@@ -115,7 +117,7 @@ async function waitInDelivery(held: Held, delivery: Delivery): Promise<Response>
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const finished = await Promise.race([
-    held.work.then(
+    held.answered.then(
       () => true,
       (error) => {
         // 重发的请求再返回错误，微信会对用户说“服务故障”

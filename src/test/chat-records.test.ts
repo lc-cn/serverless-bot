@@ -116,6 +116,7 @@ it('默认什么都不删；选了天数后只删这个机器人更早的', asyn
   await logs.appendEventLog('telegram', 'shop', { id: 'old', type: 'message', platform: 'telegram', botId: 'shop', timestamp: Date.now() - 40 * DAY });
   await logs.appendEventLog('telegram', 'shop', { id: 'new', type: 'message', platform: 'telegram', botId: 'shop', timestamp: Date.now() });
   expect(await retention.purgeOldChats({ id: 'shop', platform: 'telegram' })).toBe(0);
+  later.length = 0;
   expect((await setKeep(0)).status).toBe(200);
   expect(later).toHaveLength(0);
   expect((await setKeep(7)).status).toBe(400);
@@ -141,6 +142,7 @@ it('保存别的设置时不带保留天数，就不会改掉它，也不会删�
 
 it('页面上的保留时间已经过时，不会按它改', async () => {
   await add('1', '旧的', 200);
+  later.length = 0;
   expect((await setKeep(180, 90)).status).toBe(409);
   expect((await settings.getBotSettings('shop')).keepDays).toBe(0);
   expect(later).toHaveLength(0);

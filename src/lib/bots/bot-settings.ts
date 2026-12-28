@@ -1,3 +1,4 @@
+import { announce } from '@/lib/chat/live';
 import { z } from 'zod';
 import { askingKey } from '@/lib/customers/asking-key';
 import { db, getKvRedis } from '@/lib/data-layer';
@@ -150,6 +151,7 @@ export async function pauseChat(botId: string, peer: ChatPeer, until: number): P
     peer.peerId,
     until,
   ]);
+  announce(botId, peer);
   // 主人接手了，机器人不再等对方回答刚才问的资料
   if (peer.peerType === 'contact') await getKvRedis().del(askingKey(botId, peer.peerId)).catch((e) => console.warn('[ask] forget failed', e));
 }
@@ -160,6 +162,7 @@ export async function resumeChat(botId: string, peer: ChatPeer): Promise<void> {
     peer.peerType,
     peer.peerId,
   ]);
+  announce(botId, peer);
 }
 
 /** 正由主人接手的会话 */

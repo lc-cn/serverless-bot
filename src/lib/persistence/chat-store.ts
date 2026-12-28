@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { db, getKvRedis, isRelationalDatabaseConfigured } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
+import { announce } from '@/lib/chat/live';
+import { inBackground } from '@/lib/shared/in-background';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import type { Message } from '@/types';
 
@@ -88,8 +90,8 @@ class KvChatStore implements ChatStore {
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
     const key = kvMessageKey(platform, botId, peerType ?? undefined, peerId ?? undefined);
     const kv = this.kv();
-    await kv.rpush(key, message);
-    await kv.ltrim(key, -cap, -1);
+    // 同时发出的命令合在一次请求里，先后不变
+    await Promise.all([kv.rpush(key, message), kv.ltrim(key, -cap, -1)]);
   }
 
   /**
@@ -203,9 +205,9 @@ export const BROADCAST_ROLE = 'broadcast';
 
 /** 关系库（libSQL / node:sqlite / MySQL）上的聊天持久化，经统一 DbClient */
 class SqlChatStore implements ChatStore {
-  /** 消息已经存好了，旧的没删掉不算失败，下次再删 */
-  private async trim(sql: string, params: (string | number)[]): Promise<void> {
-    await db.execute(sql, params).catch((e) => console.warn('[Chat] trim failed', e));
+  /** 消息已经存好了，不等旧的删完；没删掉也不算失败，下次再删 */
+  private trim(sql: string, params: (string | number)[]): void {
+    inBackground(db.execute(sql, params).catch((e) => console.warn('[Chat] trim failed', e)));
   }
 
   async appendMessage({ platform, botId, peerType, peerId, message, cap }: Parameters<ChatStore['appendMessage']>[0]) {
@@ -219,7 +221,7 @@ class SqlChatStore implements ChatStore {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      await this.trim(
+      this.trim(
         `DELETE FROM messages WHERE id IN (
            SELECT id FROM (
              SELECT id FROM messages
@@ -237,7 +239,7 @@ class SqlChatStore implements ChatStore {
          ON CONFLICT(id) DO NOTHING`,
         [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      await this.trim(
+      this.trim(
         `DELETE FROM messages
          WHERE rowid IN (
            SELECT rowid FROM messages
@@ -248,6 +250,8 @@ class SqlChatStore implements ChatStore {
         [platform, botId, pt, pid, cap]
       );
     }
+    // 群发一次涉及几千个会话，不一个个通知
+    if (!message.broadcast) announce(botId, { peerType: pt, peerId: pid });
   }
 
   async listMessages({ platform, botId, peerType, peerId, limit = 200, offset = 0 }: Parameters<ChatStore['listMessages']>[0]) {
@@ -383,24 +387,26 @@ class HybridChatStore implements ChatStore {
     return this.sqlStore;
   }
 
+  /** 数据库和缓存各存一份。不要求必须进数据库时两边同时写，少等一次 */
+  private async saveBoth(op: string, { platform, botId }: { platform: string; botId: string }, save: (store: ChatStore) => Promise<void>, together = true): Promise<void> {
+    const sqlRequired = await this.sqlRequired();
+    const sql = await this.ensureSql(platform);
+    if (!sql) return save(this.kvStore);
+    const toSql = save(sql).then(
+      () => true,
+      (e) => {
+        logHybridChatSqlFailure(op, e, { platform, botId });
+        if (sqlRequired) throw e;
+        return false;
+      },
+    );
+    if (together && !sqlRequired) await Promise.all([toSql, save(this.kvStore)]);
+    else if (!(await toSql) || together) await save(this.kvStore);
+  }
+
   async appendMessage(args: Parameters<ChatStore['appendMessage']>[0]) {
-    const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql(args.platform);
-    let sqlWriteOk = !sql;
-    if (sql) {
-      try {
-        await sql.appendMessage(args);
-        sqlWriteOk = true;
-      } catch (e) {
-        logHybridChatSqlFailure('appendMessage', e, { platform: args.platform, botId: args.botId });
-        if (sqlReq) throw e;
-      }
-    }
     // 群发一次要写几千个会话，已经进了数据库的不再占内存
-    if (args.message.broadcast && sql && sqlWriteOk) return;
-    if (!sqlReq || sqlWriteOk) {
-      await this.kvStore.appendMessage(args);
-    }
+    await this.saveBoth('appendMessage', args, (store) => store.appendMessage(args), !args.message.broadcast);
   }
 
   async listMessages(args: Parameters<ChatStore['listMessages']>[0]) {
@@ -416,21 +422,7 @@ class HybridChatStore implements ChatStore {
   }
 
   async upsertContact(args: Parameters<ChatStore['upsertContact']>[0]) {
-    const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql(args.platform);
-    let sqlWriteOk = !sql;
-    if (sql) {
-      try {
-        await sql.upsertContact(args);
-        sqlWriteOk = true;
-      } catch (e) {
-        logHybridChatSqlFailure('upsertContact', e, { platform: args.platform, botId: args.botId });
-        if (sqlReq) throw e;
-      }
-    }
-    if (!sqlReq || sqlWriteOk) {
-      await this.kvStore.upsertContact(args);
-    }
+    await this.saveBoth('upsertContact', args, (store) => store.upsertContact(args));
   }
 
   async listContacts(args: Parameters<ChatStore['listContacts']>[0]) {
@@ -446,21 +438,7 @@ class HybridChatStore implements ChatStore {
   }
 
   async upsertGroup(args: Parameters<ChatStore['upsertGroup']>[0]) {
-    const sqlReq = await this.sqlRequired();
-    const sql = await this.ensureSql(args.platform);
-    let sqlWriteOk = !sql;
-    if (sql) {
-      try {
-        await sql.upsertGroup(args);
-        sqlWriteOk = true;
-      } catch (e) {
-        logHybridChatSqlFailure('upsertGroup', e, { platform: args.platform, botId: args.botId });
-        if (sqlReq) throw e;
-      }
-    }
-    if (!sqlReq || sqlWriteOk) {
-      await this.kvStore.upsertGroup(args);
-    }
+    await this.saveBoth('upsertGroup', args, (store) => store.upsertGroup(args));
   }
 
   async listGroups(args: Parameters<ChatStore['listGroups']>[0]) {

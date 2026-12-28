@@ -1,5 +1,5 @@
 import type { Step } from '@/types';
-import { getPaidLimits } from '@/lib/billing/plan';
+import { getPaidRateLimits } from '@/lib/billing/plan';
 import { allowFlowRequest, type FlowRequestKind } from '@/lib/security/rate-limit';
 import type { UserLimitKey } from '@/lib/security/user-limit-keys';
 import type { JobContext, RateLimitScope } from './types';
@@ -30,7 +30,7 @@ export async function takeFlowRequest(kind: FlowRequestKind, context: JobContext
   if (!context.platform) return;
   // 没有归属的机器人按流程的归属计数，全局流程共用一份
   const payer = context.bot.ownerId || context.flow.ownerId || 'global';
-  const limit = (await getPaidLimits(payer))?.[PAID_KEY[kind]] ?? context.platform.perMinute[kind];
+  const limit = (await getPaidRateLimits(payer))?.[PAID_KEY[kind]] ?? context.platform.perMinute[kind];
   if (limit === 0) return;
   if (!(await allowFlowRequest(kind, payer, limit))) {
     throw new FlowRateError(`${LABEL[kind]}每分钟最多 ${limit} 次，请稍后再试`);

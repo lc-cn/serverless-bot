@@ -22,10 +22,11 @@ const addToSlot = (table: string, columns: readonly string[], botId: string, now
 /** 累加这半小时的消息数，并记下发消息的人 */
 export async function recordBotStats(botId: string, chatterId: string | undefined, counts: BotCounts): Promise<void> {
   const now = Date.now();
-  if (COLUMNS.some((c) => counts[c] > 0)) await db.execute(...addToSlot('bot_message_stats', COLUMNS, botId, now, COLUMNS.map((c) => counts[c])));
-  if (chatterId && counts.received > 0) {
-    await db.execute(upsert('bot_chatters', 'chatter_id', ['first_at', 'last_at'], (incoming) => `last_at = ${incoming('last_at')}`), [botId, chatterId, now, now]);
-  }
+  await Promise.all([
+    COLUMNS.some((c) => counts[c] > 0) && db.execute(...addToSlot('bot_message_stats', COLUMNS, botId, now, COLUMNS.map((c) => counts[c]))),
+    chatterId && counts.received > 0 &&
+      db.execute(upsert('bot_chatters', 'chatter_id', ['first_at', 'last_at'], (incoming) => `last_at = ${incoming('last_at')}`), [botId, chatterId, now, now]),
+  ]);
 }
 
 /** needed：要主人来回的消息；handed：其中机器人已经先回了一句的；filled：问齐了资料的 */

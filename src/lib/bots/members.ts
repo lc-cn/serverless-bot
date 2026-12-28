@@ -1,3 +1,4 @@
+import { announce } from '@/lib/chat/live';
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
@@ -94,6 +95,7 @@ export async function assignChat(botId: string, peer: ChatPeer, userId: string |
   if (userId) {
     await db.execute('REPLACE INTO chat_assignees (bot_id, peer_type, peer_id, user_id, assigned_at) VALUES (?, ?, ?, ?, ?)', [botId, peer.peerType, peer.peerId, userId, Date.now()]);
   } else await db.execute('DELETE FROM chat_assignees WHERE bot_id = ? AND peer_type = ? AND peer_id = ?', [botId, peer.peerType, peer.peerId]);
+  announce(botId, peer);
 }
 
 /** 回了客人或点了“我来回复”，还没有人跟的就归这个人；两个人同时点时先到的算。没有同事的机器人不用记 */
@@ -107,6 +109,7 @@ export async function claimChat(bot: { id: string; ownerId?: string }, peer: Cha
     await db.execute(`${insert} INTO chat_assignees (bot_id, peer_type, peer_id, user_id, assigned_at) VALUES (?, ?, ?, ?, ?)`, [...at, userId, now]);
     // 还是他在跟，从现在重新算
     await db.execute('UPDATE chat_assignees SET assigned_at = ? WHERE bot_id = ? AND peer_type = ? AND peer_id = ? AND user_id = ?', [now, ...at, userId]);
+    announce(bot.id, peer);
   } catch (e) {
     console.warn('[members] claim failed', e);
   }

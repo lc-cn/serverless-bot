@@ -8,6 +8,7 @@ import { isWebhookFlowAsync } from '@/lib/webhook/webhook-env';
 import { canSendLater } from '@/lib/runtime/wechat-mp-late';
 import { MAX_PASSIVE_BYTES } from '@/lib/runtime/wechat-mp-passive-context';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
+import { announce } from './live';
 import { OWNER_MESSAGE } from './owner-message';
 
 /**
@@ -76,9 +77,9 @@ async function keepPart(bot: Pick<Bot, 'id' | 'platform'>, peer: ChatPeer, id: s
 
 /**
  * 按顺序取出这次响应放得下的回复，同时记成已发出。对方连发几条时只会取到一次。
- * room 是还能放的字节数；more 表示后面还有，要等对方再说话。
+ * roomLeft 是还能放的字节数，还没算好时可以先给 Promise，同时开始读；more 表示后面还有，要等对方再说话。
  */
-export async function takeKeptReplies(botId: string, peerId: string, room: number): Promise<{ taken: KeptReply[]; more: boolean }> {
+export async function takeKeptReplies(botId: string, peerId: string, roomLeft: number | Promise<number>): Promise<{ taken: KeptReply[]; more: boolean }> {
   const taken: KeptReply[] = [];
   try {
     const rows = await db.query<{ id: string; content: string; created_at: string }>(
@@ -87,6 +88,7 @@ export async function takeKeptReplies(botId: string, peerId: string, room: numbe
        ORDER BY created_at`,
       [botId, peerId, WAITING],
     );
+    let room = await roomLeft;
     for (const row of rows) {
       if (new Date(row.created_at).getTime() < Date.now() - KEEP_REPLY_MS) continue;
       // 合并成一条时，中间有换行
@@ -95,6 +97,7 @@ export async function takeKeptReplies(botId: string, peerId: string, room: numbe
       const { changes } = await db.execute('UPDATE messages SET raw_data = ? WHERE id = ? AND raw_data = ?', [SENT, row.id, WAITING]);
       if (changes === 1) taken.push({ rowId: row.id, text: row.content });
     }
+    if (taken.length) announce(botId, { peerType: 'contact', peerId });
     return { taken, more: false };
   } catch (e) {
     console.warn('[Chat] read kept replies failed', e);

@@ -1,13 +1,15 @@
-import type { FlowAction, MessageEvent, Step } from '@/types';
+import type { BotEvent, FlowAction, MessageEvent, Step } from '@/types';
 import { buildLlmAgentPromptSysVars } from '@/lib/llm/agent-prompt-sys';
 import { chatStoreRowsToSlidingLlmHistory } from '@/lib/chat/sliding-llm-history';
 import { allowChatterAi, refundChatterAi } from '@/lib/bots/chatter-limit';
-import { knowledgePrompt } from '@/lib/bots/knowledge';
+import { getBotSettings } from '@/lib/bots/bot-settings';
+import { knowledgePrompt, readDocuments } from '@/lib/bots/knowledge';
 import { loadImages, rememberImages } from '@/lib/chat/images';
 import { isAnsweredWithLater } from '@/lib/chat/quick-messages';
 import { markWaiting, type WaitingReason } from '@/lib/chat/waiting';
 import { takeMark, UPSET_PROMPT } from '@/lib/bots/reply-marks';
 import { saveMood } from '@/lib/customers/profile';
+import { inBackground } from '@/lib/shared/in-background';
 import { withoutMarks } from '@/lib/shared/plain-marks';
 import { recordUnanswered, takeUnansweredMark, UNANSWERED_PROMPT, unsureReply, withoutInstructions } from '@/lib/bots/unanswered';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
@@ -134,6 +136,34 @@ export async function executeLlmAgent(
   }
 }
 
+/** 前面聊过的，不含这一条。读不到时当作没有 */
+async function loadHistory(event: BotEvent, turns: number): Promise<ChatMessage[]> {
+  const peer = resolveChatMemoryPeer(event);
+  if (!peer) return [];
+  const maxUi = Math.max(2, turns * 2);
+  try {
+    const raw = await getChatStore().listMessages({
+      platform: peer.platform,
+      botId: peer.botId,
+      peerType: peer.peerType,
+      peerId: peer.peerId,
+      limit: maxUi + 16,
+      offset: 0,
+    });
+    const excludeMessageIds = new Set<string>();
+    if (event.type === 'message') {
+      const me = event as MessageEvent;
+      for (const id of [me.messageId, me.id]) {
+        if (id) excludeMessageIds.add(id).add(storedMessageId(id));
+      }
+    }
+    return chatStoreRowsToSlidingLlmHistory(raw, { maxUiMessages: maxUi, excludeMessageIds });
+  } catch (e) {
+    console.warn('[llm_agent] load chat history failed', e);
+    return [];
+  }
+}
+
 async function runLlmAgent(
   action: FlowAction,
   context: JobContext,
@@ -191,6 +221,13 @@ async function runLlmAgent(
       ? config.skillInject
       : undefined;
 
+  // 数据库在别处，每次读都要等一个来回：用得上的先一起读，要用时再取结果
+  const settings = getBotSettings(context.bot.id);
+  const documents = context.event.type === 'message' ? readDocuments(context.bot.id) : Promise.resolve([]);
+  // 中途不用回答了就用不到；用到时照常抛出
+  settings.catch(() => undefined);
+  documents.catch(() => undefined);
+
   const runtime = await storage.getLlmAgentRuntime(agentId, ownerId, {
     skillInject: injectOpt,
     loadSkillIdsFull,
@@ -210,7 +247,9 @@ async function runLlmAgent(
     return { type: 'llm_agent', saveAs: varName, contentLength: 0, hasRaw: false, merged: true };
   }
 
-  if (!(await allowChatterAi(context.bot.id, context.event))) {
+  // 要在上面等完以后再读：等的时候机器人可能刚答完前一句
+  const loadingHistory = runtime.memoryMode === 'sliding_window' ? loadHistory(context.event, runtime.memoryWindowTurns) : Promise.resolve([]);
+  if (!(await allowChatterAi(context.bot.id, context.event, settings))) {
     throw new FlowRateError('这个人今天的 AI 提问次数已用完', 'chatter');
   }
 
@@ -230,39 +269,7 @@ async function runLlmAgent(
     messages.push({ role: 'system', content: systemContent });
   }
 
-  if (runtime.memoryMode === 'sliding_window') {
-    const peer = resolveChatMemoryPeer(context.event);
-    if (peer) {
-      const maxUi = Math.max(2, runtime.memoryWindowTurns * 2);
-      try {
-        const store = getChatStore();
-        const raw = await store.listMessages({
-          platform: peer.platform,
-          botId: peer.botId,
-          peerType: peer.peerType,
-          peerId: peer.peerId,
-          limit: maxUi + 16,
-          offset: 0,
-        });
-        const excludeMessageIds = new Set<string>();
-        if (context.event.type === 'message') {
-          const me = context.event as MessageEvent;
-          for (const id of [me.messageId, me.id]) {
-            if (id) excludeMessageIds.add(id).add(storedMessageId(id));
-          }
-        }
-        const hist = chatStoreRowsToSlidingLlmHistory(raw, {
-          maxUiMessages: maxUi,
-          excludeMessageIds,
-        });
-        for (const h of hist) {
-          messages.push(h);
-        }
-      } catch (e) {
-        console.warn('[llm_agent] load chat history failed', e);
-      }
-    }
-  }
+  messages.push(...(await loadingHistory));
 
   const history = messages.slice();
   const quoted = context.event.type === 'message' ? quotedText(context.event as MessageEvent) : '';
@@ -383,7 +390,7 @@ async function runLlmAgent(
           request,
           chat: () => chat((messages) => getLlmAdapter(src.vendorKind).chat({ ...request, messages })),
           afterCall: async ({ ok, result, error, latencyMs }) => {
-            await recordLlmUsage({
+            recordLlmUsage({
               userId: ownerId,
               agentId,
               botId: context.bot.id,
@@ -442,8 +449,12 @@ async function runLlmAgent(
     // 微信只等 5 秒，不多花一次请求的时间
     const skipTerms =
       wechatMpPassiveReplyStorage.getStore()?.open || (searchTermsPaused.get(agentId) ?? 0) > Date.now();
+    const event = context.event as MessageEvent;
+    const loadingImages = loadImages(context.bot, event);
+    // 后面出错时也要让出内存
+    onFinish(() => void loadingImages.then(({ release }) => release(), () => undefined));
     const knowledge = await knowledgePrompt(
-      context.bot.id,
+      documents,
       `${previous}\n${askedText}`,
       skipTerms ? undefined : findTerms,
     ).catch((e) => {
@@ -451,10 +462,8 @@ async function runLlmAgent(
       return '';
     });
     marked = !jsonMode && Boolean(knowledge || (config.askOwner && systemContent.trim()));
-    const event = context.event as MessageEvent;
     watchesMood = marked && Boolean(config.askOwner) && event.subType === 'private';
-    const { images, earlier, missed, release } = await loadImages(context.bot, event);
-    onFinish(release);
+    const { images, earlier, missed } = await loadingImages;
     if (images.length > 0) question.images = images;
     const unseen = hasUnseenMedia(event, history, images.length > 0);
     const quotesImage = event.content.some((seg) => seg.type === 'image' && seg.data.quoted);
@@ -553,14 +562,18 @@ async function runLlmAgent(
 
   // 没要求写时模型也可能照着前面的例子写，都要去掉
   let needs: WaitingReason | undefined;
+  /** 给主人看的记录，按先后写，不让对方等。都自己处理错误 */
+  let noting: Promise<unknown> = Promise.resolve();
+  const note = (write: () => Promise<unknown>) => (noting = noting.then(write).catch((e) => console.warn('[llm_agent] note failed', e)));
   const upset = takeMark(lastContent, 'UPSET');
   if (upset.text !== null) {
     lastContent = upset.content || unsureReply(askedText);
     const peer = watchesMood && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
     if (peer?.peerType === 'contact') {
       needs = 'upset';
-      await markWaiting(peer.botId, peer, 'upset');
-      await saveMood(peer.botId, peer.peerId, upset.text, Date.now()).catch((e) => console.warn('[llm_agent] save mood failed', e));
+      const why = upset.text;
+      note(() => markWaiting(peer.botId, peer, 'upset'));
+      note(() => saveMood(peer.botId, peer.peerId, why, Date.now()));
     }
   }
 
@@ -572,17 +585,18 @@ async function runLlmAgent(
     // “试一试”里的提问不记
     if (taken.question !== null && context.event.platform !== 'sandbox') {
       if (!wantsPerson) {
-        await recordUnanswered(context.bot.id, taken.question || askedText).catch((e) =>
-          console.warn('[llm_agent] record unanswered failed', e),
-        );
+        const question = taken.question;
+        note(() => recordUnanswered(context.bot.id, question || askedText));
       }
       const peer = resolveChatMemoryPeer(context.event);
       if (peer?.peerType === 'contact') {
         needs ??= wantsPerson ? 'human' : 'unsure';
-        await markWaiting(peer.botId, peer, wantsPerson ? 'human' : 'unsure');
+        note(() => markWaiting(peer.botId, peer, wantsPerson ? 'human' : 'unsure'));
       }
     }
   }
+
+  inBackground(noting);
 
   if (lastContent.trim()) lastContent = withoutInstructions(lastContent) || unsureReply(askedText);
 

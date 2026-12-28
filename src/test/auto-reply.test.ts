@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { SYSTEM_ROLES } from '@/types/auth';
+import type { BotEvent } from '@/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-quick-'));
 const member = SYSTEM_ROLES.MEMBER.permissions;
 const state = vi.hoisted(() => ({ user: { id: 'alice', permissions: [] as string[] } }));
 const safeFetch = vi.hoisted(() => vi.fn());
+const merging = vi.hoisted(() => vi.fn(async (_: BotEvent) => false));
 
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: state.user }) }));
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
@@ -16,7 +18,7 @@ vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefi
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
 // 合并连发消息的等待另外测试（reply-reliability）
-vi.mock('@/lib/chat/quick-messages', () => ({ isAnsweredWithLater: async () => false }));
+vi.mock('@/lib/chat/quick-messages', () => ({ isAnsweredWithLater: merging }));
 
 let data: typeof import('@/lib/persistence/data');
 let start: (body: { botId: string; [key: string]: unknown }) => Promise<{ status: number; body: any }>;
@@ -130,6 +132,20 @@ it('AI 回答：先试模型，再一次建好', async () => {
   const [model] = await data.getLlmVendorModelsByOwner('bob');
   expect((await start({ botId: 'bob-2', reply: { kind: 'ai', modelId: model.id } })).status).toBe(200);
   expect(await counts('bob')).toEqual([2, 2, 0, 2, 1, 1]);
+});
+
+it('等着看有没有下一句时，机器人刚答完的前一句也要告诉模型', async () => {
+  const { getChatStore } = await import('@/lib/persistence');
+  const { resolveChatMemoryPeer } = await import('@/lib/chat/chat-memory-peer');
+  merging.mockImplementationOnce(async (event) => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const peer = resolveChatMemoryPeer(event)!;
+    await getChatStore().appendMessage({ ...peer, message: { id: 'late', role: 'bot', text: '刚答完的', timestamp: Date.now() }, cap: 100 });
+    return false;
+  });
+  safeFetch.mockImplementation(answer('好'));
+  await sandbox({ userId: 'bob', text: '还有呢', botId: 'bob-1' });
+  expect(JSON.stringify(safeFetch.mock.calls.at(-1))).toContain('刚答完的');
 });
 
 it('AI 回答：模型不通时不保存任何内容，超过上限时全部撤销', async () => {

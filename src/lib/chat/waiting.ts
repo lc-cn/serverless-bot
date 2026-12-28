@@ -2,6 +2,7 @@ import type { ChatPeer } from '@/lib/bots/bot-settings';
 import { db } from '@/lib/data-layer';
 import { finishReminders, reopenReminders } from '@/lib/follow-ups/store';
 import type { PeerType } from '@/lib/persistence/chat-store';
+import { announce } from './live';
 
 /** upset 着急或不满；human 要找真人；filled 问的资料都答完了；left 下班时留的言；due 到了约好跟进的时间；unsent 约好发给他的没发出去；unsure 机器人没答上来；failed 回复出错；missed 暂停或接手时说的话还没人回。要紧的在前 */
 export const REASONS = ['upset', 'human', 'filled', 'left', 'due', 'unsent', 'unsure', 'failed', 'missed'] as const;
@@ -13,14 +14,16 @@ type Mark = { reason: WaitingReason | 'done'; at: number };
 
 const keyOf = (peer: ChatPeer) => `${peer.peerType}:${peer.peerId}`;
 
-const save = (botId: string, peer: ChatPeer, reason: Mark['reason'], at = Date.now()) =>
-  db.execute('REPLACE INTO waiting_chats (bot_id, peer_type, peer_id, reason, marked_at) VALUES (?, ?, ?, ?, ?)', [
+const save = async (botId: string, peer: ChatPeer, reason: Mark['reason'], at = Date.now()) => {
+  await db.execute('REPLACE INTO waiting_chats (bot_id, peer_type, peer_id, reason, marked_at) VALUES (?, ?, ?, ?, ?)', [
     botId,
     peer.peerType,
     peer.peerId,
     reason,
     at,
   ]);
+  announce(botId, peer);
+};
 
 /** 标成“等你回复”。已经标过的保留更要紧的原因。没有这张表（刚升级、还没迁移）时不影响回复。返回有没有换成这个原因 */
 export async function markWaiting(botId: string, peer: ChatPeer, reason: WaitingReason): Promise<boolean> {
@@ -59,7 +62,7 @@ export async function markHandled(botId: string, peer: ChatPeer): Promise<void> 
 
 /** 主人回复了；only：机器人又答上来了，只去掉这一种 */
 export async function clearWaiting(botId: string, peer: ChatPeer, only?: WaitingReason): Promise<void> {
-  if (!only) await finishReminders(botId, peer.peerId);
+  const reminders = only ? undefined : finishReminders(botId, peer.peerId);
   await db
     .execute(`DELETE FROM waiting_chats WHERE bot_id = ? AND peer_type = ? AND peer_id = ?${only ? ' AND reason = ?' : ''}`, [
       botId,
@@ -67,7 +70,11 @@ export async function clearWaiting(botId: string, peer: ChatPeer, only?: Waiting
       peer.peerId,
       ...(only ? [only] : []),
     ])
+    .then(({ changes }) => {
+      if (changes > 0) announce(botId, peer);
+    })
     .catch((e) => console.warn('[Chat] clear waiting failed', e));
+  await reminders;
 }
 
 /** 这个会话在等什么、从什么时候开始 */

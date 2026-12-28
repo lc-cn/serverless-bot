@@ -3,6 +3,7 @@ import { db } from '@/lib/data-layer';
 import { listOAuthAccountsForUser } from '@/lib/persistence/data';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { USER_LIMIT_KEYS, type UserLimits } from '@/lib/security/user-limit-keys';
+import { staleCache } from '@/lib/shared/stale-cache';
 import { getAccessHubSettings, type SubscriptionTier } from './accesshub-settings';
 
 export interface PurchasePeriod {
@@ -57,6 +58,7 @@ const CACHE_MS = 10_000;
 
 export function clearPlanCache(): void {
   cache.clear();
+  rateLimits.clear();
 }
 
 async function getUserValidPurchaseRows(
@@ -197,12 +199,19 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
 }
 
 /** 付费版有效时返回它的上限，否则返回 null，由调用方使用免费版的上限 */
-export async function getPaidLimits(userId: string): Promise<UserLimits | null> {
-  try {
-    const plan = await getUserActivePlan(userId);
-    return plan.paid ? plan.limits : null;
-  } catch (error) {
-    console.error('[plan] 读取套餐失败，按免费版处理', error);
-    return null;
-  }
+export const getPaidLimits = (userId: string): Promise<UserLimits | null> => readPaidLimits(userId).catch(asFree);
+
+async function readPaidLimits(userId: string): Promise<UserLimits | null> {
+  const plan = await getUserActivePlan(userId);
+  return plan.paid ? plan.limits : null;
 }
+
+const asFree = (error: unknown) => {
+  console.error('[plan] 读取套餐失败，按免费版处理', error);
+  return null;
+};
+
+const rateLimits = staleCache('paid-rate-limits', readPaidLimits, { freshMs: 10_000, staleMs: 10 * 60_000 });
+
+/** 只用来算每分钟的次数：每条消息都要查，刚买或刚到期时晚几分钟换也没关系 */
+export const getPaidRateLimits = (userId: string): Promise<UserLimits | null> => rateLimits.get(userId).catch(asFree);
