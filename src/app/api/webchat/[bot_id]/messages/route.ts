@@ -41,10 +41,10 @@ export async function POST(request: NextRequest, { params }: Route) {
   if (!length || length > MAX_BODY) return refuse('invalid', 413);
   const said = SaidSchema.safeParse(await request.json().catch(() => null));
   if (!said.success) return refuse('invalid', 400);
-  keepDbConnected();
   const [allowed, bot] = await Promise.all([allowWebMessage(request.headers, botId, visitorId), openWebBot(botId)]);
   if (!allowed) return refuse('busy', 429);
   if (!bot) return refuse('closed', 404);
+  keepDbConnected();
   const { id, text, image } = said.data;
   if (image && !(await getBotSettings(botId)).webChat.allowImages) return refuse('invalid', 400);
 

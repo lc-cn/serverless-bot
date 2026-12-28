@@ -38,6 +38,9 @@ it('数据库连不上时不叠加，也不报错', async () => {
   keepDbConnected();
   await vi.advanceTimersByTimeAsync(29_000);
   expect(h.queryOne).toHaveBeenCalledTimes(6);
+  h.queryOne.mockResolvedValue({ ok: 1 });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(h.queryOne.mock.calls.length).toBeGreaterThan(6);
 });
 
 it('本地数据库和不常驻的部署不用', () => {

@@ -102,6 +102,9 @@ export function isRelationalDatabaseConfigured(): boolean {
 const isRead = (sql: string) => /^\s*(SELECT|PRAGMA)\b/i.test(sql);
 const RETRY_AFTER_MS = 200;
 
+/** 自带的 fetch 要等 5 分钟才放弃；连接卡住时，同时进行的请求数很快占满，后面的都得等 */
+const fetchInTime = (request: Request) => fetch(request, { signal: AbortSignal.timeout(60_000) });
+
 class LibsqlDbClient implements DbClient {
   private client: Client | null = null;
 
@@ -119,7 +122,7 @@ class LibsqlDbClient implements DbClient {
     try {
       const c = cfg.isFile
         ? createClient({ url: cfg.url, authToken: cfg.authToken })
-        : createClient({ url: cfg.url, authToken: cfg.authToken! });
+        : createClient({ url: cfg.url, authToken: cfg.authToken!, fetch: fetchInTime });
       this.client = c;
       await ensureOwnerColumnsLibsql(this);
       return this.client;

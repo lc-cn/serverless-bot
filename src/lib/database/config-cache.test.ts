@@ -98,11 +98,16 @@ describe('把设置记在内存里', () => {
   });
 
   it('同时读同一项只读一次；读了几秒还没回来就重新读', async () => {
-    inner.query.mockImplementationOnce(() => new Promise(() => {}));
-    void db.query(BOT, ['b']);
+    let done!: (rows: any[]) => void;
+    inner.query.mockImplementationOnce(() => new Promise((resolve) => (done = resolve)));
+    const slow = db.query(BOT, ['b']);
     void db.query(BOT, ['b']);
     expect(inner.query).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(3_000);
+    expect((await db.queryOne(BOT, ['b'])).name).toBe('甜心');
+    // 先读的后回来，不能盖掉新的
+    done([{ id: 'b', name: '旧的' }]);
+    await slow;
     expect((await db.queryOne(BOT, ['b'])).name).toBe('甜心');
   });
 

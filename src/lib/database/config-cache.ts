@@ -99,8 +99,8 @@ export class ConfigCachedDb implements DbClient {
     const work: Promise<Row[]> = this.inner
       .query<Row>(sql, args)
       .then((rows) => {
-        // 读的时候设置被改过，读到的可能是旧的；没连上数据库时读到的是空的。都不记
-        if (version === this.version && this.inner.connected?.() !== false) this.keep(key, copy(rows));
+        // 等不及重新读过的，后回来的这份可能更旧；读的时候设置被改过，读到的可能是旧的；没连上数据库时读到的是空的。都不记
+        if (version === this.version && this.loading.get(key)?.work === work && this.inner.connected?.() !== false) this.keep(key, copy(rows));
         return rows;
       })
       .finally(() => {
