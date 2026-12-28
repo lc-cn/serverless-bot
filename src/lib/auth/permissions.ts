@@ -188,8 +188,10 @@ export async function apiRequireBotAccess(botId: string, level: BotAccessLevel):
   const { error, session } = await apiRequireAuth();
   if (error || !session) return { error, session: null, bot: null };
 
-  const sess = session as ExtendedSession;
-  const bot = await getBot(botId);
+  return checkBotAccess(session as ExtendedSession, await getBot(botId), level);
+}
+
+async function checkBotAccess(sess: ExtendedSession, bot: BotConfig | null, level: BotAccessLevel) {
   const locale = await getServerApiLocale();
   if (!bot || !userCanAccessBot(sess, bot)) {
     return {
@@ -226,12 +228,12 @@ export async function apiRequireChatAccess(
 }> {
   const { error, session } = await apiRequireAuth();
   if (error || !session) return { error, session: null, bot: null };
-  if (await isMember(botId, session.user.id)) {
-    const bot = await getBot(botId);
+  const [member, bot] = await Promise.all([isMember(botId, session.user.id), getBot(botId)]);
+  if (member) {
     if (bot && to && !userCanAccessBot(session, bot) && !(await hasChat(bot, to))) return { error: NextResponse.json({ error: 'chat not found' }, { status: 404 }), session: null, bot: null };
     if (bot) return { error: null, session, bot };
   }
-  return apiRequireBotAccess(botId, level);
+  return checkBotAccess(session, bot, level);
 }
 
 /** 请我一起接待的机器人；自己的不算 */

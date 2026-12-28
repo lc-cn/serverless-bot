@@ -1,10 +1,13 @@
 import { getKvRedis } from '@/lib/data-layer';
 import { isWebhookFlowAsync } from '@/lib/webhook/webhook-env';
 import { wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
-import type { BotEvent } from '@/types';
-import { resolveChatMemoryPeer } from './chat-memory-peer';
+import type { BotEvent, MessageEvent } from '@/types';
+import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
 
 const WAIT_MS = 1_500;
+/** 已经是问完的一句，多半不会马上接着说，少等一会儿 */
+const ASKED_WAIT_MS = 600;
+const isAsked = (event: BotEvent) => event.type === 'message' && /[?？吗呢]\s*$/.test(messageTextFromMessageEvent(event as MessageEvent));
 
 type Latest = { at: number; arrived: number };
 
@@ -35,7 +38,7 @@ export async function isAnsweredWithLater(event: BotEvent, answerer: string): Pr
     // 后面的消息可能已经答完了，没有看到这一条
     if (before && isLater(before, mine)) return false;
     await kv.set(key, mine, { ex: 60 });
-    await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+    await new Promise((resolve) => setTimeout(resolve, isAsked(event) ? ASKED_WAIT_MS : WAIT_MS));
     const latest = await kv.get<Latest>(key);
     return latest != null && isLater(latest, mine);
   } catch (e) {

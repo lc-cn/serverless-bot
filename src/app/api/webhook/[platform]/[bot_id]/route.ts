@@ -1,4 +1,5 @@
 import { errorForLog, eventIdForLog } from '@/lib/shared/log-privacy';
+import { inBackground } from '@/lib/shared/in-background';
 import { randomUUID } from 'node:crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry, type WebhookResponse } from '@/core';
@@ -263,7 +264,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    const processEvent = async (): Promise<void> => {
+    const processEvent = async (onAnswered?: () => void): Promise<void> => {
     let rest: string | null = null;
     let kept: KeptReply[] = [];
     try {
@@ -274,15 +275,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await bot.completeEvent(event).catch((e) => console.warn('[Webhook] complete event failed', errorForLog(e)));
 
     // 9. 预处理：缓存联系人/群组，便于聊天面板读取
-    try {
-      await cacheWebhookChatDirectory({ platform, botId, event });
-      after(() => lookUpSender(bot, event));
-    } catch (cacheErr) {
-      console.warn(
-        `[Webhook] cache contacts/groups failed${kvRestNetworkFailureHint(cacheErr)}`,
-        cacheErr,
-      );
-    }
+    // 回复用不到，不等它写完
+    const directory = cacheWebhookChatDirectory({ platform, botId, event }).then(
+      () => inBackground(lookUpSender(bot, event)),
+      (cacheErr) =>
+        console.warn(
+          `[Webhook] cache contacts/groups failed${kvRestNetworkFailureHint(cacheErr)}`,
+          cacheErr,
+        ),
+    );
 
     // 公众号上次没来得及发完的内容，趁这次响应送达
     let gotRest = false;
@@ -290,8 +291,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const asksForRest = ASKS_FOR_REST.test(event.rawContent.trim());
       let expected = false;
       if (asksForRest) ({ expected, text: rest } = await fetchLate(botId, delivery.openid, delivery.key));
-      else rest = await takeLate(botId, delivery.openid);
-      const { taken, more } = await takeKeptReplies(botId, delivery.openid, MAX_PASSIVE_BYTES - (rest ? utf8Bytes(rest) + 1 : 0));
+      const taking = asksForRest ? Promise.resolve(rest) : takeLate(botId, delivery.openid);
+      const keeping = takeKeptReplies(botId, delivery.openid, taking.then((text) => MAX_PASSIVE_BYTES - (text ? utf8Bytes(text) + 1 : 0)));
+      rest = await taking;
+      const { taken, more } = await keeping;
       kept = taken;
       // 由人来回的会话里，“好”“1”也是对主人说的，要照常记下来
       gotRest = asksForRest && expected && !(await isAnsweredByPerson(botId, delivery.openid));
@@ -321,7 +324,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       console.info(`[trace:${traceId}] [Webhook] Event enqueued for async flow`, { eventId: eventIdForLog(event) });
       results = [];
     } else {
-      results = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId });
+      results = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId, onAnswered });
       console.info(`[trace:${traceId}] [Webhook] Event processed`, {
         eventId: eventIdForLog(event),
         eventType: event.type,
@@ -334,11 +337,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       });
     }
 
-    if (claimed) {
-      await settleWebhookEvent(platform, botId, event.id).catch((e) =>
-        console.warn(`[trace:${traceId}] [Webhook] settle dedupe failed`, e),
-      );
-    }
+    await Promise.all([
+      directory,
+      claimed &&
+        settleWebhookEvent(platform, botId, event.id).catch((e) =>
+          console.warn(`[trace:${traceId}] [Webhook] settle dedupe failed`, e),
+        ),
+    ]);
 
     // 11. 记录执行结果（可选：存储到日志）
     console.log(`[trace:${traceId}] Event processed for bot ${botId}:`, {
@@ -379,10 +384,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       after(() => processEvent().catch(logBackgroundError));
       return respond();
     }
-    const work = processEvent();
+    let onAnswered = () => {};
+    const answered = new Promise<void>((resolve) => (onAnswered = resolve));
+    const work = processEvent(() => onAnswered());
     if (delivery && inbound && !dedupeAfterSuccess) {
       const sender = { type: 'private' as const, userId: delivery.openid };
-      return (await holdFirst(delivery, inbound, work, (text) =>
+      return (await holdFirst(delivery, inbound, { answered, work }, (text) =>
         adapter.getOrCreateBot(botConfig).sendMessage(sender, [{ type: 'text', data: { text } }]),
       )) as NextResponse;
     }

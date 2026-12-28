@@ -252,19 +252,20 @@ export function searchTermsMessages(documents: Document[], question: string): Ch
   ];
 }
 
+/** 回答时用的全部资料。可以先开始读，等要用时再交给 knowledgePrompt */
+export const readDocuments = (botId: string): Promise<Document[]> =>
+  db.query<Document>('SELECT name, content FROM bot_documents WHERE bot_id = ? ORDER BY created_at, id', [botId]);
+
 /**
  * 加在系统提示词后面的资料；没有资料时返回空字符串。
  * 资料多到只能给一部分时，用 findTerms 换几种说法一起查；它失败时只按原话查。
  */
 export async function knowledgePrompt(
-  botId: string,
+  reading: Promise<Document[]>,
   question: string,
   findTerms?: (messages: ChatMessage[]) => Promise<string>,
 ): Promise<string> {
-  const documents = await db.query<Document>(
-    'SELECT name, content FROM bot_documents WHERE bot_id = ? ORDER BY created_at, id',
-    [botId],
-  );
+  const documents = await reading;
   if (documents.length === 0) return '';
   let terms = '';
   if (findTerms && tokenize(question).length > 0 && wholeText(documents).length > CONTEXT_CHARS) {

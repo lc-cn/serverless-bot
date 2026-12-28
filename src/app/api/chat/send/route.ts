@@ -7,6 +7,7 @@ import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { ChatMessage } from '@/lib/persistence';
 import { allowBotAction } from '@/lib/security/rate-limit';
+import { inBackground } from '@/lib/shared/in-background';
 
 import '@/adapters';
 
@@ -27,12 +28,12 @@ export async function POST(req: NextRequest) {
     if (!adapter || !botConfig!.enabled) {
       return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
     }
-    if (!(await allowBotAction(botConfig!.ownerId || 'global'))) {
+    const [allowed, team] = await Promise.all([allowBotAction(botConfig!.ownerId || 'global'), listTeam(botConfig!).catch(() => [])]);
+    if (!allowed) {
       return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
     }
 
     const bot = adapter.getOrCreateBot(botConfig!);
-    const team = await listTeam(botConfig!).catch(() => []);
     // 有同事一起回时，记下这句是谁回的
     const by = team.find((m) => m.id === session!.user.id)?.name;
     const { pausedUntil, kept, ...result } = await sendAsOwner(bot, { peerType, peerId }, text, by);
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: await apiMessage('sendFailed', { reason: result.error ?? '' }) }, { status: 502 });
     }
 
-    if (by) await claimChat(botConfig!, { peerType, peerId }, session!.user.id);
+    if (by) inBackground(claimChat(botConfig!, { peerType, peerId }, session!.user.id));
 
     const message: ChatMessage = {
       id: `${OWNER_MESSAGE}${crypto.randomUUID()}`,

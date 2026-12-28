@@ -202,3 +202,17 @@ it('没有请对方回复「1」时，对方说「1」照常处理', async () =>
   expect(run).toHaveBeenCalledOnce();
   run.mockRestore();
 });
+
+it('话说完就响应，不等统计写完', async () => {
+  await answer('好了');
+  const execute = db.execute.bind(db);
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  const spy = vi.spyOn(db, 'execute').mockImplementation(async (sql, args) => {
+    if (sql.includes('INTO bot_message_stats')) await slow;
+    return execute(sql, args);
+  });
+  expect(await say('在吗')).toBe('好了');
+  release();
+  spy.mockRestore();
+});

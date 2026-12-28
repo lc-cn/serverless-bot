@@ -1,6 +1,6 @@
 import { getKvRedis } from '@/lib/data-layer';
 import type { BotEvent } from '@/types';
-import { getBotSettings } from './bot-settings';
+import { getBotSettings, type BotSettings } from './bot-settings';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 那个时区的今天，例如 2026-12-25 */
@@ -40,12 +40,12 @@ export const TIMED_EVENT_PREFIX = 'canvas:';
  * 记一次 AI 提问，超过主人给每个人设的每日次数时返回 false。
  * 同一条消息只记一次：重试或流程里有几个 AI 步骤都不多算。读写出错时放行。
  */
-export async function allowChatterAi(botId: string, event: BotEvent): Promise<boolean> {
+export async function allowChatterAi(botId: string, event: BotEvent, settings?: Promise<BotSettings>): Promise<boolean> {
   const chatter = event.type === 'message' && event.platform !== 'sandbox' ? event.sender?.userId : null;
   // 到点运行的画布不是有人提问
   if (!chatter || event.id?.startsWith(TIMED_EVENT_PREFIX)) return true;
   try {
-    const { aiDailyLimit, timezone } = await getBotSettings(botId);
+    const { aiDailyLimit, timezone } = await (settings ?? getBotSettings(botId));
     if (aiDailyLimit === 0) return true;
     const kv = getKvRedis();
     const ttl = DAY_MS / 1000;

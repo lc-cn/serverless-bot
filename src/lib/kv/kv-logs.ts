@@ -17,8 +17,8 @@ export const eventLogKey = (platform: string, botId: string) => `logs:events:${p
 export async function appendEventLog(platform: string, botId: string, entry: EventLogEntry, max = 200) {
   const kv = getKvRedis();
   const key = eventLogKey(platform, botId);
-  await kv.lpush(key, entry);
-  await kv.ltrim(key, 0, max - 1);
+  // 同时发出的命令合在一次请求里，先后不变
+  await Promise.all([kv.lpush(key, entry), kv.ltrim(key, 0, max - 1)]);
 }
 
 export async function getEventLogs(platform: string, botId: string, limit = 50): Promise<EventLogEntry[]> {

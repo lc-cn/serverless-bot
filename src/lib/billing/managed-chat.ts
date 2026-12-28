@@ -229,7 +229,7 @@ export async function managedChat(
         console.error('[managed-llm] 退回额度失败', e),
       );
     }
-    await record('error', refund ? 0 : reservation.costUsdMicros);
+    record('error', refund ? 0 : reservation.costUsdMicros);
     throw publicError(error);
   }
   // 没有返回用量时按占用的数量计
@@ -240,6 +240,6 @@ export async function managedChat(
       console.error('[managed-llm] 记录用量失败，按占用的数量计', e),
     );
   }
-  await record('ok', cost, result);
+  record('ok', cost, result);
   return result;
 }

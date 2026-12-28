@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
+import { staleCache } from '@/lib/shared/stale-cache';
 
 export const platformSettingsSchema = z.object({
   version: z.number(),
@@ -94,42 +95,23 @@ export function mergePlatformSettings(raw: unknown): PlatformSettings {
   return parsed.success ? parsed.data : DEFAULT_PLATFORM_SETTINGS;
 }
 
-let cache: PlatformSettings | null = null;
-let cacheAt = 0;
-const CACHE_MS = 5000;
+const cache = staleCache('platform-settings', () => readSettings(), { freshMs: 5_000, staleMs: 60 * 60_000 });
 
-export function invalidatePlatformSettingsCache(): void {
-  cache = null;
-  cacheAt = 0;
-}
+export const invalidatePlatformSettingsCache = (): void => cache.clear();
 
-export async function getPlatformSettings(): Promise<PlatformSettings> {
-  const now = Date.now();
-  if (cache && now - cacheAt < CACHE_MS) return cache;
-
-  let parsed: unknown = {};
-  try {
-    const row = await db.queryOne<{ settings_json: string }>(
-      'SELECT settings_json FROM platform_settings WHERE id = ?',
-      ['default'],
-    );
-    if (row?.settings_json) {
-      try {
-        parsed = JSON.parse(row.settings_json) as unknown;
-      } catch {
-        parsed = {};
-      }
-    }
-  } catch (e) {
+export const getPlatformSettings = (): Promise<PlatformSettings> =>
+  cache.get('default').catch((e) => {
     console.warn('[platform-settings] 读取失败，使用内置默认值（若未跑迁移请先执行 upgrade）', e);
-    cache = DEFAULT_PLATFORM_SETTINGS;
-    cacheAt = now;
+    return DEFAULT_PLATFORM_SETTINGS;
+  });
+
+async function readSettings(): Promise<PlatformSettings> {
+  const row = await db.queryOne<{ settings_json: string }>('SELECT settings_json FROM platform_settings WHERE id = ?', ['default']);
+  try {
+    return mergePlatformSettings(row?.settings_json ? JSON.parse(row.settings_json) : {});
+  } catch {
     return DEFAULT_PLATFORM_SETTINGS;
   }
-  const merged = mergePlatformSettings(parsed);
-  cache = merged;
-  cacheAt = now;
-  return merged;
 }
 
 export async function savePlatformSettings(settings: PlatformSettings): Promise<void> {

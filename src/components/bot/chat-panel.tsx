@@ -29,11 +29,14 @@ import { CustomerPanel } from './customer-panel';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { PeerAvatar } from './peer-avatar';
 import { useCustomer, usePhrases, type Phrases } from './use-customer';
-import { usePoll } from './use-poll';
+import { useLivePoll } from './use-live-poll';
 
 /** 与 bot-settings 里的 PAUSE_FOREVER 一致 */
 const PAUSE_FOREVER = 253402300799000;
+/** 没连上推送时隔这么久取一次 */
 const POLL_MS = 5_000;
+/** 列表要查的多，消息很密时隔这么久才更新一次 */
+const LIST_GAP_MS = 1_000;
 
 type Peer = Pick<ChatThread, 'type' | 'id' | 'name' | 'unnamed' | 'nick' | 'avatar'>;
 type Message = { id: string; role: 'user' | 'bot' | 'system'; text: string; timestamp: number; from?: string; broadcast?: boolean; delivery?: 'waiting' | 'sent' | 'lost'; content?: Content };
@@ -145,7 +148,7 @@ function Conversation({
   useEffect(() => {
     void load();
   }, [load]);
-  usePoll(load, POLL_MS);
+  useLivePoll(botId, load, { ms: POLL_MS, chat: `${peer.type}:${peer.id}` });
 
   const count = messages?.length ?? 0;
   const hit = find ? messages?.findLast((m) => m.text.toLowerCase().includes(find))?.id : undefined;
@@ -499,7 +502,7 @@ export function ChatPanel({
   useEffect(() => {
     void load();
   }, [load]);
-  usePoll(load, POLL_MS);
+  useLivePoll(botId, load, { ms: POLL_MS, gapMs: LIST_GAP_MS });
 
   const [byHand, setByHand] = useState(false);
   const open = (key: string) => {

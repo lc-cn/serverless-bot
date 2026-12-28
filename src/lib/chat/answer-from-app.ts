@@ -68,9 +68,9 @@ export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string, by?: s
     const { sent, unsent } = result.partial ?? { sent: '', unsent: text };
     if (sent) await recordBotMessage(bot, peer, [{ type: 'text', data: { text: sent } }], 'owner', by);
     await keepReply(bot, peer, unsent);
-  } else await recordBotMessage(bot, peer, content, 'owner', by);
-  await clearWaiting(bot.id, peer);
-  return { success: true, messageId: result.messageId, kept, pausedUntil: await holdAutoReply(bot.id, peer) };
+  }
+  const [pausedUntil] = await Promise.all([holdAutoReply(bot.id, peer), clearWaiting(bot.id, peer), kept ? undefined : recordBotMessage(bot, peer, content, 'owner', by)]);
+  return { success: true, messageId: result.messageId, kept, pausedUntil };
 }
 
 /** 主人直接在聊天软件里用自己的账号回了客人，和在控制台回的一样处理 */
@@ -97,10 +97,16 @@ async function holdAutoReply(botId: string, peer: ChatPeer): Promise<number | nu
   }
 }
 
+/** 说话的人刚收到过谁的提醒。每条消息都要查，可以先开始读，再交给 passAnswer */
+export async function peekNudge(bot: Pick<Bot, 'id' | 'platform'>, event: MessageEvent): Promise<string | null> {
+  const chat = resolveChatMemoryPeer(event);
+  if (chat?.peerType !== 'contact' || !canQuote(bot.platform)) return null;
+  return getKvRedis().get<string>(nudgeKey(bot.id, chat)).catch(() => null);
+}
+
 /** 刚收到提醒、没引用就说话：对方看不到，提醒一次 */
-async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer): Promise<boolean> {
-  if (chat.peerType !== 'contact') return false;
-  const name = await getKvRedis().get<string>(nudgeKey(bot.id, chat)).catch(() => null);
+async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer, peeked = peekNudge(bot, event)): Promise<boolean> {
+  const name = await peeked;
   if (!name) return false;
   await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
   const zh = /\p{Script=Han}/u.test(`${messageTextFromMessageEvent(event)}${name}`);
@@ -112,11 +118,11 @@ async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer): Promise<boo
 }
 
 /** 引用了一条提醒：把这句话发给对方，再告诉说话的人发到了没有。不是引用提醒时返回 false */
-export async function passAnswer(bot: Bot, event: MessageEvent): Promise<boolean> {
+export async function passAnswer(bot: Bot, event: MessageEvent, peeked?: Promise<string | null>): Promise<boolean> {
   const quoted = event.content.find((seg) => seg.type === 'reply')?.data as { messageId?: string } | undefined;
   const chat = resolveChatMemoryPeer(event);
   if (!chat || !canQuote(bot.platform)) return false;
-  if (!quoted?.messageId) return nudge(bot, event, chat);
+  if (!quoted?.messageId) return nudge(bot, event, chat, peeked);
   const saved = await getKvRedis()
     .get<string | About>(keyOf(bot.id, chat, quoted.messageId))
     .catch(() => null);

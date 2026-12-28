@@ -19,11 +19,10 @@ export async function GET(req: NextRequest) {
     if (gate.error) return gate.error;
 
     const store = getChatStore();
-    const messages = await store.listMessages({ platform, botId, peerId, peerType: peerType as PeerType | null });
-    const pausedUntil =
-      peerId && (peerType === 'contact' || peerType === 'group')
-        ? await getChatPausedUntil(botId, { peerType, peerId }).catch(() => null)
-        : null;
+    const [messages, pausedUntil] = await Promise.all([
+      store.listMessages({ platform, botId, peerId, peerType: peerType as PeerType | null }),
+      peerId && (peerType === 'contact' || peerType === 'group') ? getChatPausedUntil(botId, { peerType, peerId }).catch(() => null) : null,
+    ]);
     return NextResponse.json({ messages, pausedUntil });
   } catch (error) {
     console.error('Failed to get messages', error);

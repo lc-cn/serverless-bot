@@ -36,7 +36,7 @@ import { TeamSettings } from './team-settings';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
 import { WechatAbilities } from './wechat-abilities';
-import { usePoll } from './use-poll';
+import { useLivePoll } from './use-live-poll';
 import { WebChatTab } from './web-chat-tab';
 
 const TABS = [
@@ -128,7 +128,8 @@ export function BotHomeClient({
     const data = await getJson<{ threads: ChatThread[] }>(`/api/chat/threads?bot_id=${encodeURIComponent(bot.id)}`, '').catch(() => null);
     if (data) latestThreads.current(data.threads);
   }, [bot.id]);
-  usePoll(poll, WAITING_POLL_MS);
+  // 打开过会话页以后由它来更新
+  useLivePoll(bot.id, poll, { ms: WAITING_POLL_MS, gapMs: 3_000, off: opened.includes('chat') });
   // 用浏览器的后退回到这里时，页面带来的可能是离开前的数字
   useEffect(() => void poll(), [poll]);
 
