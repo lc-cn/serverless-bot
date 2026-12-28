@@ -34,6 +34,7 @@ const CONFIG_TABLES = new Set([
  */
 const FRESH_MS = 60_000;
 const STALE_MS = 24 * 3_600_000;
+const REFRESH_AFTER_MS = 2_000;
 const MAX_CHARS = 4_000_000;
 const MAX_ENTRY_CHARS = 1_000_000;
 
@@ -66,6 +67,7 @@ const copy = (rows: Row[]) => rows.map((row) => ({ ...row }));
 export class ConfigCachedDb implements DbClient {
   private saved = new Map<string, Entry>();
   private loading = new Map<string, Promise<Row[]>>();
+  private waiting = new Set<string>();
   private chars = 0;
   private version = 0;
   private known = new Map<string, boolean>();
@@ -106,6 +108,16 @@ export class ConfigCachedDb implements DbClient {
     return work;
   }
 
+  /** 十几项一起更新会占满连接，等正在处理的消息先用完 */
+  private refreshLater(key: string, sql: string, args: unknown[]): void {
+    if (this.waiting.has(key)) return;
+    this.waiting.add(key);
+    setTimeout(() => {
+      this.waiting.delete(key);
+      this.load(key, sql, args).catch((e) => console.warn('[DB] 后台更新设置失败，先用原来的', (e as Error).message));
+    }, REFRESH_AFTER_MS).unref();
+  }
+
   private keep(key: string, rows: Row[]): void {
     let chars = key.length + 100;
     for (const row of rows) for (const v of Object.values(row)) chars += typeof v === 'string' ? v.length : 16;
@@ -127,9 +139,8 @@ export class ConfigCachedDb implements DbClient {
     const old = this.saved.get(key);
     const age = old ? Date.now() - old.at : Infinity;
     if (old && age < FRESH_MS) return copy(old.rows) as T[];
-    const next = this.load(key, sql, args);
-    if (!old || age >= STALE_MS) return copy(await next) as T[];
-    next.catch((e) => console.warn('[DB] 后台更新设置失败，先用原来的', (e as Error).message));
+    if (!old || age >= STALE_MS) return copy(await this.load(key, sql, args)) as T[];
+    this.refreshLater(key, sql, args);
     return copy(old.rows) as T[];
   }
 

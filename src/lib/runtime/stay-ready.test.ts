@@ -38,7 +38,7 @@ it('隔一会儿问一次远端数据库，断开了也不出错；本地文件�
   h.queryOne.mockRejectedValue(new Error('断开'));
   await stayReady();
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(h.queryOne).toHaveBeenCalledTimes(3);
+  expect(h.queryOne).toHaveBeenCalledTimes(18);
   vi.clearAllTimers();
   h.queryOne.mockClear();
   h.remote = false;
@@ -47,7 +47,9 @@ it('隔一会儿问一次远端数据库，断开了也不出错；本地文件�
   expect(h.queryOne).not.toHaveBeenCalled();
 });
 
-it('读取失败不影响启动', async () => {
+it('一个机器人读取失败，不影响后面的', async () => {
+  h.bots = [h.bots[0], { id: '3', platform: 'web', enabled: true, ownerId: 'p' }];
   h.snapshot.mockRejectedValueOnce(new Error('x'));
-  await expect(stayReady()).resolves.toBeUndefined();
+  await stayReady();
+  expect(h.warm.mock.calls).toEqual([['a', 'p']]);
 });

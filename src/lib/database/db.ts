@@ -2,6 +2,7 @@ import { createClient, type Client } from '@libsql/client';
 import { MysqlDbClient, createMysqlPool } from './db-mysql';
 import { NodeSqliteDbClient, resolveNodeSqlitePath } from './db-node-sqlite';
 import { ConfigCachedDb } from './config-cache';
+import { keepConnectedFetch } from './keep-connected';
 import type { DbClient } from './db-types';
 import { isConnectionError } from './connection-error';
 import { ensureOwnerColumnsLibsql } from './ensure-owner-schema';
@@ -119,7 +120,7 @@ class LibsqlDbClient implements DbClient {
     try {
       const c = cfg.isFile
         ? createClient({ url: cfg.url, authToken: cfg.authToken })
-        : createClient({ url: cfg.url, authToken: cfg.authToken! });
+        : createClient({ url: cfg.url, authToken: cfg.authToken!, fetch: process.env.LONG_RUNNING === '1' ? keepConnectedFetch() : undefined });
       this.client = c;
       await ensureOwnerColumnsLibsql(this);
       return this.client;

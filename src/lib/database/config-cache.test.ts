@@ -89,12 +89,12 @@ describe('把设置记在内存里', () => {
     name = '直接改库';
     vi.advanceTimersByTime(3_600_000);
     expect((await db.queryOne(BOT, ['b'])).name).toBe('甜心');
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect((await db.queryOne(BOT, ['b'])).name).toBe('直接改库');
     vi.advanceTimersByTime(3_600_000);
     inner.query.mockRejectedValueOnce(new Error('断开'));
     expect((await db.queryOne(BOT, ['b'])).name).toBe('直接改库');
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2_000);
   });
 
   it('没连上数据库时的空结果不记', async () => {
