@@ -3512,7 +3512,12 @@
       "copy": "Copy {what}",
       "cdn": "Some providers only want the first part, such as chat. Keep CDN or proxy off for this record.",
       "check": "Added, check now",
-      "notYet": "We can’t see the record yet. New ones take a few minutes, so check again shortly"
+      "problem": {
+        "missing": "There’s no such record yet. Make sure it’s saved and that the name and target match the ones above, then check again.",
+        "proxied": "This domain has an address but no CNAME. If CDN or proxy is on, turn it off (“DNS only” on Cloudflare). If you added an A record, change it to a CNAME.",
+        "elsewhere": "The record points to {found}. Change it to the target above.",
+        "unknown": "We couldn’t look it up this time. Try again in a moment."
+      }
     },
     "loading": "Loading window settings",
     "loadFailed": "Couldn’t load the window settings. Refresh to try again",

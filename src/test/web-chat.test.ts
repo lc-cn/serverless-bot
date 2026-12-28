@@ -10,11 +10,8 @@ import { SYSTEM_ROLES } from '@/types/auth';
 /** 网页聊天：接入、访客收发消息、主人回复和改外观都走真实接口 */
 
 const background = vi.hoisted(() => [] as Promise<unknown>[]);
-const dnsAnswer = vi.hoisted(() => ({ value: [] as string[], error: '' }));
-vi.mock('node:dns/promises', async (original) => ({ ...(await original<typeof import('node:dns/promises')>()), resolveCname: async () => {
-    if (dnsAnswer.error) throw Object.assign(new Error('dns'), { code: dnsAnswer.error });
-    return dnsAnswer.value;
-  } }));
+const dnsAnswer = vi.hoisted(() => ({ value: null as { cname: string } | { cname: null; hasAddress: boolean } | null }));
+vi.mock('@/lib/webchat/cname', () => ({ lookupCname: async () => dnsAnswer.value }));
 const who = vi.hoisted(() => ({ id: 'alice' }));
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
@@ -253,7 +250,7 @@ it('自己的域名：解析指到这个机器人才算数，谁先填都抢不�
   expect(cleanDomain('客服.商店.com')).toBe('xn--ubtq9x.xn--czrs0t.com');
   for (const bad of ['shop.com', '10.0.0.1', '[::1]', 'a.bot.test', 'x.c.bot.test', 'a_b.shop.com', 'chat.shop.com;x', `${'a'.repeat(38)}.shop.com`, '']) expect(cleanDomain(bad), bad).toBeNull();
 
-  dnsAnswer.value = [];
+  dnsAnswer.value = { cname: null, hasAddress: false };
   const mine = await call('PUT', botId, 'chat.shop.com');
   const theirs = await call('PUT', otherBot, 'chat.shop.com');
   expect(mine).toMatchObject({ status: 200, saved: { domain: 'chat.shop.com', verified: false } });
@@ -261,22 +258,24 @@ it('自己的域名：解析指到这个机器人才算数，谁先填都抢不�
   expect(mine.target).not.toBe(theirs.target);
   expect([await botOfDomain('chat.shop.com'), await domains()]).toEqual([null, 'end\n']);
 
-  dnsAnswer.value = [theirs.target.toUpperCase()];
-  expect((await call('POST')).saved.verified).toBe(false);
+  expect((await call('POST')).saved).toMatchObject({ verified: false, problem: { kind: 'missing' } });
+  dnsAnswer.value = { cname: null, hasAddress: true };
+  expect((await call('POST')).saved.problem).toEqual({ kind: 'proxied' });
+  dnsAnswer.value = { cname: theirs.target };
+  expect((await call('POST')).saved).toMatchObject({ verified: false, problem: { kind: 'elsewhere', found: theirs.target } });
   expect((await call('POST', otherBot)).saved.verified).toBe(true);
   expect(await botOfDomain('chat.shop.com')).toBe(otherBot);
-  dnsAnswer.value = [mine.target];
+  dnsAnswer.value = { cname: mine.target };
   expect((await call('POST')).saved.verified).toBe(true);
   expect([await botOfDomain('CHAT.shop.com'), await domains(), await domains('no')]).toEqual([botId, 'chat.shop.com\nend\n', 'Unauthorized\n']);
   expect((await call('GET', otherBot)).saved.verified).toBe(false);
   expect(await (await api.config.GET(new Request('http://bot.test/x'), at())).json()).toMatchObject({ domain: 'chat.shop.com' });
 
   // 一时查不到不算改走；确实没有这条记录了才停用
-  dnsAnswer.error = 'ETIMEOUT';
+  dnsAnswer.value = null;
   expect((await call('POST')).saved.verified).toBe(true);
-  dnsAnswer.error = 'ENODATA';
+  dnsAnswer.value = { cname: null, hasAddress: false };
   expect((await call('POST')).saved.verified).toBe(false);
-  dnsAnswer.error = '';
 
   expect((await call('PUT')).saved).toBeNull();
   expect([await botOfDomain('chat.shop.com'), await domains()]).toEqual([null, 'end\n']);

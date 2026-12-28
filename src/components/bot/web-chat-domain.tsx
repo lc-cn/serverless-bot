@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { CircleCheck, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 import type { WebChatDomainState } from '@/app/api/bots/[bot_id]/web-chat/domain/route';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -77,7 +76,6 @@ export function WebChatDomain({ canEdit, url, state, setState, ready, slow }: { 
     if (!next) return;
     setState(next);
     setEditing(false);
-    if (method === 'POST' && !next.saved?.verified) toast.error(t('notYet'));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -149,6 +147,11 @@ export function WebChatDomain({ canEdit, url, state, setState, ready, slow }: { 
                 ))}
               </dl>
               <p className="text-xs text-muted-foreground">{t('cdn')}</p>
+              {saved.problem ? (
+                <p role="alert" className="text-sm text-destructive wrap-anywhere">
+                  {saved.problem.kind === 'elsewhere' ? t('problem.elsewhere', { found: saved.problem.found }) : t(`problem.${saved.problem.kind}`)}
+                </p>
+              ) : null}
               {canEdit ? (
                 <Button type="button" disabled={busy} onClick={() => void send('POST')}>
                   {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}

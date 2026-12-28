@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { resolveCname } from 'node:dns/promises';
 import { db } from '@/lib/data-layer';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
+import { lookupCname } from './cname';
 
 /**
  * 商家用自己的域名打开聊天页。
@@ -34,7 +34,9 @@ export function cleanDomain(input: string): string | null {
   return ours.some((host) => domain === host || domain.endsWith(`.${host}`)) ? null : domain;
 }
 
-export type WebChatDomain = { domain: string; verified: boolean };
+/** 检查没通过的原因：没有记录、开着代理或加成了 A 记录、指向了别处、这次没查到 */
+export type DomainProblem = { kind: 'missing' | 'proxied' | 'unknown' } | { kind: 'elsewhere'; found: string };
+export type WebChatDomain = { domain: string; verified: boolean; problem?: DomainProblem };
 
 export async function getDomain(botId: string): Promise<WebChatDomain | null> {
   const row = await db.queryOne<{ domain: string; verified_at: number | null }>('SELECT domain, verified_at FROM web_chat_domains WHERE bot_id = ?', [botId]);
@@ -51,15 +53,14 @@ export async function setDomain(botId: string, domain: string | null): Promise<v
 export async function checkDomain(botId: string): Promise<WebChatDomain | null> {
   const saved = await getDomain(botId);
   if (!saved) return null;
-  // 确实没有这条记录时是空的；一时查不到时是 null，保持原样
-  const names = await resolveCname(saved.domain).catch((e: NodeJS.ErrnoException) => (e.code === 'ENODATA' || e.code === 'ENOTFOUND' ? [] : null));
-  if (!names) return saved;
-  const pointsHere = names.some((name) => name.toLowerCase().replace(/\.$/, '') === cnameTarget(botId));
-  if (pointsHere === saved.verified) return saved;
-  if (!pointsHere) {
-    await db.execute('UPDATE web_chat_domains SET verified_at = NULL WHERE bot_id = ?', [botId]);
-    return { ...saved, verified: false };
+  const found = await lookupCname(saved.domain);
+  // 一时查不到，保持原样
+  if (!found) return { ...saved, problem: { kind: 'unknown' } };
+  if (found.cname !== cnameTarget(botId)) {
+    if (saved.verified) await db.execute('UPDATE web_chat_domains SET verified_at = NULL WHERE bot_id = ?', [botId]);
+    return { ...saved, verified: false, problem: found.cname !== null ? { kind: 'elsewhere', found: found.cname } : { kind: found.hasAddress ? 'proxied' : 'missing' } };
   }
+  if (saved.verified) return saved;
   await db.execute('UPDATE web_chat_domains SET verified_at = NULL WHERE domain = ? AND bot_id <> ?', [saved.domain, botId]);
   await db.execute('UPDATE web_chat_domains SET verified_at = ? WHERE bot_id = ? AND domain = ?', [Date.now(), botId, saved.domain]);
   return getDomain(botId);
