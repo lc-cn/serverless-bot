@@ -66,10 +66,15 @@ it('改密码要先输对现在的密码，没有密码的账号不能在这里�
 });
 
 it('密码或名称不对时不删，唯一的超级管理员不能注销', async () => {
-  expect(await remove('alice', 'wrong')).toBe(400);
-  expect(await remove('alice', '名字-alice')).toBe(400);
+  // 旧密码已经不能登录，也不再用来确认
+  expect(await remove('alice', 'password1')).toBe(400);
+  expect(await remove('root', '名字-root')).toBe(400);
   expect(await remove('oauth', 'oauth')).toBe(400);
   expect(await remove('root', 'password1')).toBe(403);
+  const hash = await data.getPasswordHash('root');
+  await db.execute("UPDATE users SET password_hash = NULL WHERE id = 'root'");
+  expect(await remove('root', '名字-root')).toBe(403);
+  await db.execute("UPDATE users SET password_hash = ? WHERE id = 'root'", [hash]);
   expect(await remove('nobody', '')).toBe(401);
   expect(await data.getUser('alice')).not.toBeNull();
 });
@@ -107,10 +112,10 @@ it('注销后机器人、聊天、资料和缓存都清掉，不影响别人', a
   await kv.rpush('chat:messages:sandbox:sandbox_chat:contact:alice', { text: '试一试' });
   // 缓存清理失败时不删机器人，可以再试一次
   const del = vi.spyOn(kv, 'del').mockRejectedValueOnce(new Error('down'));
-  expect(await remove('alice', 'password1')).toBe(500);
+  expect(await remove('alice', '名字-alice')).toBe(500);
   del.mockRestore();
   expect(await left('alice')).toEqual([1, 1, 1, 1, 1, 1]);
-  expect(await remove('alice', 'password1')).toBe(200);
+  expect(await remove('alice', '名字-alice')).toBe(200);
   expect(await kv.lrange('chat:messages:sandbox:sandbox_chat:contact:alice', 0, -1)).toEqual([]);
   await expect(
     data.saveLlmVendorProfile('alice', { vendorKind: 'openai', name: 'n', apiBaseUrl: 'https://llm.test', apiKey: 'k' }),

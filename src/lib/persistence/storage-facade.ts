@@ -67,7 +67,7 @@ export const storage = {
   getUserByUsername: data.getUserByUsername,
   getUserByIdentifier: data.getUserByIdentifier,
   authenticateLocalCredentials: data.authenticateLocalCredentials,
-  hasActiveSuperAdmin: data.hasActiveSuperAdmin,
+  hasEmergencyAdmin: data.hasEmergencyAdmin,
   getUserByOAuthProvider: data.getUserByOAuthProvider,
   getUserByGithubId: data.getUserByGithubId,
   getUserByGitlabId: data.getUserByGitlabId,
@@ -83,7 +83,6 @@ export const storage = {
   updateUser: data.updateUser,
   deleteUser: data.deleteUser,
   getPasswordHash: data.getPasswordHash,
-  isUnclaimedAccount: data.isUnclaimedAccount,
 
   // LLM Agent
   getLlmAgentsByOwner: data.getLlmAgentsByOwner,
@@ -119,13 +118,10 @@ export const storage = {
   // 角色管理
   getRoles: data.getRoles,
   getRole: data.getRole,
-  createRole: data.createRole,
-  updateRole: data.updateRole,
-  deleteRole: data.deleteRole,
 
   // 初始化
   initializeRBAC: data.initializeRBAC,
 };
 
 // 重新导出权限相关函数
-export { getUserPermissions, hasPermission, hasAnyPermission } from './data';
+export { hasPermission, hasAnyPermission } from './data';

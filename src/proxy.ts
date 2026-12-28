@@ -44,14 +44,12 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/install',
     '/api/health',
     '/api/auth',
-    '/api/webauthn',
     '/api/webhook',
     '/api/webchat',
     '/api/accesshub',
     '/api/internal/flow-queue',
     '/api/internal/cron',
     '/api/internal/web-chat-domains',
-    '/api/dev',
     '/_next',
   ] as const;
   return publicPrefixes.some((p) => matchesPathPrefix(pathWithoutLocale, p));
