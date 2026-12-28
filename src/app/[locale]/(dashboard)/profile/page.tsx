@@ -1,6 +1,7 @@
-import { SYSTEM_ROLES } from '@/types/auth';
 import { Suspense } from 'react';
 import { getTranslations } from 'next-intl/server';
+import { isAdmin, isEmergencyAdmin } from '@/lib/auth/admin';
+import { getAuthSettings, profilehubReady } from '@/lib/auth/auth-settings';
 import { requireAuth } from '@/lib/auth/permissions';
 import { storage } from '@/lib/persistence';
 import { PlanCard } from '@/components/billing/plan-card';
@@ -8,7 +9,6 @@ import { ChangePassword, DeveloperMode } from '@/components/auth/account-extras'
 import { DeleteAccount } from '@/components/auth/delete-account';
 import { PageHeader } from '@/components/ui/page';
 import { ProfileClient } from '@/components/auth/profile-client';
-import { listCredentialsForUser } from '@/lib/webauthn/repo';
 
 export default async function ProfilePage() {
   const t = await getTranslations('Dashboard.profile');
@@ -21,12 +21,8 @@ export default async function ProfilePage() {
     return <div>{t('userNotFound')}</div>;
   }
 
-  const roles = await storage.getRoles();
-
-  const oauth = await storage.listOAuthAccountsForUser(userId);
-  const linked = oauth.map((a) => a.provider);
-  const hasPassword = Boolean(await storage.getPasswordHash(userId));
-  const creds = await listCredentialsForUser(userId);
+  const linked = (await storage.listOAuthAccountsForUser(userId)).some((a) => a.provider === 'profilehub');
+  const [emergency, admin, settings] = await Promise.all([isEmergencyAdmin(userId), isAdmin(userId), getAuthSettings()]);
 
   const userData = {
     id: user.id,
@@ -34,34 +30,25 @@ export default async function ProfilePage() {
     username: user.username,
     email: user.email,
     image: user.image,
-    roleIds: user.roleIds,
     // 普通用户不需要知道自己是什么角色
-    roles: user.roleIds
-      .filter((rid) => rid !== SYSTEM_ROLES.MEMBER.id)
-      .map((rid) => roles.find((r) => r.id === rid)?.name)
-      .filter((name): name is string => !!name),
+    badge: emergency ? t('emergencyAdmin') : admin ? t('admin') : undefined,
     linked,
+    canUnlink: emergency,
   };
-
-  const passkeys = creds.map((c) => ({
-    id: c.id,
-    deviceName: c.deviceName ?? null,
-    createdAt: c.createdAt ?? null,
-  }));
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('title')} description={t('description')} />
 
       <div className="grid gap-6 xl:grid-cols-2">
-      <ProfileClient user={userData} passkeys={passkeys} />
+      <ProfileClient user={userData} profilehubEnabled={profilehubReady(settings.providers.profilehub)} />
       {/* 购买页地址来自 AccessHub，不等它返回就先显示其他内容 */}
       <Suspense>
-        <PlanCard userId={userId} linked={linked.includes('profilehub')} />
+        <PlanCard userId={userId} linked={linked} />
       </Suspense>
-      {hasPassword ? <ChangePassword /> : null}
+      {emergency ? <ChangePassword /> : null}
       <DeveloperMode />
-      <DeleteAccount name={user.name} hasPassword={hasPassword} />
+      <DeleteAccount name={user.name} hasPassword={emergency} />
       </div>
     </div>
   );

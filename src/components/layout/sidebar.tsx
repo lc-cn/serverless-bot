@@ -22,7 +22,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
-  Shield,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -54,7 +53,6 @@ const MAIN: NavItem[] = [
 
 const ADMIN: NavItem[] = [
   { href: '/users', labelKey: 'navUsers', icon: Users, permission: 'users:read' },
-  { href: '/roles', labelKey: 'navRoles', icon: Shield, permission: 'roles:read' },
   { href: '/settings/auth', labelKey: 'navAuthSettings', icon: KeyRound, permission: 'system:auth_settings' },
   { href: '/settings/platform', labelKey: 'navPlatformSettings', icon: SlidersHorizontal, permission: 'system:platform_settings' },
   { href: '/settings/billing', labelKey: 'navBillingSettings', icon: CreditCard, permission: 'system:platform_settings' },
@@ -171,7 +169,7 @@ export function SidebarNav({
 }
 
 const SEGMENT_LABELS = [
-  'dashboard', 'help', 'job', 'flow', 'trigger', 'schedule', 'chat', 'step', 'agents', 'users', 'roles', 'profile', 'llm',
+  'dashboard', 'help', 'job', 'flow', 'trigger', 'schedule', 'chat', 'step', 'agents', 'users', 'profile', 'llm',
   'vendors', 'skills', 'tools', 'mcp', 'discord', 'qq', 'settings', 'auth', 'platform', 'billing', 'message', 'request',
   'notice', 'commands', 'new', 'edit', 'customers',
 ] as const;

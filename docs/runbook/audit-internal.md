@@ -10,7 +10,7 @@
 ## 权限
 
 - 查询列表需 **`audit:read`**
-- **super_admin**、**admin** 在 `initializeRBAC` 中已包含该权限；老环境需在部署后跑一次会 upsert 角色的初始化（或手工更新 `roles` 表 JSON）
+- 只有管理员有该权限
 
 ## API
 
@@ -31,7 +31,7 @@
 
 - Flow / Job / Trigger CRUD
 - Adapter 与 Bot 的创建、更新、删除
-- User / Role、LLM Agent / Skill / Tool 等的变更
+- 用户的停用与删除、LLM Agent / Skill / Tool 等的变更
 - 载荷通常仅含名称、ID、是否触及大块配置等元数据，**不含密钥与完整 config**
 
 ## 运维注意

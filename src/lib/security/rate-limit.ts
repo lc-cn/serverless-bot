@@ -44,11 +44,6 @@ export async function allowPasswordLogin(headers: Headers, identifier: string): 
   ]);
 }
 
-export async function allowPasskeyAttempt(headers: Headers): Promise<boolean> {
-  const ip = trustedClientIp(headers);
-  return hit([{ name: 'passkey-ip', subject: ip, limit: 60, windowSec: QUARTER }]);
-}
-
 export async function allowRegistration(headers: Headers): Promise<boolean> {
   const ip = trustedClientIp(headers);
   return hit([

@@ -17,7 +17,6 @@
 - [ ] **`CREDENTIALS_ENCRYPTION_KEY`**：平台凭据的加密密钥（`openssl rand -hex 32`），另存一份；不设时用 `NEXTAUTH_SECRET` 派生。  
 - [ ] **`FLOW_WORKER_SECRET`**：若启用 `WEBHOOK_FLOW_ASYNC`，生产必填；`POST /api/internal/flow-queue/worker` 须带 `x-flow-worker-secret`。  
 - [ ] **`CRON_TICK_SECRET`**：若使用控制台「定时任务」、约好时间的群发、约好再联系或总结，生产必填；由 **Cron / QStash** 定期 `POST /api/internal/cron/tick`，请求头 **`x-cron-tick-secret`** 与之相同。未配置时生产环境该路由会拒绝执行（开发环境可不配 secret）。  
-- [ ] **`/api/dev/*`**：生产已由路由挡板禁止危险接口；开发环境若设 **`DEV_DANGEROUS_API_SECRET`**，访问 `/api/dev/init-rbac` 等须带头 **`x-dev-dangerous-secret`**。
 
 ## 赞助链接（可选）
 
@@ -58,7 +57,7 @@
 4. **`/install` 与 `/upgrade`** 均通过 **`POST /api/install/complete`** 执行迁移 + RBAC 校验；会对 **`migrations/*.sql`**（不含 `mysql/`）按文件名顺序应用：**已记录在表 `schema_migrations` 的版本会跳过**；遇非预期错误则中止。`GET /api/install/status` 返回 **`phase`** 与 **`lastAppliedMigration`**。  
 5. **`INSTALL_SECRET`（生产必填）**：`POST /api/install/complete` 在生产环境**必须**配置，且请求头 **`x-install-secret`** 与之相同；开发环境可不配。  
 6. **`NEXTAUTH_SECRET`（生产必填）**：用于会话加密。勿使用可猜值。  
-7. **GitHub 注册**：默认 **`GITHUB_SIGNUP` 未设或 `open`** 时允许新用户通过 GitHub 入库；若设 **`GITHUB_SIGNUP=existing_only`** 则仅允许已在 `users` 表内的账号。  
+7. **登录**：所有人用 ProfileHub 登录，在控制台 **设置 → 认证** 填写；第一个管理员的密码登录留作应急。见 [ProfileHub 登录与管理员](../guides/profilehub.md)。  
 8. **账号即时停用**：JWT 会按 **`SESSION_USER_CHECK_INTERVAL_MS`**（默认 120s）复查 `is_active` 与角色；停用后短时内会话失效。  
 9. **新手引导**（结构见 **`migrations/001_initial.sql`** / **`migrations/mysql/001_initial.sql`**）  
    - **`users.onboarding_completed_at`**：用户看过或跳过新手引导的时间，由 **`POST /api/onboarding/complete`** 写入。为空时，能创建机器人或流程的用户访问控制台会先进 **`/onboarding`**（见 `src/lib/onboarding/onboarding-gate.ts`）。

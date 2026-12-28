@@ -8,7 +8,7 @@
 | **`database/`** | 主库实现：`db.ts`、MySQL / node-sqlite、方言、`sql-upsert`、迁移 `sql-migrate`、`ensure-owner-schema` |
 | **`kv/`** | KV 实现：`kv-runtime`（Redis REST / 内存）、`kv-logs` |
 | **`persistence/`** | **领域持久化**：`data.ts`（按表读写）、`storage-facade.ts`（`storage` 门面）、`chat-store.ts`（混合聊天存储）；入口 `@/lib/persistence` |
-| **`auth/`** | **认证与授权**：NextAuth（`next-auth.ts`）、`auth-settings`、`password-hash`；`permissions.ts` 为控制台/API 鉴权（`@/lib/auth/permissions`） |
+| **`auth/`** | **认证与授权**：NextAuth（`next-auth.ts`）、`auth-settings`、`password-hash`；`admin.ts` 判断谁是管理员（ProfileHub 的角色，或本站的应急管理员）；`permissions.ts` 为控制台/API 鉴权（`@/lib/auth/permissions`） |
 | **`platform-settings.ts`**（根文件） | **平台运行时参数**：`platform_settings` 表 JSON；Flow/Webhook 队列、步骤超时、会话刷新等；`getPlatformSettings()` 带短 TTL 缓存 |
 | **`crypto/`** | 加签与密钥：`ed25519`、`qq-ed25519`、`agent-key-crypto` |
 | **`steps/`** | Flow 步骤：`step-schemas`、`step-type-groups`、模板变量提示 |
@@ -19,7 +19,6 @@
 | **`http/`** | HTTP/API 辅助：`api-wire-error`（统一错误体、客户端解析） |
 | **`audit/`** | 审计日志写入与查询 |
 | **`mail/`** | SMTP 发信（与 `auth-settings` 中的邮件配置配合） |
-| **`webauthn/`** | Passkey：RP、`repo`、`verify-login` |
 | **`webhook/`** | Webhook 入站、Flow 队列与处理管线 |
 | **`sandbox/`** | 控制台沙箱聊天管线 |
 | **`install/`** | 安装向导、`/api/install/*`、Vercel 环境同步 |

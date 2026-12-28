@@ -36,9 +36,8 @@ function Bubble({ own = false, children }: { own?: boolean; children: React.Reac
 export async function HomeLanding({ registrationEnabled }: { registrationEnabled: boolean }) {
   const [t, ts] = await Promise.all([getTranslations('HomePage'), getTranslations('Sponsor')]);
   const sponsor = getSponsorPublicPayload();
-  const primary = registrationEnabled
-    ? ({ href: '/sign-up', label: t('ctaSignUp') } as const)
-    : ({ href: '/sign-in', label: t('ctaSignIn') } as const);
+  // 注册和登录都走 ProfileHub，是同一个入口
+  const primary = { href: '/sign-in', label: t(registrationEnabled ? 'ctaSignUp' : 'ctaSignIn') } as const;
 
   return (
     <div className="auth-shell min-h-screen bg-background">
@@ -52,11 +51,6 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
             <ThemeSwitcher />
           </span>
           <LanguageSwitcher />
-          {registrationEnabled ? (
-            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-              <Link href="/sign-in">{t('ctaSignIn')}</Link>
-            </Button>
-          ) : null}
           <Button asChild size="sm">
             <Link href={primary.href}>{primary.label}</Link>
           </Button>
@@ -76,14 +70,6 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
                 <Link href="/docs">{t('ctaDocs')}</Link>
               </Button>
             </div>
-            {registrationEnabled ? (
-              <p className="text-sm sm:hidden">
-                {t('haveAccount')}{' '}
-                <Link href="/sign-in" className="font-medium text-brand underline underline-offset-4">
-                  {t('ctaSignIn')}
-                </Link>
-              </p>
-            ) : null}
             <p className="text-sm text-muted-foreground">{t(registrationEnabled ? 'heroNote' : 'closed')}</p>
           </div>
           <Card className="mx-auto w-full max-w-md lg:mr-0" role="group" aria-label={t('demo.label')}>
@@ -153,14 +139,9 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
         {registrationEnabled ? (
           <section className="flex flex-wrap items-center justify-between gap-6 rounded-[18px] border border-primary-line bg-primary-soft p-6 sm:p-10">
             <h2 className="text-xl font-bold sm:text-2xl">{t('ctaBandTitle')}</h2>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link href="/sign-up">{t('ctaSignUp')}</Link>
-              </Button>
-              <Button asChild size="lg" variant="ghost">
-                <Link href="/sign-in">{t('ctaBandSecondary')}</Link>
-              </Button>
-            </div>
+            <Button asChild size="lg">
+              <Link href={primary.href}>{primary.label}</Link>
+            </Button>
           </section>
         ) : null}
       </main>

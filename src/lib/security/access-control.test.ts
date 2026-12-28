@@ -22,7 +22,7 @@ const { storage } = await import('@/lib/persistence');
 const { runSqliteMigrations } = await import('@/lib/database/sql-migrate');
 const { encryptStoredCredentials } = await import('@/lib/persistence/encrypt-credentials');
 const { getAuthSettings, saveAuthSettings } = await import('@/lib/auth/auth-settings');
-const { signOAuthLink, verifyOAuthLink } = await import('@/lib/auth/oauth-link-cookie');
+const { signProfilehubLink, verifyProfilehubLink } = await import('@/lib/auth/oauth-link-cookie');
 const { adapterRegistry } = await import('@/core');
 await import('@/adapters');
 const register = (await import('@/app/api/auth/register/route')).POST;
@@ -72,10 +72,32 @@ describe('注册', () => {
     expect(await second.json()).toEqual({ error: 'registration_disabled' });
   });
 
-  it('打开注册后，新用户是普通用户', async () => {
+  it('只剩没有密码的管理员时，可以凭安装密钥再建一个', async () => {
+    const boss = (await storage.getUsers()).find((u) => u.roleIds.includes('super_admin'))!;
+    const hash = await storage.getPasswordHash(boss.id);
+    await db.execute('UPDATE users SET password_hash = NULL WHERE id = ?', [boss.id]);
+    expect((await register(req(account('rescue')))).status).toBe(403);
+    expect((await register(req(account('rescue'), { 'x-install-secret': 'install-secret' }))).status).toBe(200);
+    await storage.deleteUser((await storage.getUserByUsername('rescue'))!.id);
+    await db.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hash, boss.id]);
+  });
+
+  it('旧版关着 ProfileHub 自助注册的，升级后仍然关着，重新保存后以新开关为准', async () => {
+    const before = await getAuthSettings();
+    const open = { ...before, registrationEnabled: true };
+    await db.execute("UPDATE auth_settings SET settings_json = ? WHERE id = 'default'", [
+      JSON.stringify({ ...open, providers: { github: { enabled: true, allowSignup: true }, profilehub: { enabled: true, allowBind: true, allowSignup: false } } }),
+    ]);
+    expect((await getAuthSettings()).registrationEnabled).toBe(false);
     await saveAuthSettings({ ...(await getAuthSettings()), registrationEnabled: true });
-    const r = await register(req(account('third'), { 'x-install-secret': 'install-secret' }));
-    expect((await r.json()).user.roleIds).toEqual(['member']);
+    expect((await getAuthSettings()).registrationEnabled).toBe(true);
+    await saveAuthSettings(before);
+  });
+
+  it('已有管理员后，打开注册也不能在本站注册', async () => {
+    await saveAuthSettings({ ...(await getAuthSettings()), registrationEnabled: true });
+    expect((await register(req(account('third'), { 'x-install-secret': 'install-secret' }))).status).toBe(403);
+    expect(await storage.getUsers()).toHaveLength(2);
   });
 });
 
@@ -88,7 +110,7 @@ describe('凭据入库', () => {
     // 只改名字时保留原请求头
     await storage.saveLlmMcpServer(uid, { id: mcp.id, name: 'm2', url: 'https://m.example' });
     const s = await getAuthSettings();
-    s.providers.github.clientSecret = 'TOKEN_VALUE';
+    s.providers.profilehub.clientSecret = 'TOKEN_VALUE';
     s.email.smtp.password = 'TOKEN_VALUE';
     await saveAuthSettings(s);
 
@@ -104,7 +126,7 @@ describe('凭据入库', () => {
     expect((await storage.getAdapter('telegram'))?.config).toEqual({ k: 'TOKEN_VALUE' });
     expect((await storage.getLlmMcpServerRuntimeForOwner(mcp.id, uid))?.headersJson).toBe('{"a":"TOKEN_VALUE"}');
     const back = await getAuthSettings();
-    expect(back.providers.github.clientSecret).toBe('TOKEN_VALUE');
+    expect(back.providers.profilehub.clientSecret).toBe('TOKEN_VALUE');
     expect(back.email.smtp.password).toBe('TOKEN_VALUE');
   });
 
@@ -121,7 +143,7 @@ describe('凭据入库', () => {
     }
     expect(await raw("SELECT config AS v FROM bots WHERE id = 'old'")).not.toContain('TOKEN_VALUE');
     expect((await storage.getBot('old'))?.config).toEqual({ accessToken: 'TOKEN_VALUE' });
-    expect((await getAuthSettings()).providers.github.clientSecret).toBe('TOKEN_VALUE');
+    expect((await getAuthSettings()).providers.profilehub.clientSecret).toBe('TOKEN_VALUE');
   });
 
   it('密钥不对时报告位置，不改动数据', async () => {
@@ -182,13 +204,12 @@ describe('归属与权限', () => {
   });
 });
 
-it('第三方账号绑定凭证不能伪造、换平台或过期使用', () => {
-  const v = signOAuthLink('github', 'u1', 1000);
-  expect(verifyOAuthLink('github', v, 1000)).toBe('u1');
-  expect(verifyOAuthLink('google', v, 1000)).toBeNull();
-  expect(verifyOAuthLink('github', v.replace(/u1$/, 'u2'), 1000)).toBeNull();
-  expect(verifyOAuthLink('github', v, 1000 + 601_000)).toBeNull();
-  expect(verifyOAuthLink('github', 'u1')).toBeNull();
+it('绑定 ProfileHub 的凭证不能伪造或过期使用', () => {
+  const v = signProfilehubLink('u1', 1000);
+  expect(verifyProfilehubLink(v, 1000)).toBe('u1');
+  expect(verifyProfilehubLink(v.replace(/u1$/, 'u2'), 1000)).toBeNull();
+  expect(verifyProfilehubLink(v, 1000 + 601_000)).toBeNull();
+  expect(verifyProfilehubLink('u1')).toBeNull();
 });
 
 it('默认只有走官方接口的平台', () => {
@@ -217,17 +238,14 @@ it('保存过的认证设置不合格时报错并保留原样，不会被默认�
   expect((await encryptStoredCredentials()).failed).toContain('auth_settings/default');
   expect(await read()).toBe(bad);
   // null 表示没填，照常读取
-  await write(JSON.stringify({ providers: { github: { clientId: null } } }));
+  await write(JSON.stringify({ providers: { profilehub: { clientId: null }, github: { enabled: true } } }));
   expect((await getAuthSettings()).registrationEnabled).toBe(false);
   await write(good);
 });
 
-describe('用户与角色', () => {
-  const put = async (id: string, body: object) => {
-    const r = await userRoute.PUT(req(body), { params: Promise.resolve({ id }) });
-    return r.status;
-  };
-  const roles = async (id: string) => (await storage.getUser(id))!.roleIds.sort();
+describe('用户管理', () => {
+  const params = (id: string) => ({ params: Promise.resolve({ id }) });
+  const put = async (id: string, body: object) => (await userRoute.PUT(req(body), params(id))).status;
   let boss: string;
   let user: string;
 
@@ -237,42 +255,31 @@ describe('用户与角色', () => {
   });
 
   it('升级时给旧的查看者补上普通用户角色，只补一次', async () => {
+    const roles = async (id: string) => (await storage.getUser(id))!.roleIds.sort();
     await db.execute("DELETE FROM user_roles WHERE role_id = 'member'");
     await db.execute("DELETE FROM roles WHERE id = 'member'");
     await storage.initializeRBAC();
     expect(await roles(user)).toEqual(['member', 'viewer']);
     expect(await roles(boss)).toEqual(['super_admin']);
-    await storage.updateUser(user, { roleIds: ['viewer'] });
-    await storage.initializeRBAC();
-    expect(await roles(user)).toEqual(['viewer']);
   });
 
-  it('修改角色会保存', async () => {
+  it('只能启用或停用，不能在本站改角色', async () => {
     as(boss, SYSTEM_ROLES.SUPER_ADMIN.permissions);
-    expect(await put(user, { roleIds: ['member', 'operator', 'member'] })).toBe(200);
-    expect(await roles(user)).toEqual(['member', 'operator']);
-    expect(await put(user, { name: 'renamed' })).toBe(200);
-    expect(await roles(user)).toEqual(['member', 'operator']);
-    expect(await put(user, { roleIds: ['nope'] })).toBe(403);
+    expect(await put(user, { roleIds: ['super_admin'] })).toBe(400);
+    expect(await put(user, { isActive: false, roleIds: ['super_admin'], email: 'x@example.com' })).toBe(200);
+    expect(await storage.getUser(user)).toMatchObject({ isActive: false, email: undefined });
+    expect((await storage.getUser(user))!.roleIds).not.toContain('super_admin');
+    as('mallory', SYSTEM_ROLES.MEMBER.permissions);
+    expect(await put(user, { isActive: true })).toBe(403);
   });
 
-  it('不能授予或处置超出自己权限的角色', async () => {
-    as('helper', ['users:update', 'bots:manage', 'flows:manage', 'agents:manage', 'adapters:manage']);
-    expect(await put(user, { roleIds: ['viewer'] })).toBe(200);
-    expect(await put(user, { roleIds: ['super_admin'] })).toBe(403);
-    expect(await put(boss, { email: 'x@example.com' })).toBe(403);
+  it('不能停用或删除自己，也不能弄没最后一个应急管理员', async () => {
+    as(boss, SYSTEM_ROLES.SUPER_ADMIN.permissions);
     expect(await put(boss, { isActive: false })).toBe(403);
-    expect(await roles(user)).toEqual(['viewer']);
-  });
-
-  it('不能改自己的角色，也不能去掉最后一个超级管理员', async () => {
-    as(boss, SYSTEM_ROLES.SUPER_ADMIN.permissions);
-    expect(await put(boss, { roleIds: ['viewer'] })).toBe(403);
-    expect(await put(boss, { name: 'boss', roleIds: ['super_admin'] })).toBe(200);
     as('other', SYSTEM_ROLES.SUPER_ADMIN.permissions);
-    expect(await put(boss, { roleIds: ['viewer'] })).toBe(403);
-    expect(await put(user, { roleIds: ['super_admin'] })).toBe(200);
-    expect(await put(boss, { roleIds: ['viewer'] })).toBe(200);
-    expect(await put(user, { isActive: false })).toBe(403);
+    expect(await put(boss, { isActive: false })).toBe(403);
+    expect((await userRoute.DELETE(req(), params(boss))).status).toBe(403);
+    await storage.createUser({ name: 'b2', roleIds: ['super_admin'], passwordHash: 'h', isActive: true });
+    expect(await put(boss, { isActive: false })).toBe(200);
   });
 });

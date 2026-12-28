@@ -1,7 +1,8 @@
 import { adapterRegistry, flowProcessor } from '@/core';
 import type { NoticeEvent, ScheduledTask } from '@/types';
 import { userCanAccessBot } from '@/lib/auth/permissions';
-import { getUserPermissions, storage } from '@/lib/persistence';
+import { getUserPermissions } from '@/lib/auth/admin';
+import { storage } from '@/lib/persistence';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import '@/adapters';

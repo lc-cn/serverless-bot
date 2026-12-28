@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { adapterRegistry, flowProcessor, type Bot } from '@/core';
-import { getUserPermissions, storage } from '@/lib/persistence';
+import { getUserPermissions } from '@/lib/auth/admin';
+import { storage } from '@/lib/persistence';
 import { userCanAccessBot } from '@/lib/auth/permissions';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { DEFAULT_BOT_SETTINGS, getBotSettings, getChatPausedUntil, type BotSettings, type ChatPeer } from '@/lib/bots/bot-settings';
