@@ -98,7 +98,7 @@ export function isRelationalDatabaseConfigured(): boolean {
 }
 
 /** 只读的语句重做一次没有影响；写入可能已经生效，不能重做 */
-const isRead = (sql: string) => /^\s*SELECT\b/i.test(sql);
+const isRead = (sql: string) => /^\s*(SELECT|PRAGMA)\b/i.test(sql);
 const RETRY_AFTER_MS = 200;
 
 class LibsqlDbClient implements DbClient {
@@ -138,6 +138,7 @@ class LibsqlDbClient implements DbClient {
       const result = await run().catch(async (error) => {
         if (!isRead(sql) || !isConnectionError(error)) throw error;
         // 远端数据库偶尔断一下，马上再读就好
+        console.warn('[DB] 连接断开，再读一次', (error as Error).message);
         await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
         return run();
       });

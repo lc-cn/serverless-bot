@@ -16,6 +16,7 @@ const rows = { rows: [{ ok: 1 }], rowsAffected: 1 };
 
 beforeEach(() => {
   h.execute.mockReset();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
