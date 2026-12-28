@@ -1,3 +1,4 @@
+import { keepDbConnected } from '@/lib/database/keep-connected';
 import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { apiRequireChatAccess } from '@/lib/auth/permissions';
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
 
     const { error, bot: botConfig, session } = await apiRequireChatAccess(String(body.bot_id), 'write', { peerType, peerId });
     if (error) return error;
+    keepDbConnected();
     const adapter = adapterRegistry.get(botConfig!.platform);
     if (!adapter || !botConfig!.enabled) {
       return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });

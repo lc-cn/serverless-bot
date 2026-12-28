@@ -19,6 +19,7 @@ import {
   releaseWebhookEvent,
   settleWebhookEvent,
 } from '@/lib/webhook/webhook-flow-queue';
+import { keepDbConnected } from '@/lib/database/keep-connected';
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
 import { MAX_PASSIVE_BYTES, wechatMpPassiveReplyStorage } from '@/lib/runtime/wechat-mp-passive-context';
@@ -173,6 +174,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     }
     console.info(`[trace:${traceId}] [Webhook] Verification passed`);
+    keepDbConnected();
     const parts = adapter.splitWebhook?.(rawData);
     // 空的推送只是检查地址，那边的开关不一定开了，等真的收到消息才算接通
     if (parts?.length !== 0) await markWebhookSeen(botId);

@@ -1,3 +1,4 @@
+import { keepDbConnected } from '@/lib/database/keep-connected';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { WEB_SIGNATURE, type WebInbound } from '@/adapters/web/adapter';
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   if (!length || length > MAX_BODY) return refuse('invalid', 413);
   const said = SaidSchema.safeParse(await request.json().catch(() => null));
   if (!said.success) return refuse('invalid', 400);
+  keepDbConnected();
   const [allowed, bot] = await Promise.all([allowWebMessage(request.headers, botId, visitorId), openWebBot(botId)]);
   if (!allowed) return refuse('busy', 429);
   if (!bot) return refuse('closed', 404);

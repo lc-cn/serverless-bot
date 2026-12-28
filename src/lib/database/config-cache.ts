@@ -35,6 +35,7 @@ const CONFIG_TABLES = new Set([
 const FRESH_MS = 60_000;
 const STALE_MS = 24 * 3_600_000;
 const REFRESH_AFTER_MS = 2_000;
+const SHARE_MS = 3_000;
 const MAX_CHARS = 4_000_000;
 const MAX_ENTRY_CHARS = 1_000_000;
 
@@ -66,7 +67,7 @@ const copy = (rows: Row[]) => rows.map((row) => ({ ...row }));
  */
 export class ConfigCachedDb implements DbClient {
   private saved = new Map<string, Entry>();
-  private loading = new Map<string, Promise<Row[]>>();
+  private loading = new Map<string, { at: number; work: Promise<Row[]> }>();
   private waiting = new Set<string>();
   private chars = 0;
   private version = 0;
@@ -92,7 +93,8 @@ export class ConfigCachedDb implements DbClient {
 
   private load(key: string, sql: string, args: unknown[]): Promise<Row[]> {
     const running = this.loading.get(key);
-    if (running) return running;
+    // 连接可能卡住了，不跟着一直等，重新读一次
+    if (running && Date.now() - running.at < SHARE_MS) return running.work;
     const version = this.version;
     const work: Promise<Row[]> = this.inner
       .query<Row>(sql, args)
@@ -102,9 +104,9 @@ export class ConfigCachedDb implements DbClient {
         return rows;
       })
       .finally(() => {
-        if (this.loading.get(key) === work) this.loading.delete(key);
+        if (this.loading.get(key)?.work === work) this.loading.delete(key);
       });
-    this.loading.set(key, work);
+    this.loading.set(key, { at: Date.now(), work });
     return work;
   }
 

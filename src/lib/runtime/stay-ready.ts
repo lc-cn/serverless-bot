@@ -1,5 +1,3 @@
-import { db, resolvePrimarySqlConfig, getDatabaseEngine } from '@/lib/database/db';
-import { PING_MS, WARM_CONNECTIONS } from '@/lib/database/keep-connected';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { readDocuments } from '@/lib/bots/knowledge';
 import { loadCanvasFlows } from '@/lib/canvas/store';
@@ -24,19 +22,8 @@ async function warmBot({ id, platform, ownerId }: BotConfig): Promise<void> {
   await Promise.all([...agents].map((agent) => warmLlmAgent(agent, ownerId)));
 }
 
-/** 只在常驻进程里用：让重启或安静了一阵以后的第一条消息也不用多等 */
+/** 只在常驻进程里用：让重启以后的第一条消息也不用多等 */
 export async function stayReady(): Promise<void> {
-  if (getDatabaseEngine() === 'libsql' && resolvePrimarySqlConfig()?.isFile === false) {
-    let busy = false;
-    setInterval(async () => {
-      // 上一次还没回来，多半是数据库连不上，不再叠加
-      if (busy) return;
-      busy = true;
-      // 同时问几次，才会用到几条不同的连接
-      await Promise.all(Array.from({ length: WARM_CONNECTIONS }, () => db.queryOne('SELECT 1 AS ok').catch(() => {})));
-      busy = false;
-    }, PING_MS).unref();
-  }
   try {
     await getPlatformSettings();
     const bots = (await storage.getBots()).filter((b) => b.enabled).slice(0, WARM_BOTS_MAX);

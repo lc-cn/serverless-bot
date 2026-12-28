@@ -97,6 +97,15 @@ describe('把设置记在内存里', () => {
     await vi.advanceTimersByTimeAsync(2_000);
   });
 
+  it('同时读同一项只读一次；读了几秒还没回来就重新读', async () => {
+    inner.query.mockImplementationOnce(() => new Promise(() => {}));
+    void db.query(BOT, ['b']);
+    void db.query(BOT, ['b']);
+    expect(inner.query).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3_000);
+    expect((await db.queryOne(BOT, ['b'])).name).toBe('甜心');
+  });
+
   it('没连上数据库时的空结果不记', async () => {
     connected = false;
     expect(await db.queryOne(BOT, ['b'])).toBeNull();
