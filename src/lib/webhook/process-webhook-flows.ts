@@ -306,21 +306,24 @@ export async function runWebhookFlowPipeline(params: {
     (to) => told.add(`${to.peerType}:${to.peerId}`),
   );
   const owner = bot.ownerId ?? null;
-  const settings = await getBotSettings(botId).catch((e) => {
-    // 刚升级、还没执行数据库迁移时没有这张表，按默认设置继续回复
-    console.warn(`[trace:${traceId}] [Webhook] bot settings unavailable`, e);
-    return DEFAULT_BOT_SETTINGS;
-  });
-
-  try {
-    await appendInboundChatUserMessage(event);
-  } catch (e) {
-    console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e);
-  }
-
-  // 对方又说话了，约好“没下文再问”的就不问了；要在流程重新约之前
+  // 数据库在别处，每次读写都要等一个来回，互不相干的一起做
+  const loading = Promise.all([
+    storage.getWebhookFlowRuntimeSnapshot(owner),
+    owner ? loadCanvasFlows(owner, { id: botId, platform }, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [], plans: new Set<string>() },
+  ]);
+  // 暂停等情况用不到，读取失败也不该影响；用到时照常抛出
+  loading.catch(() => undefined);
   const from = platform !== 'sandbox' && !onlyFlowIds ? resolveChatMemoryPeer(event) : null;
-  if (from?.peerType === 'contact') await dropWhenHeard(botId, from.peerId);
+  const [settings] = await Promise.all([
+    getBotSettings(botId).catch((e) => {
+      // 刚升级、还没执行数据库迁移时没有这张表，按默认设置继续回复
+      console.warn(`[trace:${traceId}] [Webhook] bot settings unavailable`, e);
+      return DEFAULT_BOT_SETTINGS;
+    }),
+    appendInboundChatUserMessage(event).catch((e) => console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e)),
+    // 对方又说话了，约好“没下文再问”的就不问了；要在流程重新约之前
+    from?.peerType === 'contact' ? dropWhenHeard(botId, from.peerId) : undefined,
+  ]);
 
   try {
     await bot.noteIncoming(event);
@@ -328,10 +331,8 @@ export async function runWebhookFlowPipeline(params: {
     console.warn(`[trace:${traceId}] [Webhook] noteIncoming failed`, e);
   }
 
-  const loadCanvases = async () =>
-    owner ? loadCanvasFlows(owner, { id: botId, platform }, (event as { groupId?: string }).groupId) : { flows: [], jobs: [], triggers: [], plans: new Set<string>() };
   /** 专门为刚关注、刚加好友搭了流程的，由流程来欢迎 */
-  const hasOwnGreeting = async () => (await loadCanvases()).triggers.some((x) => x.scope?.event?.allowHappenings?.includes('follow'));
+  const hasOwnGreeting = async () => (await loading)[1].triggers.some((x) => x.scope?.event?.allowHappenings?.includes('follow'));
 
   /** 配置错误、次数上限这类失败不会重试 */
   const willRetry = (r: FlowExecutionResult[]) => Boolean(params.willRetry) && r.some(isFailedFlowResult);
@@ -376,10 +377,7 @@ export async function runWebhookFlowPipeline(params: {
       answered = sent.success;
       await followUp({ event, bot, results: [result], settings, replied: true, willRetry: willRetry(results) });
     } else {
-      const [saved, canvases] = await Promise.all([
-        storage.getWebhookFlowRuntimeSnapshot(owner),
-        loadCanvases(),
-      ]);
+      const [saved, canvases] = await loading;
       chatter =
         // QQ 的群主可以打开“接收全部消息”，这时也只插关键词的话
         event.type === 'message' && event.subType === 'group' && (settings.groupMentionOnly || platform === 'qq') && !(await bot.isAddressed(event));

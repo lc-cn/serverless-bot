@@ -271,23 +271,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const bot = adapter.getOrCreateBot(botConfig);
     console.debug('[Webhook] Bot instance ready', { platform: bot.platform, botId: bot.id });
 
-    // 9. 加载 Flow、Job 和 Trigger 配置（Bot 有 ownerId 时仅加载全局 + 该用户数据）
-    const botOwnerId = botConfig.ownerId ?? null;
-    const { flows, jobs, triggers } = await storage.getWebhookFlowRuntimeSnapshot(botOwnerId);
-    
-    console.debug('[Webhook] Flows loaded', flows.map(f => ({ id: f.id, name: f.name, triggerIds: f.triggerIds, eventType: f.eventType })));
-    console.debug('[Webhook] Jobs loaded', jobs.map(j => ({ id: j.id, name: j.name, stepCount: j.steps.length })));
-    console.debug('[Webhook] Triggers loaded', triggers.map(t => ({ id: t.id, name: t.name, eventType: t.eventType, matchType: t.match.type, matchPattern: t.match.pattern })));
-    
-    console.debug(`[trace:${traceId}] [Webhook] Flows, Jobs and Triggers loaded`, {
-      flows: flows.length,
-      jobs: jobs.length,
-      triggers: triggers.length,
-    });
-
     await bot.completeEvent(event).catch((e) => console.warn('[Webhook] complete event failed', errorForLog(e)));
 
-    // 10. 预处理：缓存联系人/群组，便于聊天面板读取
+    // 9. 预处理：缓存联系人/群组，便于聊天面板读取
     try {
       await cacheWebhookChatDirectory({ platform, botId, event });
       after(() => lookUpSender(bot, event));
@@ -318,7 +304,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     }
 
-    // 11. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
+    // 10. 处理事件（同步）或异步入队（平台设置 webhookFlowAsync）
     let results: Awaited<ReturnType<typeof runWebhookFlowPipeline>>;
     if (gotRest || (event.type === 'notice' && event.recordOnly)) {
       results = [];
@@ -354,7 +340,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // 12. 记录执行结果（可选：存储到日志）
+    // 11. 记录执行结果（可选：存储到日志）
     console.log(`[trace:${traceId}] Event processed for bot ${botId}:`, {
       eventId: eventIdForLog(event),
       eventType: event.type,
@@ -384,7 +370,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
     };
 
-    // 13. 返回响应。平台等不到流程跑完时先响应，剩下的在后台继续
+    // 12. 返回响应。平台等不到流程跑完时先响应，剩下的在后台继续
     const respond = () => nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
     const logBackgroundError = (error: unknown) =>
       console.error(`[trace:${traceId}] [Webhook] background processing failed`, { platform, botId, error: errorForLog(error) });

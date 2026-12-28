@@ -276,8 +276,15 @@ function rowTimestampMs(v: unknown): number {
 
 async function assembleFlow(row: Record<string, unknown>): Promise<Flow> {
   const id = String(row.id);
-  const triggers = await db.query<any>('SELECT trigger_id FROM flow_triggers WHERE flow_id = ?', [id]);
-  const jobs = await db.query<any>('SELECT job_id FROM flow_jobs WHERE flow_id = ? ORDER BY job_order', [id]);
+  const [triggers, jobs] = await Promise.all([
+    db.query<any>('SELECT trigger_id FROM flow_triggers WHERE flow_id = ?', [id]),
+    db.query<any>('SELECT job_id FROM flow_jobs WHERE flow_id = ? ORDER BY job_order', [id]),
+  ]);
+  return toFlow(row, triggers, jobs);
+}
+
+function toFlow(row: Record<string, unknown>, triggers: any[], jobs: any[]): Flow {
+  const id = String(row.id);
   const haltRaw = row.halt_lower_priority;
   const haltLowerPriorityAfterMatch =
     haltRaw === 1 || haltRaw === true || haltRaw === '1';
@@ -300,19 +307,31 @@ async function assembleFlow(row: Record<string, unknown>): Promise<Flow> {
   };
 }
 
+/** 按上级编号分组，组内保持查询结果的顺序 */
+function groupRows(rows: any[], key: string): (id: unknown) => any[] {
+  const groups = new Map<string, any[]>();
+  for (const row of rows) {
+    const id = String(row[key]);
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return (id) => groups.get(String(id)) ?? [];
+}
+
 /** Webhook / 直发通道：加载全局流程，以及 Bot 归属用户自己的流程 */
 export async function getFlowsForWebhookBot(botOwnerId?: string | null): Promise<Flow[]> {
-  const rows = botOwnerId
-    ? await db.query<any>(
-        'SELECT * FROM flows WHERE owner_id IS NULL OR owner_id = ? ORDER BY created_at DESC',
-        [botOwnerId]
-      )
-    : await db.query<any>('SELECT * FROM flows WHERE owner_id IS NULL ORDER BY created_at DESC');
-  const flows: Flow[] = [];
-  for (const row of rows) {
-    flows.push(await assembleFlow(row));
-  }
-  return flows;
+  const where = `WHERE owner_id IS NULL${botOwnerId ? ' OR owner_id = ?' : ''}`;
+  const args = botOwnerId ? [botOwnerId] : [];
+  const ofFlows = `WHERE flow_id IN (SELECT id FROM flows ${where})`;
+  // 每条消息都要读，数据库在别处时一条条查很慢，所以一次查齐
+  const [rows, triggers, jobs] = await Promise.all([
+    db.query<any>(`SELECT * FROM flows ${where} ORDER BY created_at DESC`, args),
+    db.query<any>(`SELECT flow_id, trigger_id FROM flow_triggers ${ofFlows}`, args),
+    db.query<any>(`SELECT flow_id, job_id FROM flow_jobs ${ofFlows} ORDER BY flow_id, job_order`, args),
+  ]);
+  const [triggersOf, jobsOf] = [groupRows(triggers, 'flow_id'), groupRows(jobs, 'flow_id')];
+  return rows.map((row) => toFlow(row, triggersOf(row.id), jobsOf(row.id)));
 }
 
 /** 控制台：当前用户可见全局 + 自己创建的流程 */
@@ -560,9 +579,12 @@ export async function deleteTrigger(id: string, ownerId: string | null | undefin
 // ==================== Job 操作 ====================
 async function assembleJob(row: Record<string, unknown>): Promise<Job> {
   const id = String(row.id);
-  const steps = await db.query<any>('SELECT * FROM steps WHERE job_id = ? ORDER BY step_order', [id]);
+  return toJob(row, await db.query<any>('SELECT * FROM steps WHERE job_id = ? ORDER BY step_order', [id]));
+}
+
+function toJob(row: Record<string, unknown>, steps: any[]): Job {
   return {
-    id,
+    id: String(row.id),
     name: row.name as string,
     description: row.description as string | undefined,
     enabled: row.enabled === 1,
@@ -581,20 +603,14 @@ async function assembleJob(row: Record<string, unknown>): Promise<Job> {
 }
 
 export async function getJobsForWebhookBot(botOwnerId?: string | null): Promise<Job[]> {
-  const rows = botOwnerId
-    ? await db.query<any>(
-        'SELECT * FROM jobs WHERE owner_id IS NULL OR owner_id = ? OR owner_id = ? ORDER BY created_at DESC',
-        [botOwnerId, PRESET_LIBRARY_OWNER_ID]
-      )
-    : await db.query<any>(
-        'SELECT * FROM jobs WHERE owner_id IS NULL OR owner_id = ? ORDER BY created_at DESC',
-        [PRESET_LIBRARY_OWNER_ID]
-      );
-  const jobs: Job[] = [];
-  for (const row of rows) {
-    jobs.push(await assembleJob(row));
-  }
-  return jobs;
+  const where = `WHERE owner_id IS NULL OR owner_id = ?${botOwnerId ? ' OR owner_id = ?' : ''}`;
+  const args = botOwnerId ? [PRESET_LIBRARY_OWNER_ID, botOwnerId] : [PRESET_LIBRARY_OWNER_ID];
+  const [rows, steps] = await Promise.all([
+    db.query<any>(`SELECT * FROM jobs ${where} ORDER BY created_at DESC`, args),
+    db.query<any>(`SELECT * FROM steps WHERE job_id IN (SELECT id FROM jobs ${where}) ORDER BY job_id, step_order`, args),
+  ]);
+  const stepsOf = groupRows(steps, 'job_id');
+  return rows.map((row) => toJob(row, stepsOf(row.id)));
 }
 
 /** Webhook 一次并行加载 flows / jobs / triggers，减少往返 */
