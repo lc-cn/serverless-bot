@@ -97,6 +97,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    // 必须保留原始的 body 用于签名验证。要在查数据库之前读：平台等不及断开后就读不到了，这条消息会丢
+    const bodyText = await request.text();
+
     // 2. 获取 Bot 配置
     const botConfig = await storage.getBot(botId);
     if (!botConfig) {
@@ -116,18 +119,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Platform mismatch' }, { status: 400 });
     }
 
-    // 3. 获取 Adapter 配置
-    const adapterConfig = await storage.getAdapter(platform);
-    console.debug('[Webhook] Adapter/Bot config loaded', { hasAdapterConfig: !!adapterConfig, botName: botConfig.name });
+    console.debug('[Webhook] Bot config loaded', { ms: Date.now() - receivedAt });
 
     const query: Record<string, string> = {};
     request.nextUrl.searchParams.forEach((value, key) => {
       query[key] = value;
     });
 
-    // 4. 解析请求数据
-    // 关键：必须保存原始的 body 字符串用于签名验证！
-    const bodyText = await request.text();
+    // 3. 解析请求数据
     let rawData: any;
     if (platform === 'wechat_mp') {
       const w = processWechatMpWebhook(bodyText, botConfig.config || {}, query);
@@ -154,7 +153,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
     console.debug('[Webhook] Headers snapshot', Object.keys(headers));
 
-    // 5. 验证 Webhook（微信已在上方完成验签 + 解密）
+    // 4. 验证 Webhook（微信已在上方完成验签 + 解密）
     console.debug('[Webhook] Bot config keys:', Object.keys(botConfig.config || {}));
     if (platform !== 'wechat_mp') {
       const isValid = await adapter.verifyWebhook(
@@ -179,7 +178,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const webhookAsync = await isWebhookFlowAsync();
 
     const continueWebhook = async (rawData: any): Promise<NextResponse> => {
-    // 6.5 特殊处理 QQ 回调地址验证（op=13）
+    // 5. 特殊处理 QQ 回调地址验证（op=13）
     if (platform === 'qq' && rawData?.op === 13) {
       const data = rawData.d;
       const plainToken = data?.plain_token;
@@ -250,6 +249,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         );
       }
       if (state !== 'claimed') {
+        // 查重期间，上一次投递可能刚开始处理
+        const late = delivery && joinHeld(delivery);
+        if (late) return (await late) as NextResponse;
         console.info(`[trace:${traceId}] [Webhook] Duplicate event skipped`, { eventId: eventIdForLog(event) });
         return nextResponseFromWebhook(adapter.getWebhookResponse(rawData as any));
       }

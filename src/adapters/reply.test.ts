@@ -9,6 +9,8 @@ import type { BotConfig, Message } from '@/types';
 
 const h = vi.hoisted(() => ({
   bot: null as unknown,
+  /** 读机器人配置要多久 */
+  botDelay: (() => 0) as () => number,
   run: (async () => []) as (...args: any[]) => Promise<unknown>,
   after: [] as (() => Promise<unknown>)[],
   dedupeOnSuccess: false,
@@ -20,7 +22,11 @@ vi.mock('next/server', async (orig) => ({
 }));
 vi.mock('@/lib/persistence', () => ({
   storage: {
-    getBot: async () => h.bot,
+    getBot: async () => {
+      const [bot, ms] = [h.bot, h.botDelay()];
+      if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+      return bot;
+    },
     getAdapter: async () => null,
     getWebhookFlowRuntimeSnapshot: async () => ({ flows: [], jobs: [], triggers: [] }),
   },
@@ -61,6 +67,7 @@ beforeEach(() => {
   vi.stubEnv('HTTP_PROXY', '');
   calls = [];
   h.after = [];
+  h.botDelay = () => 0;
   respond = () => Response.json({ id: 'm' });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url.includes('getAppAccessToken') || url.includes('cgi-bin/stable_token')) {
@@ -239,6 +246,44 @@ describe('微信公众号', () => {
     expect(calls).toEqual([]);
   });
 
+  it('读配置太慢，微信断开后才读完时，由重发的请求带回答案', async () => {
+    const ready = Date.now() + 8000;
+    vi.useFakeTimers({ now: Date.now() });
+    h.botDelay = () => ready - Date.now();
+    const { tries, settle, runs } = await slow('答案', 0);
+    expect(tries).toHaveLength(1);
+    expect(tries[0].body).toContain('<![CDATA[答案]]>');
+    await settle();
+    expect(runs()).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
+  it('三次都在微信断开后才读完配置，答案留到对方下次说话', async () => {
+    respond = refused;
+    h.botDelay = () => 7000;
+    const { tries, settle, runs } = await slow('晚到的答案', 0);
+    expect(tries).toHaveLength(0);
+    await settle();
+    expect(runs()).toBe(1);
+    h.botDelay = () => 0;
+    const next = await slow('新答案', 0, '在吗');
+    expect(next.tries[0].body).toContain('<![CDATA[晚到的答案\n新答案]]>');
+  });
+
+  it('微信断开后读不到请求内容，所以要在查数据库之前读', async () => {
+    let open = true;
+    h.botDelay = () => ((open = false), 1);
+    const read = vi.spyOn(NextRequest.prototype, 'text');
+    const seen: boolean[] = [];
+    const real = Request.prototype.text;
+    read.mockImplementation(function (this: Request) {
+      seen.push(open);
+      return real.call(this);
+    });
+    await receive((bot, event) => bot.reply(event, text('好')));
+    expect(seen).toEqual([true]);
+  });
+
   it('三次都来不及时先告诉对方，能补发的直接补发', async () => {
     respond = () => Response.json({ errcode: 0 });
     const { tries, settle } = await slow('很慢', 20);
@@ -251,6 +296,16 @@ describe('微信公众号', () => {
     const again = await slow('又很慢', 20);
     expect(again.tries[0].body).toBe('success');
     await again.settle();
+  });
+
+  it('计时器晚几毫秒才响时，第三次照样告诉对方稍后来取', async () => {
+    respond = refused;
+    vi.useFakeTimers();
+    const set = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', (f: () => void, ms = 0) => set(f, ms > 4000 && ms <= 4500 ? ms + 5 : ms));
+    const { tries, settle } = await slow('很慢', 20);
+    expect(tries[0].body).toContain('回复「1」查看答案');
+    await settle();
   });
 
   it('不能补发时存下答案，对方回复 1 时送达，不再问 AI', async () => {
