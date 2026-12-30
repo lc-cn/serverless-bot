@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import type { ReportResult } from '@/lib/billing/reports';
 import { inBackground } from '@/lib/shared/in-background';
 
 const DEFAULT_PRODUCT_ID = 'ot_80q16z8kyj9x';
@@ -23,21 +24,26 @@ export async function readOneTrackAnonCookie(): Promise<string | undefined> {
   }
 }
 
-async function postIngest(payload: Record<string, unknown>): Promise<void> {
+/** 返回 HTTP 状态码，没有发出或没有收到回复时为 null。对方只收下一部分时是 207，全部拒绝时是 422 */
+async function postIngest(payload: Record<string, unknown>): Promise<number | null> {
   const { writeKey, ingestUrl } = getConfig();
-  if (!writeKey) return;
+  if (!writeKey) return null;
   try {
-    await fetch(ingestUrl, {
+    const res = await fetch(ingestUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'X-OneTrack-Key': writeKey,
       },
       body: JSON.stringify(payload),
+      redirect: 'manual',
       signal: AbortSignal.timeout(4000),
     });
+    if (!res.ok || res.status === 207) console.warn('[onetrack] ingest rejected:', res.status);
+    return res.status;
   } catch (err) {
     console.warn('[onetrack] ingest failed:', err instanceof Error ? err.message : String(err));
+    return null;
   }
 }
 
@@ -56,15 +62,17 @@ export function linkOneTrackIdentity(userId: string, anonId?: string | null): vo
   );
 }
 
-/** 非阻塞服务端事件上报（严格匹配 OneTrack Schema，失败仅告警，永不阻塞主业务） */
-export function trackOneTrackServerEvent(input: {
+interface ServerEvent {
   event: string;
   userId?: string | null;
   anonId?: string | null;
   platform?: 'server' | 'bot' | 'web';
+  /** 发生的时间（毫秒），默认现在 */
+  at?: number | null;
   properties: Record<string, string | number | boolean | undefined | null>;
-}): void {
-  if (!(process.env.ONETRACK_WRITE_KEY ?? '').trim()) return;
+}
+
+function toPayload(input: ServerEvent): Record<string, unknown> {
   const cleanProps: Record<string, string | number | boolean> = {};
   for (const [k, v] of Object.entries(input.properties)) {
     if (v === undefined || v === null) continue;
@@ -74,10 +82,24 @@ export function trackOneTrackServerEvent(input: {
     event: input.event,
     properties: cleanProps,
     platform: input.platform ?? 'server',
-    timestamp: Math.floor(Date.now() / 1000),
+    timestamp: Math.floor((input.at ?? Date.now()) / 1000),
   };
   if (input.userId?.trim()) eventPayload.userId = input.userId.trim();
   if (input.anonId?.trim()) eventPayload.anonId = input.anonId.trim();
+  return { events: [eventPayload] };
+}
 
-  inBackground(postIngest({ events: [eventPayload] }));
+/** 非阻塞服务端事件上报（严格匹配 OneTrack Schema，失败仅告警，永不阻塞主业务） */
+export function trackOneTrackServerEvent(input: ServerEvent): void {
+  if (!(process.env.ONETRACK_WRITE_KEY ?? '').trim()) return;
+  inBackground(postIngest(toPayload(input)));
+}
+
+/** 等对方回复的上报。对方不去重：不知道收到没有时不能再发 */
+export async function sendOneTrackEvent(input: ServerEvent): Promise<ReportResult> {
+  const status = await postIngest(toPayload(input));
+  if (status === null || status >= 500) return { state: 'unknown', result: 'unknown' };
+  // 只有一条，部分拒绝就是这条被拒绝。多半是事件还没有在 OneTrack 登记
+  if (status < 200 || status >= 300 || status === 207) return { state: 'attention', result: `HTTP ${status}` };
+  return { state: 'sent', result: `HTTP ${status}` };
 }

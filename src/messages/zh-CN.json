@@ -787,7 +787,24 @@
       "neverChecked": "还没有核对过。保存后每 5 分钟自动核对一次。"
     },
     "graceDays": "到期后宽限几天",
-    "graceDaysHint": "宽限期内数量上限不变，内置 AI 按免费版计算。过后超出免费版数量的机器人会暂停，续费后自动恢复。"
+    "graceDaysHint": "宽限期内数量上限不变，内置 AI 按免费版计算。过后超出免费版数量的机器人会暂停，续费后自动恢复。",
+    "contact": "联系方式",
+    "contactHint": "显示在条款、隐私和<link>退款说明</link>里，例如邮箱。没填时请用户在爱发电上私信你。",
+    "reports": {
+      "title": "推广奖励和统计",
+      "desc": "从打开并保存时算起，只报告之后的付款。赠送的不报。",
+      "onead": "向 OneAd 报告首次付款",
+      "oneadHint": "每人只报第一次付款，奖励由你在 OneAd 审核后发放。先在 OneAd 设置好 purchase 规则。",
+      "onetrack": "向 OneTrack 报告付款和退款",
+      "onetrackHint": "先在 OneTrack 登记 order_paid 和 order_refunded 这两个事件。",
+      "notReady": "服务器还没有配置密钥，不能打开。",
+      "failed": "下面的没有报告成功。改好以后点“重新发送”。",
+      "unknown": "没有收到回复，不知道记下没有。为免重复统计，不再发送。",
+      "noRule": "OneAd 还没有打开 purchase 规则。",
+      "rejected": "对方没有接受：{result}",
+      "retry": "重新发送",
+      "retryFailed": "操作失败，请刷新后再试。"
+    }
   },
   "BillingOrders": {
     "filter": "按状态筛选",
@@ -838,7 +855,8 @@
     "ignore": "不开通",
     "ignored": "已标记为不开通",
     "reviewDone": "已开通",
-    "notGranted": "未开通"
+    "notGranted": "未开通",
+    "rejectReward": "这张订单报过推广奖励。退款后，请到 OneAd 拒绝用户订单 {id} 的奖励。"
   },
   "PlanCard": {
     "title": "我的套餐",
@@ -2130,7 +2148,7 @@
     "buy": "去付款",
     "months": "{count} 个月",
     "duration": "选择时长",
-    "buyHint": "通过爱发电付款，不会自动续费。提前续费会接在后面。",
+    "buyHint": "通过爱发电付款，不会自动续费。提前续费会接在后面。购买即表示同意<terms>服务条款</terms>和<refunds>退款说明</refunds>。",
     "signInToBuy": "登录后购买",
     "linkToBuy": "先绑定 ProfileHub 账号",
     "orderFailed": "下单失败，请稍后再试。",
@@ -3919,5 +3937,12 @@
     "saved": "已更新",
     "failed": "保存失败，请稍后再试。",
     "off": "已停用"
+  },
+  "Legal": {
+    "home": "返回首页",
+    "terms": "服务条款",
+    "privacy": "隐私说明",
+    "refunds": "退款说明",
+    "defaultContact": "在爱发电上私信我们"
   }
 }

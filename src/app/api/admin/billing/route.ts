@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthSettings } from '@/lib/auth/auth-settings';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import { billingSettingsSchema, findRemovedSoldCode, readBillingSettings, saveBillingSettings } from '@/lib/billing/billing-settings';
+import { listFailedReports, reportsReady } from '@/lib/billing/reports';
 import { getChannelSync } from '@/lib/billing/orders/reconcile';
 import { clearPlanCache } from '@/lib/billing/plan';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -9,7 +10,7 @@ import { getPublicAppUrl } from '@/lib/runtime/public-url';
 
 /** 令牌只告诉页面有没有填。通知地址要给管理员复制，单独返回 */
 async function view() {
-  const [settings, auth, sync] = await Promise.all([readBillingSettings(), getAuthSettings(), getChannelSync('afdian')]);
+  const [settings, auth, sync, failed] = await Promise.all([readBillingSettings(), getAuthSettings(), getChannelSync('afdian'), listFailedReports()]);
   const { profilehub } = auth.providers;
   const { token, noticeKey, ...afdian } = settings.channels.afdian;
   return {
@@ -19,6 +20,7 @@ async function view() {
       noticeUrl: noticeKey ? `${getPublicAppUrl()}/api/billing/notify/afdian?key=${noticeKey}` : null,
       sync: sync?.account === afdian.userId ? { at: sync.at, ok: sync.ok } : null,
     },
+    reports: { ready: reportsReady(), failed },
     profilehubReady: Boolean(profilehub.enabled && profilehub.baseUrl?.trim()),
   };
 }
@@ -41,6 +43,11 @@ export async function PUT(req: NextRequest) {
   const current = await readBillingSettings();
   const sold = await findRemovedSoldCode(current, next);
   if (sold) return fail('sold', 409, { code: sold });
+
+  // 从打开的时候算起，以前的订单不报
+  for (const target of ['onead', 'onetrack'] as const) {
+    next.reports[target] = next.reports[target] === null ? null : (current.reports[target] ?? Date.now());
+  }
 
   const saved = current.channels.afdian;
   const { afdian } = next.channels;

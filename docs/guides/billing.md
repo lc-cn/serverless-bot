@@ -56,6 +56,17 @@
 
 登记后不能修改。每次赠送和退款都会记下是谁做的、什么原因。
 
+## 推广奖励和统计
+
+都在 **设置 → 套餐与购买 → 推广奖励和统计**，默认关闭。只报告打开以后的付款，赠送的不报。发送由定时任务做，失败不影响到账。
+
+- **OneAd**：服务器要配置 `ONEAD_POSTBACK_SECRET`，并先在 OneAd 设置 `purchase` 规则。只报每个人的第一次付款，奖励由管理员在 OneAd 审核后发放。规则没打开时会留在页面上，打开后点「重新发送」。报过以后退款的，订单里会提醒去 OneAd 拒绝这笔奖励。
+- **OneTrack**：服务器要配置 `ONETRACK_WRITE_KEY`，并先登记事件 `order_paid`（文字 `order_id`、`plan_id`、`currency`，数字 `amount_cents`、`months`，布尔 `is_first_purchase`、`has_affiliate`）和 `order_refunded`（文字 `order_id`、`plan_id`、`currency`，数字 `amount_cents`，布尔 `is_full_refund`）。没有收到回复的不会再发，避免重复统计。
+
+## 条款页面
+
+`/terms`、`/privacy` 和 `/refunds` 不登录也能看，文字在 `docs/legal/`，改完运行 `pnpm embed`。联系方式在 **设置 → 套餐与购买** 里填。开始收款前请自己核对一遍，确认与实际做法一致。
+
 ## 中途断开时
 
 每分钟的定时任务（`/api/internal/cron/tick`）会补上已付款但还没生效的订单，并把没做完的退款做完。暂停、恢复机器人和到期提醒每 5 分钟检查一次。

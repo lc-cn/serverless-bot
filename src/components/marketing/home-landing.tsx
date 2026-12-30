@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { BarChart3, BellRing, BookOpenText, HeartHandshake, KeyRound, UserRound, Workflow } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/layout/language-switcher';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { LegalLinks } from '@/components/legal/legal-links';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -177,6 +178,7 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
             <Link href="/docs" className="hover:text-foreground hover:underline">
               {t('ctaDocs')}
             </Link>
+            <LegalLinks />
             {sponsor.enabled
               ? sponsor.links.map((item) => (
                   <a

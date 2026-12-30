@@ -64,7 +64,20 @@ export function BuyOptions({ options, buyer }: { options: Option[]; buyer: 'read
           <Link href={buyer === 'signedOut' ? '/sign-in?callbackUrl=/pricing' : '/profile'}>{t(buyer === 'signedOut' ? 'signInToBuy' : 'linkToBuy')}</Link>
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">{t('buyHint')}</p>
+      <p className="text-xs text-muted-foreground">
+        {t.rich('buyHint', {
+          terms: (text) => (
+            <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
+              {text}
+            </Link>
+          ),
+          refunds: (text) => (
+            <Link href="/refunds" className="underline underline-offset-2 hover:text-foreground">
+              {text}
+            </Link>
+          ),
+        })}
+      </p>
     </div>
   );
 }
