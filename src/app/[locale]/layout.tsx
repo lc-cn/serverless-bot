@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import Script from 'next/script';
 import { Inter } from 'next/font/google';
 import { hasLocale } from 'next-intl';
 import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
@@ -50,6 +51,11 @@ export default async function LocaleLayout({
         <AppProviders locale={locale} messages={messages}>
           {children}
         </AppProviders>
+        <Script
+          src="https://ad.l2cl.link/sdk.js"
+          data-campaign="serverless-bot"
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );
