@@ -1305,6 +1305,8 @@ export async function getPasswordHash(userId: string): Promise<string | null> {
 export async function deleteUser(id: string): Promise<boolean> {
   // 预设资源库是占位账号，删掉会连带删除所有人共用的预设
   if (id === PRESET_LIBRARY_OWNER_ID) return false;
+  // 交易记录要保留，只去掉和账号的关联。放在最前面，出错时什么都还没删
+  await db.execute('UPDATE billing_orders SET user_id = NULL WHERE user_id = ?', [id]);
   // 外键只会把归属清空，而没有归属等于全局可见，所以先删掉该用户的数据
   for (const table of [
     'flows',
@@ -1320,8 +1322,6 @@ export async function deleteUser(id: string): Promise<boolean> {
     await db.execute(`DELETE FROM ${table} WHERE owner_id = ?`, [id]);
   }
   await db.execute('DELETE FROM llm_usage_ledger WHERE user_id = ?', [id]);
-  // 交易记录要保留，只去掉和账号的关联
-  await db.execute('UPDATE billing_orders SET user_id = NULL WHERE user_id = ?', [id]);
   await db.execute('DELETE FROM users WHERE id = ?', [id]);
   // 在用户之后删，正在运行的流程不会看到用户还在、解绑记录却没了
   await db.execute('DELETE FROM ai_usage_unlinked WHERE user_id = ?', [id]);
