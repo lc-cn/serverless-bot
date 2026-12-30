@@ -9,6 +9,7 @@ import { getUserPermissions, isEmergencyAdmin, rememberAdminTokens } from './adm
 import { getAuthSettings, profilehubReady } from './auth-settings';
 import { PROFILEHUB_LINK_COOKIE, verifyProfilehubLink } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
+import { reportOneAdConversion } from '@/lib/affiliate/postback';
 import type { User as AppUser } from '@/types/auth';
 import { SYSTEM_ROLES, ExtendedSession, ExtendedJWT } from '@/types/auth';
 
@@ -73,6 +74,7 @@ async function signInWithProfilehub(user: NextAuthUser, account: Account, profil
       roleIds: [SYSTEM_ROLES.MEMBER.id],
       isActive: true,
     });
+    void reportOneAdConversion({ userId: existingUser.id, email: existingUser.email });
   }
   if (!existingUser.isActive) return false;
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { storage } from '@/lib/persistence';
 import { hashPassword } from '@/lib/auth';
+import { reportOneAdConversion } from '@/lib/affiliate/postback';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
 import { allowRegistration } from '@/lib/security/rate-limit';
 import { SYSTEM_ROLES } from '@/types/auth';
@@ -71,6 +72,8 @@ export async function POST(req: NextRequest) {
       roleIds: [SYSTEM_ROLES.SUPER_ADMIN.id],
       isActive: true,
     });
+
+    void reportOneAdConversion({ userId: user.id, email: user.email });
 
     return NextResponse.json({
       ok: true,
