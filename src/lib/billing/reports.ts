@@ -40,7 +40,14 @@ async function isFirstOrder(order: Order): Promise<boolean> {
        AND (paid_at < ? OR (paid_at = ? AND id < ?)) LIMIT 1`,
     [order.subject, MANUAL_CHANNEL, order.paidAt, order.paidAt, order.id],
   );
-  return earlier === null;
+  if (earlier) return false;
+  // 更早的付款可能后来才核对到，这时已经有一笔报成第一次了
+  const reported = await db.queryOne(
+    `SELECT d.id FROM billing_deliveries d JOIN billing_orders o ON o.id = d.order_id
+     WHERE d.target = 'onetrack' AND o.subject = ? AND d.payload LIKE '%"is_first_purchase":true%' LIMIT 1`,
+    [order.subject],
+  );
+  return reported === null;
 }
 
 /** 从订单里找出还没有登记的。编号固定，重复执行或中途断开都不会多登记 */
@@ -52,7 +59,7 @@ async function collect({ onead, onetrack }: { onead: number | null; onetrack: nu
     );
   if (onead !== null) {
     const rows = await unreported(
-      `o.status = 'paid' AND o.affiliate_click_id IS NOT NULL AND o.paid_at >= ?
+      `(o.status = 'paid' OR (o.status = 'refunded' AND o.refunded_cents < o.paid_cents)) AND o.affiliate_click_id IS NOT NULL AND o.paid_at >= ?
        AND NOT EXISTS (SELECT 1 FROM billing_deliveries d WHERE d.id = ${concat("'onead:purchase:'", 'o.subject')})
        AND NOT EXISTS (SELECT 1 FROM billing_orders e WHERE e.subject = o.subject AND e.channel <> ? AND e.status IN ('paid', 'refunded')
                          AND (e.paid_at < o.paid_at OR (e.paid_at = o.paid_at AND e.id < o.id)))`,
@@ -144,11 +151,11 @@ export async function sendReports(): Promise<void> {
     [now, ...targets],
   );
   for (const row of due) {
-    // 先占下再发，几个进程同时执行时只发一次
-    const claimed = await db.execute("UPDATE billing_deliveries SET status = 'sending', attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND status = 'pending'", [
-      Date.now() + SENDING_MS,
-      row.id,
-    ]);
+    // 先占下再发，几个进程同时执行时只发一次。别人刚发过又放回去的，次数已经变了
+    const claimed = await db.execute(
+      "UPDATE billing_deliveries SET status = 'sending', attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND status = 'pending' AND attempts = ?",
+      [Date.now() + SENDING_MS, row.id, row.attempts],
+    );
     if (claimed.changes === 0) continue;
     const attempts = Number(row.attempts) + 1;
     const { state, result } = await send(row.target, row.order_id, JSON.parse(row.payload));
@@ -176,7 +183,11 @@ export interface FailedReport {
 /** 要管理员处理的 */
 export async function listFailedReports(): Promise<FailedReport[]> {
   const rows = await db.query<{ id: string; order_id: string; target: ReportTarget; result: string | null; created_at: number }>(
-    "SELECT id, order_id, target, result, created_at FROM billing_deliveries WHERE status = 'attention' ORDER BY created_at DESC LIMIT 50",
+    // 不能再发的只是告诉管理员，一周后不再显示
+    `SELECT id, order_id, target, result, created_at FROM billing_deliveries
+     WHERE status = 'attention' AND (result IS NULL OR result <> '${UNKNOWN}' OR created_at > ?)
+     ORDER BY CASE WHEN result = '${UNKNOWN}' THEN 1 ELSE 0 END, created_at DESC LIMIT 50`,
+    [Date.now() - 7 * 24 * 60 * MINUTE_MS],
   );
   return rows.map((r) => ({ id: r.id, target: r.target, orderId: r.order_id, result: r.result ?? '', canRetry: r.result !== UNKNOWN, at: Number(r.created_at) }));
 }
@@ -184,18 +195,26 @@ export async function listFailedReports(): Promise<FailedReport[]> {
 /** 管理员改好以后重新发送，下一分钟发出 */
 export async function retryReport(id: string): Promise<boolean> {
   const { changes } = await db.execute(
-    `UPDATE billing_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ? WHERE id = ? AND status = 'attention' AND (result IS NULL OR result <> '${UNKNOWN}')`,
+    `UPDATE billing_deliveries SET status = 'pending', next_attempt_at = ? WHERE id = ? AND status = 'attention' AND (result IS NULL OR result <> '${UNKNOWN}')`,
     [Date.now(), id],
   );
   return changes > 0;
 }
 
-/** 这些订单里，哪些已经（或可能已经）给推荐人报过奖励。退款后要到 OneAd 拒绝 */
+/**
+ * 这些订单里，哪些给推荐人报过奖励。退款后要到 OneAd 拒绝。
+ * 发过不止一次的，前面那次可能超时但对方已经记下，也算
+ */
 export async function findRewarded(orderIds: string[]): Promise<Set<string>> {
   if (orderIds.length === 0) return new Set();
-  const rows = await db.query<{ order_id: string; status: string; result: string | null }>(
-    `SELECT order_id, status, result FROM billing_deliveries WHERE target = 'onead' AND order_id IN (${orderIds.map(() => '?').join(', ')})`,
+  const rows = await db.query<{ order_id: string; status: string; result: string | null; attempts: number }>(
+    `SELECT order_id, status, result, attempts FROM billing_deliveries WHERE target = 'onead' AND order_id IN (${orderIds.map(() => '?').join(', ')})`,
     orderIds,
   );
-  return new Set(rows.filter((r) => r.status === 'sending' || (r.status === 'done' && (r.result === 'pending' || r.result === 'rewarded'))).map((r) => r.order_id));
+  const maybe = (r: (typeof rows)[number]) => {
+    if (r.status === 'sending' || Number(r.attempts) > 1) return true;
+    // 只发过一次：等着再发的是没收到回复，其余看对方怎么答
+    return Number(r.attempts) === 1 && (r.status === 'pending' || r.result === 'pending' || r.result === 'rewarded');
+  };
+  return new Set(rows.filter(maybe).map((r) => r.order_id));
 }

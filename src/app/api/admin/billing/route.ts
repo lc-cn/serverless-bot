@@ -37,12 +37,19 @@ export async function PUT(req: NextRequest) {
   const fail = async (key: string, status: number, values = {}) =>
     NextResponse.json({ error: await apiMessage(`billing.${key}`, values) }, { status });
 
-  const parsed = billingSettingsSchema.safeParse(await req.json().catch(() => null));
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsed = billingSettingsSchema.safeParse(body);
   if (!parsed.success) return fail('invalid', 400);
   const next = parsed.data;
   const current = await readBillingSettings();
   const sold = await findRemovedSoldCode(current, next);
   if (sold) return fail('sold', 409, { code: sold });
+
+  // 更新前打开的页面不带这两项，保存时不能清掉
+  if (body?.contact === undefined) next.contact = current.contact;
+  if (body?.reports === undefined) next.reports = { ...current.reports };
+  // 买家要能找到人退款
+  if (next.salesOpen && !next.contact) return fail('contactMissing', 400);
 
   // 从打开的时候算起，以前的订单不报
   for (const target of ['onead', 'onetrack'] as const) {

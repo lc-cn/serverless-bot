@@ -74,6 +74,7 @@ beforeAll(async () => {
   form = structuredClone(settings.DEFAULT_BILLING_SETTINGS);
   form.enabled = true;
   form.salesOpen = true;
+  form.contact = 'help@test.local';
   form.channels.afdian = { userId: 'me', token: TOKEN, noticeKey: '' };
   const [m1, m3] = form.tiers[0].skus;
   m1.channels = { afdian: { planId: 'planM', monthsPerUnit: 1 } };

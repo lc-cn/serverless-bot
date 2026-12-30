@@ -211,7 +211,8 @@
       "tooManyOrders": "Too many orders. Try again in a while.",
       "channelMissing": "Enter the Afdian user_id and API token first.",
       "channelFailed": "Afdian did not return any payments. Check the user_id and API token.",
-      "keepBots": "Choose from your own bots, up to the free plan’s limit"
+      "keepBots": "Choose from your own bots, up to the free plan’s limit",
+      "contactMissing": "Add contact details before opening sales, so buyers can ask for a refund."
     },
     "botPlanPaused": "Your paid plan has ended and this bot is paused. Renew to keep using it."
   },
@@ -789,7 +790,7 @@
     "graceDays": "Grace period in days",
     "graceDaysHint": "During the grace period the limits stay the same and built-in AI follows the free plan. After it, bots over the free limit are paused until the user renews.",
     "contact": "Contact",
-    "contactHint": "Shown in the terms, privacy notice and <link>refund policy</link>, for example an email address. If empty, users are asked to message you on Afdian.",
+    "contactHint": "Shown in the terms, privacy notice and <link>refund policy</link>, for example an email or link. Required before opening sales.",
     "reports": {
       "title": "Referral rewards and statistics",
       "desc": "Only payments made after you turn this on and save are reported. Gifts are not reported.",
@@ -856,7 +857,7 @@
     "ignored": "Marked as not granted",
     "reviewDone": "Plan added",
     "notGranted": "Not activated",
-    "rejectReward": "This order was reported for a referral reward. After refunding, reject the reward for order {id} in OneAd."
+    "rejectReward": "This order may have been reported for a referral reward. After refunding, look up order {id} in OneAd and reject any reward."
   },
   "PlanCard": {
     "title": "My plan",
@@ -2091,7 +2092,8 @@
       "gifted": "Gift",
       "takenBack": "Taken back",
       "ignored": "Not activated"
-    }
+    },
+    "orderNo": "Order {id}"
   },
   "OrderPage": {
     "title": "Order",

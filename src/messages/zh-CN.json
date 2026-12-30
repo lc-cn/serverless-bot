@@ -211,7 +211,8 @@
       "tooManyOrders": "下单太频繁，请过一会儿再试。",
       "channelMissing": "请先填写爱发电的 user_id 和 API Token。",
       "channelFailed": "爱发电没有返回付款记录，请检查 user_id 和 API Token。",
-      "keepBots": "只能从自己的机器人里选，数量不能超过免费版的上限"
+      "keepBots": "只能从自己的机器人里选，数量不能超过免费版的上限",
+      "contactMissing": "开放购买前，请先填写联系方式，买家要能找到人退款。"
     },
     "botPlanPaused": "付费版到期，这个机器人已暂停。续费后可以继续使用"
   },
@@ -789,7 +790,7 @@
     "graceDays": "到期后宽限几天",
     "graceDaysHint": "宽限期内数量上限不变，内置 AI 按免费版计算。过后超出免费版数量的机器人会暂停，续费后自动恢复。",
     "contact": "联系方式",
-    "contactHint": "显示在条款、隐私和<link>退款说明</link>里，例如邮箱。没填时请用户在爱发电上私信你。",
+    "contactHint": "显示在条款、隐私和<link>退款说明</link>里，例如邮箱或网址。开放购买前必须填。",
     "reports": {
       "title": "推广奖励和统计",
       "desc": "从打开并保存时算起，只报告之后的付款。赠送的不报。",
@@ -856,7 +857,7 @@
     "ignored": "已标记为不开通",
     "reviewDone": "已开通",
     "notGranted": "未开通",
-    "rejectReward": "这张订单报过推广奖励。退款后，请到 OneAd 拒绝用户订单 {id} 的奖励。"
+    "rejectReward": "这张订单可能报过推广奖励。退款后，请到 OneAd 查订单 {id}，有奖励就拒绝。"
   },
   "PlanCard": {
     "title": "我的套餐",
@@ -2091,7 +2092,8 @@
       "gifted": "赠送",
       "takenBack": "已收回",
       "ignored": "未开通"
-    }
+    },
+    "orderNo": "订单编号 {id}"
   },
   "OrderPage": {
     "title": "订单",

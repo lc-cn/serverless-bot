@@ -163,6 +163,34 @@ describe('上报付款', () => {
     expect(Object.fromEntries(list.map((o) => [o.id, o.rewarded]))).toEqual({ a: true, b: false });
   });
 
+  it('结果不明后又退款的，仍提醒去拒绝；几个进程交错时不提前重发', async () => {
+    await turnOn({ onead: 1 });
+    await paid('a', { at: 1 });
+    await paid('b', { at: 2, subject: 'sub-bob' });
+    let nested = false;
+    oneAd = () => {
+      throw new Error('timeout');
+    };
+    const slow = oneAd;
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!nested) {
+        nested = true;
+        // 第一个还在发的时候，另一个进程发了后面那个并放回去
+        await reports.sendReports();
+      }
+      return real(url, init).catch(slow);
+    });
+    await reports.sendReports();
+    expect(purchases()).toHaveLength(2);
+    await refund('a', 2900);
+    await due();
+    oneAd = () => Response.json({ rewarded: false, status: 'pending' });
+    await reports.sendReports();
+    const list = (await admin.listOrders({})).orders;
+    expect(list.find((o) => o.id === 'a')?.rewarded).toBe(true);
+  });
+
   it('OneTrack 报每次付款和退款，用真实时间', async () => {
     await turnOn({ onetrack: 1 });
     await paid('a', { at: 1_700_000_000_000 });
@@ -177,6 +205,15 @@ describe('上报付款', () => {
       { event: 'order_paid', timestamp: 1_700_000_500, properties: { ...base, order_id: 'b', is_first_purchase: false, has_affiliate: false } },
       { event: 'order_refunded', properties: { ...base, order_id: 'b', amount_cents: 1000, is_full_refund: false } },
     ]);
+  });
+
+  it('更早的付款后来才核对到，也只有一笔算第一次', async () => {
+    await turnOn({ onetrack: 1 });
+    await paid('b', { at: 200 });
+    await reports.sendReports();
+    await paid('a', { at: 100 });
+    await reports.sendReports();
+    expect(events().map((e) => e.properties.is_first_purchase)).toEqual([true, false]);
   });
 
   it('打开以前付的款，退款也不报', async () => {
@@ -225,6 +262,8 @@ describe('上报付款', () => {
     expect(first.onead).toBeGreaterThan(Date.now() - 60_000);
     expect(first.onetrack).toBeNull();
     expect((await put({ onead: 0, onetrack: null })).settings.reports).toEqual(first);
+    // 旧页面不带这一项
+    expect((await put(undefined as never)).settings.reports).toEqual(first);
   });
 });
 
@@ -238,6 +277,7 @@ describe('条款页面', () => {
         const text = loadLegal(page, locale, { contact: '[x](http://evil)', graceDays: 9 });
         expect(text).toContain('\\[x\\]\\(http://evil\\)');
         expect(text).not.toMatch(/\{\w+\}/);
+        expect(loadLegal(page, locale, { contact: 'https://t.me/foo_bar?a=1&b=2', graceDays: 9 })).toContain('https://t.me/foo_bar?a=1&b=2');
       }
     }
     expect(loadDoc(['legal', 'en', 'terms'], 'en')).toBeNull();
