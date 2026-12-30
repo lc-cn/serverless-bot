@@ -846,7 +846,7 @@
     "paid": "Paid",
     "freeDesc": "The paid plan raises the limits below.",
     "expiresAt": "Expires {date}.",
-    "expiredAt": "The paid plan expired {date}. Your existing items keep running.",
+    "expiredAt": "The paid plan expired {date}.",
     "unlimited": "Unlimited"
   },
   "SignInUpForm": {
@@ -3905,7 +3905,7 @@
   },
   "PlanNotice": {
     "soon": "Your paid plan ends on {date}. If you renew early, the time is added to the end.",
-    "ended": "Your paid plan ended on {date}. Renew by {until} to keep everything running. After that, bots over the free limit are paused.",
+    "ended": "Your paid plan ended on {date}, and built-in AI now follows the free plan. If you haven’t renewed by {until}, bots over the free limit are paused.",
     "paused": "Your paid plan has ended and {count, plural, one {# bot is} other {# bots are}} paused. They resume automatically when you renew.",
     "choose": "Choose which to keep",
     "renew": "Renew"
@@ -3917,6 +3917,7 @@
     "count": "{count} of {limit} selected",
     "save": "Save",
     "saved": "Updated",
-    "failed": "Couldn’t save. Please try again later."
+    "failed": "Couldn’t save. Please try again later.",
+    "off": "Turned off"
   }
 }

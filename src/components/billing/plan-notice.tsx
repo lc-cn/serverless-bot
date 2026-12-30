@@ -20,7 +20,7 @@ export async function PlanNotice({ user, choose = false }: { user: { id: string;
   const [t, locale] = await Promise.all([getTranslations('PlanNotice'), getLocale()]);
   const day = (at: number | null) =>
     at === null ? '' : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: locale === 'zh-CN' ? 'Asia/Shanghai' : 'UTC' }).format(at);
-  const text = paused > 0 ? t('paused', { count: paused }) : t(stage === 'ended' ? 'ended' : 'soon', { date: day(plan.expiresAt), until: day(plan.graceEndsAt) });
+  const text = paused > 0 ? t('paused', { count: paused }) : t(stage === 'ended' ? 'ended' : 'soon', { date: day(plan.endedAt ?? plan.expiresAt), until: day(plan.graceEndsAt) });
 
   return (
     <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 text-sm" role="status">

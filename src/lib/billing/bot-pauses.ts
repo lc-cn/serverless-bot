@@ -1,26 +1,28 @@
 import { getUserPermissions } from '@/lib/auth/admin';
 import { db } from '@/lib/data-layer';
 import { hasPermission } from '@/lib/persistence';
-import { getPlatformSettings } from '@/lib/platform-settings';
+import { readPlatformSettings } from '@/lib/platform-settings';
 import { getUserActivePlan } from './plan';
 
 interface OwnBot {
   id: string;
   name: string;
   platform: string;
+  /** 主人自己没有停用 */
+  enabled: boolean;
   paused: boolean;
 }
 
 /** 先建的在前 */
 export async function listOwnBots(userId: string): Promise<OwnBot[]> {
   const rows = await db.query<Record<string, unknown>>('SELECT * FROM bots WHERE owner_id = ? ORDER BY created_at, id', [userId]);
-  return rows.map((r) => ({ id: String(r.id), name: String(r.name), platform: String(r.platform), paused: Boolean(r.plan_paused_at) }));
+  return rows.map((r) => ({ id: String(r.id), name: String(r.name), platform: String(r.platform), enabled: Number(r.enabled) === 1, paused: Boolean(r.plan_paused_at) }));
 }
 
 /** 付费版到期、又过了宽限期的用户能同时运行几个机器人；不用限制时返回 null */
 export async function runningLimit(userId: string): Promise<number | null> {
   if ((await getUserActivePlan(userId)).stage !== 'expired') return null;
-  const { maxBotsPerUser } = await getPlatformSettings();
+  const { maxBotsPerUser } = await readPlatformSettings();
   if (maxBotsPerUser === 0) return null;
   return hasPermission(await getUserPermissions(userId), ['system:platform_settings']) ? null : maxBotsPerUser;
 }
@@ -29,10 +31,11 @@ const marks = (list: unknown[]) => list.map(() => '?').join(', ');
 
 /**
  * 让暂停的机器人和套餐对得上，可以重复执行。不改主人自己的 enabled。
- * 正在运行的超过上限时，暂停后建的；有空位时恢复先建的。主人换过保留哪几个的，照他选的来。
+ * 超过上限时，先暂停主人自己停用了的，再暂停后建的；有空位时反过来恢复。主人换过保留哪几个的，照他选的来。
  */
 export async function syncBotPauses(userId: string): Promise<void> {
-  const [limit, bots] = [await runningLimit(userId), await listOwnBots(userId)];
+  const limit = await runningLimit(userId);
+  const bots = (await listOwnBots(userId)).sort((a, b) => Number(b.enabled) - Number(a.enabled));
   const paused = bots.filter((b) => b.paused);
   const running = bots.filter((b) => !b.paused);
   const free = limit === null ? paused.length : Math.max(0, limit - running.length);

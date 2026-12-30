@@ -23,6 +23,8 @@ export interface UserActivePlan {
   tierCode: string;
   tierName: string;
   expiresAt: number | null;
+  /** 付费版什么时候结束的：到期，或者退款收回。还有效或没买过时为 null */
+  endedAt: number | null;
   /** 过了这个时间，超出免费数量的机器人会暂停；没买过时为 null */
   graceEndsAt: number | null;
   limits: UserLimits;
@@ -71,8 +73,11 @@ interface PurchaseRow extends PurchasePeriod {
 
 const cache = new Map<string, { at: number; rows: PurchaseRow[] }>();
 const CACHE_MS = 10_000;
+/** 清空时加一：清空前开始的读取可能是旧的，不存 */
+let version = 0;
 
 export function clearPlanCache(): void {
+  version++;
   cache.clear();
   rateLimits.clear();
 }
@@ -80,6 +85,7 @@ export function clearPlanCache(): void {
 async function getPurchaseRows(userId: string): Promise<PurchaseRow[]> {
   const cached = cache.get(userId);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.rows;
+  const started = version;
 
   const issuer = (await getAuthSettings()).providers.profilehub.baseUrl?.trim().replace(/\/+$/, '');
   const subjects = (await listOAuthAccountsForUser(userId))
@@ -102,7 +108,7 @@ async function getPurchaseRows(userId: string): Promise<PurchaseRow[]> {
     revokedAt: r.revoked_at === null ? null : Number(r.revoked_at),
   }));
   if (cache.size >= 1000) cache.clear();
-  cache.set(userId, { at: Date.now(), rows });
+  if (started === version) cache.set(userId, { at: Date.now(), rows });
   return rows;
 }
 
@@ -130,14 +136,16 @@ async function tierExpiries(userId: string) {
     const expiresAt = planExpiresAt(rows.filter((r) => r.product === tier.code && r.revokedAt === null));
     return expiresAt === null ? [] : [{ tier, expiresAt }];
   });
-  return { bought, revokedAt: Math.max(...rows.map((r) => r.revokedAt ?? 0), 0) || null };
+  // 到期以后才退款的，仍按原来的到期时间算，不重新给宽限期
+  const planned = Math.max(...tiers.map((tier) => planExpiresAt(rows.filter((r) => r.product === tier.code)) ?? 0));
+  const revokedAt = Math.min(planned, Math.max(...rows.map((r) => r.revokedAt ?? 0), 0));
+  return { bought, revokedAt };
 }
 
-/** 到期前 7 天、1 天和到期后各提醒一次；现在不用提醒时返回 null */
+/** 到期前 7 天、1 天和结束后各提醒一次；现在不用提醒时返回 null */
 export function reminderStage({ stage, expiresAt }: Pick<UserActivePlan, 'stage' | 'expiresAt'>, now = Date.now()): '7d' | '1d' | 'ended' | null {
-  if (expiresAt === null) return null;
-  if (stage === 'grace' && expiresAt <= now) return 'ended';
-  if (stage !== 'active' || expiresAt - now > 7 * DAY_MS) return null;
+  if (stage === 'grace') return 'ended';
+  if (stage !== 'active' || expiresAt === null || expiresAt - now > 7 * DAY_MS) return null;
   return expiresAt - now > DAY_MS ? '7d' : '1d';
 }
 
@@ -157,6 +165,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
     tierCode: freePlanCode,
     tierName: 'Free',
     expiresAt: null,
+    endedAt: null,
     graceEndsAt: null,
     limits: freeLimits,
     monthlyTokens: settings.free.allowManagedModels ? settings.free.monthlyTokens : 0,
@@ -178,6 +187,7 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
       tierCode: active.tier.code,
       tierName: active.tier.name,
       expiresAt: active.expiresAt,
+      endedAt: null,
       graceEndsAt: active.expiresAt + graceMs,
       limits: higherLimits(active.tier.limits, freeLimits),
       ...higherAi(active.tier, freePlan),
@@ -186,15 +196,15 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
 
   const expiresAt = latest(bought);
   // 全额退款后没有到期时间，从收回时算宽限期，免得机器人突然停掉
-  const endedAt = Math.max(expiresAt ?? 0, revokedAt ?? 0);
+  const endedAt = Math.max(expiresAt ?? 0, revokedAt);
   if (endedAt === 0) return freePlan;
   const graceEndsAt = endedAt + graceMs;
   const stage = graceEndsAt > now ? 'grace' : 'expired';
   // 宽限期只保留上限，内置 AI 按免费版。退款收回的，上限也马上收回
   const recent = bestAfter(now - graceMs);
-  if (!recent) return { ...freePlan, stage, expiresAt, graceEndsAt };
+  if (!recent) return { ...freePlan, stage, expiresAt, endedAt, graceEndsAt };
   const { code, name, limits } = recent.tier;
-  return { ...freePlan, stage, expiresAt, graceEndsAt, tierCode: code, tierName: name, limits: higherLimits(limits, freeLimits) };
+  return { ...freePlan, stage, expiresAt, endedAt, graceEndsAt, tierCode: code, tierName: name, limits: higherLimits(limits, freeLimits) };
 }
 
 /** 付费版有效或在宽限期时返回它的上限，否则返回 null，由调用方使用免费版的上限 */

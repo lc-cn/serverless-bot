@@ -846,7 +846,7 @@
     "paid": "付费版",
     "freeDesc": "付费版可以提高下面的上限。",
     "expiresAt": "{date} 到期。",
-    "expiredAt": "付费版已于 {date} 到期。已有的内容会继续运行。",
+    "expiredAt": "付费版已于 {date} 到期。",
     "unlimited": "不限"
   },
   "SignInUpForm": {
@@ -3905,7 +3905,7 @@
   },
   "PlanNotice": {
     "soon": "付费版将在 {date} 到期。提前续费，时间会接在后面。",
-    "ended": "付费版已在 {date} 到期。{until} 前续费不受影响，之后超过免费版数量的机器人会暂停。",
+    "ended": "付费版已在 {date} 结束，内置 AI 改按免费版计算。到 {until} 还没有续费的话，超过免费版数量的机器人会暂停。",
     "paused": "付费版已到期，{count} 个机器人暂停了。续费后会自动恢复。",
     "choose": "选择保留哪些",
     "renew": "续费"
@@ -3917,6 +3917,7 @@
     "count": "已选 {count} / {limit}",
     "save": "保存",
     "saved": "已更新",
-    "failed": "保存失败，请稍后再试。"
+    "failed": "保存失败，请稍后再试。",
+    "off": "已停用"
   }
 }

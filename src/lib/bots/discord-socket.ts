@@ -238,9 +238,9 @@ export function liveState(bot: BotConfig, app?: DiscordApp): DiscordLive {
 /** Token 第一段是机器人的编号，换了 Token 也不变 */
 const accountOf = (bot: BotConfig) => String(bot.config.token ?? '').split('.')[0];
 
-/** 同一个机器人已经在别处连着；两边都连时每句话会回两遍 */
+/** 同一个机器人已经在别处连着；两边都连时每句话会回两遍。套餐到期暂停的也算，续费后它会接着连 */
 export async function liveElsewhere(bot: BotConfig): Promise<boolean> {
-  return (await getBotsByPlatform('discord')).some((x) => x.id !== bot.id && isBotOn(x) && isLive(x) && accountOf(x) === accountOf(bot));
+  return (await getBotsByPlatform('discord')).some((x) => x.id !== bot.id && x.enabled && isLive(x) && accountOf(x) === accountOf(bot));
 }
 
 /** 打开或关掉长连接。打开时顺便在 Discord 那边开好要用的权限。有问题时返回 `Api.*` 里的提示键 */

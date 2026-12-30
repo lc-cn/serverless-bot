@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-expiry-'));
-const state = vi.hoisted(() => ({ admin: false, told: [] as { bot: string; text: string }[] }));
+const state = vi.hoisted(() => ({ admin: false, told: [] as { bot: string; text: string }[], reachable: true }));
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: 'alice', permissions: [] } }) }));
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
@@ -15,7 +15,7 @@ vi.mock('@/lib/auth/admin', async (load) => ({
 }));
 vi.mock('@/lib/bots/owner-notice', async (load) => ({
   ...(await load<object>()),
-  tellOwner: async (bot: { id: string }, _: unknown, text: string) => (state.told.push({ bot: bot.id, text }), true),
+  tellOwner: async (bot: { id: string }, _: unknown, text: string) => (state.told.push({ bot: bot.id, text }), state.reachable),
 }));
 
 const DAY = 86_400_000;
@@ -60,6 +60,7 @@ const IDS = [1, 2, 3, 4, 5, 6, 7];
 beforeEach(async () => {
   state.admin = false;
   state.told = [];
+  state.reachable = true;
   for (const table of ['billing_orders', 'billing_events', 'accesshub_purchases', 'bots', 'bot_settings']) await db.execute(`DELETE FROM ${table}`);
   await settings.saveBillingSettings({ ...structuredClone(settings.DEFAULT_BILLING_SETTINGS), enabled: true });
   // 免费版最多 5 个
@@ -106,6 +107,7 @@ describe('宽限期', () => {
     await grants.revokeGrant('o1', grant, Date.now());
     expect(await plan.getUserActivePlan('alice')).toMatchObject({ stage: 'grace', limits: { maxBotsPerUser: 5 } });
     expect(await running()).toEqual(all('alice'));
+    expect(plan.reminderStage(await plan.getUserActivePlan('alice'))).toBe('ended');
     await db.execute('UPDATE accesshub_purchases SET revoked_at = ?', [Date.now() - 8 * DAY]);
     plan.clearPlanCache();
     await run.checkPlans();
@@ -114,6 +116,21 @@ describe('宽限期', () => {
 });
 
 describe('暂停和恢复机器人', () => {
+  it('到期以后才退款，不重新给宽限期', async () => {
+    const grant = await bought(-10);
+    await run.checkPlans();
+    await grants.revokeGrant('o1', grant, Date.now());
+    expect((await plan.getUserActivePlan('alice')).stage).toBe('expired');
+    expect(await running()).toHaveLength(5);
+  });
+
+  it('主人自己停用了的先让出位置', async () => {
+    await db.execute("UPDATE bots SET enabled = 0 WHERE id IN ('a1', 'a2')");
+    await bought(-10);
+    await run.checkPlans();
+    expect(await running()).toEqual(['a3', 'a4', 'a5', 'a6', 'a7']);
+  });
+
   it('过了宽限期保留先建的，重复执行结果一样，续费后马上恢复', async () => {
     await bought(-10);
     await run.checkPlans();
@@ -202,7 +219,15 @@ describe('到期提醒', () => {
     await run.checkPlans();
     await run.checkPlans();
     expect(state.told).toHaveLength(2);
-    expect(state.told[1].text).toContain('已在');
+    expect(state.told[1].text).toContain('结束');
+  });
+
+  it('没发成的下次再试，最多三次', async () => {
+    await notify('a1');
+    state.reachable = false;
+    await bought(3);
+    for (let i = 0; i < 5; i++) await run.checkPlans();
+    expect(state.told).toHaveLength(3);
   });
 
   it('没有设置过提醒的不发，设置以后再发', async () => {

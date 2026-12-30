@@ -11,7 +11,7 @@ import { useRouter } from '@/i18n/navigation';
 import { sendJson } from '@/lib/http/send-json';
 
 /** 付费版到期后，选哪几个机器人继续运行 */
-export function KeepBots({ bots, limit }: { bots: { id: string; name: string; platform: string; paused: boolean }[]; limit: number }) {
+export function KeepBots({ bots, limit }: { bots: { id: string; name: string; platform: string; enabled: boolean; paused: boolean }[]; limit: number }) {
   const t = useTranslations('KeepBots');
   const router = useRouter();
   const saved = bots.filter((b) => !b.paused).map((b) => b.id);
@@ -49,7 +49,7 @@ export function KeepBots({ bots, limit }: { bots: { id: string; name: string; pl
                   />
                   <PlatformMark platform={b.platform} className="size-8" />
                   <span className="min-w-0 flex-1 truncate font-medium">{b.name}</span>
-                  {b.paused ? <span className="text-xs text-muted-foreground">{t('paused')}</span> : null}
+                  {b.paused || !b.enabled ? <span className="text-xs text-muted-foreground">{t(b.enabled ? 'paused' : 'off')}</span> : null}
                 </label>
               </li>
             );
@@ -57,7 +57,7 @@ export function KeepBots({ bots, limit }: { bots: { id: string; name: string; pl
         </ul>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted-foreground">{t('count', { count: kept.length, limit })}</span>
-          <Button type="button" onClick={() => void save()} disabled={busy || !changed || kept.length === 0}>
+          <Button type="button" onClick={() => void save()} disabled={busy || !changed || kept.length < limit}>
             {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {t('save')}
           </Button>
