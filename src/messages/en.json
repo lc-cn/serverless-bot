@@ -210,8 +210,10 @@
       "notOnSale": "This option can’t be bought right now. Refresh the page.",
       "tooManyOrders": "Too many orders. Try again in a while.",
       "channelMissing": "Enter the Afdian user_id and API token first.",
-      "channelFailed": "Afdian did not return any payments. Check the user_id and API token."
-    }
+      "channelFailed": "Afdian did not return any payments. Check the user_id and API token.",
+      "keepBots": "Choose from your own bots, up to the free plan’s limit"
+    },
+    "botPlanPaused": "Your paid plan has ended and this bot is paused. Renew to keep using it."
   },
   "Common": {
     "home": "Home",
@@ -760,7 +762,7 @@
       "usdHint": "0 means only tokens are limited"
     },
     "limitsTitle": "Paid plan limits",
-    "limitsDesc": "0 means unlimited. Limits below the free plan use the free value. After the plan expires, existing items stay and keep running, but users over the free limits cannot create more.",
+    "limitsDesc": "0 means unlimited. Anything lower than the free plan uses the free plan’s value. After the plan and its grace period end, bots over the free limit are paused. Flows and scheduled messages are kept, but no new ones can be added.",
     "aiTitle": "Built-in AI limit per person, per month",
     "aiDesc": "Input and output tokens combined. Requests stop when it runs out. Set the model and key under Built-in AI.",
     "salesOpen": "Open for purchase",
@@ -783,7 +785,9 @@
       "lastCheck": "Last check: <time></time>",
       "lastCheckFailed": "Last check failed: <time></time>",
       "neverChecked": "Not checked yet. After saving, payments are checked every 5 minutes."
-    }
+    },
+    "graceDays": "Grace period in days",
+    "graceDaysHint": "During the grace period the limits stay the same and built-in AI follows the free plan. After it, bots over the free limit are paused until the user renews."
   },
   "BillingOrders": {
     "filter": "Filter by status",
@@ -3113,18 +3117,21 @@
       "off": "Paused",
       "address": "One step left",
       "silent": "No replies set up yet",
-      "stopped": "Replies are off"
+      "stopped": "Replies are off",
+      "plan": "Paused, plan ended"
     },
     "noChats": "Nobody has messaged it lately. Send it something and see how it answers.",
     "todo": {
       "address": "Add the address in {platform} so it can receive messages",
       "silent": "It can receive messages. Now tell it how to answer",
-      "stopped": "Every reply is turned off, so nobody gets an answer"
+      "stopped": "Every reply is turned off, so nobody gets an answer",
+      "plan": "Your paid plan has ended and you have more bots than the free plan allows, so this one is paused"
     },
     "fix": {
       "address": "Get the address",
       "silent": "Set up replies",
-      "stopped": "Turn on"
+      "stopped": "Turn on",
+      "plan": "Renew or switch"
     },
     "failed": "{count} failed",
     "day": "Last 24 hours: <b>{received}</b> received, <b>{replied}</b> answered",
@@ -3895,5 +3902,21 @@
     "leaveHint": "You won’t see these chats anymore. To come back, ask the owner for a new invitation link.",
     "stay": "Stay",
     "removedLink": "The invitation link was turned off too"
+  },
+  "PlanNotice": {
+    "soon": "Your paid plan ends on {date}. If you renew early, the time is added to the end.",
+    "ended": "Your paid plan ended on {date}. Renew by {until} to keep everything running. After that, bots over the free limit are paused.",
+    "paused": "Your paid plan has ended and {count, plural, one {# bot is} other {# bots are}} paused. They resume automatically when you renew.",
+    "choose": "Choose which to keep",
+    "renew": "Renew"
+  },
+  "KeepBots": {
+    "title": "Choose which bots keep running",
+    "desc": "The free plan runs up to {limit, plural, one {# bot} other {# bots}} at a time. The others are paused, and nothing in them is deleted.",
+    "paused": "Paused",
+    "count": "{count} of {limit} selected",
+    "save": "Save",
+    "saved": "Updated",
+    "failed": "Couldn’t save. Please try again later."
   }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bot, CalendarClock, Gauge, Workflow } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -88,7 +88,7 @@ function Ledger({ rows }: { rows: Row[] }) {
   );
 }
 
-export function BillingDashboardClient() {
+export function BillingDashboardClient({ children }: { /** 放在标题下面的提醒 */ children?: ReactNode }) {
   const t = useTranslations('UserBilling');
   const locale = useLocale();
   const [data, setData] = useState<BillingSummary | null>(null);
@@ -106,6 +106,7 @@ export function BillingDashboardClient() {
     return (
       <div className="space-y-6">
         <PageHeader title={t('titlePlain')} description={t('description')} />
+        {children}
         {loading ? (
           <Card className="p-5">
             <LoadingBlock label={t('loading')} lines={6} />
@@ -147,6 +148,8 @@ export function BillingDashboardClient() {
           ) : undefined
         }
       />
+
+      {children}
 
       {data.paidPlanEnabled ? (
         <Card className="flex flex-row flex-wrap items-center gap-x-3 gap-y-2 p-4 text-sm">

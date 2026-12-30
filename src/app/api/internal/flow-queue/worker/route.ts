@@ -18,6 +18,7 @@ import { getKvBackendKind } from '@/lib/data-layer';
 import { getPlatformSettings } from '@/lib/platform-settings';
 
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 export const maxDuration = 300;
 
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest) {
       }
 
       const botConfig = await storage.getBot(job.botId);
-      if (!botConfig || !botConfig.enabled) {
+      if (!isBotOn(botConfig)) {
         console.warn('[FlowWorker] skip disabled or missing bot', job.botId);
         await finishSkip('bot_disabled_or_missing');
         continue;

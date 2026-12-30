@@ -12,6 +12,7 @@ import { inBackground } from '@/lib/shared/in-background';
 import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 
 import '@/adapters';
+import { isBotOn, whyOff } from '@/lib/bots/is-bot-on';
 
 /** 在控制台里以机器人的身份发一条消息。只发送，不触发流程 */
 export async function POST(req: NextRequest) {
@@ -28,8 +29,8 @@ export async function POST(req: NextRequest) {
     if (error) return error;
     keepDbConnected();
     const adapter = adapterRegistry.get(botConfig!.platform);
-    if (!adapter || !botConfig!.enabled) {
-      return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
+    if (!adapter || !isBotOn(botConfig)) {
+      return NextResponse.json({ error: await apiMessage(whyOff(botConfig)) }, { status: 400 });
     }
     const [allowed, team] = await Promise.all([allowBotAction(botConfig!.ownerId || 'global'), listTeam(botConfig!).catch(() => [])]);
     if (!allowed) {

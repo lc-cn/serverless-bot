@@ -10,6 +10,7 @@ import type { Message } from '@/types';
 import { gapOf, withOptOut } from './rules';
 import { isOptedOut, LEASE_MS, startPlanned, stopBroadcast, type TargetState } from './store';
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /** 一次最多发这么久，剩下的由每分钟一次的检查接着发。小于接口的 maxDuration */
 const BUDGET_MS = 230_000;
@@ -82,7 +83,7 @@ export async function runBroadcast(id: string): Promise<void> {
     for (let i = 0; Date.now() < deadline; i++) {
       if (i % CHECK_EVERY === 0) {
         const config = await storage.getBot(row.bot_id);
-        const adapter = config?.enabled ? adapterRegistry.get(config.platform) : undefined;
+        const adapter = isBotOn(config) ? adapterRegistry.get(config.platform) : undefined;
         // 约好以后主人的账号被停用了，也不再发
         const owner = config?.ownerId ? await storage.getUser(config.ownerId) : null;
         if (!config || !adapter || owner?.isActive === false) return void (await stopBroadcast(row.bot_id, id, 'botOff'));

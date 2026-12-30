@@ -17,6 +17,7 @@ import { canHoldSockets, syncQQSockets, waitForSocket } from './qq-socket';
 import { connectTelegram } from './telegram-connect';
 import { isWebhookSeen } from './webhook-seen';
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 type Created = { bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram | typeof connectDiscord>> | null };
 
@@ -121,6 +122,6 @@ async function renewQQ(existing: BotConfig, appSecret: unknown): Promise<BotConf
   const bot = { ...existing, configUnreadable: undefined, config, updatedAt: Date.now() };
   await storage.updateBot(bot);
   await syncQQSockets();
-  if (bot.enabled && config.receive) await waitForSocket(bot.id);
+  if (isBotOn(bot) && config.receive) await waitForSocket(bot.id);
   return bot;
 }

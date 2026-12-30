@@ -16,6 +16,7 @@ import {
   ScheduledMessageSchema,
 } from '@/lib/bots/scheduled-message';
 import type { ScheduledTask } from '@/types';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 export async function GET() {
   try {
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest) {
     }
 
     const bot = await storage.getBot(botId);
-    if (!bot?.enabled) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
+    if (!isBotOn(bot)) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
     if (!userCanAccessBot(session!, bot)) {
       return NextResponse.json({ error: await apiMessage('botInaccessible') }, { status: 403 });
     }

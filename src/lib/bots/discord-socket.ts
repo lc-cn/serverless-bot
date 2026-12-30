@@ -5,6 +5,7 @@ import { getBotsByPlatform, storage } from '@/lib/persistence';
 import type { BotConfig } from '@/types';
 import { updateBotSettings } from './bot-settings';
 import { canHoldSockets, GatewaySocket, holdSockets, type AfterClose, type Payload, type Session } from './gateway-socket';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /**
  * 和 Discord 保持一条长连接：频道里的普通消息、私信、别人进出服务器只有这样才收得到。
@@ -239,7 +240,7 @@ const accountOf = (bot: BotConfig) => String(bot.config.token ?? '').split('.')[
 
 /** 同一个机器人已经在别处连着；两边都连时每句话会回两遍 */
 export async function liveElsewhere(bot: BotConfig): Promise<boolean> {
-  return (await getBotsByPlatform('discord')).some((x) => x.id !== bot.id && x.enabled && isLive(x) && accountOf(x) === accountOf(bot));
+  return (await getBotsByPlatform('discord')).some((x) => x.id !== bot.id && isBotOn(x) && isLive(x) && accountOf(x) === accountOf(bot));
 }
 
 /** 打开或关掉长连接。打开时顺便在 Discord 那边开好要用的权限。有问题时返回 `Api.*` 里的提示键 */
@@ -258,7 +259,7 @@ export async function setLive(bot: BotConfig, on: boolean): Promise<{ bot: BotCo
   await storage.updateBot(next);
   if (on) sockets.forget(bot.id, (socket) => socket.refused);
   await syncDiscordSockets();
-  if (on && next.enabled) await sockets.waitFor(bot.id);
+  if (on && isBotOn(next)) await sockets.waitFor(bot.id);
   return { bot: next };
 }
 

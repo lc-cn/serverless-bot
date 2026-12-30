@@ -12,11 +12,19 @@ export interface PurchasePeriod {
   months: number;
 }
 
+/** free 没买过；active 有效；grace 刚到期，数量上限还按付费版；expired 过了宽限期 */
+export type PlanStage = 'free' | 'active' | 'grace' | 'expired';
+
 export interface UserActivePlan {
+  /** 付费版有效，宽限期不算 */
   paid: boolean;
+  stage: PlanStage;
+  /** 上限用的是哪一档，宽限期里是刚到期的那一档 */
   tierCode: string;
   tierName: string;
   expiresAt: number | null;
+  /** 过了这个时间，超出免费数量的机器人会暂停；没买过时为 null */
+  graceEndsAt: number | null;
   limits: UserLimits;
   /** 每月最多使用多少内置 AI token，0 表示不能使用 */
   monthlyTokens: number;
@@ -24,6 +32,9 @@ export interface UserActivePlan {
   monthlyCreditUsdMicros: number;
   allowManagedModels: boolean;
 }
+
+const DAY_MS = 86_400_000;
+const freePlanCode = 'free';
 
 /** 按 UTC 加自然月；目标月份没有这一天时取月末 */
 function addMonths(from: number, months: number): number {
@@ -53,7 +64,12 @@ export function planExpiresAt(purchases: PurchasePeriod[]): number | null {
   return expiresAt;
 }
 
-const cache = new Map<string, { at: number; rows: Array<{ product: string; months: number; completedAt: number }> }>();
+interface PurchaseRow extends PurchasePeriod {
+  product: string;
+  revokedAt: number | null;
+}
+
+const cache = new Map<string, { at: number; rows: PurchaseRow[] }>();
 const CACHE_MS = 10_000;
 
 export function clearPlanCache(): void {
@@ -61,9 +77,7 @@ export function clearPlanCache(): void {
   rateLimits.clear();
 }
 
-async function getUserValidPurchaseRows(
-  userId: string,
-): Promise<Array<{ product: string; months: number; completedAt: number }>> {
+async function getPurchaseRows(userId: string): Promise<PurchaseRow[]> {
   const cached = cache.get(userId);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.rows;
 
@@ -73,10 +87,10 @@ async function getUserValidPurchaseRows(
     .map((a) => a.providerAccountId);
   const raw =
     subjects.length > 0
-      ? await db.query<{ product: string; months: number; completed_at: number }>(
-          `SELECT product, months, completed_at FROM accesshub_purchases
+      ? await db.query<{ product: string; months: number; completed_at: number; revoked_at: number | null }>(
+          `SELECT product, months, completed_at, revoked_at FROM accesshub_purchases
            WHERE issuer IN (?, ?) AND subject IN (${subjects.map(() => '?').join(', ')})
-             AND completed_at IS NOT NULL AND revoked_at IS NULL`,
+             AND completed_at IS NOT NULL`,
           // 以前由 AccessHub 写入的记录，issuer 是当时的 ProfileHub 地址
           [GRANT_ISSUER, issuer || GRANT_ISSUER, ...subjects]
         )
@@ -85,6 +99,7 @@ async function getUserValidPurchaseRows(
     product: r.product,
     months: Number(r.months),
     completedAt: Number(r.completed_at),
+    revokedAt: r.revoked_at === null ? null : Number(r.revoked_at),
   }));
   if (cache.size >= 1000) cache.clear();
   cache.set(userId, { at: Date.now(), rows });
@@ -107,20 +122,30 @@ function higherAi(paid: AiAllowance, free: AiAllowance): AiAllowance {
   return { monthlyTokens, monthlyCreditUsdMicros, allowManagedModels };
 }
 
-/** 每个档位的到期时间，可能已经过去；没有买过的档位不在里面 */
+/** 每个档位的到期时间，可能已经过去；没有买过的档位不在里面。退款收回的不算，只记最后一次收回的时间 */
 async function tierExpiries(userId: string) {
-  const [{ tiers }, rows] = await Promise.all([getBillingSettings(), getUserValidPurchaseRows(userId)]);
-  return tiers.flatMap((tier) => {
-    const expiresAt = planExpiresAt(rows.filter((r) => r.product === tier.code));
+  const [{ tiers }, all] = await Promise.all([getBillingSettings(), getPurchaseRows(userId)]);
+  const rows = all.filter((r) => tiers.some((t) => t.code === r.product));
+  const bought = tiers.flatMap((tier) => {
+    const expiresAt = planExpiresAt(rows.filter((r) => r.product === tier.code && r.revokedAt === null));
     return expiresAt === null ? [] : [{ tier, expiresAt }];
   });
+  return { bought, revokedAt: Math.max(...rows.map((r) => r.revokedAt ?? 0), 0) || null };
+}
+
+/** 到期前 7 天、1 天和到期后各提醒一次；现在不用提醒时返回 null */
+export function reminderStage({ stage, expiresAt }: Pick<UserActivePlan, 'stage' | 'expiresAt'>, now = Date.now()): '7d' | '1d' | 'ended' | null {
+  if (expiresAt === null) return null;
+  if (stage === 'grace' && expiresAt <= now) return 'ended';
+  if (stage !== 'active' || expiresAt - now > 7 * DAY_MS) return null;
+  return expiresAt - now > DAY_MS ? '7d' : '1d';
 }
 
 const latest = (list: { expiresAt: number }[]) => (list.length ? Math.max(...list.map((x) => x.expiresAt)) : null);
 
 /** 用户付费版的到期时间，可能已经过去；没有购买过时返回 null */
 export async function getPlanExpiresAt(userId: string): Promise<number | null> {
-  return latest(await tierExpiries(userId));
+  return latest((await tierExpiries(userId)).bought);
 }
 
 /** 获取用户当前生效的套餐。读取失败时抛错 */
@@ -128,9 +153,11 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
   const [settings, freeLimits] = await Promise.all([getBillingSettings(), getPlatformSettings()]);
   const freePlan: UserActivePlan = {
     paid: false,
-    tierCode: 'free',
+    stage: 'free',
+    tierCode: freePlanCode,
     tierName: 'Free',
     expiresAt: null,
+    graceEndsAt: null,
     limits: freeLimits,
     monthlyTokens: settings.free.allowManagedModels ? settings.free.monthlyTokens : 0,
     monthlyCreditUsdMicros: settings.free.monthlyCreditUsdMicros,
@@ -138,27 +165,44 @@ export async function getUserActivePlan(userId: string): Promise<UserActivePlan>
   };
   if (!settings.enabled) return freePlan;
 
-  const bought = await tierExpiries(userId);
+  const { bought, revokedAt } = await tierExpiries(userId);
   const now = Date.now();
+  const graceMs = settings.graceDays * DAY_MS;
   // 几档同时有效时用 token 最多的一档
-  const [best] = bought.filter((x) => x.expiresAt > now).sort((a, b) => b.tier.monthlyTokens - a.tier.monthlyTokens);
-  if (!best) return { ...freePlan, expiresAt: latest(bought) };
-  return {
-    paid: true,
-    tierCode: best.tier.code,
-    tierName: best.tier.name,
-    expiresAt: best.expiresAt,
-    limits: higherLimits(best.tier.limits, freeLimits),
-    ...higherAi(best.tier, freePlan),
-  };
+  const bestAfter = (time: number) => bought.filter((x) => x.expiresAt > time).sort((a, b) => b.tier.monthlyTokens - a.tier.monthlyTokens)[0];
+  const active = bestAfter(now);
+  if (active) {
+    return {
+      paid: true,
+      stage: 'active',
+      tierCode: active.tier.code,
+      tierName: active.tier.name,
+      expiresAt: active.expiresAt,
+      graceEndsAt: active.expiresAt + graceMs,
+      limits: higherLimits(active.tier.limits, freeLimits),
+      ...higherAi(active.tier, freePlan),
+    };
+  }
+
+  const expiresAt = latest(bought);
+  // 全额退款后没有到期时间，从收回时算宽限期，免得机器人突然停掉
+  const endedAt = Math.max(expiresAt ?? 0, revokedAt ?? 0);
+  if (endedAt === 0) return freePlan;
+  const graceEndsAt = endedAt + graceMs;
+  const stage = graceEndsAt > now ? 'grace' : 'expired';
+  // 宽限期只保留上限，内置 AI 按免费版。退款收回的，上限也马上收回
+  const recent = bestAfter(now - graceMs);
+  if (!recent) return { ...freePlan, stage, expiresAt, graceEndsAt };
+  const { code, name, limits } = recent.tier;
+  return { ...freePlan, stage, expiresAt, graceEndsAt, tierCode: code, tierName: name, limits: higherLimits(limits, freeLimits) };
 }
 
-/** 付费版有效时返回它的上限，否则返回 null，由调用方使用免费版的上限 */
+/** 付费版有效或在宽限期时返回它的上限，否则返回 null，由调用方使用免费版的上限 */
 export const getPaidLimits = (userId: string): Promise<UserLimits | null> => readPaidLimits(userId).catch(asFree);
 
 async function readPaidLimits(userId: string): Promise<UserLimits | null> {
   const plan = await getUserActivePlan(userId);
-  return plan.paid ? plan.limits : null;
+  return plan.tierCode === freePlanCode ? null : plan.limits;
 }
 
 const asFree = (error: unknown) => {

@@ -40,6 +40,7 @@ interface SkuRow {
 interface Form {
   enabled: boolean;
   salesOpen: boolean;
+  graceDays: string;
   afdian: { userId: string; token: string };
   name: string;
   skus: SkuRow[];
@@ -47,7 +48,7 @@ interface Form {
   ai: Record<'free' | 'paid', { allowed: boolean; tokens: string; usd: string }>;
 }
 
-function toForm({ enabled, salesOpen, channels, free, tiers: [tier] }: Settings): Form {
+function toForm({ enabled, salesOpen, graceDays, channels, free, tiers: [tier] }: Settings): Form {
   const ai = (a: BillingSettings['free']) => ({
     allowed: a.allowManagedModels,
     tokens: String(a.monthlyTokens),
@@ -56,6 +57,7 @@ function toForm({ enabled, salesOpen, channels, free, tiers: [tier] }: Settings)
   return {
     enabled,
     salesOpen,
+    graceDays: String(graceDays),
     afdian: { userId: channels.afdian.userId, token: '' },
     name: tier.name,
     skus: tier.skus.map((s) => ({ code: s.code, months: s.months, price: String(s.priceCents / 100), onSale: s.onSale, planId: s.channels.afdian?.planId ?? '', unit: String(s.channels.afdian?.monthsPerUnit ?? 1) })),
@@ -77,6 +79,7 @@ function toSettings(form: Form, saved: Settings) {
   return {
     enabled: form.enabled,
     salesOpen: form.salesOpen,
+    graceDays: number(form.graceDays),
     channels: { afdian: form.afdian },
     free: ai(form.ai.free),
     tiers: [
@@ -174,6 +177,11 @@ export function BillingSettingsClient() {
           <div className="space-y-2">
             <Label htmlFor="tier-name">{t('name')}</Label>
             <Input id="tier-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} className="sm:max-w-xs" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="grace-days">{t('graceDays')}</Label>
+            <Input id="grace-days" type="number" min={0} max={60} value={form.graceDays} onChange={(e) => patch({ graceDays: e.target.value })} className="w-28" aria-describedby="grace-days-hint" />
+            <p id="grace-days-hint" className="text-xs text-muted-foreground">{t('graceDaysHint')}</p>
           </div>
           <div className="space-y-3">
             <p className="text-sm font-medium">{t('prices')}</p>

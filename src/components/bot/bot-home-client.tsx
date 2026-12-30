@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Link } from '@/i18n/navigation';
 import { PageCrumb } from '@/components/layout/page-crumb';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -174,7 +176,7 @@ export function BotHomeClient({
             ) : null}
           </p>
         </div>
-        {canEdit && state !== 'address' ? <AutoReplySwitch bot={bot} on={state !== 'off'} waiting={waiting.length} label /> : null}
+        {canEdit && state !== 'address' && state !== 'plan' ? <AutoReplySwitch bot={bot} on={state !== 'off'} waiting={waiting.length} label /> : null}
       </header>
 
       <div className={cn('empty:hidden', aside)}>
@@ -184,6 +186,17 @@ export function BotHomeClient({
           <ConnectionNotice {...link} platformName={platformName} canEdit={canEdit} />
         )}
       </div>
+      {state === 'plan' ? (
+        <Card className={cn('flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 text-sm', aside)} role="status">
+          <TriangleAlert className="size-5 shrink-0 text-warning" aria-hidden />
+          <p className="min-w-0 flex-1 basis-56">{c('todo.plan')}</p>
+          {canInvite ? (
+            <Button asChild size="sm">
+              <Link href="/billing">{c('fix.plan')}</Link>
+            </Button>
+          ) : null}
+        </Card>
+      ) : null}
       {failure ? (
         <Card className={cn('flex flex-row items-start gap-4 p-4', aside)} role="status">
           <TriangleAlert className="size-5 shrink-0 text-destructive" aria-hidden />
@@ -217,7 +230,7 @@ export function BotHomeClient({
             <ChatPanel
               platform={bot.platform}
               botId={bot.id}
-              botPaused={state === 'off'}
+              botPaused={state === 'off' || state === 'plan'}
               canSend={canEdit}
               selected={chatWith}
               onSelect={openChat}

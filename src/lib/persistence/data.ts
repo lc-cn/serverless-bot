@@ -113,6 +113,7 @@ function mapBotRow(row: any): BotConfig {
     config,
     ...(configUnreadable ? { configUnreadable } : {}),
     ownerId: row.owner_id || undefined,
+    ...(row.plan_paused_at ? { planPausedAt: Number(row.plan_paused_at) } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

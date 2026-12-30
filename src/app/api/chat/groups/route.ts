@@ -7,6 +7,7 @@ import { getChatStore, type GroupRecord } from '@/lib/persistence';
 import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 export async function GET(req: NextRequest) {
   try {
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     try {
       const adapter = adapterRegistry.get(platform);
       const botConfig = await getBot(botId);
-      if (adapter && botConfig && botConfig.enabled) {
+      if (adapter && isBotOn(botConfig)) {
         const bot = adapter.getOrCreateBot(botConfig);
         const event: NoticeEvent = {
           id: `${Date.now()}`,

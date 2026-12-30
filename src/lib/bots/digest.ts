@@ -11,6 +11,7 @@ import { ownerReadsChinese, tellOwner } from './owner-notice';
 import { sumStats } from './stats-sum';
 import { listUnanswered } from './unanswered';
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /** 当地时间早上几点以后发；服务停过一会儿的，晚上以前补上 */
 const FROM_HOUR = 9;
@@ -110,8 +111,8 @@ export async function sendDigestsIfDue(now = Date.now()): Promise<void> {
         const key = `bots:digest:${id}:${period.today}`;
         if ((await kv.set(key, 1, { nx: true, ex: 2 * 86_400 })) == null) continue;
         const config = await storage.getBot(id);
-        const adapter = config && adapterRegistry.get(config.platform);
-        if (!adapter) continue;
+        const adapter = isBotOn(config) && adapterRegistry.get(config.platform);
+        if (!isBotOn(config) || !adapter) continue;
         const text = await writeDigest(config, settings, period);
         if (text && !(await tellOwner(adapter.getOrCreateBot(config), settings, text)) && (await kv.incr(`${key}:tries`, 86_400)) < TRIES) await kv.del(key);
       } catch (e) {

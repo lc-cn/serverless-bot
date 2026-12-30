@@ -7,6 +7,7 @@ import { isBotPaused } from '@/lib/bots/bot-settings';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { getCanvas } from '@/lib/canvas/store';
 import { hasAnyPermission } from '@/lib/persistence';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 interface FlowPageProps {
   params: Promise<{ platform: string; bot_id: string; id: string }>;
@@ -36,7 +37,7 @@ export default async function FlowPage({ params, searchParams }: FlowPageProps) 
   return (
     <CanvasEditor
       key={id}
-      bot={{ id: bot.id, platform, live: isLive(bot), paused: !bot.enabled || (await isBotPaused(bot.id)) }}
+      bot={{ id: bot.id, platform, live: isLive(bot), paused: !isBotOn(bot) || (await isBotPaused(bot.id)) }}
       saved={canvas ? { id: canvas.id, name: canvas.name, enabled: canvas.enabled, graph: canvas.graph } : undefined}
       use={(await searchParams).use}
       options={await getReplyOptions(user)}

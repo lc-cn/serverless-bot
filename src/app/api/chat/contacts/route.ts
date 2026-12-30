@@ -10,6 +10,7 @@ import { privatePeers } from '@/lib/persistence/chat-store';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 export async function GET(req: NextRequest) {
   try {
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
       // 次数用完时只读缓存
       if (
         adapter &&
-        botConfig?.enabled &&
+        isBotOn(botConfig) &&
         (await allowBotAction(botConfig.ownerId || 'global'))
       ) {
         const bot = adapter.getOrCreateBot(botConfig);
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
     try {
       const adapter = adapterRegistry.get(platform);
       const botConfig = await getBot(botId);
-      if (adapter && botConfig && botConfig.enabled) {
+      if (adapter && isBotOn(botConfig)) {
         const bot = adapter.getOrCreateBot(botConfig);
         const event: NoticeEvent = {
           id: `${Date.now()}`,

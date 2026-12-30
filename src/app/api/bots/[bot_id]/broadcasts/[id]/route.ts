@@ -4,6 +4,7 @@ import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { startBroadcast } from '@/lib/broadcast/send';
 import { cancelPlanned, listBroadcasts, listTargets, resumeBroadcast, stopBroadcast } from '@/lib/broadcast/store';
 import { apiMessage } from '@/lib/i18n/api-message';
+import { isBotOn, whyOff } from '@/lib/bots/is-bot-on';
 
 export const maxDuration = 300;
 
@@ -29,7 +30,7 @@ export async function PATCH(request: NextRequest, { params }: Route) {
   if (parsed.data.action === 'stop') {
     if (!(await cancelPlanned(bot!.id, id))) await stopBroadcast(bot!.id, id, 'user');
   }
-  else if (!bot!.enabled) return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
+  else if (!isBotOn(bot)) return NextResponse.json({ error: await apiMessage(whyOff(bot)) }, { status: 400 });
   else if (await resumeBroadcast(bot!.id, id)) startBroadcast(id);
   else return NextResponse.json({ error: await apiMessage('broadcast.busy') }, { status: 409 });
   return NextResponse.json({ broadcasts: await listBroadcasts(bot!.id) });

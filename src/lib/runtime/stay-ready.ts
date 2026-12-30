@@ -1,6 +1,7 @@
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { readDocuments } from '@/lib/bots/knowledge';
 import { loadCanvasFlows } from '@/lib/canvas/store';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 import { storage } from '@/lib/persistence';
 import { warmLlmAgent } from '@/lib/persistence/data';
 import { getPlatformSettings } from '@/lib/platform-settings';
@@ -26,7 +27,7 @@ async function warmBot({ id, platform, ownerId }: BotConfig): Promise<void> {
 export async function stayReady(): Promise<void> {
   try {
     await getPlatformSettings();
-    const bots = (await storage.getBots()).filter((b) => b.enabled).slice(0, WARM_BOTS_MAX);
+    const bots = (await storage.getBots()).filter(isBotOn).slice(0, WARM_BOTS_MAX);
     // 一个一个来，不和刚启动时的消息抢
     for (const bot of bots) await warmBot(bot).catch((e) => console.warn('[ready] 提前读取机器人设置失败', (e as Error).message));
   } catch (e) {
