@@ -70,7 +70,7 @@ npx wrangler deploy --secrets-file <密钥文件>   # 首次部署连同密钥�
 
    `failed` 应为空，不为空的行会原样保留；`skipped` 不为 0 时再执行一次。
 6. `failed` 为空后删除 `NEXTAUTH_SECRET_PREVIOUS` 和 `AGENTS_ENCRYPTION_KEY`。
-7. 确定正式域名后更新 `NEXTAUTH_URL`，ProfileHub 客户端的回调地址和停用通知地址也要换成新域名。
+7. 确定正式域名后更新 `NEXTAUTH_URL`，ProfileHub 客户端的回调地址和用户事件 Webhook 地址也要换成新域名。
 8. 逐个平台重置机器人的 token，填到新站，再把 Webhook 地址改到新域名，每改一个就发一条消息确认。**这一步才会切换线上流量。**
 
 ## 更换加密密钥
