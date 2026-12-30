@@ -1,9 +1,14 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
+import { auth } from '@/lib/auth';
+import { getSubjects } from '@/lib/billing/orders/buyer';
 import { getPricing } from '@/lib/billing/pricing';
+import { hasPermission } from '@/lib/persistence';
+import type { ExtendedSession } from '@/types/auth';
+import { BuyOptions } from './buy-options';
 
 type Limits = Record<
   'maxBotsPerUser' | 'maxFlowsPerUser' | 'maxScheduledTasksPerUser' | 'aiRequestsPerMinutePerUser',
@@ -15,11 +20,15 @@ export async function generateMetadata() {
 }
 
 export default async function PricingPage() {
-  const [t, locale, { free, paidTiers, models }] = await Promise.all([
+  const user = ((await auth()) as ExtendedSession | null)?.user;
+  const isAdmin = hasPermission(user?.permissions ?? [], ['system:platform_settings']);
+  const [t, locale, { free, paidTiers, models, salesOpen }] = await Promise.all([
     getTranslations('Pricing'),
     getLocale(),
-    getPricing(),
+    getPricing({ isAdmin }),
   ]);
+  const selling = paidTiers.some((tier) => tier.skus.length > 0);
+  const buyer = !user ? 'signedOut' : selling && (await getSubjects(user.id)).length === 0 ? 'notLinked' : 'ready';
   const n = (value: number) => value.toLocaleString(locale);
   const max = (value: number) => (value ? n(value) : t('unlimited'));
   const features = (limits: Limits, monthlyTokens: number, highlights: string[] = []) => (
@@ -57,6 +66,8 @@ export default async function PricingPage() {
         <p className="text-muted-foreground">{t(paidTiers.length > 0 ? 'description' : 'descriptionFreeOnly')}</p>
       </div>
 
+      {selling && !salesOpen && <p className="text-center text-sm text-muted-foreground">{t('adminOnly')}</p>}
+
       <div className={paidTiers.length > 0 ? 'grid gap-6 md:grid-cols-2' : 'mx-auto max-w-md'}>
         <Card className="flex flex-col">
           <CardHeader>
@@ -73,6 +84,11 @@ export default async function PricingPage() {
               <CardDescription>{tier.description || t('paidDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1">{features(tier.limits, tier.monthlyTokens, tier.highlights)}</CardContent>
+            {tier.skus.length > 0 && (
+              <CardFooter>
+                <BuyOptions options={tier.skus} buyer={buyer} />
+              </CardFooter>
+            )}
           </Card>
         ))}
       </div>

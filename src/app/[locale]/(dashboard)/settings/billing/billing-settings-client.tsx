@@ -16,10 +16,14 @@ import type { BillingSettings } from '@/lib/billing/billing-settings';
 import { parseYuan } from '@/lib/billing/format-cents';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
+import { AfdianCard, type AfdianView } from './afdian-card';
 import { USER_LIMIT_KEYS } from '@/lib/security/user-limit-keys';
 
+type Settings = Omit<BillingSettings, 'channels'> & { channels: { afdian: { userId: string } } };
+
 interface View {
-  settings: BillingSettings;
+  settings: Settings;
+  afdian: AfdianView;
   profilehubReady: boolean;
 }
 
@@ -28,18 +32,22 @@ interface SkuRow {
   months: number;
   price: string;
   onSale: boolean;
+  planId: string;
+  unit: string;
 }
 
 /** 输入框里的内容，保存时再转成数字 */
 interface Form {
   enabled: boolean;
+  salesOpen: boolean;
+  afdian: { userId: string; token: string };
   name: string;
   skus: SkuRow[];
   limits: Record<string, string>;
   ai: Record<'free' | 'paid', { allowed: boolean; tokens: string; usd: string }>;
 }
 
-function toForm({ enabled, free, tiers: [tier] }: BillingSettings): Form {
+function toForm({ enabled, salesOpen, channels, free, tiers: [tier] }: Settings): Form {
   const ai = (a: BillingSettings['free']) => ({
     allowed: a.allowManagedModels,
     tokens: String(a.monthlyTokens),
@@ -47,8 +55,10 @@ function toForm({ enabled, free, tiers: [tier] }: BillingSettings): Form {
   });
   return {
     enabled,
+    salesOpen,
+    afdian: { userId: channels.afdian.userId, token: '' },
     name: tier.name,
-    skus: tier.skus.map((s) => ({ code: s.code, months: s.months, price: String(s.priceCents / 100), onSale: s.onSale })),
+    skus: tier.skus.map((s) => ({ code: s.code, months: s.months, price: String(s.priceCents / 100), onSale: s.onSale, planId: s.channels.afdian?.planId ?? '', unit: String(s.channels.afdian?.monthsPerUnit ?? 1) })),
     limits: Object.fromEntries(USER_LIMIT_KEYS.map((k) => [k, String(tier.limits[k])])),
     ai: { free: ai(free), paid: ai(tier) },
   };
@@ -57,7 +67,7 @@ function toForm({ enabled, free, tiers: [tier] }: BillingSettings): Form {
 /** 空着不等于 0（0 表示不限），留给服务器提示填写 */
 const number = (value: string, scale = 1) => (value.trim() === '' ? null : Math.round(Number(value) * scale));
 
-function toSettings(form: Form, saved: BillingSettings) {
+function toSettings(form: Form, saved: Settings) {
   const ai = (a: Form['ai']['free']) => ({
     allowManagedModels: a.allowed,
     monthlyTokens: number(a.tokens),
@@ -66,6 +76,8 @@ function toSettings(form: Form, saved: BillingSettings) {
   const [tier, ...rest] = saved.tiers;
   return {
     enabled: form.enabled,
+    salesOpen: form.salesOpen,
+    channels: { afdian: form.afdian },
     free: ai(form.ai.free),
     tiers: [
       {
@@ -73,9 +85,9 @@ function toSettings(form: Form, saved: BillingSettings) {
         ...ai(form.ai.paid),
         name: form.name,
         limits: Object.fromEntries(USER_LIMIT_KEYS.map((k) => [k, number(form.limits[k])])),
-        skus: form.skus.map(({ price, ...s }) => {
+        skus: form.skus.map(({ price, planId, unit, ...s }) => {
           const old = tier.skus.find((x) => x.code === s.code);
-          return { currency: 'CNY', ...old, ...s, priceCents: parseYuan(price) };
+          return { currency: 'CNY', ...old, ...s, priceCents: parseYuan(price), channels: planId.trim() ? { afdian: { planId, monthsPerUnit: number(unit) } } : {} };
         }),
       },
       ...rest,
@@ -113,7 +125,7 @@ export function BillingSettingsClient() {
   const canAdd = Number.isInteger(months) && months >= 1 && months <= 36 && !form.skus.some((s) => s.months === months);
   const addSku = () => {
     const code = `${view.settings.tiers[0].code}-${months}m`;
-    patch({ skus: [...form.skus, { code, months, price: '', onSale: true }].sort((a, b) => a.months - b.months) });
+    patch({ skus: [...form.skus, { code, months, price: '', onSale: true, planId: '', unit: '1' }].sort((a, b) => a.months - b.months) });
     setNewMonths('');
   };
 
@@ -152,6 +164,13 @@ export function BillingSettingsClient() {
             </Label>
             <Switch id="enabled" checked={form.enabled} onCheckedChange={(enabled) => patch({ enabled })} />
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="sales-open" className="min-w-0">
+              <span className="block">{t('salesOpen')}</span>
+              <span className="block text-xs font-normal text-muted-foreground">{t('salesOpenHint')}</span>
+            </Label>
+            <Switch id="sales-open" checked={form.salesOpen} onCheckedChange={(salesOpen) => patch({ salesOpen })} />
+          </div>
           <div className="space-y-2">
             <Label htmlFor="tier-name">{t('name')}</Label>
             <Input id="tier-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} className="sm:max-w-xs" />
@@ -172,6 +191,21 @@ export function BillingSettingsClient() {
                     />
                     <span className="text-sm text-muted-foreground">{t('yuan')}</span>
                   </div>
+                  <Input
+                    className="min-w-40 flex-1 basis-48"
+                    value={s.planId}
+                    onChange={(e) => patchSku(s.code, { planId: e.target.value })}
+                    placeholder={t('planId')}
+                    aria-label={t('planIdOf', { count: s.months })}
+                    autoComplete="off"
+                  />
+                  {s.months > 1 && s.planId ? (
+                    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                      {t('unit')}
+                      <Input className="w-16" type="number" min={1} max={s.months} value={s.unit} onChange={(e) => patchSku(s.code, { unit: e.target.value })} />
+                      {t('unitMonths')}
+                    </label>
+                  ) : null}
                   <div className="ml-auto flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">{t(s.onSale ? 'onSale' : 'offSale')}</span>
                     <Switch
@@ -212,6 +246,15 @@ export function BillingSettingsClient() {
           </div>
         </CardContent>
       </Card>
+
+      <AfdianCard
+        key={view.afdian.sync?.at}
+        view={view.afdian}
+        savedUserId={view.settings.channels.afdian.userId}
+        userId={form.afdian.userId}
+        token={form.afdian.token}
+        onChange={(next) => patch({ afdian: { ...form.afdian, ...next } })}
+      />
 
       <Card>
         <CardHeader>

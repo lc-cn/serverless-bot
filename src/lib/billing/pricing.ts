@@ -1,9 +1,10 @@
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { getBillingSettings } from './billing-settings';
+import { sellableSkus } from './orders/checkout';
 import { getManagedLlmSettings } from './managed-llm-settings';
 
-/** 定价页的内容。没有启用购买时只有免费版 */
-export async function getPricing() {
+/** 定价页的内容。没有启用付费版时只有免费版，没开放购买时没有价格 */
+export async function getPricing({ isAdmin = false } = {}) {
   const [billing, platform, managed] = await Promise.all([
     getBillingSettings(),
     getPlatformSettings(),
@@ -21,6 +22,7 @@ export async function getPricing() {
     limits: t.limits,
     highlights: t.highlights,
     monthlyTokens: paidTokens(t.monthlyTokens, t.allowManagedModels),
+    skus: sellableSkus(billing, t, isAdmin).map(({ code, months, priceCents, currency }) => ({ code, months, priceCents, currency })),
   }));
 
   return {
@@ -33,6 +35,7 @@ export async function getPricing() {
       },
       monthlyTokens: freeTokens,
     },
+    salesOpen: billing.salesOpen,
     paidTiers: billing.enabled ? tiers : [],
     models: aiReady
       ? managed.models

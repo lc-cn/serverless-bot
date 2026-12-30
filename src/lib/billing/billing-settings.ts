@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { openString, sealString } from '@/lib/crypto/secret-box';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 
@@ -33,6 +35,27 @@ const skuSchema = z.object({
   priceCents: z.number().int().min(1).max(100_000_000),
   currency: z.literal('CNY'),
   onSale: z.boolean(),
+  /** 在各收款渠道里对应的商品 */
+  channels: z
+    .object({
+      afdian: z
+        .object({
+          planId: z.string().trim().regex(/^[\w-]{1,64}$/),
+          /** 在爱发电买一份这个方案，等于几个月 */
+          monthsPerUnit: z.number().int().min(1).max(36),
+        })
+        .optional(),
+    })
+    .default({}),
+}).refine((s) => s.months % (s.channels.afdian?.monthsPerUnit ?? 1) === 0);
+
+const afdianSchema = z.object({
+  /** 爱发电开发者页面里的 user_id */
+  userId: z.string().trim().max(128).default(''),
+  /** 加密保存 */
+  token: z.string().trim().max(256).default(''),
+  /** 通知地址里的随机密钥，保存时自动生成，加密保存 */
+  noticeKey: z.string().max(256).default(''),
 });
 
 const tierSchema = aiAllowanceSchema.extend({
@@ -51,6 +74,9 @@ export const billingSettingsSchema = z.object({
   /** 关闭时所有人按免费版计算 */
   enabled: z.boolean(),
   free: aiAllowanceSchema,
+  /** 关闭时只有管理员看得到购买按钮，用来先试一笔 */
+  salesOpen: z.boolean().default(false),
+  channels: z.object({ afdian: afdianSchema.default(afdianSchema.parse({})) }).default({ afdian: afdianSchema.parse({}) }),
   tiers: z.array(tierSchema).min(1).max(10).refine(unique),
 }).refine((s) => unique(s.tiers.flatMap((t) => t.skus)));
 
@@ -61,13 +87,15 @@ export type BillingSku = z.infer<typeof skuSchema>;
 const DEFAULT_CREDIT_USD_MICROS = 1_200_000;
 
 const DEFAULT_SKUS: BillingSku[] = [
-  { code: 'pro-1m', months: 1, priceCents: 2900, currency: 'CNY', onSale: true },
-  { code: 'pro-3m', months: 3, priceCents: 7900, currency: 'CNY', onSale: true },
-  { code: 'pro-12m', months: 12, priceCents: 29000, currency: 'CNY', onSale: true },
+  { code: 'pro-1m', months: 1, priceCents: 2900, currency: 'CNY', onSale: true, channels: {} },
+  { code: 'pro-3m', months: 3, priceCents: 7900, currency: 'CNY', onSale: true, channels: {} },
+  { code: 'pro-12m', months: 12, priceCents: 29000, currency: 'CNY', onSale: true, channels: {} },
 ];
 
 export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   enabled: false,
+  salesOpen: false,
+  channels: { afdian: { userId: '', token: '', noticeKey: '' } },
   free: { monthlyTokens: 0, monthlyCreditUsdMicros: 0, allowManagedModels: false },
   tiers: [
     {
@@ -94,7 +122,7 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
 };
 
 /** 与平台设置同表，各占一行 */
-const SETTINGS_ID = 'billing';
+export const BILLING_SETTINGS_ID = 'billing';
 /** 收费改由本站处理之前的设置，只读，退回旧版时还能用 */
 const LEGACY_ID = 'accesshub';
 
@@ -159,6 +187,23 @@ function fromLegacy(raw: unknown): BillingSettings {
   });
 }
 
+/** 只加密渠道的令牌和密钥 */
+export function mapBillingSecrets(settings: BillingSettings, fn: (value: string, context: string) => string): BillingSettings {
+  const { afdian } = settings.channels;
+  const apply = (key: 'token' | 'noticeKey') => afdian[key] && fn(afdian[key], `billing_settings:afdian:${key}`);
+  return { ...settings, channels: { afdian: { ...afdian, token: apply('token'), noticeKey: apply('noticeKey') } } };
+}
+
+/** 换了加密密钥后解不开的令牌按没有填写处理，管理员可以重新填 */
+function openOrEmpty(value: string, context: string): string {
+  try {
+    return openString(value, context);
+  } catch (error) {
+    console.error(`[billing] ${context} 无法解密，请重新填写`, error);
+    return '';
+  }
+}
+
 let cache: { at: number; value: BillingSettings } | null = null;
 const CACHE_MS = 5000;
 
@@ -171,13 +216,13 @@ export async function getBillingSettings(): Promise<BillingSettings> {
 export async function readBillingSettings(): Promise<BillingSettings> {
   const rows = await db.query<{ id: string; settings_json: string }>(
     'SELECT id, settings_json FROM platform_settings WHERE id IN (?, ?)',
-    [SETTINGS_ID, LEGACY_ID],
+    [BILLING_SETTINGS_ID, LEGACY_ID],
   );
   const stored = (id: string) => rows.find((r) => r.id === id)?.settings_json;
-  const current = stored(SETTINGS_ID);
+  const current = stored(BILLING_SETTINGS_ID);
   const legacy = stored(LEGACY_ID);
   const value = current
-    ? billingSettingsSchema.parse(JSON.parse(current))
+    ? mapBillingSecrets(billingSettingsSchema.parse(JSON.parse(current)), openOrEmpty)
     : legacy
       ? fromLegacy(JSON.parse(legacy))
       : DEFAULT_BILLING_SETTINGS;
@@ -185,16 +230,23 @@ export async function readBillingSettings(): Promise<BillingSettings> {
   return value;
 }
 
-export async function saveBillingSettings(settings: BillingSettings): Promise<void> {
-  const json = JSON.stringify(billingSettingsSchema.parse(settings));
+/** 保存到 platform_settings 里单独的一行 */
+export async function writeSettingsRow(id: string, value: unknown): Promise<void> {
   await db.execute(
     getSqlDialect() === 'mysql'
       ? `INSERT INTO platform_settings (id, settings_json, updated_at) VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)`
       : `INSERT INTO platform_settings (id, settings_json, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at`,
-    [SETTINGS_ID, json, new Date().toISOString()],
+    [id, JSON.stringify(value), new Date().toISOString()],
   );
+}
+
+export async function saveBillingSettings(settings: BillingSettings): Promise<void> {
+  const next = billingSettingsSchema.parse(settings);
+  const { afdian } = next.channels;
+  if (afdian.userId && !afdian.noticeKey) afdian.noticeKey = randomBytes(24).toString('hex');
+  await writeSettingsRow(BILLING_SETTINGS_ID, mapBillingSecrets(next, sealString));
   cache = null;
 }
 

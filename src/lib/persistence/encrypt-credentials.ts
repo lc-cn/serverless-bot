@@ -1,5 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { mapSecrets, parseAuthSettings } from '@/lib/auth/auth-settings';
+import { BILLING_SETTINGS_ID, billingSettingsSchema, mapBillingSecrets } from '@/lib/billing/billing-settings';
 import {
   MANAGED_LLM_SETTINGS_ID,
   managedLlmSettingsSchema,
@@ -47,6 +48,10 @@ const COLUMNS: Column[] = [
     key: 'id',
     column: 'settings_json',
     reseal: (stored, id) => {
+      if (id === BILLING_SETTINGS_ID) {
+        const settings = billingSettingsSchema.parse(JSON.parse(stored));
+        return JSON.stringify(mapBillingSecrets(mapBillingSecrets(settings, openString), sealString));
+      }
       if (id !== MANAGED_LLM_SETTINGS_ID) return stored;
       const settings = managedLlmSettingsSchema.parse(JSON.parse(stored));
       return JSON.stringify(mapManagedLlmSecrets(mapManagedLlmSecrets(settings, openString), sealString));

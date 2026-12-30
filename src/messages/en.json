@@ -194,7 +194,7 @@
       "needEmergencyAdmin": "Set up an emergency administrator with a password before entering an administrator role"
     },
     "billing": {
-      "invalid": "Check what you entered. Limits must be whole numbers from 0 to 100000, and prices must be above 0 with at most two decimals.",
+      "invalid": "Check what you entered. Limits must be whole numbers from 0 to 100000, prices must be above 0 with at most two decimals, and each option must be a multiple of the months in one unit.",
       "sold": "“{code}” has been sold, so it can only be taken off sale, not removed.",
       "badInput": "Check what you entered.",
       "notFound": "This order was not found.",
@@ -205,7 +205,12 @@
       "badAmount": "The refund can’t be more than what was paid.",
       "badMonths": "Keep fewer months than the order has.",
       "otherRefund": "Someone else just recorded a refund for this order. Theirs was kept.",
-      "giftChanged": "The earlier gift did go through, but with different details. Close this window and check the orders first."
+      "giftChanged": "The earlier gift did go through, but with different details. Close this window and check the orders first.",
+      "notReview": "This order has already been handled. Refresh the page.",
+      "notOnSale": "This option can’t be bought right now. Refresh the page.",
+      "tooManyOrders": "Too many orders. Try again in a while.",
+      "channelMissing": "Enter the Afdian user_id and API token first.",
+      "channelFailed": "Afdian did not return any payments. Check the user_id and API token."
     }
   },
   "Common": {
@@ -736,7 +741,7 @@
     "newMonths": "Months for a new price",
     "monthsPlaceholder": "Months",
     "addSku": "Add",
-    "pricesHint": "No payment method is connected yet, so users don’t see prices or a buy button. Options that have been sold can only be taken off sale, not removed.",
+    "pricesHint": "The plan ID is in the Afdian plan link (plan_id=). Options without one can’t be bought. Options that have been sold can only be taken off sale, not removed.",
     "save": "Save",
     "saved": "Saved",
     "saveFailed": "Couldn’t save. Try again later.",
@@ -757,7 +762,28 @@
     "limitsTitle": "Paid plan limits",
     "limitsDesc": "0 means unlimited. Limits below the free plan use the free value. After the plan expires, existing items stay and keep running, but users over the free limits cannot create more.",
     "aiTitle": "Built-in AI limit per person, per month",
-    "aiDesc": "Input and output tokens combined. Requests stop when it runs out. Set the model and key under Built-in AI."
+    "aiDesc": "Input and output tokens combined. Requests stop when it runs out. Set the model and key under Built-in AI.",
+    "salesOpen": "Open for purchase",
+    "salesOpenHint": "When off, only administrators see prices and the buy button, so you can try a payment first.",
+    "planId": "Afdian plan ID",
+    "planIdOf": "Afdian plan ID for {count, plural, one {# month} other {# months}}",
+    "unit": "One unit is",
+    "unitMonths": "months",
+    "afdian": {
+      "title": "Payments through Afdian",
+      "desc": "Find your user_id and API token on the <link>Afdian developer page</link>.",
+      "token": "API token",
+      "tokenKeep": "Saved. Leave empty to keep it",
+      "noticeUrl": "Notification address",
+      "copyNotice": "Copy the notification address",
+      "noticeHint": "Enter it as the Webhook URL on the Afdian developer page. It contains a secret, so don’t share it.",
+      "check": "Check payments now",
+      "checkFailed": "Couldn’t check payments. Try again later.",
+      "checked": "Done. New payments recorded: {count}",
+      "lastCheck": "Last check: <time></time>",
+      "lastCheckFailed": "Last check failed: <time></time>",
+      "neverChecked": "Not checked yet. After saving, payments are checked every 5 minutes."
+    }
   },
   "BillingOrders": {
     "filter": "Filter by status",
@@ -799,7 +825,16 @@
     "failed": "Something went wrong. Try again later.",
     "takenBack": "Taken back",
     "free": "Free",
-    "kept": "{count, plural, one {# month} other {# months}} kept"
+    "kept": "{count, plural, one {# month} other {# months}} kept",
+    "handle": "Review",
+    "reviewBuyer": "{paid} was paid, but the user is unknown. The message may have been changed while paying.",
+    "reviewAmount": "{paid} was paid and {due} was due, or the option paid for is not one you sell.",
+    "tradeNo": "Payment provider order: {no}",
+    "grant": "Give them the plan",
+    "ignore": "Don’t give the plan",
+    "ignored": "Marked as not granted",
+    "reviewDone": "Plan added",
+    "notGranted": "Not activated"
   },
   "PlanCard": {
     "title": "My plan",
@@ -2018,7 +2053,59 @@
     "tokensOf": "{input} in · {output} out tokens",
     "ledgerEmptyHint": "Once a bot answers with AI, each call and its tokens appear here.",
     "titlePlain": "Usage",
-    "thisMonthTokens": "{value} tokens this month"
+    "thisMonthTokens": "{value} tokens this month",
+    "buy": "Get the paid plan",
+    "renew": "Renew",
+    "ordersTitle": "My orders",
+    "orderMonths": "{count, plural, one {# month} other {# months}}",
+    "refunded": "{amount} refunded",
+    "continuePaying": "Continue to payment",
+    "orderStatus": {
+      "pending": "Awaiting payment",
+      "paid": "Paid",
+      "review": "Being checked",
+      "refunded": "Refunded",
+      "closed": "Closed",
+      "gifted": "Gift",
+      "takenBack": "Taken back",
+      "ignored": "Not activated"
+    }
+  },
+  "OrderPage": {
+    "title": "Order",
+    "months": "Paid plan, {count, plural, one {# month} other {# months}}",
+    "pay": "Pay on Afdian",
+    "payAgain": "Open the payment page again",
+    "checking": "This page updates after you pay, usually within a minute and at most a few minutes.",
+    "keepRemark": "The message on the payment page contains your order number. Leave it as is, or your plan can’t be updated automatically.",
+    "sameAmount": "Check that the payment page shows {amount}.",
+    "back": "View my plan",
+    "buyAgain": "Choose again",
+    "waiting": {
+      "title": "Waiting for payment",
+      "desc": "The Afdian payment page opens in a new tab. Come back here after paying."
+    },
+    "paid": {
+      "title": "Payment received",
+      "desc": "Your paid plan is active.",
+      "until": "Your paid plan is active until {date}."
+    },
+    "review": {
+      "title": "Payment received, being checked",
+      "desc": "The payment doesn’t match the order. An administrator will look at it soon."
+    },
+    "refunded": {
+      "title": "Refunded",
+      "desc": "This order has been refunded."
+    },
+    "closed": {
+      "title": "Order closed",
+      "desc": "This order can no longer be paid. Please choose again. If you have already paid, your plan updates within a few minutes."
+    },
+    "ignored": {
+      "title": "Payment not applied",
+      "desc": "The payment didn’t match the order, so the paid plan wasn’t activated. Contact the administrator if you have questions."
+    }
   },
   "Pricing": {
     "title": "Plans",
@@ -2035,7 +2122,15 @@
     "builtInTokens": "{tokens} built-in AI tokens a month, no key needed",
     "modelsTitle": "Built-in models",
     "modelsDesc": "Provided by this site. When the month’s allowance runs out they stop until the 1st of the next month.",
-    "paidOnly": "Paid plan only"
+    "paidOnly": "Paid plan only",
+    "buy": "Continue to payment",
+    "months": "{count, plural, one {# month} other {# months}}",
+    "duration": "Choose how long",
+    "buyHint": "Paid through Afdian. There are no automatic renewals. Renewing early adds to the end.",
+    "signInToBuy": "Sign in to buy",
+    "linkToBuy": "Link your ProfileHub account first",
+    "orderFailed": "Couldn’t create the order. Try again later.",
+    "adminOnly": "Purchases are not open yet. Only administrators see prices."
   },
   "ManagedLlm": {
     "usageTitle": "This month’s API budget ({month})",

@@ -1,18 +1,16 @@
-import { randomBytes } from 'node:crypto';
+import { generateId } from '@/lib/shared/utils';
 import { db } from '@/lib/data-layer';
-import { listOAuthAccountsForUser } from '@/lib/persistence/data';
 import { getBillingSettings } from '../billing-settings';
 import { completeGrant, orderGrant, revokeGrant } from './entitle';
-import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, MANUAL_CHANNEL, toOrder, type Order, type OrderStatus } from './store';
+import { getSubjects } from './buyer';
+import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, isIgnored, MANUAL_CHANNEL, newReference, toOrder, type Order, type OrderStatus } from './store';
 
 /** 可以直接告诉管理员的原因，对应翻译里的 orderErrors */
 export class OrderError extends Error {
-  constructor(readonly code: 'notFound' | 'userNotFound' | 'notLinked' | 'noTier' | 'notPaid' | 'badAmount' | 'badMonths' | 'otherRefund' | 'giftChanged') {
+  constructor(readonly code: 'notFound' | 'userNotFound' | 'notLinked' | 'noTier' | 'notPaid' | 'badAmount' | 'badMonths' | 'notReview' | 'otherRefund' | 'giftChanged') {
     super(code);
   }
 }
-
-export const newReference = () => `SB-${randomBytes(12).toString('hex')}`;
 
 export interface OrderListItem extends Order {
   userName: string | null;
@@ -62,6 +60,44 @@ export async function listOrders({ q = '', status, page = 0 }: { q?: string; sta
   };
 }
 
+async function findBuyer(email: string): Promise<{ userId: string; subject: string }> {
+  const user = await db.queryOne<{ id: string }>('SELECT id FROM users WHERE LOWER(email) = ?', [email.trim().toLowerCase()]);
+  if (!user) throw new OrderError('userNotFound');
+  const [subject] = await getSubjects(user.id);
+  if (!subject) throw new OrderError('notLinked');
+  return { userId: user.id, subject };
+}
+
+/** 处理对不上的付款：给指定的用户开通，或者不开通（email 为空）。不开通的以后可以重新处理 */
+export async function resolveReview(orderId: string, input: { email: string; months: number; reason: string }, actor: string): Promise<Order> {
+  const order = await getOrder(orderId);
+  if (!order) throw new OrderError('notFound');
+  if (order.status !== 'review' && !isIgnored(order)) throw new OrderError('notReview');
+  const buyer = input.email ? await findBuyer(input.email) : null;
+  await appendEvent({
+    id: `order.reviewed:${generateId()}`,
+    orderId,
+    type: 'order.reviewed',
+    actor,
+    payload: { ...(buyer ? { subject: buyer.subject, months: input.months } : { ignored: true }), paidAt: order.paidAt, reason: input.reason },
+  });
+  // 从开通时算起，处理得晚也不会少给时间。原来的付款时间留在事件里
+  const { changes } = buyer
+    ? await db.execute("UPDATE billing_orders SET status = 'paid', user_id = ?, subject = ?, months = ?, paid_at = ? WHERE id = ? AND status = ?", [
+        buyer.userId,
+        buyer.subject,
+        input.months,
+        Date.now(),
+        orderId,
+        order.status,
+      ])
+    : await db.execute("UPDATE billing_orders SET status = 'closed' WHERE id = ? AND status = 'review'", [orderId]);
+  if (changes === 0) throw new OrderError('notReview');
+  const done = (await getOrder(orderId))!;
+  if (buyer) await completeGrant(orderId, orderGrant(done)!, actor);
+  return done;
+}
+
 /** 赠送时长。requestId 由页面生成，重复提交只送一次 */
 export async function giftPlan(
   input: { email: string; planCode: string; months: number; reason: string; requestId: string },
@@ -69,10 +105,7 @@ export async function giftPlan(
 ): Promise<Order> {
   const tier = (await getBillingSettings()).tiers.find((t) => t.code === input.planCode);
   if (!tier) throw new OrderError('noTier');
-  const user = await db.queryOne<{ id: string }>('SELECT id FROM users WHERE LOWER(email) = ?', [input.email.trim().toLowerCase()]);
-  if (!user) throw new OrderError('userNotFound');
-  const subject = (await listOAuthAccountsForUser(user.id)).find((a) => a.provider === 'profilehub')?.providerAccountId;
-  if (!subject) throw new OrderError('notLinked');
+  const { userId, subject } = await findBuyer(input.email);
 
   const now = Date.now();
   // 先记下是谁送的，再建订单。订单编号固定，重试时还是同一张
@@ -81,7 +114,7 @@ export async function giftPlan(
   await insertOrder({
     id,
     reference: newReference(),
-    userId: user.id,
+    userId,
     subject,
     planCode: tier.code,
     skuCode: MANUAL_CHANNEL,
@@ -102,7 +135,7 @@ export async function giftPlan(
   const order = await getOrderByTradeNo(MANUAL_CHANNEL, id);
   if (!order) throw new Error('订单没有保存成功');
   // 上一次其实送出去了，这次又改了内容，不能当作成功
-  if (order.userId !== user.id || order.months !== input.months || order.planCode !== tier.code) throw new OrderError('giftChanged');
+  if (order.userId !== userId || order.months !== input.months || order.planCode !== tier.code) throw new OrderError('giftChanged');
   // 重复提交时，订单可能已经撤销
   if (order.status === 'paid') await completeGrant(order.id, orderGrant(order)!, actor);
   return order;

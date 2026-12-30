@@ -47,6 +47,7 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/webhook',
     '/api/webhooks/oneid',
     '/api/webchat',
+    '/api/billing/notify',
     '/api/internal/flow-queue',
     '/api/internal/cron',
     '/api/internal/web-chat-domains',

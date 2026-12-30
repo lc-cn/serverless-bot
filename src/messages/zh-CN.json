@@ -194,7 +194,7 @@
       "needEmergencyAdmin": "先要有一个能用密码登录的应急管理员，才能填管理员角色"
     },
     "billing": {
-      "invalid": "请检查填写的内容：上限为 0 到 100000 的整数，价格大于 0 且最多两位小数。",
+      "invalid": "请检查填写的内容：上限为 0 到 100000 的整数，价格大于 0 且最多两位小数，时长要能被方案每份的月数整除。",
       "sold": "“{code}”已经卖出过，只能下架，不能删除。",
       "badInput": "请检查填写的内容。",
       "notFound": "没有找到这张订单。",
@@ -205,7 +205,12 @@
       "badAmount": "退款金额不能超过实付金额。",
       "badMonths": "保留的月数要少于订单的月数。",
       "otherRefund": "这张订单刚刚已由别人登记过退款，以先登记的为准。",
-      "giftChanged": "上一次赠送其实已经成功了，但这次填写的内容不同。请关闭窗口，在订单里核对后再操作。"
+      "giftChanged": "上一次赠送其实已经成功了，但这次填写的内容不同。请关闭窗口，在订单里核对后再操作。",
+      "notReview": "这张订单已经处理过，请刷新页面。",
+      "notOnSale": "这个时长现在不能购买，请刷新页面。",
+      "tooManyOrders": "下单太频繁，请过一会儿再试。",
+      "channelMissing": "请先填写爱发电的 user_id 和 API Token。",
+      "channelFailed": "爱发电没有返回付款记录，请检查 user_id 和 API Token。"
     }
   },
   "Common": {
@@ -736,7 +741,7 @@
     "newMonths": "新增几个月的价格",
     "monthsPlaceholder": "月数",
     "addSku": "添加",
-    "pricesHint": "目前还没有接入付款，用户看不到价格和购买按钮。卖出过的只能下架，不能删除。",
+    "pricesHint": "方案编号在爱发电的方案链接里（plan_id=）。没填编号的时长买不了。卖出过的只能下架，不能删除。",
     "save": "保存",
     "saved": "已保存",
     "saveFailed": "保存失败，请稍后再试。",
@@ -757,7 +762,28 @@
     "limitsTitle": "付费版的上限",
     "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期后已有的内容保留并继续运行，数量超过免费版上限时不能再新建。",
     "aiTitle": "每人每月的内置 AI 上限",
-    "aiDesc": "输入和输出的 token 合计，用完就停。模型和密钥在“内置 AI”里设置。"
+    "aiDesc": "输入和输出的 token 合计，用完就停。模型和密钥在“内置 AI”里设置。",
+    "salesOpen": "开放购买",
+    "salesOpenHint": "关闭时只有管理员能看到价格和购买按钮，可以先自己付一笔试试。",
+    "planId": "爱发电方案编号",
+    "planIdOf": "{count} 个月对应的爱发电方案编号",
+    "unit": "方案每份",
+    "unitMonths": "个月",
+    "afdian": {
+      "title": "爱发电收款",
+      "desc": "在<link>爱发电开发者页面</link>可以找到 user_id 和 API Token。",
+      "token": "API Token",
+      "tokenKeep": "已保存，留空表示不修改",
+      "noticeUrl": "通知地址",
+      "copyNotice": "复制通知地址",
+      "noticeHint": "填到爱发电开发者页面的 Webhook URL。地址里有密钥，不要公开。",
+      "check": "立即核对付款",
+      "checkFailed": "核对失败，请稍后再试。",
+      "checked": "核对完成，新记下 {count} 笔付款",
+      "lastCheck": "上次核对：<time></time>",
+      "lastCheckFailed": "上次核对失败：<time></time>",
+      "neverChecked": "还没有核对过。保存后每 5 分钟自动核对一次。"
+    }
   },
   "BillingOrders": {
     "filter": "按状态筛选",
@@ -799,7 +825,16 @@
     "failed": "操作失败，请稍后再试。",
     "takenBack": "已收回",
     "free": "赠送",
-    "kept": "保留 {count} 个月"
+    "kept": "保留 {count} 个月",
+    "handle": "处理",
+    "reviewBuyer": "付了 {paid}，但认不出是哪位用户，可能是付款时改了留言。",
+    "reviewAmount": "实付 {paid}，应付 {due}，或者付的不是在售的时长。",
+    "tradeNo": "渠道订单号：{no}",
+    "grant": "开通",
+    "ignore": "不开通",
+    "ignored": "已标记为不开通",
+    "reviewDone": "已开通",
+    "notGranted": "未开通"
   },
   "PlanCard": {
     "title": "我的套餐",
@@ -2018,7 +2053,59 @@
     "tokensOf": "输入 {input} · 输出 {output} token",
     "ledgerEmptyHint": "机器人用 AI 回答后，这里会列出每次用了多少 token。",
     "titlePlain": "用量",
-    "thisMonthTokens": "本月共 {value} token"
+    "thisMonthTokens": "本月共 {value} token",
+    "buy": "购买付费版",
+    "renew": "续费",
+    "ordersTitle": "我的订单",
+    "orderMonths": "{count} 个月",
+    "refunded": "已退 {amount}",
+    "continuePaying": "继续付款",
+    "orderStatus": {
+      "pending": "待付款",
+      "paid": "已付款",
+      "review": "核对中",
+      "refunded": "已退款",
+      "closed": "已关闭",
+      "gifted": "赠送",
+      "takenBack": "已收回",
+      "ignored": "未开通"
+    }
+  },
+  "OrderPage": {
+    "title": "订单",
+    "months": "付费版 {count} 个月",
+    "pay": "去爱发电付款",
+    "payAgain": "重新打开付款页",
+    "checking": "付款后会自动更新，通常不到一分钟，最多几分钟。",
+    "keepRemark": "付款页的留言里有订单编号，请不要改，否则不能自动到账。",
+    "sameAmount": "请确认付款页的金额是 {amount}。",
+    "back": "查看套餐",
+    "buyAgain": "重新选择",
+    "waiting": {
+      "title": "等待付款",
+      "desc": "会打开爱发电的付款页，付完回到这里。"
+    },
+    "paid": {
+      "title": "付款成功",
+      "desc": "付费版已经开通。",
+      "until": "付费版已经开通，{date} 到期。"
+    },
+    "review": {
+      "title": "已收到付款，正在核对",
+      "desc": "付款的内容和订单对不上，管理员会尽快处理。"
+    },
+    "refunded": {
+      "title": "已退款",
+      "desc": "这张订单已经退款。"
+    },
+    "closed": {
+      "title": "订单已关闭",
+      "desc": "这张订单不能再付款，请重新选择。已经付过款的，几分钟内会自动到账。"
+    },
+    "ignored": {
+      "title": "这笔付款没有开通",
+      "desc": "付款的内容和订单对不上，没有开通付费版。有疑问请联系管理员。"
+    }
   },
   "Pricing": {
     "title": "套餐",
@@ -2035,7 +2122,15 @@
     "builtInTokens": "每月 {tokens} token 的内置 AI，不用准备密钥",
     "modelsTitle": "内置模型",
     "modelsDesc": "由平台提供，用完当月额度后停止，下月 1 日恢复。",
-    "paidOnly": "仅付费版"
+    "paidOnly": "仅付费版",
+    "buy": "去付款",
+    "months": "{count} 个月",
+    "duration": "选择时长",
+    "buyHint": "通过爱发电付款，不会自动续费。提前续费会接在后面。",
+    "signInToBuy": "登录后购买",
+    "linkToBuy": "先绑定 ProfileHub 账号",
+    "orderFailed": "下单失败，请稍后再试。",
+    "adminOnly": "购买还没有开放，只有管理员能看到价格。"
   },
   "ManagedLlm": {
     "usageTitle": "本月 API 预算（{month}）",

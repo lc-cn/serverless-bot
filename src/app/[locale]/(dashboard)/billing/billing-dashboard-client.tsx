@@ -9,12 +9,16 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, LoadingBlock, PageHeader, ProgressMeter, StatCard, StatGrid } from '@/components/ui/page';
 import { ShortTime } from '@/components/ui/short-time';
 import { Link } from '@/i18n/navigation';
+import { formatCents } from '@/lib/billing/format-cents';
+import type { BuyerOrderStatus } from '@/lib/billing/orders/store';
 import { formatUsd } from '@/lib/billing/format-usd';
 
 interface BillingSummary {
   billingMonth: string;
   paidPlanEnabled: boolean;
   profilehubLinked: boolean;
+  purchasable: boolean;
+  orders: { id: string; status: BuyerOrderStatus; months: number; cents: number; refundedCents: number | null; currency: string; gifted: boolean; at: number }[];
   plan: {
     paid: boolean;
     tierName: string;
@@ -131,13 +135,13 @@ export function BillingDashboardClient() {
         description={t('description')}
         actions={
           data.paidPlanEnabled ? (
-            <Button variant="outline" asChild>
+            <Button variant={data.purchasable ? 'default' : 'outline'} asChild>
               <Link
                 href="/pricing"
                 data-onetrack-event="cta_click"
                 data-onetrack-props={JSON.stringify({ cta_id: 'billing_view_plans', section: 'billing', target: '/pricing' })}
               >
-                {t('viewPlans')}
+                {t(!data.purchasable ? 'viewPlans' : plan.paid ? 'renew' : 'buy')}
               </Link>
             </Button>
           ) : undefined
@@ -153,7 +157,7 @@ export function BillingDashboardClient() {
               {t(plan.paid ? 'expiresAt' : 'expiredAt', { date: new Date(plan.expiresAt).toLocaleString(locale) })}
             </span>
           ) : null}
-          {!data.profilehubLinked ? (
+          {data.purchasable && !data.profilehubLinked ? (
             <span className="text-muted-foreground">
               {t.rich('linkFirst', {
                 link: (chunks) => (
@@ -202,6 +206,36 @@ export function BillingDashboardClient() {
             />
           ) : null}
           <p className="text-sm text-muted-foreground">{t('modelsAre', { names: usable.map((m) => m.displayName).join('、') })}</p>
+        </Card>
+      ) : null}
+
+      {data.orders.length > 0 ? (
+        <Card className="gap-1 p-5">
+          <h2 className="text-base font-semibold">{t('ordersTitle')}</h2>
+          <ul className="divide-y divide-border">
+            {data.orders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
+                <span className="flex flex-1 items-center gap-2">
+                  {t('orderMonths', { count: o.months })}
+                  <Badge variant={o.status === 'paid' ? 'default' : 'secondary'}>
+                    {t(`orderStatus.${o.gifted ? (o.status === 'paid' ? 'gifted' : 'takenBack') : o.status}`)}
+                  </Badge>
+                </span>
+                {o.gifted ? null : (
+                  <span className="tabular-nums">
+                    {formatCents(o.cents, locale, o.currency)}
+                    {o.refundedCents ? ` · ${t('refunded', { amount: formatCents(o.refundedCents, locale, o.currency) })}` : ''}
+                  </span>
+                )}
+                <ShortTime value={o.at} className="text-xs tabular-nums text-muted-foreground" />
+                {o.status === 'pending' ? (
+                  <Link href={`/billing/orders/${o.id}`} className="text-brand underline-offset-4 hover:underline">
+                    {t('continuePaying')}
+                  </Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </Card>
       ) : null}
 
