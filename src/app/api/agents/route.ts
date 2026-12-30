@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 
 function normalizeJsonField(v: unknown): string | null {
   if (v == null || v === '') return null;
@@ -77,6 +78,16 @@ export async function POST(req: NextRequest) {
         configuredModelId: agent.configuredModelId ?? undefined,
       },
       request: req,
+    });
+    trackOneTrackServerEvent({
+      event: 'agent_created',
+      userId: session!.user.id,
+      properties: {
+        vendor_kind: String(agent.vendorKind || 'custom'),
+        skill_count: skillIds.length,
+        tool_count: toolIds.length,
+        mcp_count: mcpServerIds.length,
+      },
     });
 
     return NextResponse.json({ agent });

@@ -134,11 +134,23 @@ export function BillingDashboardClient() {
           data.accessHubEnabled ? (
             <>
               <Button variant="outline" asChild>
-                <Link href="/pricing">{t('viewPlans')}</Link>
+                <Link
+                  href="/pricing"
+                  data-onetrack-event="cta_click"
+                  data-onetrack-props={JSON.stringify({ cta_id: 'billing_view_plans', section: 'billing', target: '/pricing' })}
+                >
+                  {t('viewPlans')}
+                </Link>
               </Button>
               {data.purchaseUrl && data.profilehubLinked ? (
                 <Button asChild>
-                  <a href={data.purchaseUrl} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={data.purchaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-onetrack-event="cta_click"
+                    data-onetrack-props={JSON.stringify({ cta_id: 'billing_upgrade', section: 'billing' })}
+                  >
                     {t(plan.paid ? 'renew' : 'buy')}
                     <ExternalLink aria-hidden />
                   </a>

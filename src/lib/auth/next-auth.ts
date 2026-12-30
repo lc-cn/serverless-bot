@@ -9,7 +9,12 @@ import { getUserPermissions, isEmergencyAdmin, rememberAdminTokens } from './adm
 import { getAuthSettings, profilehubReady } from './auth-settings';
 import { PROFILEHUB_LINK_COOKIE, verifyProfilehubLink } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
-import { reportOneAdConversion } from '@/lib/affiliate/postback';
+import { reportOneAdConversion, ONEAD_CLICK_COOKIE } from '@/lib/affiliate/postback';
+import {
+  linkOneTrackIdentity,
+  readOneTrackAnonCookie,
+  trackOneTrackServerEvent,
+} from '@/lib/analytics/onetrack';
 import type { User as AppUser } from '@/types/auth';
 import { SYSTEM_ROLES, ExtendedSession, ExtendedJWT } from '@/types/auth';
 
@@ -55,6 +60,9 @@ async function signInWithProfilehub(user: NextAuthUser, account: Account, profil
 
   // 只用 sub 认人，不按邮箱匹配或合并已有账号
   let existingUser = await storage.getUserByOAuthProvider('profilehub', sub);
+  let isNewUser = false;
+  const hasAffiliate = Boolean(cookieStore.get(ONEAD_CLICK_COOKIE)?.value?.trim());
+  const anonId = await readOneTrackAnonCookie();
   if (!existingUser && linkUid) {
     const target = await storage.getUser(linkUid);
     if (!target?.isActive) return false;
@@ -74,9 +82,22 @@ async function signInWithProfilehub(user: NextAuthUser, account: Account, profil
       roleIds: [SYSTEM_ROLES.MEMBER.id],
       isActive: true,
     });
+    isNewUser = true;
     void reportOneAdConversion({ userId: existingUser.id, email: existingUser.email });
   }
   if (!existingUser.isActive) return false;
+
+  linkOneTrackIdentity(existingUser.id, anonId);
+  trackOneTrackServerEvent({
+    event: 'auth_login',
+    userId: existingUser.id,
+    anonId,
+    properties: {
+      method: 'oneid',
+      is_new_user: isNewUser,
+      has_affiliate: hasAffiliate,
+    },
+  });
 
   await storage.updateUser(existingUser.id, {
     lastLoginAt: new Date().toISOString(),
@@ -115,6 +136,11 @@ const emergencyProvider = Credentials({
     const u = await storage.authenticateLocalCredentials(idf, pw);
     if (!u || !(await isEmergencyAdmin(u.id))) return null;
     await storage.updateUser(u.id, { lastLoginAt: new Date().toISOString() });
+    trackOneTrackServerEvent({
+      event: 'auth_login',
+      userId: u.id,
+      properties: { method: 'password', is_new_user: false },
+    });
     return userToAuthUser(u);
   },
 });

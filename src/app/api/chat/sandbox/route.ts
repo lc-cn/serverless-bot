@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { apiRequireAuth, apiRequireBotAccess } from '@/lib/auth/permissions';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import {
   runSandboxChatPipeline,
   serializeFlowResultsForWire,
@@ -78,8 +79,18 @@ export async function POST(req: NextRequest) {
             },
           })
         );
+        trackOneTrackServerEvent({
+          event: 'chat_interaction',
+          userId,
+          properties: { channel: 'sandbox', peer_type: 'sandbox', success: true },
+        });
       } catch (e) {
         console.error('[POST /api/chat/sandbox SSE]', e);
+        trackOneTrackServerEvent({
+          event: 'chat_interaction',
+          userId,
+          properties: { channel: 'sandbox', peer_type: 'sandbox', success: false },
+        });
         controller.enqueue(
           encodeSandboxSseMessage(SANDBOX_SSE_EVENTS.ERROR, {
             traceId,

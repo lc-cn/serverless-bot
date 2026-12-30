@@ -55,6 +55,10 @@ export default async function LocaleLayout({
           src="https://ad.l2cl.link/sdk.js?id=oa_wwrftfszb7eu"
           strategy="afterInteractive"
         />
+        <Script
+          src={`https://track.l2cl.link/sdk.js?id=${encodeURIComponent(process.env.NEXT_PUBLIC_ONETRACK_PRODUCT_ID || process.env.ONETRACK_PRODUCT_ID || 'ot_80q16z8kyj9x')}`}
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );

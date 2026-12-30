@@ -11,6 +11,8 @@ out
 .env*.local
 .env
 .env.development
+.secrets
+*.secrets
 
 # node:sqlite 本地库（如 SQLITE_PATH=./data/xxx.sqlite）
 /data/

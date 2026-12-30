@@ -1,5 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { inBackground } from '@/lib/shared/in-background';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { generateId } from '@/lib/shared/utils';
 import type { LlmTokenUsage } from '@/llm/types';
 import type { ManagedLlmModel } from './managed-llm-settings';
@@ -90,6 +91,19 @@ async function saveLlmUsage(input: RecordLlmUsageInput): Promise<void> {
         now,
       ],
     );
+    trackOneTrackServerEvent({
+      event: 'llm_invocation',
+      userId: input.userId,
+      platform: input.botId ? 'bot' : 'server',
+      properties: {
+        source: input.source,
+        model_id: input.modelId,
+        status: input.status,
+        total_tokens: countTokens(input.usage),
+        latency_ms: Math.max(0, Math.floor(input.latencyMs)),
+        cost_usd_micros: Math.max(0, Math.floor(input.costUsdMicros)),
+      },
+    });
     // 明细只留三个月，额度另外记在 ai_usage_totals
     if (Math.random() < 0.02) {
       await db.execute('DELETE FROM llm_usage_ledger WHERE user_id = ? AND created_at < ?', [

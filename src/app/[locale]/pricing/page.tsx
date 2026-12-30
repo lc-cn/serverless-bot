@@ -77,7 +77,13 @@ export default async function PricingPage() {
             {tier.purchaseUrl && (
               <CardFooter>
                 <Button className="w-full" asChild>
-                  <a href={tier.purchaseUrl} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={tier.purchaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-onetrack-event="cta_click"
+                    data-onetrack-props={JSON.stringify({ cta_id: 'pricing_buy', section: 'pricing', target: tier.code })}
+                  >
                     {t('buy')}
                     <ExternalLink className="ml-1.5 size-4" />
                   </a>

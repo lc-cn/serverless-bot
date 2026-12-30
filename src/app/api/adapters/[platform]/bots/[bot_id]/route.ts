@@ -13,6 +13,7 @@ import { prepareTelegram } from '@/lib/bots/prepare-telegram';
 import { connectTelegram, disconnectTelegram } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { writeAuditLog } from '@/lib/audit';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 
 interface RouteParams {
   params: Promise<{ platform: string; bot_id: string }>;
@@ -147,6 +148,15 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       payload: { platform, name: botConfig.name, enabled: botConfig.enabled, ...(claimed ? { claimed } : {}) },
       request,
     });
+    trackOneTrackServerEvent({
+      event: 'bot_lifecycle',
+      userId: session!.user.id,
+      properties: {
+        platform_adapter: existing.platform,
+        action: 'update',
+        enabled: Boolean(botConfig.enabled),
+      },
+    });
 
     return NextResponse.json({ success: true, bot: toPublicBot(botConfig), connection });
   } catch (error) {
@@ -187,6 +197,15 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       entityId: botId,
       payload: { platform: existing.platform, name: existing.name },
       request,
+    });
+    trackOneTrackServerEvent({
+      event: 'bot_lifecycle',
+      userId: session!.user.id,
+      properties: {
+        platform_adapter: existing.platform,
+        action: 'delete',
+        enabled: false,
+      },
     });
 
     return NextResponse.json({ success: true });

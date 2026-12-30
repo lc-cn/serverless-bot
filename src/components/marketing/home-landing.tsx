@@ -52,7 +52,13 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
           </span>
           <LanguageSwitcher />
           <Button asChild size="sm">
-            <Link href={primary.href}>{primary.label}</Link>
+            <Link
+              href={primary.href}
+              data-onetrack-event="cta_click"
+              data-onetrack-props={JSON.stringify({ cta_id: 'header_auth', section: 'header', target: primary.href })}
+            >
+              {primary.label}
+            </Link>
           </Button>
         </div>
       </header>
@@ -64,10 +70,22 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
             <p className="text-hero-sub max-w-xl">{t('heroSubtitle')}</p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button asChild size="lg">
-                <Link href={primary.href}>{primary.label}</Link>
+                <Link
+                  href={primary.href}
+                  data-onetrack-event="cta_click"
+                  data-onetrack-props={JSON.stringify({ cta_id: 'hero_primary', section: 'hero', target: primary.href })}
+                >
+                  {primary.label}
+                </Link>
               </Button>
               <Button asChild size="lg" variant="outline">
-                <Link href="/docs">{t('ctaDocs')}</Link>
+                <Link
+                  href="/docs"
+                  data-onetrack-event="cta_click"
+                  data-onetrack-props={JSON.stringify({ cta_id: 'hero_docs', section: 'hero', target: '/docs' })}
+                >
+                  {t('ctaDocs')}
+                </Link>
               </Button>
             </div>
             <p className="text-sm text-muted-foreground">{t(registrationEnabled ? 'heroNote' : 'closed')}</p>
@@ -140,7 +158,13 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
           <section className="flex flex-wrap items-center justify-between gap-6 rounded-[18px] border border-primary-line bg-primary-soft p-6 sm:p-10">
             <h2 className="text-xl font-bold sm:text-2xl">{t('ctaBandTitle')}</h2>
             <Button asChild size="lg">
-              <Link href={primary.href}>{primary.label}</Link>
+              <Link
+                href={primary.href}
+                data-onetrack-event="cta_click"
+                data-onetrack-props={JSON.stringify({ cta_id: 'band_primary', section: 'cta_band', target: primary.href })}
+              >
+                {primary.label}
+              </Link>
             </Button>
           </section>
         ) : null}

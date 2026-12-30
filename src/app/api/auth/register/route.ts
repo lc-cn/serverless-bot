@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { storage } from '@/lib/persistence';
 import { hashPassword } from '@/lib/auth';
 import { reportOneAdConversion } from '@/lib/affiliate/postback';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
 import { allowRegistration } from '@/lib/security/rate-limit';
 import { SYSTEM_ROLES } from '@/types/auth';
@@ -74,6 +75,11 @@ export async function POST(req: NextRequest) {
     });
 
     void reportOneAdConversion({ userId: user.id, email: user.email });
+    trackOneTrackServerEvent({
+      event: 'auth_login',
+      userId: user.id,
+      properties: { method: 'password', is_new_user: true },
+    });
 
     return NextResponse.json({
       ok: true,

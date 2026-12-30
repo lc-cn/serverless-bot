@@ -16,6 +16,7 @@ import type { FormField } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { useRouter } from '@/i18n/navigation';
 import { errorText } from '@/lib/http/api-wire-error';
+import { trackOneTrackClient } from '@/components/analytics/onetrack-bridge';
 import { QQScan } from './qq-scan';
 import { usePlatformText } from './platform-text';
 
@@ -99,6 +100,9 @@ export function AddBot({
   const complete = () => fetch('/api/onboarding/complete', { method: 'POST' });
 
   const open = async (botId: string) => {
+    if (skippable) {
+      trackOneTrackClient('onboarding_action', { action: 'complete', platform_adapter: platformId });
+    }
     await complete().catch(() => undefined);
     router.push(`/adapter/${platformId}/${botId}${platformId === 'web' ? '?tab=window' : ''}`);
   };
@@ -131,6 +135,7 @@ export function AddBot({
     setError('');
     const res = await complete().catch(() => null);
     if (res?.ok) {
+      trackOneTrackClient('onboarding_action', { action: 'skip', platform_adapter: platformId });
       router.push('/dashboard');
       return;
     }
@@ -176,6 +181,9 @@ export function AddBot({
                 setConfig({});
                 setManual(false);
                 setError('');
+                if (skippable) {
+                  trackOneTrackClient('onboarding_action', { action: 'select_platform', platform_adapter: p.platform });
+                }
               }}
             >
               <PlatformMark platform={p.platform} />

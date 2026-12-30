@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { deleteBot, getBotsByPlatform, saveBot, storage } from '@/lib/persistence';
 import { createWithinLimit } from '@/lib/security/resource-limits';
@@ -100,6 +101,16 @@ export async function createBot(
     : platform === 'telegram' ? await connectTelegram(bot)
     : platform === 'discord' ? await connectDiscord(bot)
     : null;
+  trackOneTrackServerEvent({
+    event: 'bot_created',
+    userId: user.id,
+    properties: {
+      platform_adapter: bot.platform,
+      bot_id: bot.id,
+      enabled: Boolean(bot.enabled),
+      connected: connection ? connection.state === 'connected' : Boolean(bot.enabled && (platform === 'web' || byQQSocket)),
+    },
+  });
   return { bot, connection };
 }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess, type BotAccessLevel } from '@/lib/auth/permissions';
 import { allowAccount } from '@/adapters/telegram/personal-accounts';
 import { writeAuditLog } from '@/lib/audit';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { connectDiscord, discordConnection } from '@/lib/bots/discord-connect';
 import { setLive } from '@/lib/bots/discord-socket';
 import { connectTelegram, telegramConnection } from '@/lib/bots/telegram-connect';
@@ -38,12 +39,21 @@ export async function GET(_request: NextRequest, route: RouteParams) {
 
 /** 重新接通 */
 export async function POST(_request: NextRequest, route: RouteParams) {
-  const { error, bot } = await gate(route, 'write');
+  const { error, bot, session } = await gate(route, 'write');
   if (error) return error;
   if (!bot.enabled) {
     return NextResponse.json({ error: await apiMessage('botDisabled') }, { status: 400 });
   }
   const result = await (bot.platform === 'discord' ? connectDiscord(bot) : connectTelegram(bot));
+  trackOneTrackServerEvent({
+    event: 'bot_lifecycle',
+    userId: session.user.id,
+    properties: {
+      platform_adapter: bot.platform,
+      action: 'reconnect',
+      enabled: Boolean(bot.enabled),
+    },
+  });
   return NextResponse.json({
     connection: result.state === 'connected' ? await stateOf(bot) : result,
   });
@@ -59,6 +69,15 @@ export async function PATCH(request: NextRequest, route: RouteParams) {
     const result = await setLive(bot, body.live);
     if ('invalid' in result) return NextResponse.json({ error: await apiMessage(result.invalid) }, { status: 400 });
     await writeAuditLog({ actorUserId: session.user.id, action: 'bot.update', entityType: 'bot', entityId: bot.id, payload: { source: 'live', live: body.live }, request });
+    trackOneTrackServerEvent({
+      event: 'bot_lifecycle',
+      userId: session.user.id,
+      properties: {
+        platform_adapter: bot.platform,
+        action: 'toggle_live',
+        enabled: Boolean(result.bot.enabled),
+      },
+    });
     return NextResponse.json({ connection: await discordConnection(result.bot) });
   }
   if (bot.platform !== 'telegram' || typeof body?.account !== 'string' || typeof body.allowed !== 'boolean' || !(await allowAccount(bot.id, body.account, body.allowed))) {

@@ -9,6 +9,7 @@ import { apiMessage } from '@/lib/i18n/api-message';
 import type { ChatMessage } from '@/lib/persistence';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { inBackground } from '@/lib/shared/in-background';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 
 import '@/adapters';
 
@@ -39,6 +40,16 @@ export async function POST(req: NextRequest) {
     // 有同事一起回时，记下这句是谁回的
     const by = team.find((m) => m.id === session!.user.id)?.name;
     const { pausedUntil, kept, ...result } = await sendAsOwner(bot, { peerType, peerId }, text, by);
+    trackOneTrackServerEvent({
+      event: 'chat_interaction',
+      userId: session!.user.id,
+      platform: 'bot',
+      properties: {
+        channel: 'owner_manual',
+        peer_type: peerType,
+        success: Boolean(result.success),
+      },
+    });
     if (!result.success) {
       return NextResponse.json({ error: await apiMessage('sendFailed', { reason: result.error ?? '' }) }, { status: 502 });
     }

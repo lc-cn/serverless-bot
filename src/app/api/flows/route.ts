@@ -5,6 +5,7 @@ import { FlowSchema, type FlowTargetKind } from '@/types';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth, apiRequireWrite } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 
 /**
  * 获取所有 Flow
@@ -119,6 +120,16 @@ export async function POST(request: NextRequest) {
       entityId: flow.id,
       payload: { name: flow.name, eventType: flow.eventType, enabled: flow.enabled },
       request,
+    });
+    trackOneTrackServerEvent({
+      event: 'flow_created',
+      userId: session!.user.id,
+      properties: {
+        event_type: flow.eventType,
+        target_kind: targetKind,
+        trigger_count: flow.triggerIds.length,
+        enabled: Boolean(flow.enabled),
+      },
     });
 
     return NextResponse.json({ success: true, flow });

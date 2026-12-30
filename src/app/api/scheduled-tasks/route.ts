@@ -3,6 +3,7 @@ import { storage } from '@/lib/persistence';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
+import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { nextRunAt, validateCronExpression } from '@/lib/runtime/cron-due';
 import { readOnce } from '@/lib/shared/schedule-time';
@@ -123,6 +124,15 @@ export async function POST(req: NextRequest) {
       entityId: task.id,
       payload: { name: task.name, cronExpr: task.cronExpr, jobId, botId },
       request: req,
+    });
+    trackOneTrackServerEvent({
+      event: 'schedule_created',
+      userId,
+      properties: {
+        mode: message ? 'direct_message' : 'job_pipeline',
+        timezone,
+        enabled: Boolean(task.enabled),
+      },
     });
 
     return NextResponse.json({ success: true, task });
