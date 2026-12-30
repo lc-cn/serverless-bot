@@ -60,8 +60,10 @@
 
 都在 **设置 → 套餐与购买 → 推广奖励和统计**，默认关闭。只报告打开以后的付款，赠送的不报。发送由定时任务做，失败不影响到账。
 
-- **OneAd**：服务器要配置 `ONEAD_POSTBACK_SECRET`，并先在 OneAd 设置 `purchase` 规则。只报每个人的第一次付款，奖励由管理员在 OneAd 审核后发放。规则没打开时会留在页面上，打开后点「重新发送」。报过以后退款的，订单里会提醒去 OneAd 拒绝这笔奖励。
-- **OneTrack**：服务器要配置 `ONETRACK_WRITE_KEY`，并先登记事件 `order_paid`（文字 `order_id`、`plan_id`、`currency`，数字 `amount_cents`、`months`，布尔 `is_first_purchase`、`has_affiliate`）和 `order_refunded`（文字 `order_id`、`plan_id`、`currency`，数字 `amount_cents`，布尔 `is_full_refund`）。没有收到回复的不会再发，避免重复统计。
+- **OneAd**：服务器要配置 `ONEAD_POSTBACK_SECRET`，并先在 OneAd 设置 `purchase` 规则。只报每个人的第一次付款，奖励由管理员在 OneAd 审核后发放。退款时自动报告，由 OneAd 撤销奖励；部分退款由 OneAd 转人工。还没发出就全额退款的不报。打开后，经推荐注册的人也改从这里报告，不带邮箱。
+- **OneTrack**：服务器要配置 `ONETRACK_WRITE_KEY`，并先登记事件 `order_paid`（文字 `order_id`、`plan_id`、`currency`，数字 `amount_cents`、`months`，布尔 `is_first_purchase`、`has_affiliate`）和 `order_refunded`（文字 `order_id`、`plan_id`、`currency`，数字 `amount_cents`，布尔 `is_full_refund`）。
+
+没有收到回复的会自动重试，内容不变，两边按编号去重。对方拒绝的留在页面上，改好后点「重新发送」，不用报的点「不再发送」。
 
 ## 条款页面
 

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { storage } from '@/lib/persistence';
 import { hashPassword } from '@/lib/auth';
-import { reportOneAdConversion } from '@/lib/affiliate/postback';
 import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { assertInstallMutationAllowed } from '@/lib/install/install-mutation-guard';
 import { allowRegistration } from '@/lib/security/rate-limit';
@@ -74,7 +73,6 @@ export async function POST(req: NextRequest) {
       isActive: true,
     });
 
-    void reportOneAdConversion({ userId: user.id, email: user.email });
     trackOneTrackServerEvent({
       event: 'auth_login',
       userId: user.id,

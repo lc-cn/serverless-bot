@@ -9,7 +9,8 @@ import { getUserPermissions, isEmergencyAdmin, rememberAdminTokens } from './adm
 import { getAuthSettings, profilehubReady } from './auth-settings';
 import { PROFILEHUB_LINK_COOKIE, verifyProfilehubLink } from './oauth-link-cookie';
 import { getPlatformSettings } from '@/lib/platform-settings';
-import { reportOneAdConversion, ONEAD_CLICK_COOKIE } from '@/lib/affiliate/postback';
+import { readClickId, reportOneAdConversion, ONEAD_CLICK_COOKIE } from '@/lib/affiliate/postback';
+import { reportSignup } from '@/lib/billing/reports';
 import {
   linkOneTrackIdentity,
   readOneTrackAnonCookie,
@@ -39,6 +40,16 @@ export async function userToAuthUser(user: AppUser) {
     roleIds: user.roleIds,
     permissions,
   };
+}
+
+/** 经推荐新注册的人，向 OneAd 报告一次。失败不影响注册 */
+async function reportReferredSignup(sub: string, user: AppUser): Promise<void> {
+  try {
+    const clickId = await readClickId();
+    if (clickId && !(await reportSignup(sub, clickId))) void reportOneAdConversion({ userId: user.id, email: user.email });
+  } catch (error) {
+    console.error('[auth] 推荐注册没有记下', error);
+  }
 }
 
 async function signInWithProfilehub(user: NextAuthUser, account: Account, profile: Record<string, unknown>): Promise<boolean> {
@@ -83,7 +94,7 @@ async function signInWithProfilehub(user: NextAuthUser, account: Account, profil
       isActive: true,
     });
     isNewUser = true;
-    void reportOneAdConversion({ userId: existingUser.id, email: existingUser.email });
+    await reportReferredSignup(sub, existingUser);
   }
   if (!existingUser.isActive) return false;
 

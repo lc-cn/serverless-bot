@@ -1,10 +1,15 @@
 import { cookies } from 'next/headers';
-import type { ReportResult } from '@/lib/billing/reports';
+import { shouldRetry, type ReportResult } from '@/lib/billing/report-result';
 
 const DEFAULT_URL = 'https://ad.l2cl.link/api/postback';
 const postbackUrl = () => process.env.ONEAD_POSTBACK_URL?.trim() || DEFAULT_URL;
 
 export const ONEAD_CLICK_COOKIE = 'onead_click_id';
+
+export const readClickId = async (): Promise<string | null> => {
+  const id = (await cookies()).get(ONEAD_CLICK_COOKIE)?.value?.trim() ?? '';
+  return id.length >= 8 && id.length <= 128 ? id : null;
+};
 
 /**
  * 标准 S2S Postback：新用户注册成功后，若浏览器持有 OneAd 带来的 `onead_click_id` Cookie，
@@ -17,14 +22,8 @@ export async function reportOneAdConversion(input: {
   const secret = (process.env.ONEAD_POSTBACK_SECRET ?? '').trim();
   if (!secret) return;
 
-  let clickId = '';
-  try {
-    const store = await cookies();
-    clickId = store.get(ONEAD_CLICK_COOKIE)?.value?.trim() ?? '';
-  } catch {
-    return;
-  }
-  if (!clickId || clickId.length < 8 || clickId.length > 128) return;
+  const clickId = await readClickId().catch(() => null);
+  if (!clickId) return;
 
   const url = postbackUrl();
   try {
@@ -46,30 +45,55 @@ export async function reportOneAdConversion(input: {
   }
 }
 
-/**
- * 报告一笔首次付款。奖励由管理员在 OneAd 审核后发放。
- * 对方没有幂等编号，由调用方保证同一个人只报一次、不同时发。
- */
-export async function sendOneAdPurchase(payload: Record<string, unknown>): Promise<ReportResult> {
-  let res: Response;
+type Reply = { status: number; body: { rewarded?: unknown; status?: unknown; reason?: unknown; error?: unknown } | null };
+
+/** 对方按订单和退款编号去重，没收到回复时可以用同样的内容再发 */
+async function post(path: string, payload: Record<string, unknown>): Promise<Reply | string> {
   try {
-    res = await fetch(postbackUrl(), {
+    const res = await fetch(`${postbackUrl().replace(/\/+$/, '')}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-OneAd-Postback-Secret': process.env.ONEAD_POSTBACK_SECRET?.trim() ?? '' },
       body: JSON.stringify(payload),
       redirect: 'manual',
       signal: AbortSignal.timeout(5000),
     });
+    return { status: res.status, body: await res.json().catch(() => null) };
   } catch (error) {
-    return { state: 'retry', result: error instanceof Error ? error.name : 'network' };
+    return error instanceof Error ? error.name : 'network';
   }
-  if (res.status >= 500 || res.status === 429) return { state: 'retry', result: `HTTP ${res.status}` };
-  if (!res.ok) return { state: 'attention', result: `HTTP ${res.status}` };
-  const body = (await res.json().catch(() => null)) as { rewarded?: unknown; status?: unknown; reason?: unknown } | null;
-  if (!body) return { state: 'attention', result: 'bad response' };
-  const [status, reason] = [String(body.status ?? ''), String(body.reason ?? '')];
-  if (body.rewarded === true || status === 'pending') return { state: 'sent', result: status === 'pending' ? 'pending' : 'rewarded' };
-  // 没有配规则时对方不留记录，配好以后要重发
-  if (reason === 'rule_disabled_or_zero') return { state: 'attention', result: reason };
-  return { state: 'sent', result: `none: ${reason || status}` };
+}
+
+/** 没有收下的，按状态码决定要不要再发 */
+function refused({ status, body }: Reply): ReportResult {
+  const code = typeof body?.error === 'string' ? ` ${body.error}` : '';
+  return { state: shouldRetry(status) ? 'retry' : 'attention', result: `HTTP ${status}${code}` };
+}
+const isOk = (status: number) => status >= 200 && status < 300;
+
+/** OneAd 那边还没设置好，改好以后要重发 */
+export const ONEAD_NOT_SET_UP = ['rule_disabled_or_zero', 'site_disabled', 'campaign_disabled'];
+/** 对方收到了，但不给奖励 */
+export const UNREWARDED = 'unrewarded';
+
+/** 报告注册或首次付款。奖励由管理员在 OneAd 审核后发放 */
+export async function sendOneAdConversion(payload: Record<string, unknown>): Promise<ReportResult> {
+  const reply = await post('', payload);
+  if (typeof reply === 'string') return { state: 'retry', result: reply };
+  if (!isOk(reply.status)) return refused(reply);
+  if (!reply.body) return { state: 'attention', result: 'bad response' };
+  const [status, reason] = [String(reply.body.status ?? ''), String(reply.body.reason ?? '')];
+  if (ONEAD_NOT_SET_UP.includes(reason)) return { state: 'attention', result: reason };
+  if (reply.body.rewarded === true || status === 'pending') return { state: 'sent', result: status === 'pending' ? 'pending' : 'rewarded' };
+  return { state: 'sent', result: `${UNREWARDED}: ${reason || status}` };
+}
+
+/** 退款后撤销奖励。unrewarded：购买时本来就没有奖励 */
+export async function sendOneAdReverse(payload: Record<string, unknown>, unrewarded: boolean): Promise<ReportResult> {
+  const reply = await post('/reverse', payload);
+  if (typeof reply === 'string') return { state: 'retry', result: reply };
+  if (isOk(reply.status)) return { state: 'sent', result: String(reply.body?.status ?? 'ok') };
+  const code = reply.body?.error ?? reply.body?.reason;
+  if (reply.status === 503 && code === 'reverse_not_enabled') return { state: 'wait', result: code };
+  if (reply.status === 404 && code === 'conversion_not_found' && unrewarded) return { state: 'sent', result: UNREWARDED };
+  return refused(reply);
 }

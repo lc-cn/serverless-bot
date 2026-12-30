@@ -1,20 +1,12 @@
 import { sendOneTrackEvent } from '@/lib/analytics/onetrack';
-import { sendOneAdPurchase } from '@/lib/affiliate/postback';
+import { sendOneAdConversion, sendOneAdReverse, UNREWARDED } from '@/lib/affiliate/postback';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { getBillingSettings } from './billing-settings';
+import type { ReportResult } from './report-result';
 import { getOrder, MANUAL_CHANNEL, toOrder, type Order } from './orders/store';
 
 export type ReportTarget = 'onead' | 'onetrack';
-
-/**
- * 发送的结果。sent 已收到；retry 过会儿再发；attention 要管理员处理；
- * unknown 不知道对方收到没有，再发可能记两次
- */
-export interface ReportResult {
-  state: 'sent' | 'retry' | 'attention' | 'unknown';
-  result: string;
-}
 
 const PER_RUN = 20;
 const MAX_ATTEMPTS = 10;
@@ -22,7 +14,17 @@ const MINUTE_MS = 60_000;
 /** 发送中超过这么久，说明发到一半进程断了 */
 const SENDING_MS = 5 * MINUTE_MS;
 const backoff = (attempts: number) => Math.min(24 * 60, 2 ** attempts) * MINUTE_MS;
-const UNKNOWN = 'unknown';
+/** 对方还没准备好时，隔多久再试 */
+const WAIT_MS = 60 * MINUTE_MS;
+/** 还没发过就取消了，或者管理员决定不再发送 */
+const CANCELLED = 'cancelled';
+
+const signupId = (subject: string) => `onead:signup:${subject}`;
+const purchaseId = (subject: string) => `onead:purchase:${subject}`;
+const refundId = (orderId: string) => `${orderId}:refund`;
+const reverseId = (orderId: string) => `onead:reverse:${refundId(orderId)}`;
+/** 时间统一用 Unix 秒 */
+const seconds = (ms: number | null) => Math.floor((ms ?? Date.now()) / 1000);
 
 async function add(id: string, orderId: string, target: ReportTarget, payload: Record<string, unknown>): Promise<void> {
   const now = Date.now();
@@ -50,6 +52,16 @@ async function isFirstOrder(order: Order): Promise<boolean> {
   return reported === null;
 }
 
+/** 实际付款的时间。人工开通的订单，paidAt 是开通时间，原来的在处理记录里 */
+async function paidTime(order: Order): Promise<number | null> {
+  const review = await db.queryOne<{ payload: string }>(
+    "SELECT payload FROM billing_events WHERE order_id = ? AND type = 'order.reviewed' ORDER BY created_at LIMIT 1",
+    [order.id],
+  );
+  const paidAt: unknown = review && JSON.parse(review.payload).paidAt;
+  return typeof paidAt === 'number' ? paidAt : order.paidAt;
+}
+
 /** 从订单里找出还没有登记的。编号固定，重复执行或中途断开都不会多登记 */
 async function collect({ onead, onetrack }: { onead: number | null; onetrack: number | null }): Promise<void> {
   const unreported = (condition: string, args: unknown[]) =>
@@ -67,12 +79,34 @@ async function collect({ onead, onetrack }: { onead: number | null; onetrack: nu
     );
     for (const row of rows) {
       const order = toOrder(row);
-      await add(`onead:purchase:${order.subject}`, order.id, 'onead', {
+      await add(purchaseId(order.subject!), order.id, 'onead', {
         click_id: order.affiliateClickId,
         event: 'purchase',
         user_id: order.subject,
         amount: order.paidCents,
-        meta: { order_id: order.id },
+        order_id: order.id,
+        currency: order.currency,
+        occurred_at: seconds(await paidTime(order)),
+      });
+    }
+  }
+  if (onead !== null) {
+    // 购买有了结果才撤销。没报过的、没发就取消的不用撤销
+    const rows = await unreported(
+      `o.status = 'refunded' AND o.refunded_cents > 0
+       AND EXISTS (SELECT 1 FROM billing_deliveries d WHERE d.id = ${concat("'onead:purchase:'", 'o.subject')} AND d.order_id = o.id AND d.status = 'done' AND d.result <> '${CANCELLED}')
+       AND NOT EXISTS (SELECT 1 FROM billing_deliveries d WHERE d.id = ${concat(concat("'onead:reverse:'", 'o.id'), "':refund'")})`,
+      [],
+    );
+    for (const row of rows) {
+      const order = toOrder(row);
+      await add(reverseId(order.id), order.id, 'onead', {
+        event: 'purchase',
+        order_id: order.id,
+        refund_id: refundId(order.id),
+        refund_amount: order.refundedCents,
+        is_full_refund: isFullRefund(order),
+        reason: 'refund',
       });
     }
   }
@@ -82,7 +116,9 @@ async function collect({ onead, onetrack }: { onead: number | null; onetrack: nu
       const order = toOrder(row);
       await add(`onetrack:order_paid:${order.id}`, order.id, 'onetrack', {
         event: 'order_paid',
-        at: order.paidAt,
+        eventId: `order_paid:${order.id}`,
+        userId: order.userId,
+        at: await paidTime(order),
         properties: {
           order_id: order.id,
           plan_id: order.planCode,
@@ -94,12 +130,14 @@ async function collect({ onead, onetrack }: { onead: number | null; onetrack: nu
         },
       });
     }
-    // 没报过付款的（开启上报以前买的），退款也不报，否则净收入会是负的
-    const paidReported = `EXISTS (SELECT 1 FROM billing_deliveries d WHERE d.id = ${concat("'onetrack:order_paid:'", 'o.id')})`;
-    for (const row of await unreported(`o.status = 'refunded' AND ${paidReported} AND ${missing('order_refunded')}`, [])) {
+    // 付款报成功了才报退款，否则净收入会是负的
+    const paidReported = `EXISTS (SELECT 1 FROM billing_deliveries d WHERE d.id = ${concat("'onetrack:order_paid:'", 'o.id')} AND d.status = 'done' AND d.result <> '${CANCELLED}')`;
+    for (const row of await unreported(`o.status = 'refunded' AND o.refunded_cents > 0 AND ${paidReported} AND ${missing('order_refunded')}`, [])) {
       const order = toOrder(row);
       await add(`onetrack:order_refunded:${order.id}`, order.id, 'onetrack', {
         event: 'order_refunded',
+        eventId: `order_refunded:${refundId(order.id)}`,
+        userId: order.userId,
         at: order.refundedAt,
         properties: {
           order_id: order.id,
@@ -116,14 +154,29 @@ async function collect({ onead, onetrack }: { onead: number | null; onetrack: nu
 const concat = (a: string, b: string) => (getSqlDialect() === 'mysql' ? `CONCAT(${a}, ${b})` : `${a} || ${b}`);
 const isFullRefund = (order: Order) => (order.refundedCents ?? 0) >= (order.paidCents ?? 0);
 
-async function send(target: ReportTarget, orderId: string, payload: Record<string, unknown>): Promise<ReportResult> {
-  const order = await getOrder(orderId);
-  if (target === 'onead') {
-    // 还没发出就全额退款了，不用再奖励
-    if (order?.status === 'refunded' && isFullRefund(order)) return { state: 'sent', result: 'cancelled' };
-    return sendOneAdPurchase(payload);
+interface Delivery {
+  id: string;
+  order_id: string;
+  target: ReportTarget;
+  payload: string;
+  attempts: number;
+}
+
+/** 内容在登记时就定好，重试时一个字都不变，对方才认得出是同一条 */
+async function send(row: Delivery): Promise<ReportResult> {
+  const payload = JSON.parse(row.payload);
+  if (row.target === 'onetrack') return sendOneTrackEvent(payload);
+  if (row.id === reverseId(row.order_id)) {
+    const purchase = await db.queryOne<{ result: string | null }>(
+      "SELECT result FROM billing_deliveries WHERE order_id = ? AND target = 'onead' AND id LIKE 'onead:purchase:%'",
+      [row.order_id],
+    );
+    return sendOneAdReverse(payload, purchase?.result?.startsWith(UNREWARDED) ?? false);
   }
-  return sendOneTrackEvent({ ...(payload as Omit<Parameters<typeof sendOneTrackEvent>[0], 'userId'>), userId: order?.userId });
+  // 还没发过就全额退款了，不用再奖励。发过但不知道结果的要先问出结果，再撤销。注册没有订单
+  const order = row.order_id ? await getOrder(row.order_id) : null;
+  if (Number(row.attempts) === 0 && order?.status === 'refunded' && isFullRefund(order)) return { state: 'sent', result: CANCELLED };
+  return sendOneAdConversion(payload);
 }
 
 const configured: Record<ReportTarget, () => boolean> = {
@@ -133,6 +186,14 @@ const configured: Record<ReportTarget, () => boolean> = {
 /** 服务器上有没有配置密钥 */
 export const reportsReady = () => ({ onead: configured.onead(), onetrack: configured.onetrack() });
 
+/** 记下一个经推荐新注册的人，由定时任务发送。没有打开上报时返回 false */
+export async function reportSignup(subject: string, clickId: string): Promise<boolean> {
+  const { reports } = await getBillingSettings();
+  if (reports.onead === null || !configured.onead()) return false;
+  await add(signupId(subject), '', 'onead', { click_id: clickId, event: 'signup', user_id: subject });
+  return true;
+}
+
 /** 登记并发送付款和退款。由定时任务调用，不影响到账 */
 export async function sendReports(): Promise<void> {
   const { reports } = await getBillingSettings();
@@ -141,11 +202,10 @@ export async function sendReports(): Promise<void> {
   await collect({ onead: targets.includes('onead') ? reports.onead : null, onetrack: targets.includes('onetrack') ? reports.onetrack : null });
 
   const now = Date.now();
-  // 发到一半断开的：OneAd 不会给同一个人奖励两次，可以再发；OneTrack 不去重，不再发
-  await db.execute("UPDATE billing_deliveries SET status = 'pending' WHERE status = 'sending' AND target = 'onead' AND next_attempt_at < ?", [now]);
-  await db.execute(`UPDATE billing_deliveries SET status = 'attention', result = '${UNKNOWN}' WHERE status = 'sending' AND target = 'onetrack' AND next_attempt_at < ?`, [now]);
+  // 发到一半断开的可以再发，两边都会去重
+  await db.execute("UPDATE billing_deliveries SET status = 'pending' WHERE status = 'sending' AND next_attempt_at < ?", [now]);
 
-  const due = await db.query<{ id: string; order_id: string; target: ReportTarget; payload: string; attempts: number }>(
+  const due = await db.query<Delivery>(
     `SELECT id, order_id, target, payload, attempts FROM billing_deliveries
      WHERE status = 'pending' AND next_attempt_at <= ? AND target IN (${targets.map(() => '?').join(', ')}) ORDER BY next_attempt_at LIMIT ${PER_RUN}`,
     [now, ...targets],
@@ -158,12 +218,13 @@ export async function sendReports(): Promise<void> {
     );
     if (claimed.changes === 0) continue;
     const attempts = Number(row.attempts) + 1;
-    const { state, result } = await send(row.target, row.order_id, JSON.parse(row.payload));
-    const status = state === 'sent' ? 'done' : state === 'retry' && attempts < MAX_ATTEMPTS ? 'pending' : 'attention';
-    await db.execute("UPDATE billing_deliveries SET status = ?, result = ?, next_attempt_at = ? WHERE id = ? AND status = 'sending'", [
+    const { state, result } = await send(row);
+    const status = state === 'sent' ? 'done' : state === 'wait' || (state === 'retry' && attempts < MAX_ATTEMPTS) ? 'pending' : 'attention';
+    await db.execute("UPDATE billing_deliveries SET status = ?, result = ?, attempts = ?, next_attempt_at = ? WHERE id = ? AND status = 'sending'", [
       status,
-      state === 'unknown' ? UNKNOWN : result.slice(0, 500),
-      Date.now() + backoff(attempts),
+      result.slice(0, 500),
+      state === 'wait' ? Number(row.attempts) : attempts,
+      Date.now() + (state === 'wait' ? WAIT_MS : backoff(attempts)),
       row.id,
     ]);
     if (status === 'attention') console.warn('[billing] 上报没有成功，需要管理员处理', { target: row.target, orderId: row.order_id, result });
@@ -173,48 +234,28 @@ export async function sendReports(): Promise<void> {
 export interface FailedReport {
   id: string;
   target: ReportTarget;
+  /** 注册没有订单，为空 */
   orderId: string;
   result: string;
-  /** 不知道对方收到没有的不能再发 */
-  canRetry: boolean;
   at: number;
 }
 
 /** 要管理员处理的 */
 export async function listFailedReports(): Promise<FailedReport[]> {
   const rows = await db.query<{ id: string; order_id: string; target: ReportTarget; result: string | null; created_at: number }>(
-    // 不能再发的只是告诉管理员，一周后不再显示
-    `SELECT id, order_id, target, result, created_at FROM billing_deliveries
-     WHERE status = 'attention' AND (result IS NULL OR result <> '${UNKNOWN}' OR created_at > ?)
-     ORDER BY CASE WHEN result = '${UNKNOWN}' THEN 1 ELSE 0 END, created_at DESC LIMIT 50`,
-    [Date.now() - 7 * 24 * 60 * MINUTE_MS],
+    "SELECT id, order_id, target, result, created_at FROM billing_deliveries WHERE status = 'attention' ORDER BY created_at DESC LIMIT 50",
   );
-  return rows.map((r) => ({ id: r.id, target: r.target, orderId: r.order_id, result: r.result ?? '', canRetry: r.result !== UNKNOWN, at: Number(r.created_at) }));
+  return rows.map((r) => ({ id: r.id, target: r.target, orderId: r.order_id, result: r.result ?? '', at: Number(r.created_at) }));
 }
 
 /** 管理员改好以后重新发送，下一分钟发出 */
 export async function retryReport(id: string): Promise<boolean> {
-  const { changes } = await db.execute(
-    `UPDATE billing_deliveries SET status = 'pending', next_attempt_at = ? WHERE id = ? AND status = 'attention' AND (result IS NULL OR result <> '${UNKNOWN}')`,
-    [Date.now(), id],
-  );
+  const { changes } = await db.execute("UPDATE billing_deliveries SET status = 'pending', next_attempt_at = ? WHERE id = ? AND status = 'attention'", [Date.now(), id]);
   return changes > 0;
 }
 
-/**
- * 这些订单里，哪些给推荐人报过奖励。退款后要到 OneAd 拒绝。
- * 发过不止一次的，前面那次可能超时但对方已经记下，也算
- */
-export async function findRewarded(orderIds: string[]): Promise<Set<string>> {
-  if (orderIds.length === 0) return new Set();
-  const rows = await db.query<{ order_id: string; status: string; result: string | null; attempts: number }>(
-    `SELECT order_id, status, result, attempts FROM billing_deliveries WHERE target = 'onead' AND order_id IN (${orderIds.map(() => '?').join(', ')})`,
-    orderIds,
-  );
-  const maybe = (r: (typeof rows)[number]) => {
-    if (r.status === 'sending' || Number(r.attempts) > 1) return true;
-    // 只发过一次：等着再发的是没收到回复，其余看对方怎么答
-    return Number(r.attempts) === 1 && (r.status === 'pending' || r.result === 'pending' || r.result === 'rewarded');
-  };
-  return new Set(rows.filter(maybe).map((r) => r.order_id));
+/** 不再发送。对应的退款也不会再报 */
+export async function dropReport(id: string): Promise<boolean> {
+  const { changes } = await db.execute(`UPDATE billing_deliveries SET status = 'done', result = '${CANCELLED}' WHERE id = ? AND status = 'attention'`, [id]);
+  return changes > 0;
 }

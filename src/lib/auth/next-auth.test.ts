@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 /** 用真实数据库：User 对象不带密码哈希，模拟的账号测不出真实判断 */
 
-const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, broken: false, link: '', sessionUser: '', webhookSecret: 'whs' as string | undefined }));
+const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, broken: false, link: '', click: '', sessionUser: '', webhookSecret: 'whs' as string | undefined }));
 
 vi.mock('next-auth', () => ({
   CredentialsSignin: class extends Error {},
@@ -18,7 +18,7 @@ vi.mock('next-auth', () => ({
   },
 }));
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ get: () => (h.link ? { value: h.link } : undefined), delete: () => undefined }),
+  cookies: async () => ({ get: (name: string) => (name === 'onead_click_id' ? h.click && { value: h.click } : h.link ? { value: h.link } : undefined), delete: () => undefined }),
 }));
 vi.mock('./auth-settings', async (original) => ({
   ...(await original<typeof import('./auth-settings')>()),
@@ -86,6 +86,49 @@ describe('ProfileHub 登录', () => {
     expect(id).toBeTruthy();
     email = `changed${n}@test.local`;
     expect(await signIn(true)).toBe(id);
+  });
+
+  it('经推荐新注册时记下，之后登录和绑定不记；打开前沿用原来的方式', async () => {
+    const { DEFAULT_BILLING_SETTINGS, saveBillingSettings } = await import('@/lib/billing/billing-settings');
+    const saved = () => db.query('SELECT id, order_id, payload FROM billing_deliveries');
+    const calls: string[] = [];
+    vi.stubEnv('ONEAD_POSTBACK_SECRET', 'x');
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(String(init.body));
+      return new Response('{}');
+    });
+    h.click = 'click-12345678';
+    await signIn();
+    expect(await saved()).toEqual([]);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    await saveBillingSettings({ ...DEFAULT_BILLING_SETTINGS, reports: { onead: 1, onetrack: null } });
+    await signIn();
+    expect(await saved()).toEqual([]);
+    email = `u${++n}@test.local`;
+    await signIn();
+    await signIn();
+    const sub = `ext-${n}`;
+    expect(await saved()).toEqual([{ id: `onead:signup:${sub}`, order_id: '', payload: JSON.stringify({ click_id: h.click, event: 'signup', user_id: sub }) }]);
+
+    email = `u${++n}@test.local`;
+    const { signProfilehubLink } = await import('./oauth-link-cookie');
+    const { id } = await createAccount();
+    h.link = signProfilehubLink(id);
+    h.sessionUser = id;
+    expect(await signIn()).toBe(id);
+    expect(await saved()).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+
+    // 写不进去也能注册
+    await db.execute('ALTER TABLE billing_deliveries RENAME TO gone');
+    h.link = h.sessionUser = '';
+    email = `u${++n}@test.local`;
+    expect(await signIn()).toBeTruthy();
+    await db.execute('ALTER TABLE gone RENAME TO billing_deliveries');
+    h.click = '';
+    vi.unstubAllGlobals();
+    vi.stubEnv('ONEAD_POSTBACK_SECRET', '');
   });
 
   it('没开放新用户时，只有登录过的能进', async () => {
@@ -281,11 +324,11 @@ describe('OneID 用户事件通知', () => {
     expect(await send(disabled('nobody'))).toBe(200);
   });
 
-  it('测试通知和恢复账号只确认收到，不影响会话', async () => {
+  it('测试通知和不认识的事件只确认收到，不影响会话', async () => {
     email = `u${++n}@test.local`;
     const id = (await signIn(true)) as string;
     expect(await send({ id: 'p', event: 'ping', client_id: 'cid', occurred_at: now(), data: { zen: '' } })).toBe(200);
-    expect(await send(disabled(`ext-${n}`, { data: { status: 'enabled' } }))).toBe(200);
+    expect(await send(disabled(`ext-${n}`, { event: 'user.identity.updated', data: { provider: 'qq' } }))).toBe(200);
     expect(await isAlive(id, 1)).toBe(true);
   });
 
@@ -299,6 +342,22 @@ describe('OneID 用户事件通知', () => {
     expect(await isAlive(id)).toBe(false);
     expect(await isAlive(id, toe)).toBe(false);
     expect(await isAlive(id, toe + 1)).toBe(true);
+  });
+
+  it.each([
+    ['退出所有应用', { event: 'user.sessions.revoked', data: { reason: 'user_request' } }],
+    ['改密码', { event: 'user.sessions.revoked', data: { reason: 'password_changed' } }],
+    ['恢复账号（停用没送达）', { data: { status: 'enabled' } }],
+  ])('%s：以前的登录失效，账号照常，重新登录有效，重复和晚到的不影响', async (_name, extra) => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true)) as string;
+    const at = now();
+    for (const occurred_at of [at, at, at - 100]) expect(await send(disabled(`ext-${n}`, { ...extra, occurred_at }))).toBe(200);
+    expect(await isAlive(id, at)).toBe(false);
+    expect(await isAlive(id, at + 1)).toBe(true);
+    expect(await signIn(true)).toBe(id);
+    expect(await send(disabled('nobody', extra))).toBe(200);
+    expect(await send({ ...disabled('x', extra), sub: undefined })).toBe(400);
   });
 
   it('签名不对、过期或内容不合格的通知被拒绝，不影响会话', async () => {

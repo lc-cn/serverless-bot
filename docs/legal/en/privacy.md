@@ -16,7 +16,7 @@ The operator can access the database when maintaining the server.
 - **Model providers**: when AI answers, the message, recent chat and related material go to the provider you chose. For built-in AI, the operator chooses it.
 - **Afdian**: you pay on Afdian. We pass the order number so we know who paid.
 - **OneTrack** (usage statistics): page views, button clicks, sign-ins, actions such as creating bots and flows, chat counts, and the model, usage and cost of AI, with your user ID and bot IDs on this site. Chat content is not sent. When purchase statistics are on, also the order number, plan, months, amount and currency of payments and refunds, whether it is your first purchase, and whether you were referred.
-- **OneAd** (referral rewards): if you arrive through a referral link, the click ID is kept in your browser. When you sign up, the click ID, your user ID and email are sent to OneAd. When purchase rewards are on, your first payment also sends the click ID, your sign-in service user ID, the amount and the order number, but not your email.
+- **OneAd** (referral rewards): if you arrive through a referral link, the click ID is kept in your browser. When you sign up, the click ID, your user ID and email are sent to OneAd. When purchase rewards are on, your first payment also sends the click ID, your sign-in service user ID, the amount and the order number, but not your email. A refund sends the order number and the refunded amount. Signing up then sends only the click ID and your sign-in service user ID.
 
 We do not sell your information. We may have to give it to authorities when the law requires it.
 

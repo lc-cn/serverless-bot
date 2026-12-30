@@ -794,17 +794,18 @@
     "reports": {
       "title": "推广奖励和统计",
       "desc": "从打开并保存时算起，只报告之后的付款。赠送的不报。",
-      "onead": "向 OneAd 报告首次付款",
-      "oneadHint": "每人只报第一次付款，奖励由你在 OneAd 审核后发放。先在 OneAd 设置好 purchase 规则。",
+      "onead": "向 OneAd 报告首次付款和退款",
+      "oneadHint": "每人只报第一次付款，退款时自动撤销，奖励由你在 OneAd 审核后发放。先在 OneAd 设置好 purchase 规则。打开后，经推荐注册的也从这里报告。",
       "onetrack": "向 OneTrack 报告付款和退款",
       "onetrackHint": "先在 OneTrack 登记 order_paid 和 order_refunded 这两个事件。",
       "notReady": "服务器还没有配置密钥，不能打开。",
-      "failed": "下面的没有报告成功。改好以后点“重新发送”。",
-      "unknown": "没有收到回复，不知道记下没有。为免重复统计，不再发送。",
-      "noRule": "OneAd 还没有打开 purchase 规则。",
+      "failed": "下面的没有报告成功。改好以后点“重新发送”；不用报的点“不再发送”，对应的退款也不会再报。",
+      "noRule": "OneAd 还没有设置好对应的站点、活动或规则。",
       "rejected": "对方没有接受：{result}",
       "retry": "重新发送",
-      "retryFailed": "操作失败，请刷新后再试。"
+      "retryFailed": "操作失败，请刷新后再试。",
+      "signup": "新用户注册",
+      "drop": "不再发送"
     }
   },
   "BillingOrders": {
@@ -856,8 +857,7 @@
     "ignore": "不开通",
     "ignored": "已标记为不开通",
     "reviewDone": "已开通",
-    "notGranted": "未开通",
-    "rejectReward": "这张订单可能报过推广奖励。退款后，请到 OneAd 查订单 {id}，有奖励就拒绝。"
+    "notGranted": "未开通"
   },
   "PlanCard": {
     "title": "我的套餐",
