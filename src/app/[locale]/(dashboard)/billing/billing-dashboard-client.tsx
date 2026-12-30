@@ -10,7 +10,7 @@ import { EmptyState, ErrorAlert, LoadingBlock, PageHeader, ProgressMeter, StatCa
 import { ShortTime } from '@/components/ui/short-time';
 import { Link } from '@/i18n/navigation';
 import { formatCents } from '@/lib/billing/format-cents';
-import type { OrderStatus } from '@/lib/billing/orders/store';
+import type { BuyerOrderStatus } from '@/lib/billing/orders/store';
 import { formatUsd } from '@/lib/billing/format-usd';
 
 interface BillingSummary {
@@ -18,7 +18,7 @@ interface BillingSummary {
   paidPlanEnabled: boolean;
   profilehubLinked: boolean;
   purchasable: boolean;
-  orders: { id: string; status: OrderStatus; months: number; cents: number; refundedCents: number | null; currency: string; gifted: boolean; at: number }[];
+  orders: { id: string; status: BuyerOrderStatus; months: number; cents: number; refundedCents: number | null; currency: string; gifted: boolean; at: number }[];
   plan: {
     paid: boolean;
     tierName: string;

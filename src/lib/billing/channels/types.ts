@@ -7,17 +7,21 @@ export interface ConfirmedPayment {
   reference: string | null;
   paidCents: number;
   paidAt: number;
-  /** 按实际付款的商品算出来的档位、规格和月数 */
+  currency: string;
+  /** 按实际付款的商品算出来的规格；不是设置里的商品时为 null */
+  bought: BoughtSku | null;
+}
+
+export interface BoughtSku {
   planCode: string;
   skuCode: string;
   months: number;
   /** 这些月数现在的价格；没有对应的价格时为 null */
   priceCents: number | null;
-  currency: string;
 }
 
 export interface PaymentPage {
-  /** 新的在前。不是本站商品的付款，payment 为 null */
+  /** 新的在前。没有付款的，payment 为 null */
   items: { tradeNo: string; payment: ConfirmedPayment | null }[];
   more: boolean;
 }
@@ -32,7 +36,7 @@ export interface PaymentChannel {
   acceptsNotice(settings: BillingSettings, url: URL): boolean;
   /** 通知里的渠道订单号。通知只当提醒，内容要再查询一次 */
   readNotice(body: string): string | null;
-  /** 查不到、没有付款或不是本站的商品时返回 null，查询失败时抛错 */
+  /** 查不到或没有付款时返回 null，查询失败时抛错 */
   fetchPayment(settings: BillingSettings, tradeNo: string): Promise<ConfirmedPayment | null>;
   listPayments(settings: BillingSettings, page: number): Promise<PaymentPage>;
   /** 收到通知后的回复 */

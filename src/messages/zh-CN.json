@@ -833,7 +833,8 @@
     "grant": "开通",
     "ignore": "不开通",
     "ignored": "已标记为不开通",
-    "reviewDone": "已开通"
+    "reviewDone": "已开通",
+    "notGranted": "未开通"
   },
   "PlanCard": {
     "title": "我的套餐",
@@ -2066,7 +2067,8 @@
       "refunded": "已退款",
       "closed": "已关闭",
       "gifted": "赠送",
-      "takenBack": "已收回"
+      "takenBack": "已收回",
+      "ignored": "未开通"
     }
   },
   "OrderPage": {
@@ -2099,6 +2101,10 @@
     "closed": {
       "title": "订单已关闭",
       "desc": "这张订单不能再付款，请重新选择。已经付过款的，几分钟内会自动到账。"
+    },
+    "ignored": {
+      "title": "这笔付款没有开通",
+      "desc": "付款的内容和订单对不上，没有开通付费版。有疑问请联系管理员。"
     }
   },
   "Pricing": {

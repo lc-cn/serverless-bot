@@ -3,7 +3,7 @@ import { db } from '@/lib/data-layer';
 import { getBillingSettings } from '../billing-settings';
 import { completeGrant, orderGrant, revokeGrant } from './entitle';
 import { getSubjects } from './buyer';
-import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, MANUAL_CHANNEL, newReference, toOrder, type Order, type OrderStatus } from './store';
+import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, isIgnored, MANUAL_CHANNEL, newReference, toOrder, type Order, type OrderStatus } from './store';
 
 /** 可以直接告诉管理员的原因，对应翻译里的 orderErrors */
 export class OrderError extends Error {
@@ -68,11 +68,11 @@ async function findBuyer(email: string): Promise<{ userId: string; subject: stri
   return { userId: user.id, subject };
 }
 
-/** 处理对不上的付款：给指定的用户开通，或者不开通（email 为空） */
+/** 处理对不上的付款：给指定的用户开通，或者不开通（email 为空）。不开通的以后可以重新处理 */
 export async function resolveReview(orderId: string, input: { email: string; months: number; reason: string }, actor: string): Promise<Order> {
   const order = await getOrder(orderId);
   if (!order) throw new OrderError('notFound');
-  if (order.status !== 'review') throw new OrderError('notReview');
+  if (order.status !== 'review' && !isIgnored(order)) throw new OrderError('notReview');
   const buyer = input.email ? await findBuyer(input.email) : null;
   await appendEvent({
     id: `order.reviewed:${generateId()}`,
@@ -82,11 +82,12 @@ export async function resolveReview(orderId: string, input: { email: string; mon
     payload: { ...(buyer ? { subject: buyer.subject, months: input.months } : { ignored: true }), reason: input.reason },
   });
   const { changes } = buyer
-    ? await db.execute("UPDATE billing_orders SET status = 'paid', user_id = ?, subject = ?, months = ? WHERE id = ? AND status = 'review'", [
+    ? await db.execute("UPDATE billing_orders SET status = 'paid', user_id = ?, subject = ?, months = ? WHERE id = ? AND status = ?", [
         buyer.userId,
         buyer.subject,
         input.months,
         orderId,
+        order.status,
       ])
     : await db.execute("UPDATE billing_orders SET status = 'closed' WHERE id = ? AND status = 'review'", [orderId]);
   if (changes === 0) throw new OrderError('notReview');

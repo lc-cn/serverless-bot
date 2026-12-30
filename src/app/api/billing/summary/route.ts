@@ -5,7 +5,7 @@ import { getOwnModelUsage, getUserMonthlyUsageStats, listUserUsageLedger } from 
 import { listManagedModels } from '@/lib/billing/managed-chat';
 import { sellableSkus } from '@/lib/billing/orders/checkout';
 import { getSubjects } from '@/lib/billing/orders/buyer';
-import { listOwnOrders, MANUAL_CHANNEL } from '@/lib/billing/orders/store';
+import { buyerStatus, listOwnOrders, MANUAL_CHANNEL } from '@/lib/billing/orders/store';
 import { getUserActivePlan } from '@/lib/billing/plan';
 import { getCurrentBillingMonth } from '@/lib/billing/usage-totals';
 import { hasPermission, storage } from '@/lib/persistence';
@@ -38,7 +38,7 @@ export async function GET() {
     paidPlanEnabled: billing.enabled,
     profilehubLinked: subjects.length > 0,
     purchasable: billing.tiers.some((tier) => sellableSkus(billing, tier, isAdmin).length > 0),
-    orders: orders.map(({ id, status, months, paidCents, amountCents, refundedCents, currency, channel, createdAt, paidAt }) => ({
+    orders: orders.map((order) => ({ ...order, status: buyerStatus(order) })).map(({ id, status, months, paidCents, amountCents, refundedCents, currency, channel, createdAt, paidAt }) => ({
       id,
       status,
       months,

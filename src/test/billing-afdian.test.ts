@@ -11,6 +11,9 @@ vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: state.user }
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
 
+// 整个文件下的单比一个人一刻钟能下的多
+vi.mock('@/lib/security/rate-limit', async (load) => ({ ...(await load<object>()), allowCheckout: async () => true }));
+
 const DAY = 86_400_000;
 const TOKEN = 'tok_secret';
 const CONSIGNEE = '收货人张三';
@@ -129,7 +132,7 @@ describe('下单', () => {
     const { order } = await start('pro-3m');
     expect(order).toMatchObject({ status: 'pending', amountCents: 7900, months: 3, subject: 'sub-alice', affiliateClickId: 'click-12345' });
     const { getCheckoutUrl } = await import('@/lib/billing/orders/checkout');
-    const url = new URL((await getCheckoutUrl(order))!);
+    const url = new URL((await getCheckoutUrl(order, false))!);
     expect(url.origin + url.pathname).toBe('https://afdian.com/order/create');
     expect(Object.fromEntries(url.searchParams)).toEqual({ plan_id: 'planQ', product_type: '0', remark: order.reference });
   });
@@ -243,8 +246,44 @@ describe('到账', () => {
     expect(await months('bob')).toBe(1);
     await expect(admin.resolveReview(unknown.id, { email: '', months: 1, reason: 'x' }, 'admin')).rejects.toMatchObject({ code: 'notReview' });
     await admin.resolveReview(order.id, { email: '', months: 1, reason: '金额不够' }, 'admin');
+    expect((await store.listOwnOrders('alice', ['sub-alice'])).map(store.buyerStatus)).toEqual(['ignored']);
     await notify(paid[1].out_trade_no as string);
     expect(await months()).toBe(0);
+  });
+
+  it('不开通以后可以重新处理', async () => {
+    const { order } = await start();
+    await notify(pay({ remark: order.reference, amount: '1.00' }));
+    await admin.resolveReview(order.id, { email: '', months: 1, reason: '点错了' }, 'admin');
+    expect(await months()).toBe(0);
+    await admin.resolveReview(order.id, { email: 'alice@test.local', months: 1, reason: '补上' }, 'admin');
+    expect(await months()).toBe(1);
+  });
+
+  it('带着订单编号、但方案编号已经换掉或内容读不懂的付款，等管理员处理', async () => {
+    for (const over of [{ plan: 'other' }, { month: 0 }]) {
+      const { order } = await start();
+      await notify(pay({ remark: order.reference, ...over }));
+      expect(await store.getOrder(order.id)).toMatchObject({ status: 'review', months: 1, amountCents: 2900, paidCents: 2900 });
+    }
+  });
+
+  it('没有对应价格的付款，第二次付同样的钱也不会自动开通', async () => {
+    const next = await settings.readBillingSettings();
+    next.tiers[0].skus[1].channels = { afdian: { planId: 'planQ', monthsPerUnit: 1 } };
+    await settings.saveBillingSettings(next);
+    const { order } = await start('pro-3m');
+    for (let i = 0; i < 2; i++) await notify(pay({ remark: order.reference, plan: 'planQ', month: 1, amount: '5.00' }));
+    expect((await orders()).map((o) => [o.status, o.amountCents, o.months])).toEqual([['review', 7900, 3], ['review', 7900, 3]]);
+    expect(await months()).toBe(0);
+  });
+
+  it('停止销售后，旧的订单页不能再去付款', async () => {
+    const { order } = await start();
+    const { getCheckoutUrl } = await import('@/lib/billing/orders/checkout');
+    await settings.saveBillingSettings({ ...form, salesOpen: false });
+    expect(await getCheckoutUrl(order, false)).toBeNull();
+    expect(await getCheckoutUrl(order, true)).not.toBeNull();
   });
 
   it('日志和数据库里没有收货人的信息', async () => {
@@ -297,6 +336,32 @@ describe('定时核对', () => {
     expect(await months()).toBe(1);
   });
 
+  it('积压太多时分几次读完，不漏', async () => {
+    pay();
+    await reconcile();
+    const { order } = await start();
+    pay({ remark: order.reference });
+    for (let i = 0; i < 70; i++) pay({ plan: 'other' });
+    expect(await reconcile()).toBe(0);
+    pay({ plan: 'other' });
+    expect(await reconcile()).toBe(1);
+    expect(await months()).toBe(1);
+    const after = await rec.getChannelSync('afdian');
+    expect(after?.resume).toBeUndefined();
+    const count = requests.length;
+    await reconcile();
+    expect(requests.length - count).toBe(3);
+  });
+
+  it('先看到没付款的订单，付款后也能补上', async () => {
+    const { order } = await start();
+    pay({ remark: order.reference, status: 1 });
+    for (let i = 0; i < 4; i++) pay({ plan: 'other' });
+    await reconcile();
+    paid.find((o) => o.remark)!.status = 2;
+    expect(await reconcile()).toBe(1);
+  });
+
   it('读取失败时不移动位置', async () => {
     pay();
     await reconcile();
@@ -320,6 +385,11 @@ describe('渠道设置', () => {
     expect(JSON.stringify(await res.json())).not.toContain(TOKEN);
     expect((await settings.readBillingSettings()).channels.afdian).toEqual({ userId: 'me', token: TOKEN, noticeKey: key });
     expect((await put({ ...form, channels: { afdian: { userId: 'other' } } })).status).toBe(400);
+
+    // 换账号后，新账号以前的赞助也不算订单
+    await rec.reconcile('afdian', await settings.readBillingSettings());
+    expect((await put({ ...form, channels: { afdian: { userId: 'other', token: TOKEN } } })).status).toBe(200);
+    expect(await rec.getChannelSync('afdian')).toBeNull();
 
     const { encryptStoredCredentials } = await import('@/lib/persistence/encrypt-credentials');
     expect((await encryptStoredCredentials()).failed).toEqual([]);

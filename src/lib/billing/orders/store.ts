@@ -112,10 +112,15 @@ export async function getOwnOrder(id: string, userId: string, subjects: string[]
   return row && toOrder(row);
 }
 
+/** 给买家看的状态：付了款但管理员决定不开通的，和没付款就关闭的分开 */
+export type BuyerOrderStatus = OrderStatus | 'ignored';
+export const isIgnored = (order: Pick<Order, 'status' | 'tradeNo'>) => order.status === 'closed' && order.tradeNo !== null;
+export const buyerStatus = (order: Order): BuyerOrderStatus => (isIgnored(order) ? 'ignored' : order.status);
+
 /** 最近的订单，不含没付款就关闭的 */
 export async function listOwnOrders(userId: string, subjects: string[]): Promise<Order[]> {
   const rows = await db.query(
-    `SELECT * FROM billing_orders WHERE status <> 'closed' AND ${ownedBy(subjects)} ORDER BY created_at DESC, id DESC LIMIT 20`,
+    `SELECT * FROM billing_orders WHERE (status <> 'closed' OR trade_no IS NOT NULL) AND ${ownedBy(subjects)} ORDER BY created_at DESC, id DESC LIMIT 20`,
     [userId, ...subjects],
   );
   return rows.map(toOrder);

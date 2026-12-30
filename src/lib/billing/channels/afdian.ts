@@ -3,20 +3,23 @@ import { z } from 'zod';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { secretEquals } from '@/lib/webhook/verify-secret';
 import type { BillingSettings } from '../billing-settings';
-import type { ConfirmedPayment, PaymentChannel } from './types';
+import type { BoughtSku, ConfirmedPayment, PaymentChannel } from './types';
 
 /** 接口说明：https://guide.afdian.com/creator/developer */
 const API = 'https://afdian.com/api/open';
 const PAID = 2;
 
-/** 只取用到的字段。订单里还有收货人的姓名、电话和地址，不保存也不写日志 */
+/**
+ * 只取用到的字段。订单里还有收货人的姓名、电话和地址，不保存也不写日志。
+ * 除了编号，别的字段读不懂时留空，之后由管理员处理。
+ */
 const orderSchema = z.object({
   out_trade_no: z.coerce.string().min(1).max(128),
-  plan_id: z.coerce.string().default(''),
-  month: z.coerce.number().int().min(1).max(1200),
-  total_amount: z.coerce.number().min(0),
-  status: z.coerce.number(),
-  remark: z.coerce.string().nullish(),
+  plan_id: z.coerce.string().catch(''),
+  month: z.coerce.number().int().min(1).max(1200).nullable().catch(null),
+  total_amount: z.coerce.number().min(0).catch(0),
+  status: z.coerce.number().catch(0),
+  remark: z.coerce.string().nullish().catch(null),
   create_time: z.coerce.number().nullish().catch(null),
 });
 type AfdianOrder = z.infer<typeof orderSchema>;
@@ -56,19 +59,7 @@ function findReference(remark: string): string | null {
 }
 
 function toPayment(settings: BillingSettings, order: AfdianOrder): ConfirmedPayment | null {
-  if (order.status !== PAID || !order.plan_id) return null;
-  const candidates = settings.tiers.flatMap((tier) =>
-    tier.skus.flatMap((sku) => {
-      const plan = sku.channels.afdian;
-      if (plan?.planId !== order.plan_id) return [];
-      return [{ tier, sku, unit: plan.monthsPerUnit, months: order.month * plan.monthsPerUnit }];
-    }),
-  );
-  if (candidates.length === 0) return null;
-  // 同一个方案可能对应几个规格，先找月数正好的
-  const exact = candidates.find((c) => c.sku.months === c.months);
-  const single = candidates.find((c) => c.sku.months === c.unit);
-  const { tier, sku, months } = exact ?? single ?? candidates[0];
+  if (order.status !== PAID) return null;
   const created = (order.create_time ?? 0) * 1000;
   const now = Date.now();
   return {
@@ -76,13 +67,38 @@ function toPayment(settings: BillingSettings, order: AfdianOrder): ConfirmedPaym
     reference: findReference(order.remark ?? ''),
     paidCents: Math.round(order.total_amount * 100),
     paidAt: created > 0 && created <= now ? created : now,
+    currency: 'CNY',
+    bought: findBought(settings, order),
+  };
+}
+
+function findBought(settings: BillingSettings, { plan_id, month }: AfdianOrder): BoughtSku | null {
+  if (!plan_id || month === null) return null;
+  const candidates = settings.tiers.flatMap((tier) =>
+    tier.skus.flatMap((sku) => {
+      const plan = sku.channels.afdian;
+      return plan?.planId === plan_id ? [{ tier, sku, unit: plan.monthsPerUnit, months: month * plan.monthsPerUnit }] : [];
+    }),
+  );
+  if (candidates.length === 0) return null;
+  // 同一个方案可能对应几个规格，先找月数正好的
+  const exact = candidates.find((c) => c.sku.months === c.months);
+  const single = candidates.find((c) => c.sku.months === c.unit);
+  const { tier, sku, months } = exact ?? single ?? candidates[0];
+  return {
     planCode: tier.code,
     skuCode: sku.code,
     months,
     // 一次买了几份、又没有这么长的规格时，按单份的价格乘
-    priceCents: exact ? exact.sku.priceCents : single ? single.sku.priceCents * order.month : null,
-    currency: sku.currency,
+    priceCents: exact ? exact.sku.priceCents : single ? single.sku.priceCents * month : null,
   };
+}
+
+/** 有编号就要处理，不能悄悄丢掉 */
+function readOrder(raw: unknown): AfdianOrder | null {
+  const { data } = orderSchema.safeParse(raw);
+  if (!data) console.error('[billing] 爱发电返回了一笔没有编号的订单');
+  return data ?? null;
 }
 
 export const afdian: PaymentChannel = {
@@ -114,7 +130,7 @@ export const afdian: PaymentChannel = {
 
   async fetchPayment(settings, tradeNo) {
     const { list } = await queryOrders(settings, { out_trade_no: tradeNo });
-    const order = list.map((o) => orderSchema.safeParse(o)).find((o) => o.data?.out_trade_no === tradeNo)?.data;
+    const order = list.map(readOrder).find((o) => o?.out_trade_no === tradeNo);
     return order ? toPayment(settings, order) : null;
   },
 
@@ -122,7 +138,7 @@ export const afdian: PaymentChannel = {
     const { list, total_page } = await queryOrders(settings, { page });
     return {
       items: list.flatMap((o) => {
-        const { data } = orderSchema.safeParse(o);
+        const data = readOrder(o);
         return data ? [{ tradeNo: data.out_trade_no, payment: toPayment(settings, data) }] : [];
       }),
       more: page < total_page,

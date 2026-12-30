@@ -52,9 +52,10 @@ export async function createOrder(input: {
   return { order };
 }
 
-/** 去付款的地址；规格已经删除时返回 null */
-export async function getCheckoutUrl(order: Order): Promise<string | null> {
-  const sku = (await getBillingSettings()).tiers.flatMap((t) => t.skus).find((s) => s.code === order.skuCode);
+/** 去付款的地址；这个规格现在不能买时返回 null */
+export async function getCheckoutUrl(order: Order, isAdmin: boolean): Promise<string | null> {
+  const settings = await getBillingSettings();
+  const sku = settings.tiers.flatMap((tier) => sellableSkus(settings, tier, isAdmin)).find((s) => s.code === order.skuCode);
   // 改过价或月数的不能再用旧订单付款，要重新下单
   if (!sku || sku.months !== order.months || sku.priceCents !== order.amountCents) return null;
   return getChannel(order.channel)?.checkoutUrl(sku, order.reference) ?? null;

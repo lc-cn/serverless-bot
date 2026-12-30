@@ -833,7 +833,8 @@
     "grant": "Give them the plan",
     "ignore": "Don’t give the plan",
     "ignored": "Marked as not granted",
-    "reviewDone": "Plan added"
+    "reviewDone": "Plan added",
+    "notGranted": "Not activated"
   },
   "PlanCard": {
     "title": "My plan",
@@ -2066,7 +2067,8 @@
       "refunded": "Refunded",
       "closed": "Closed",
       "gifted": "Gift",
-      "takenBack": "Taken back"
+      "takenBack": "Taken back",
+      "ignored": "Not activated"
     }
   },
   "OrderPage": {
@@ -2099,6 +2101,10 @@
     "closed": {
       "title": "Order closed",
       "desc": "This order can no longer be paid. Please choose again. If you have already paid, your plan updates within a few minutes."
+    },
+    "ignored": {
+      "title": "Payment not applied",
+      "desc": "The payment didn’t match the order, so the paid plan wasn’t activated. Contact the administrator if you have questions."
     }
   },
   "Pricing": {

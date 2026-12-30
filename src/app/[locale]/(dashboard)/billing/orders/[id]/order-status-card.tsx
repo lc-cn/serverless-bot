@@ -8,11 +8,11 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
 import { formatCents } from '@/lib/billing/format-cents';
-import type { OrderStatus } from '@/lib/billing/orders/store';
+import type { BuyerOrderStatus } from '@/lib/billing/orders/store';
 import { getJson } from '@/lib/http/get-json';
 
 interface State {
-  status: OrderStatus;
+  status: BuyerOrderStatus;
   months: number;
   expiresAt: number | null;
 }

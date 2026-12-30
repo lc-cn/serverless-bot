@@ -32,6 +32,9 @@ const TONE: Record<OrderStatus, 'default' | 'secondary' | 'outline' | 'destructi
   closed: 'outline',
 };
 
+/** 付了款但没有开通的，可以重新处理 */
+const ignored = (o: OrderListItem) => o.status === 'closed' && o.tradeNo !== null;
+
 interface Page {
   orders: OrderListItem[];
   more: boolean;
@@ -110,7 +113,7 @@ export function OrdersPanel() {
                   <div className="min-w-0 flex-1 basis-56 space-y-1">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       <span className="min-w-0 truncate">{o.userName ?? t('unknownBuyer')}</span>
-                      <Badge variant={TONE[o.status]}>{t(o.channel === 'manual' ? (o.status === 'paid' ? 'gifted' : 'takenBack') : `status.${o.status}`)}</Badge>
+                      <Badge variant={TONE[o.status]}>{t(o.channel === 'manual' ? (o.status === 'paid' ? 'gifted' : 'takenBack') : ignored(o) ? 'notGranted' : `status.${o.status}`)}</Badge>
                     </p>
                     <p className="truncate text-muted-foreground">{o.userEmail ?? o.subject ?? ''}</p>
                     {o.note ? <p className="break-words text-xs text-muted-foreground">{o.note}</p> : null}
@@ -125,8 +128,8 @@ export function OrdersPanel() {
                       {o.keptMonths ? ` · ${t('kept', { count: o.keptMonths })}` : ''}
                     </p>
                   </div>
-                  {o.status === 'review' ? (
-                    <Button type="button" size="sm" onClick={() => setReviewing(o)}>
+                  {o.status === 'review' || ignored(o) ? (
+                    <Button type="button" size="sm" variant={ignored(o) ? 'outline' : 'default'} onClick={() => setReviewing(o)}>
                       {t('handle')}
                     </Button>
                   ) : null}
@@ -241,9 +244,7 @@ function ReviewForm({ order, onDone }: { order: OrderListItem; onDone: () => voi
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const ignore = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'ignore';
+  const save = async (ignore: boolean) => {
     setBusy(true);
     const body = { email: ignore ? '' : email, months: ignore ? order.months : Number(months), reason: note };
     const ok = await sendJson(`/api/admin/billing/orders/${order.id}/review`, 'POST', body, t('failed'));
@@ -254,7 +255,13 @@ function ReviewForm({ order, onDone }: { order: OrderListItem; onDone: () => voi
   };
 
   return (
-    <form className="space-y-4" onSubmit={(e) => void submit(e)}>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(false);
+      }}
+    >
       <p className="text-sm text-muted-foreground">
         {t(order.subject ? 'reviewAmount' : 'reviewBuyer', {
           paid: formatCents(order.paidCents ?? 0, locale, order.currency),
@@ -264,7 +271,7 @@ function ReviewForm({ order, onDone }: { order: OrderListItem; onDone: () => voi
       <p className="break-all text-sm">{t('tradeNo', { no: order.tradeNo ?? '' })}</p>
       <div className="space-y-2">
         <Label htmlFor="review-email">{t('email')}</Label>
-        <Input id="review-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input id="review-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="review-months">{t('monthsLabel')}</Label>
@@ -272,10 +279,10 @@ function ReviewForm({ order, onDone }: { order: OrderListItem; onDone: () => voi
       </div>
       <Note id="review-note" value={note} onChange={setNote} />
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="submit" name="action" value="ignore" variant="outline" disabled={busy}>
+        <Button type="button" variant="outline" disabled={busy || !note.trim()} onClick={() => void save(true)}>
           {t('ignore')}
         </Button>
-        <Button type="submit" name="action" value="grant" disabled={busy || !email.trim()}>
+        <Button type="submit" disabled={busy || !email.trim()}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
           {t('grant')}
         </Button>
