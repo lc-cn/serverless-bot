@@ -1,14 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/data-layer';
 import { listOAuthAccountsForUser } from '@/lib/persistence/data';
-import { generateId } from '@/lib/shared/utils';
 import { getBillingSettings } from '../billing-settings';
 import { completeGrant, orderGrant, revokeGrant } from './entitle';
 import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, MANUAL_CHANNEL, toOrder, type Order, type OrderStatus } from './store';
 
 /** 可以直接告诉管理员的原因，对应翻译里的 orderErrors */
 export class OrderError extends Error {
-  constructor(readonly code: 'notFound' | 'userNotFound' | 'notLinked' | 'noTier' | 'notPaid' | 'badAmount' | 'badMonths' | 'otherRefund') {
+  constructor(readonly code: 'notFound' | 'userNotFound' | 'notLinked' | 'noTier' | 'notPaid' | 'badAmount' | 'badMonths' | 'otherRefund' | 'giftChanged') {
     super(code);
   }
 }
@@ -18,6 +17,8 @@ export const newReference = () => `SB-${randomBytes(12).toString('hex')}`;
 export interface OrderListItem extends Order {
   userName: string | null;
   userEmail: string | null;
+  /** 部分退款后保留的月数 */
+  keptMonths: number | null;
 }
 
 const PAGE = 50;
@@ -42,9 +43,18 @@ export async function listOrders({ q = '', status, page = 0 }: { q?: string; sta
      ORDER BY o.created_at DESC, o.id DESC LIMIT ${PAGE + 1} OFFSET ${page * PAGE}`,
     args,
   );
+  const refunded = rows.filter((r) => r.status === 'refunded').map((r) => keptGrantId(String(r.id)));
+  const kept = refunded.length
+    ? await db.query<{ grant_id: string; months: number }>(
+        `SELECT grant_id, months FROM accesshub_purchases WHERE grant_id IN (${refunded.map(() => '?').join(', ')})`,
+        refunded,
+      )
+    : [];
+  const keptMonths = new Map(kept.map((g) => [g.grant_id, Number(g.months)]));
   return {
     orders: rows.slice(0, PAGE).map((r) => ({
       ...toOrder(r),
+      keptMonths: keptMonths.get(keptGrantId(String(r.id))) ?? null,
       userName: (r.user_name as string | null) ?? null,
       userEmail: (r.user_email as string | null) ?? null,
     })),
@@ -65,8 +75,11 @@ export async function giftPlan(
   if (!subject) throw new OrderError('notLinked');
 
   const now = Date.now();
+  // 先记下是谁送的，再建订单。订单编号固定，重试时还是同一张
+  const id = input.requestId;
+  await appendEvent({ id: `order.gifted:${id}`, orderId: id, type: 'order.gifted', actor, payload: { months: input.months, reason: input.reason } });
   await insertOrder({
-    id: generateId(),
+    id,
     reference: newReference(),
     userId: user.id,
     subject,
@@ -77,7 +90,7 @@ export async function giftPlan(
     paidCents: 0,
     currency: 'CNY',
     channel: MANUAL_CHANNEL,
-    tradeNo: input.requestId,
+    tradeNo: id,
     status: 'paid',
     createdAt: now,
     paidAt: now,
@@ -86,9 +99,10 @@ export async function giftPlan(
     affiliateClickId: null,
     note: input.reason,
   });
-  const order = await getOrderByTradeNo(MANUAL_CHANNEL, input.requestId);
+  const order = await getOrderByTradeNo(MANUAL_CHANNEL, id);
   if (!order) throw new Error('订单没有保存成功');
-  await appendEvent({ id: `order.gifted:${order.id}`, orderId: order.id, type: 'order.gifted', actor, payload: { months: order.months, reason: input.reason } });
+  // 上一次其实送出去了，这次又改了内容，不能当作成功
+  if (order.userId !== user.id || order.months !== input.months || order.planCode !== tier.code) throw new OrderError('giftChanged');
   // 重复提交时，订单可能已经撤销
   if (order.status === 'paid') await completeGrant(order.id, orderGrant(order)!, actor);
   return order;
@@ -102,6 +116,8 @@ export interface Refund {
   reason: string;
 }
 
+/** 部分退款后，保留的月数另写一份权益 */
+const keptGrantId = (orderId: string) => `${orderId}:r1`;
 const refundEventId = (orderId: string) => `order.refund:${orderId}`;
 
 /**
@@ -129,7 +145,7 @@ async function finishRefund(order: Order): Promise<Refund> {
   if (grant) {
     // 先写保留的部分再撤销原来的，中途不会让用户失去权益
     if (refund.keepMonths > 0) {
-      await completeGrant(order.id, { ...grant, grantId: `${order.id}:r1`, months: refund.keepMonths }, event.actor);
+      await completeGrant(order.id, { ...grant, grantId: keptGrantId(order.id), months: refund.keepMonths }, event.actor);
     }
     await revokeGrant(order.id, grant, event.createdAt, event.actor);
   }

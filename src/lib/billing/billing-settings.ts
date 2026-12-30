@@ -141,9 +141,13 @@ function fromLegacy(raw: unknown): BillingSettings {
         : old.paidMonthlyCreditUsdMicros,
     allowManagedModels: old.paidAllowManagedModels,
   };
-  const tiers = old.tiers.map(({ product, ...t }): BillingTier => ({ ...t, code: product || t.code, skus: [] }));
-  // 旧版同时认单档的商品标识，它不在多档里时也要保留
-  if (tiers.length === 0 || (old.product && !tiers.some((t) => t.code === old.product))) tiers.push(single);
+  const listed = old.tiers.map(({ product, ...t }): BillingTier => ({ ...t, code: product || t.code, skus: [] }));
+  // 旧版同时认单档的商品标识，它也是设置页里能改的那一档，放在最前面
+  const all = old.product || listed.length === 0 ? [single, ...listed] : listed;
+  // 旧版允许几档用同一个商品标识，生效的是 token 最多的一档
+  const tiers = all
+    .filter((t) => !all.some((o) => o.code === t.code && (o.monthlyTokens > t.monthlyTokens || (o.monthlyTokens === t.monthlyTokens && all.indexOf(o) < all.indexOf(t)))))
+    .slice(0, 10);
   return billingSettingsSchema.parse({
     enabled: old.enabled,
     free: {

@@ -109,18 +109,19 @@ export function OrdersPanel() {
                   <div className="min-w-0 flex-1 basis-56 space-y-1">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       <span className="min-w-0 truncate">{o.userName ?? t('unknownBuyer')}</span>
-                      <Badge variant={TONE[o.status]}>{t(`status.${o.status}`)}</Badge>
+                      <Badge variant={TONE[o.status]}>{t(o.channel === 'manual' ? (o.status === 'paid' ? 'gifted' : 'takenBack') : `status.${o.status}`)}</Badge>
                     </p>
                     <p className="truncate text-muted-foreground">{o.userEmail ?? o.subject ?? ''}</p>
                     {o.note ? <p className="break-words text-xs text-muted-foreground">{o.note}</p> : null}
                   </div>
                   <div className="space-y-1 sm:text-right">
                     <p className="tabular-nums">
-                      {t('months', { count: o.months })} · {o.channel === 'manual' ? t('gifted') : formatCents(o.paidCents ?? o.amountCents, locale, o.currency)}
+                      {t('months', { count: o.months })} · {o.channel === 'manual' ? t('free') : formatCents(o.paidCents ?? o.amountCents, locale, o.currency)}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       <ShortTime value={o.paidAt ?? o.createdAt} />
                       {o.refundedCents ? ` · ${t('refundedAmount', { amount: formatCents(o.refundedCents, locale, o.currency) })}` : ''}
+                      {o.keptMonths ? ` · ${t('kept', { count: o.keptMonths })}` : ''}
                     </p>
                   </div>
                   {o.status === 'paid' ? (

@@ -204,7 +204,8 @@
       "notPaid": "只有已付款的订单可以这样处理，请刷新页面看最新状态。",
       "badAmount": "退款金额不能超过实付金额。",
       "badMonths": "保留的月数要少于订单的月数。",
-      "otherRefund": "这张订单刚刚已由别人登记过退款，以先登记的为准。"
+      "otherRefund": "这张订单刚刚已由别人登记过退款，以先登记的为准。",
+      "giftChanged": "上一次赠送其实已经成功了，但这次填写的内容不同。请关闭窗口，在订单里核对后再操作。"
     }
   },
   "Common": {
@@ -776,7 +777,7 @@
     "emptyHint": "用户付款或你赠送时长后，会列在这里。",
     "unknownBuyer": "没有对应的用户",
     "months": "{count} 个月",
-    "gifted": "赠送",
+    "gifted": "已赠送",
     "refundedAmount": "已退 {amount}",
     "previous": "上一页",
     "next": "下一页",
@@ -795,7 +796,10 @@
     "keepMonths": "保留几个月",
     "keepMonthsHint": "这张订单共 {months} 个月。填 0 表示全部收回。",
     "refundDone": "已登记，到期时间已重新计算",
-    "failed": "操作失败，请稍后再试。"
+    "failed": "操作失败，请稍后再试。",
+    "takenBack": "已收回",
+    "free": "赠送",
+    "kept": "保留 {count} 个月"
   },
   "PlanCard": {
     "title": "我的套餐",

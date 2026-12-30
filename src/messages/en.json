@@ -204,7 +204,8 @@
       "notPaid": "Only paid orders can be changed this way. Refresh to see the latest status.",
       "badAmount": "The refund can’t be more than what was paid.",
       "badMonths": "Keep fewer months than the order has.",
-      "otherRefund": "Someone else just recorded a refund for this order. Theirs was kept."
+      "otherRefund": "Someone else just recorded a refund for this order. Theirs was kept.",
+      "giftChanged": "The earlier gift did go through, but with different details. Close this window and check the orders first."
     }
   },
   "Common": {
@@ -776,7 +777,7 @@
     "emptyHint": "Payments and gifted time are listed here.",
     "unknownBuyer": "No matching user",
     "months": "{count, plural, one {# month} other {# months}}",
-    "gifted": "Gift",
+    "gifted": "Gifted",
     "refundedAmount": "{amount} refunded",
     "previous": "Previous",
     "next": "Next",
@@ -795,7 +796,10 @@
     "keepMonths": "Months to keep",
     "keepMonthsHint": "This order is for {months} months. Enter 0 to take all of it back.",
     "refundDone": "Recorded. The expiry date has been updated",
-    "failed": "Something went wrong. Try again later."
+    "failed": "Something went wrong. Try again later.",
+    "takenBack": "Taken back",
+    "free": "Free",
+    "kept": "{count, plural, one {# month} other {# months}} kept"
   },
   "PlanCard": {
     "title": "My plan",

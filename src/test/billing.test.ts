@@ -267,6 +267,7 @@ describe('订单', () => {
     expect(await orders.markRefunded('o1', { cents: 7900, keepMonths: 0, reason: '不想用了' }, 'admin')).toMatchObject({ status: 'refunded', refundedCents: 7900 });
     expect(await plan.getPlanExpiresAt('alice')).toBeNull();
     await orders.markRefunded('o2', { cents: 5000, keepMonths: 1, reason: '只用一个月' }, 'admin');
+    expect(Object.fromEntries((await orders.listOrders({})).orders.map((o) => [o.id, o.keptMonths]))).toEqual({ o1: null, o2: 1 });
     expect(await monthsLeft('bob')).toBe(1);
     await run.runBilling();
     expect(await monthsLeft('bob')).toBe(1);
@@ -295,6 +296,7 @@ describe('订单', () => {
     const order = await orders.giftPlan(gift, 'admin');
     expect((await orders.giftPlan(gift, 'admin')).id).toBe(order.id);
     expect(await monthsLeft('alice')).toBe(2);
+    await expect(orders.giftPlan({ ...gift, email: 'bob@test.local' }, 'admin')).rejects.toMatchObject({ code: 'giftChanged' });
     await orders.markRefunded(order.id, { cents: 0, keepMonths: 0, reason: 'x' }, 'admin');
     await orders.giftPlan(gift, 'admin');
     expect(await plan.getPlanExpiresAt('alice')).toBeNull();
@@ -366,6 +368,16 @@ describe('设置', () => {
     expect(JSON.stringify(value)).not.toMatch(/ahp_|ahs_|hub\.test/);
     await settings.saveBillingSettings(value);
     expect((await db.queryOne<{ settings_json: string }>("SELECT settings_json FROM platform_settings WHERE id = 'accesshub'"))?.settings_json).toBe(old);
+  });
+
+  it('旧设置有重复的商品标识或档数太多时也能读取，单档放在最前面', async () => {
+    const tier = (i: number, product: string, monthlyTokens = 0) => ({ code: `t${i}`, name: `T${i}`, product, monthlyTokens, limits: PAID });
+    const tiers = [tier(0, 'same', 1), tier(1, 'same', 5), ...Array.from({ length: 8 }, (_, i) => tier(i + 2, `p${i}`))];
+    await db.execute("DELETE FROM platform_settings WHERE id = 'billing'");
+    await db.execute("INSERT INTO platform_settings (id, settings_json, updated_at) VALUES ('accesshub', ?, '')", [JSON.stringify({ enabled: true, product: 'Old', limits: PAID, tiers })]);
+    const value = await settings.readBillingSettings();
+    expect(value.tiers).toHaveLength(10);
+    expect(value.tiers.slice(0, 2)).toMatchObject([{ code: 'Old' }, { code: 'same', monthlyTokens: 5 }]);
   });
 
   it('没有平台设置权限时拒绝', async () => {

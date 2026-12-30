@@ -1,6 +1,7 @@
 import { getKvRedis } from '@/lib/data-layer';
 import { eventLogKey } from '@/lib/kv/kv-logs';
 import { storage } from '@/lib/persistence';
+import { detachOrders } from '@/lib/persistence/data';
 import { botChatCacheKeys, sandboxChatCacheKey } from '@/lib/persistence/chat-store';
 import { SANDBOX_CHAT_BOT_ID } from '@/lib/sandbox/run-chat-pipeline';
 import type { BotConfig } from '@/types';
@@ -40,6 +41,8 @@ export async function removeBot(bot: BotConfig): Promise<void> {
 
 /** 删除账号和归它所有的全部内容 */
 export async function removeAccount(userId: string): Promise<boolean> {
+  // 放在最前面：出错时（例如还没升级数据库）什么都还没删
+  await detachOrders(userId);
   for (const bot of (await storage.getBots(userId)).filter((b) => b.ownerId === userId)) await removeBot(bot);
   // 运行记录是以前所有人共用的，已经不再写入，也没有页面读取
   await deleteCache([sandboxChatCacheKey(SANDBOX_CHAT_BOT_ID, userId), eventLogKey('sandbox', SANDBOX_CHAT_BOT_ID)]);
