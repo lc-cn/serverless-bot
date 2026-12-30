@@ -52,8 +52,7 @@ export default async function LocaleLayout({
           {children}
         </AppProviders>
         <Script
-          src="https://ad.l2cl.link/sdk.js"
-          data-campaign="serverless-bot"
+          src="https://ad.l2cl.link/sdk.js?app_id=serverless-bot"
           strategy="afterInteractive"
         />
       </body>
