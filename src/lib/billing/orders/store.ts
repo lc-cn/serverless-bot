@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 
@@ -6,6 +7,9 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 /** 管理员赠送的订单用这个渠道，金额为 0 */
 export const MANUAL_CHANNEL = 'manual';
+
+/** 带到付款页的编号，用来认出是哪张订单 */
+export const newReference = () => `SB-${randomBytes(12).toString('hex')}`;
 
 export interface Order {
   id: string;
@@ -84,7 +88,45 @@ export async function getOrderByTradeNo(channel: string, tradeNo: string): Promi
   return row && toOrder(row);
 }
 
-export type BillingEventType = 'purchase.completed' | 'purchase.revoked' | 'order.gifted' | 'order.refund';
+/** 带着这个编号去付款的订单。同一编号可能付过多次，先建的在前 */
+export async function getOrdersByReference(channel: string, reference: string): Promise<Order[]> {
+  const rows = await db.query('SELECT * FROM billing_orders WHERE channel = ? AND reference = ? ORDER BY created_at, id', [channel, reference]);
+  return rows.map(toOrder);
+}
+
+/** 给定的渠道订单号里，哪些已经记过 */
+export async function findKnownTradeNos(channel: string, tradeNos: string[]): Promise<Set<string>> {
+  if (tradeNos.length === 0) return new Set();
+  const rows = await db.query<{ trade_no: string }>(
+    `SELECT trade_no FROM billing_orders WHERE channel = ? AND trade_no IN (${tradeNos.map(() => '?').join(', ')})`,
+    [channel, ...tradeNos],
+  );
+  return new Set(rows.map((r) => r.trade_no));
+}
+
+const ownedBy = (subjects: string[]) => (subjects.length ? `(user_id = ? OR subject IN (${subjects.map(() => '?').join(', ')}))` : 'user_id = ?');
+
+/** 只有本人能读。重新注册过的，按 OneID 用户编号认人 */
+export async function getOwnOrder(id: string, userId: string, subjects: string[]): Promise<Order | null> {
+  const row = await db.queryOne(`SELECT * FROM billing_orders WHERE id = ? AND ${ownedBy(subjects)}`, [id, userId, ...subjects]);
+  return row && toOrder(row);
+}
+
+/** 最近的订单，不含没付款就关闭的 */
+export async function listOwnOrders(userId: string, subjects: string[]): Promise<Order[]> {
+  const rows = await db.query(
+    `SELECT * FROM billing_orders WHERE status <> 'closed' AND ${ownedBy(subjects)} ORDER BY created_at DESC, id DESC LIMIT 20`,
+    [userId, ...subjects],
+  );
+  return rows.map(toOrder);
+}
+
+/** 没付款的订单过一会儿就不再显示。之后到账仍然有效 */
+export async function closeStaleOrders(olderThan: number): Promise<void> {
+  await db.execute("UPDATE billing_orders SET status = 'closed' WHERE status = 'pending' AND created_at < ?", [olderThan]);
+}
+
+export type BillingEventType = 'purchase.completed' | 'purchase.revoked' | 'order.gifted' | 'order.refund' | 'order.reviewed';
 
 /** 同一编号只记一次，返回是不是这次记下的 */
 export async function appendEvent(event: {

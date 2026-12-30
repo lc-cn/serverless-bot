@@ -193,7 +193,7 @@ export function Breadcrumb() {
           href: `/${segments.slice(0, i + 1).join('/')}`,
           // 其余是记录的 id，对用户没有意义
           label: t(SEGMENT_LABELS.find((key) => key === segment) ?? 'detail'),
-        }));
+        })).filter(({ href }) => href !== '/billing/orders'); // 订单列在「用量」里，没有单独的列表页
 
   return (
     <div className="console-breadcrumb">

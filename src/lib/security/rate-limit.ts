@@ -62,6 +62,11 @@ export async function allowChatExport(userId: string): Promise<boolean> {
   return hit([{ name: 'chat-export', subject: userId, limit: 5, windowSec: 60 }]);
 }
 
+/** 下单。每次点购买都会新建一张订单 */
+export async function allowCheckout(userId: string): Promise<boolean> {
+  return hit([{ name: 'checkout', subject: userId, limit: 20, windowSec: QUARTER }]);
+}
+
 /** 上传回复里要带的图片 */
 export async function allowImageUpload(userId: string): Promise<boolean> {
   return hit([{ name: 'image-upload', subject: userId, limit: 20, windowSec: 60 }]);

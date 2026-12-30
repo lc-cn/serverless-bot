@@ -48,6 +48,7 @@ export function OrdersPanel() {
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
   const [gifting, setGifting] = useState(false);
+  const [reviewing, setReviewing] = useState<OrderListItem | null>(null);
   const [refunding, setRefunding] = useState<OrderListItem | null>(null);
 
   useEffect(() => {
@@ -124,6 +125,11 @@ export function OrdersPanel() {
                       {o.keptMonths ? ` · ${t('kept', { count: o.keptMonths })}` : ''}
                     </p>
                   </div>
+                  {o.status === 'review' ? (
+                    <Button type="button" size="sm" onClick={() => setReviewing(o)}>
+                      {t('handle')}
+                    </Button>
+                  ) : null}
                   {o.status === 'paid' ? (
                     <Button type="button" variant="outline" size="sm" onClick={() => setRefunding(o)}>
                       {t(o.channel === 'manual' ? 'takeBack' : 'markRefunded')}
@@ -151,6 +157,17 @@ export function OrdersPanel() {
           <GiftForm
             onDone={() => {
               setGifting(false);
+              reload();
+            }}
+          />
+        ) : null}
+      </Overlay>
+      <Overlay isOpen={reviewing !== null} onClose={() => setReviewing(null)} title={t('handle')}>
+        {reviewing ? (
+          <ReviewForm
+            order={reviewing}
+            onDone={() => {
+              setReviewing(null);
               reload();
             }}
           />
@@ -212,6 +229,57 @@ function GiftForm({ onDone }: { onDone: () => void }) {
       </div>
       <Note id="gift-note" value={note} onChange={setNote} />
       <Submit busy={busy || !plan} label={t('gift')} />
+    </form>
+  );
+}
+
+function ReviewForm({ order, onDone }: { order: OrderListItem; onDone: () => void }) {
+  const t = useTranslations('BillingOrders');
+  const locale = useLocale();
+  const [email, setEmail] = useState(order.userEmail ?? '');
+  const [months, setMonths] = useState(String(order.months));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const ignore = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'ignore';
+    setBusy(true);
+    const body = { email: ignore ? '' : email, months: ignore ? order.months : Number(months), reason: note };
+    const ok = await sendJson(`/api/admin/billing/orders/${order.id}/review`, 'POST', body, t('failed'));
+    setBusy(false);
+    if (!ok) return;
+    toast.success(t(ignore ? 'ignored' : 'reviewDone'));
+    onDone();
+  };
+
+  return (
+    <form className="space-y-4" onSubmit={(e) => void submit(e)}>
+      <p className="text-sm text-muted-foreground">
+        {t(order.subject ? 'reviewAmount' : 'reviewBuyer', {
+          paid: formatCents(order.paidCents ?? 0, locale, order.currency),
+          due: formatCents(order.amountCents, locale, order.currency),
+        })}
+      </p>
+      <p className="break-all text-sm">{t('tradeNo', { no: order.tradeNo ?? '' })}</p>
+      <div className="space-y-2">
+        <Label htmlFor="review-email">{t('email')}</Label>
+        <Input id="review-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="review-months">{t('monthsLabel')}</Label>
+        <Input id="review-months" type="number" required min={1} max={1200} value={months} onChange={(e) => setMonths(e.target.value)} />
+      </div>
+      <Note id="review-note" value={note} onChange={setNote} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="submit" name="action" value="ignore" variant="outline" disabled={busy}>
+          {t('ignore')}
+        </Button>
+        <Button type="submit" name="action" value="grant" disabled={busy || !email.trim()}>
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {t('grant')}
+        </Button>
+      </div>
     </form>
   );
 }

@@ -229,7 +229,7 @@ describe('付费版上限生效的位置', () => {
 async function paidOrder(over: Partial<import('@/lib/billing/orders/store').Order> = {}) {
   const now = Date.now();
   const order = {
-    id: 'o1', reference: orders.newReference(), userId: 'alice', subject: 'sub-alice', planCode: 'pro', skuCode: 'pro-3m', months: 3,
+    id: 'o1', reference: store.newReference(), userId: 'alice', subject: 'sub-alice', planCode: 'pro', skuCode: 'pro-3m', months: 3,
     amountCents: 7900, paidCents: 7900, currency: 'CNY', channel: 'test', tradeNo: 't1', status: 'paid' as const, createdAt: now, paidAt: now,
     refundedAt: null, refundedCents: null, affiliateClickId: null, note: null, ...over,
   };
@@ -341,7 +341,7 @@ describe('设置', () => {
   };
 
   it('保存后读到同样的内容，填错时拒绝', async () => {
-    expect((await put(form)).body.settings).toEqual(form);
+    expect((await put(form)).body.settings).toEqual({ ...form, channels: { afdian: { userId: '' } } });
     const bad = structuredClone(form) as any;
     bad.tiers[0].limits.maxBotsPerUser = null;
     expect((await put(bad)).status).toBe(400);
