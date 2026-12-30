@@ -211,7 +211,8 @@
       "tooManyOrders": "Too many orders. Try again in a while.",
       "channelMissing": "Enter the Afdian user_id and API token first.",
       "channelFailed": "Afdian did not return any payments. Check the user_id and API token.",
-      "keepBots": "Choose from your own bots, up to the free plan’s limit"
+      "keepBots": "Choose from your own bots, up to the free plan’s limit",
+      "contactMissing": "Add contact details before opening sales, so buyers can ask for a refund."
     },
     "botPlanPaused": "Your paid plan has ended and this bot is paused. Renew to keep using it."
   },
@@ -787,7 +788,24 @@
       "neverChecked": "Not checked yet. After saving, payments are checked every 5 minutes."
     },
     "graceDays": "Grace period in days",
-    "graceDaysHint": "During the grace period the limits stay the same and built-in AI follows the free plan. After it, bots over the free limit are paused until the user renews."
+    "graceDaysHint": "During the grace period the limits stay the same and built-in AI follows the free plan. After it, bots over the free limit are paused until the user renews.",
+    "contact": "Contact",
+    "contactHint": "Shown in the terms, privacy notice and <link>refund policy</link>, for example an email or link. Required before opening sales.",
+    "reports": {
+      "title": "Referral rewards and statistics",
+      "desc": "Only payments made after you turn this on and save are reported. Gifts are not reported.",
+      "onead": "Report first payments to OneAd",
+      "oneadHint": "Only each person's first payment is reported. You approve the reward in OneAd. Set up the purchase rule there first.",
+      "onetrack": "Report payments and refunds to OneTrack",
+      "onetrackHint": "First register the order_paid and order_refunded events in OneTrack.",
+      "notReady": "The key is not set on the server, so this cannot be turned on.",
+      "failed": "These were not reported. Fix the cause, then select Send again.",
+      "unknown": "No reply, so it may or may not have been recorded. It is not sent again to avoid counting twice.",
+      "noRule": "The purchase rule is not on in OneAd.",
+      "rejected": "Not accepted: {result}",
+      "retry": "Send again",
+      "retryFailed": "That did not work. Refresh and try again."
+    }
   },
   "BillingOrders": {
     "filter": "Filter by status",
@@ -838,7 +856,8 @@
     "ignore": "Don’t give the plan",
     "ignored": "Marked as not granted",
     "reviewDone": "Plan added",
-    "notGranted": "Not activated"
+    "notGranted": "Not activated",
+    "rejectReward": "This order may have been reported for a referral reward. After refunding, look up order {id} in OneAd and reject any reward."
   },
   "PlanCard": {
     "title": "My plan",
@@ -2073,7 +2092,8 @@
       "gifted": "Gift",
       "takenBack": "Taken back",
       "ignored": "Not activated"
-    }
+    },
+    "orderNo": "Order {id}"
   },
   "OrderPage": {
     "title": "Order",
@@ -2130,7 +2150,7 @@
     "buy": "Continue to payment",
     "months": "{count, plural, one {# month} other {# months}}",
     "duration": "Choose how long",
-    "buyHint": "Paid through Afdian. There are no automatic renewals. Renewing early adds to the end.",
+    "buyHint": "Paid through Afdian. There are no automatic renewals. Renewing early adds to the end. By buying you agree to the <terms>terms</terms> and <refunds>refund policy</refunds>.",
     "signInToBuy": "Sign in to buy",
     "linkToBuy": "Link your ProfileHub account first",
     "orderFailed": "Couldn’t create the order. Try again later.",
@@ -3919,5 +3939,12 @@
     "saved": "Updated",
     "failed": "Couldn’t save. Please try again later.",
     "off": "Turned off"
+  },
+  "Legal": {
+    "home": "Back to home",
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "refunds": "Refunds",
+    "defaultContact": "message us on Afdian"
   }
 }

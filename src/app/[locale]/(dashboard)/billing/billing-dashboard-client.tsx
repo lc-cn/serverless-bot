@@ -224,6 +224,7 @@ export function BillingDashboardClient({ children }: { /** 放在标题下面的
                     {t(`orderStatus.${o.gifted ? (o.status === 'paid' ? 'gifted' : 'takenBack') : o.status}`)}
                   </Badge>
                 </span>
+                {o.gifted ? null : <span className="break-all text-xs text-muted-foreground">{t('orderNo', { id: o.id })}</span>}
                 {o.gifted ? null : (
                   <span className="tabular-nums">
                     {formatCents(o.cents, locale, o.currency)}

@@ -1,6 +1,7 @@
 import { generateId } from '@/lib/shared/utils';
 import { db } from '@/lib/data-layer';
 import { getBillingSettings } from '../billing-settings';
+import { findRewarded } from '../reports';
 import { completeGrant, orderGrant, revokeGrant } from './entitle';
 import { getSubjects } from './buyer';
 import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, isIgnored, MANUAL_CHANNEL, newReference, toOrder, type Order, type OrderStatus } from './store';
@@ -17,6 +18,8 @@ export interface OrderListItem extends Order {
   userEmail: string | null;
   /** 部分退款后保留的月数 */
   keptMonths: number | null;
+  /** 已经向 OneAd 报过推广奖励 */
+  rewarded: boolean;
 }
 
 const PAGE = 50;
@@ -49,9 +52,11 @@ export async function listOrders({ q = '', status, page = 0 }: { q?: string; sta
       )
     : [];
   const keptMonths = new Map(kept.map((g) => [g.grant_id, Number(g.months)]));
+  const rewarded = await findRewarded(rows.map((r) => String(r.id)));
   return {
     orders: rows.slice(0, PAGE).map((r) => ({
       ...toOrder(r),
+      rewarded: rewarded.has(String(r.id)),
       keptMonths: keptMonths.get(keptGrantId(String(r.id))) ?? null,
       userName: (r.user_name as string | null) ?? null,
       userEmail: (r.user_email as string | null) ?? null,

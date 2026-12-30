@@ -79,6 +79,12 @@ export const billingSettingsSchema = z.object({
   channels: z.object({ afdian: afdianSchema.default(afdianSchema.parse({})) }).default({ afdian: afdianSchema.parse({}) }),
   /** 到期后几天内，数量上限仍按付费版；过后超出免费数量的机器人会暂停 */
   graceDays: z.number().int().min(0).max(60).default(7),
+  /** 从什么时候开始向 OneAd、OneTrack 报告付款和退款；没有开启时为 null */
+  reports: z
+    .object({ onead: z.number().int().nullable().default(null), onetrack: z.number().int().nullable().default(null) })
+    .default({ onead: null, onetrack: null }),
+  /** 条款页面上的联系方式 */
+  contact: z.string().trim().max(200).default(''),
   tiers: z.array(tierSchema).min(1).max(10).refine(unique),
 }).refine((s) => unique(s.tiers.flatMap((t) => t.skus)));
 
@@ -98,6 +104,8 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   enabled: false,
   salesOpen: false,
   graceDays: 7,
+  reports: { onead: null, onetrack: null },
+  contact: '',
   channels: { afdian: { userId: '', token: '', noticeKey: '' } },
   free: { monthlyTokens: 0, monthlyCreditUsdMicros: 0, allowManagedModels: false },
   tiers: [

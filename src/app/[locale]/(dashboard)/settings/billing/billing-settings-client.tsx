@@ -17,6 +17,7 @@ import { parseYuan } from '@/lib/billing/format-cents';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { AfdianCard, type AfdianView } from './afdian-card';
+import { ReportsCard, type ReportsView } from './reports-card';
 import { USER_LIMIT_KEYS } from '@/lib/security/user-limit-keys';
 
 type Settings = Omit<BillingSettings, 'channels'> & { channels: { afdian: { userId: string } } };
@@ -24,6 +25,7 @@ type Settings = Omit<BillingSettings, 'channels'> & { channels: { afdian: { user
 interface View {
   settings: Settings;
   afdian: AfdianView;
+  reports: ReportsView;
   profilehubReady: boolean;
 }
 
@@ -41,6 +43,8 @@ interface Form {
   enabled: boolean;
   salesOpen: boolean;
   graceDays: string;
+  contact: string;
+  reports: Record<'onead' | 'onetrack', boolean>;
   afdian: { userId: string; token: string };
   name: string;
   skus: SkuRow[];
@@ -48,7 +52,7 @@ interface Form {
   ai: Record<'free' | 'paid', { allowed: boolean; tokens: string; usd: string }>;
 }
 
-function toForm({ enabled, salesOpen, graceDays, channels, free, tiers: [tier] }: Settings): Form {
+function toForm({ enabled, salesOpen, graceDays, contact, reports, channels, free, tiers: [tier] }: Settings): Form {
   const ai = (a: BillingSettings['free']) => ({
     allowed: a.allowManagedModels,
     tokens: String(a.monthlyTokens),
@@ -58,6 +62,8 @@ function toForm({ enabled, salesOpen, graceDays, channels, free, tiers: [tier] }
     enabled,
     salesOpen,
     graceDays: String(graceDays),
+    contact,
+    reports: { onead: reports.onead !== null, onetrack: reports.onetrack !== null },
     afdian: { userId: channels.afdian.userId, token: '' },
     name: tier.name,
     skus: tier.skus.map((s) => ({ code: s.code, months: s.months, price: String(s.priceCents / 100), onSale: s.onSale, planId: s.channels.afdian?.planId ?? '', unit: String(s.channels.afdian?.monthsPerUnit ?? 1) })),
@@ -80,6 +86,9 @@ function toSettings(form: Form, saved: Settings) {
     enabled: form.enabled,
     salesOpen: form.salesOpen,
     graceDays: number(form.graceDays),
+    contact: form.contact,
+    // 具体从什么时候开始由服务器记
+    reports: { onead: form.reports.onead ? 0 : null, onetrack: form.reports.onetrack ? 0 : null },
     channels: { afdian: form.afdian },
     free: ai(form.ai.free),
     tiers: [
@@ -183,6 +192,19 @@ export function BillingSettingsClient() {
             <Input id="grace-days" type="number" min={0} max={60} value={form.graceDays} onChange={(e) => patch({ graceDays: e.target.value })} className="w-28" aria-describedby="grace-days-hint" />
             <p id="grace-days-hint" className="text-xs text-muted-foreground">{t('graceDaysHint')}</p>
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="contact">{t('contact')}</Label>
+            <Input id="contact" value={form.contact} maxLength={200} onChange={(e) => patch({ contact: e.target.value })} className="sm:max-w-md" aria-describedby="contact-hint" />
+            <p id="contact-hint" className="text-xs text-muted-foreground">
+              {t.rich('contactHint', {
+                link: (text) => (
+                  <Link href="/refunds" className="text-primary underline-offset-4 hover:underline">
+                    {text}
+                  </Link>
+                ),
+              })}
+            </p>
+          </div>
           <div className="space-y-3">
             <p className="text-sm font-medium">{t('prices')}</p>
             <ul className="divide-y divide-border rounded-md border">
@@ -263,6 +285,8 @@ export function BillingSettingsClient() {
         token={form.afdian.token}
         onChange={(next) => patch({ afdian: { ...form.afdian, ...next } })}
       />
+
+      <ReportsCard view={view.reports} on={form.reports} onChange={(next) => patch({ reports: { ...form.reports, ...next } })} />
 
       <Card>
         <CardHeader>
