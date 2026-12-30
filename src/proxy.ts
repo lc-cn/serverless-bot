@@ -82,20 +82,6 @@ function proxyApi(request: NextRequest, pathname: string): NextResponse {
  * 这里不能连数据库：OpenNext 打包 Node 版 proxy 时不支持带外部 ESM 依赖（libSQL 等）的模块。
  * 是否已安装由页面调用 `requireInstalled()` 判断。
  */
-function attachClickIdCookie(request: NextRequest, response: NextResponse): NextResponse {
-  const clickId = request.nextUrl.searchParams.get('click_id')?.trim();
-  if (clickId && /^[a-zA-Z0-9_-]{8,128}$/.test(clickId)) {
-    response.cookies.set('onead_click_id', clickId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
-  }
-  return response;
-}
-
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -108,14 +94,14 @@ export default function proxy(request: NextRequest) {
 
   const intlResponse = handleI18nRouting(request);
   if (intlResponse.headers.get('location')) {
-    return attachClickIdCookie(request, intlResponse);
+    return intlResponse;
   }
 
   const stripped = stripLocalePathname(pathname);
   const locale = stripped?.locale ?? routing.defaultLocale;
 
   if (isPublicPath(stripped?.pathWithoutLocale ?? pathname) || hasSessionCookie(request)) {
-    return attachClickIdCookie(request, intlResponse);
+    return intlResponse;
   }
 
   const signInUrl = new URL(withLocalePath(locale, '/sign-in'), request.url);
