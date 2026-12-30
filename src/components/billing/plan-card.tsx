@@ -1,9 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getPurchaseUrl } from '@/lib/billing/accesshub-events';
-import { getAccessHubSettings } from '@/lib/billing/accesshub-settings';
+import { getBillingSettings } from '@/lib/billing/billing-settings';
 import { getPaidLimits, getPlanExpiresAt } from '@/lib/billing/plan';
 import { storage } from '@/lib/persistence';
 import type { OwnedResource } from '@/lib/persistence/data';
@@ -23,19 +21,18 @@ const RATES: UserLimitKey[] = [
   'botActionsPerMinutePerUser',
 ];
 
-/** 当前套餐、用量和购买入口；没有启用 AccessHub 时不显示 */
-export async function PlanCard({ userId, linked }: { userId: string; linked: boolean }) {
-  const settings = await getAccessHubSettings();
+/** 当前套餐和用量；没有启用付费版时不显示 */
+export async function PlanCard({ userId }: { userId: string }) {
+  const settings = await getBillingSettings();
   if (!settings.enabled) return null;
 
-  const [t, tp, locale, expiresAt, paidLimits, free, purchaseUrl, used] = await Promise.all([
+  const [t, tp, locale, expiresAt, paidLimits, free, used] = await Promise.all([
     getTranslations('PlanCard'),
     getTranslations('PlatformSettingsPage'),
     getLocale(),
     getPlanExpiresAt(userId),
     getPaidLimits(userId),
     getPlatformSettings(),
-    getPurchaseUrl(),
     Promise.all(COUNTS.map(([resource]) => storage.countOwned(resource, userId))),
   ]);
   const paid = paidLimits !== null;
@@ -81,20 +78,6 @@ export async function PlanCard({ userId, linked }: { userId: string; linked: boo
             </div>
           ))}
         </dl>
-        {!linked ? (
-          <p className="text-sm text-muted-foreground">{t('linkFirst')}</p>
-        ) : purchaseUrl ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button asChild>
-              <a href={purchaseUrl} target="_blank" rel="noopener noreferrer">
-                {t(paid ? 'renew' : 'buy')}
-              </a>
-            </Button>
-            <p className="text-sm text-muted-foreground">{t('buyHint')}</p>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t('noPurchaseUrl')}</p>
-        )}
       </CardContent>
     </Card>
   );

@@ -12,7 +12,7 @@ vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
 let db: typeof import('@/lib/data-layer').db;
 let chat: typeof import('@/lib/billing/managed-chat');
 let settings: typeof import('@/lib/billing/managed-llm-settings');
-let accesshub: typeof import('@/lib/billing/accesshub-settings');
+let billing: typeof import('@/lib/billing/billing-settings');
 let totals: typeof import('@/lib/billing/usage-totals');
 let data: typeof import('@/lib/persistence/data');
 
@@ -50,11 +50,9 @@ const configure = (patch: Partial<ManagedLlmSettings> = {}) =>
     ...patch,
   });
 const allow = (freeMonthlyTokens: number, freeMonthlyCreditUsdMicros = 0) =>
-  accesshub.saveAccessHubSettings({
-    ...accesshub.DEFAULT_ACCESSHUB_SETTINGS,
-    freeAllowManagedModels: true,
-    freeMonthlyTokens,
-    freeMonthlyCreditUsdMicros,
+  billing.saveBillingSettings({
+    ...billing.DEFAULT_BILLING_SETTINGS,
+    free: { allowManagedModels: true, monthlyTokens: freeMonthlyTokens, monthlyCreditUsdMicros: freeMonthlyCreditUsdMicros },
   });
 const used = async (user: string) => (await totals.getUserUsage(user)).tokens;
 
@@ -68,7 +66,7 @@ beforeAll(async () => {
   expect((await runSqliteMigrations(db)).errors).toEqual([]);
   chat = await import('@/lib/billing/managed-chat');
   settings = await import('@/lib/billing/managed-llm-settings');
-  accesshub = await import('@/lib/billing/accesshub-settings');
+  billing = await import('@/lib/billing/billing-settings');
   totals = await import('@/lib/billing/usage-totals');
   data = await import('@/lib/persistence/data');
 });
