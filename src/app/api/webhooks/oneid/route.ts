@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthSettings } from '@/lib/auth';
-import { parseOneIdEvent, verifyOneIdSignature } from '@/lib/auth/oneid-webhook';
+import { parseOneIdEvent, type OneIdEvent, verifyOneIdSignature } from '@/lib/auth/oneid-webhook';
 import { storage } from '@/lib/persistence';
 
 const reply = (status: number, body: object) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-/** OneID 的用户事件 Webhook：账号停用或删除时，让该用户已有的会话失效 */
+/**
+ * 哪些事件要让以前的登录失效：停用或删除，以及改密码、“退出所有应用”。
+ * 停用的通知还没送到就恢复时，只会收到恢复，所以恢复也要重新登录
+ */
+const endsSessions = ({ event, data }: OneIdEvent) =>
+  event === 'user.sessions.revoked' || (event === 'user.status.changed' && (data.status === 'disabled' || data.status === 'enabled'));
+
+/** OneID 的用户事件 Webhook：只结束以前的登录，不停用账号，也不暂停机器人 */
 export async function POST(req: NextRequest) {
   try {
     const { clientId, webhookSecret } = (await getAuthSettings()).providers.profilehub;
@@ -23,14 +30,14 @@ export async function POST(req: NextRequest) {
     const event = parseOneIdEvent(rawBody);
     if (!event || event.client_id !== clientId.trim()) return reply(400, { error: 'invalid_request' });
 
-    if (event.event === 'user.status.changed' && event.data.status === 'disabled') {
+    if (endsSessions(event)) {
       if (!event.sub) return reply(400, { error: 'invalid_request' });
       // 事件时间不会晚于发送时间，否则之后的正常登录也会失效
       const revokedAt = Math.min(event.occurred_at, Number(req.headers.get('x-oneid-timestamp')));
       // 没有对应用户也算成功；重复通知只保留最晚的时间
       await storage.revokeOAuthSessions('profilehub', event.sub, revokedAt);
     }
-    // 测试通知、恢复账号等其他事件不需要处理，确认收到即可
+    // 测试通知等其他事件不需要处理，确认收到即可
     return reply(200, { ok: true });
   } catch (error) {
     console.error('[oneid] 处理用户事件失败', error);

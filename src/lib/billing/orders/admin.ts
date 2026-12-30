@@ -1,7 +1,6 @@
 import { generateId } from '@/lib/shared/utils';
 import { db } from '@/lib/data-layer';
 import { getBillingSettings } from '../billing-settings';
-import { findRewarded } from '../reports';
 import { completeGrant, orderGrant, revokeGrant } from './entitle';
 import { getSubjects } from './buyer';
 import { appendEvent, getEvent, getOrder, getOrderByTradeNo, insertOrder, isIgnored, MANUAL_CHANNEL, newReference, toOrder, type Order, type OrderStatus } from './store';
@@ -18,8 +17,6 @@ export interface OrderListItem extends Order {
   userEmail: string | null;
   /** 部分退款后保留的月数 */
   keptMonths: number | null;
-  /** 已经向 OneAd 报过推广奖励 */
-  rewarded: boolean;
 }
 
 const PAGE = 50;
@@ -52,11 +49,9 @@ export async function listOrders({ q = '', status, page = 0 }: { q?: string; sta
       )
     : [];
   const keptMonths = new Map(kept.map((g) => [g.grant_id, Number(g.months)]));
-  const rewarded = await findRewarded(rows.map((r) => String(r.id)));
   return {
     orders: rows.slice(0, PAGE).map((r) => ({
       ...toOrder(r),
-      rewarded: rewarded.has(String(r.id)),
       keptMonths: keptMonths.get(keptGrantId(String(r.id))) ?? null,
       userName: (r.user_name as string | null) ?? null,
       userEmail: (r.user_email as string | null) ?? null,
@@ -86,9 +81,11 @@ export async function resolveReview(orderId: string, input: { email: string; mon
     actor,
     payload: { ...(buyer ? { subject: buyer.subject, months: input.months } : { ignored: true }), paidAt: order.paidAt, reason: input.reason },
   });
+  // 开通给别人时，推荐来源不是新买家的。MySQL 按顺序赋值，要写在改 subject 前面
   // 从开通时算起，处理得晚也不会少给时间。原来的付款时间留在事件里
   const { changes } = buyer
-    ? await db.execute("UPDATE billing_orders SET status = 'paid', user_id = ?, subject = ?, months = ?, paid_at = ? WHERE id = ? AND status = ?", [
+    ? await db.execute("UPDATE billing_orders SET status = 'paid', affiliate_click_id = CASE WHEN subject = ? THEN affiliate_click_id ELSE NULL END, user_id = ?, subject = ?, months = ?, paid_at = ? WHERE id = ? AND status = ?", [
+        buyer.subject,
         buyer.userId,
         buyer.subject,
         input.months,

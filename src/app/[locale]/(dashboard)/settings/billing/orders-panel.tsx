@@ -117,7 +117,6 @@ export function OrdersPanel() {
                     </p>
                     <p className="truncate text-muted-foreground">{o.userEmail ?? o.subject ?? ''}</p>
                     {o.note ? <p className="break-words text-xs text-muted-foreground">{o.note}</p> : null}
-                    {o.rewarded && o.status === 'refunded' ? <p className="text-xs text-warning">{t('rejectReward', { id: o.id })}</p> : null}
                   </div>
                   <div className="space-y-1 sm:text-right">
                     <p className="tabular-nums">
@@ -317,7 +316,6 @@ function RefundForm({ order, onDone }: { order: OrderListItem; onDone: () => voi
   return (
     <form className="space-y-4" onSubmit={(e) => void submit(e)}>
       <p className="text-sm text-muted-foreground">{t(manual ? 'takeBackDesc' : 'refundDesc')}</p>
-      {order.rewarded ? <p className="text-sm">{t('rejectReward', { id: order.id })}</p> : null}
       {manual ? null : (
         <div className="space-y-2">
           <Label htmlFor="refund-amount">{t('refundAmount')}</Label>

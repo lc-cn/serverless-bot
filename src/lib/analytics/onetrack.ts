@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import type { ReportResult } from '@/lib/billing/reports';
+import { shouldRetry, type ReportResult } from '@/lib/billing/report-result';
 import { inBackground } from '@/lib/shared/in-background';
 
 const DEFAULT_PRODUCT_ID = 'ot_80q16z8kyj9x';
@@ -24,8 +24,8 @@ export async function readOneTrackAnonCookie(): Promise<string | undefined> {
   }
 }
 
-/** 返回 HTTP 状态码，没有发出或没有收到回复时为 null。对方只收下一部分时是 207，全部拒绝时是 422 */
-async function postIngest(payload: Record<string, unknown>): Promise<number | null> {
+/** 没有发出或没有收到回复时返回 null。对方只收下一部分时是 207，全部拒绝时是 422，reason 是拒绝的原因 */
+async function postIngest(payload: Record<string, unknown>): Promise<{ status: number; reason: string } | null> {
   const { writeKey, ingestUrl } = getConfig();
   if (!writeKey) return null;
   try {
@@ -40,11 +40,17 @@ async function postIngest(payload: Record<string, unknown>): Promise<number | nu
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok || res.status === 207) console.warn('[onetrack] ingest rejected:', res.status);
-    return res.status;
+    const reason = res.ok && res.status !== 207 ? '' : await res.json().then(readReason, () => '');
+    return { status: res.status, reason };
   } catch (err) {
     console.warn('[onetrack] ingest failed:', err instanceof Error ? err.message : String(err));
     return null;
   }
+}
+
+function readReason(body: { error?: unknown; errors?: { reason?: unknown }[] } | null): string {
+  const reason = body?.errors?.[0]?.reason ?? body?.error;
+  return typeof reason === 'string' ? reason : '';
 }
 
 /** 将前端匿名访客 anon_id 与登录用户 user_id 归并，自动回填过去 7 天事件 */
@@ -67,6 +73,8 @@ interface ServerEvent {
   userId?: string | null;
   anonId?: string | null;
   platform?: 'server' | 'bot' | 'web';
+  /** 对方按它去重，重试时不变 */
+  eventId?: string;
   /** 发生的时间（毫秒），默认现在 */
   at?: number | null;
   properties: Record<string, string | number | boolean | undefined | null>;
@@ -84,6 +92,7 @@ function toPayload(input: ServerEvent): Record<string, unknown> {
     platform: input.platform ?? 'server',
     timestamp: Math.floor((input.at ?? Date.now()) / 1000),
   };
+  if (input.eventId) eventPayload.event_id = input.eventId;
   if (input.userId?.trim()) eventPayload.userId = input.userId.trim();
   if (input.anonId?.trim()) eventPayload.anonId = input.anonId.trim();
   return { events: [eventPayload] };
@@ -95,11 +104,13 @@ export function trackOneTrackServerEvent(input: ServerEvent): void {
   inBackground(postIngest(toPayload(input)));
 }
 
-/** 等对方回复的上报。对方不去重：不知道收到没有时不能再发 */
-export async function sendOneTrackEvent(input: ServerEvent): Promise<ReportResult> {
-  const status = await postIngest(toPayload(input));
-  if (status === null || status >= 500) return { state: 'unknown', result: 'unknown' };
-  // 只有一条，部分拒绝就是这条被拒绝。多半是事件还没有在 OneTrack 登记
-  if (status < 200 || status >= 300 || status === 207) return { state: 'attention', result: `HTTP ${status}` };
+/** 等对方回复的上报。带 eventId，对方会去重，没收到回复时可以用同样的内容再发 */
+export async function sendOneTrackEvent(input: ServerEvent & { eventId: string }): Promise<ReportResult> {
+  const reply = await postIngest(toPayload(input));
+  if (reply === null) return { state: 'retry', result: 'network' };
+  const { status, reason } = reply;
+  if (shouldRetry(status)) return { state: 'retry', result: `HTTP ${status}` };
+  // 只有一条，部分拒绝就是这条被拒绝。409 是同一个编号的内容变了
+  if (status < 200 || status >= 300 || status === 207) return { state: 'attention', result: `HTTP ${status} ${reason}`.trim() };
   return { state: 'sent', result: `HTTP ${status}` };
 }
