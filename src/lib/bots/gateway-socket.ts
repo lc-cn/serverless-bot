@@ -2,6 +2,7 @@ import { getKvRedis } from '@/lib/data-layer';
 import { getBotsByPlatform } from '@/lib/persistence/data';
 import { errorForLog } from '@/lib/shared/log-privacy';
 import type { BotConfig } from '@/types';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /**
  * 和平台保持一条长连接来收消息。QQ 和 Discord 用的是同一套规则：先问好再登录，定时发心跳，断开后从断的地方接着收。
@@ -254,7 +255,7 @@ export function holdSockets<S extends GatewaySocket>(platform: string, wants: (b
   async function check(): Promise<void> {
     const wanted = new Map<string, { bot: BotConfig; key: string }>();
     for (const bot of await getBotsByPlatform(platform)) {
-      const key = bot.enabled ? wants(bot) : null;
+      const key = isBotOn(bot) ? wants(bot) : null;
       if (key) wanted.set(bot.id, { bot, key });
     }
     for (const [id, { key, socket }] of held.all) {

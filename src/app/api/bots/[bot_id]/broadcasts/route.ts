@@ -7,6 +7,7 @@ import { MAX_AUDIENCE, MAX_BROADCAST_TEXT, MAX_DAYS_AHEAD, MAX_PER_DAY, MAX_PLAN
 import { startBroadcast } from '@/lib/broadcast/send';
 import { createBroadcast, listAudience, listBroadcasts } from '@/lib/broadcast/store';
 import { apiMessage } from '@/lib/i18n/api-message';
+import { isBotOn, whyOff } from '@/lib/bots/is-bot-on';
 
 export const maxDuration = 300;
 
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   const refuse = async (key: string, status = 400) =>
     NextResponse.json({ error: await apiMessage(key, { max: MAX_PER_DAY, days: MAX_DAYS_AHEAD, planned: MAX_PLANNED }) }, { status });
   if (!canBroadcast(bot!.platform)) return refuse('broadcast.unsupported');
-  if (!bot!.enabled) return refuse('botDisabled');
+  if (!isBotOn(bot)) return refuse(whyOff(bot));
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return refuse('broadcast.invalid');
   const { id, text, to, send_at: sendAt } = parsed.data;

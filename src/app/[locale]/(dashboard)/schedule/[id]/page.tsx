@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/page';
 import { requireAuth } from '@/lib/auth/permissions';
 import { readMessageJob } from '@/lib/bots/scheduled-message';
 import { storage } from '@/lib/persistence';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 export default async function EditSchedulePage({ params }: { params: Promise<{ id: string }> }) {
   const { user } = await requireAuth();
@@ -16,7 +17,7 @@ export default async function EditSchedulePage({ params }: { params: Promise<{ i
   const t = await getTranslations('Dashboard.schedule');
   const [job, bots] = await Promise.all([storage.getJobForUser(task.jobId, user.id), storage.getBots(user.id)]);
   // 停用的机器人不能选，除非这条本来就用它
-  const usable = bots.filter((b) => b.enabled || b.id === task.botId);
+  const usable = bots.filter((b) => isBotOn(b) || b.id === task.botId);
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('editTask')} />

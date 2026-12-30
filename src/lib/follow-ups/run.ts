@@ -18,6 +18,7 @@ import { getPlatformSettings } from '@/lib/platform-settings';
 import type { BotConfig } from '@/types';
 import { claim, isSettled, listDue, TOO_LATE_MS, type FollowUp } from './store';
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /** 每分钟每个主人最多做几件，剩下的下一分钟接着做，不会撞上每分钟的发送上限 */
 const PER_OWNER = 10;
@@ -87,7 +88,7 @@ async function act(x: FollowUp, config: BotConfig): Promise<void> {
 async function runOne(x: FollowUp): Promise<void> {
   try {
     const config = await storage.getBot(x.botId);
-    if (!(await claim(x)) || !config?.enabled) return;
+    if (!(await claim(x)) || !isBotOn(config)) return;
     try {
       await act(x, config);
     } catch (e) {

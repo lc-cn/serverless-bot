@@ -210,8 +210,10 @@
       "notOnSale": "这个时长现在不能购买，请刷新页面。",
       "tooManyOrders": "下单太频繁，请过一会儿再试。",
       "channelMissing": "请先填写爱发电的 user_id 和 API Token。",
-      "channelFailed": "爱发电没有返回付款记录，请检查 user_id 和 API Token。"
-    }
+      "channelFailed": "爱发电没有返回付款记录，请检查 user_id 和 API Token。",
+      "keepBots": "只能从自己的机器人里选，数量不能超过免费版的上限"
+    },
+    "botPlanPaused": "付费版到期，这个机器人已暂停。续费后可以继续使用"
   },
   "Common": {
     "home": "首页",
@@ -760,7 +762,7 @@
       "usdHint": "0 表示只按 token 限制"
     },
     "limitsTitle": "付费版的上限",
-    "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期后已有的内容保留并继续运行，数量超过免费版上限时不能再新建。",
+    "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期并过了宽限期后，超出免费版数量的机器人会暂停；流程和定时消息保留，但不能再新建。",
     "aiTitle": "每人每月的内置 AI 上限",
     "aiDesc": "输入和输出的 token 合计，用完就停。模型和密钥在“内置 AI”里设置。",
     "salesOpen": "开放购买",
@@ -783,7 +785,9 @@
       "lastCheck": "上次核对：<time></time>",
       "lastCheckFailed": "上次核对失败：<time></time>",
       "neverChecked": "还没有核对过。保存后每 5 分钟自动核对一次。"
-    }
+    },
+    "graceDays": "到期后宽限几天",
+    "graceDaysHint": "宽限期内数量上限不变，内置 AI 按免费版计算。过后超出免费版数量的机器人会暂停，续费后自动恢复。"
   },
   "BillingOrders": {
     "filter": "按状态筛选",
@@ -842,7 +846,7 @@
     "paid": "付费版",
     "freeDesc": "付费版可以提高下面的上限。",
     "expiresAt": "{date} 到期。",
-    "expiredAt": "付费版已于 {date} 到期。已有的内容会继续运行。",
+    "expiredAt": "付费版已于 {date} 到期。",
     "unlimited": "不限"
   },
   "SignInUpForm": {
@@ -3113,18 +3117,21 @@
       "off": "已暂停",
       "address": "还差一步",
       "silent": "还没设置怎么回答",
-      "stopped": "回复都停用了"
+      "stopped": "回复都停用了",
+      "plan": "套餐到期，已暂停"
     },
     "noChats": "最近没有人来过。给它发一句话，看看它怎么回。",
     "todo": {
       "address": "把地址填到{platform}后台，它才能收到消息",
       "silent": "消息已经能收到了，再告诉它怎么回答",
-      "stopped": "回复都停用了，现在谁来都不会回"
+      "stopped": "回复都停用了，现在谁来都不会回",
+      "plan": "付费版到期，机器人数量超过了免费版，这个先暂停了"
     },
     "fix": {
       "address": "去填地址",
       "silent": "设置回复",
-      "stopped": "去开启"
+      "stopped": "去开启",
+      "plan": "续费或换一个"
     },
     "failed": "{count} 次出错",
     "day": "近 24 小时收到 <b>{received}</b> 条，回了 <b>{replied}</b> 条",
@@ -3895,5 +3902,22 @@
     "leaveHint": "退出后就看不到这里的会话了。想回来，要请主人再发一条邀请链接。",
     "stay": "再想想",
     "removedLink": "原来的邀请链接也已经失效"
+  },
+  "PlanNotice": {
+    "soon": "付费版将在 {date} 到期。提前续费，时间会接在后面。",
+    "ended": "付费版已在 {date} 结束，内置 AI 改按免费版计算。到 {until} 还没有续费的话，超过免费版数量的机器人会暂停。",
+    "paused": "付费版已到期，{count} 个机器人暂停了。续费后会自动恢复。",
+    "choose": "选择保留哪些",
+    "renew": "续费"
+  },
+  "KeepBots": {
+    "title": "选择继续运行的机器人",
+    "desc": "免费版最多同时运行 {limit} 个，其余的先暂停，内容都会保留。",
+    "paused": "已暂停",
+    "count": "已选 {count} / {limit}",
+    "save": "保存",
+    "saved": "已更新",
+    "failed": "保存失败，请稍后再试。",
+    "off": "已停用"
   }
 }

@@ -4,6 +4,7 @@ import { AddBot } from '@/components/bot/add-bot';
 import { AutoRefresh } from '@/components/bot/auto-refresh';
 import { BotCard } from '@/components/bot/bot-card';
 import { ThreadList, type ListedThread } from '@/components/bot/thread-list';
+import { PlanNotice } from '@/components/billing/plan-notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageHeader } from '@/components/ui/page';
@@ -67,6 +68,8 @@ export default async function DashboardPage() {
           ) : undefined
         }
       />
+
+      <PlanNotice user={user} />
 
       {/* 宽的时候机器人在左、会话在右；窄的时候依次是等你回复、机器人、最近的会话 */}
       <div className="grid items-start gap-4 min-[70rem]:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)] min-[70rem]:grid-rows-[auto_1fr]">

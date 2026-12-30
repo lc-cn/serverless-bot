@@ -474,6 +474,8 @@ export interface BotConfig {
   /** 加密密钥已更换，存库的配置读不出来，需要重新填写；此时 config 为空 */
   configUnreadable?: boolean;
   ownerId?: string; // 创建者用户ID，用于数据隔离
+  /** 付费版到期后，超出免费数量的机器人从这时起暂停。和主人自己的 enabled 分开，见 isBotOn */
+  planPausedAt?: number;
   createdAt: number;
   updatedAt: number;
 }

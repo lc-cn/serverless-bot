@@ -1,4 +1,5 @@
 import { db } from '@/lib/data-layer';
+import { syncBotPausesOf } from '../bot-pauses';
 import { GRANT_ISSUER, writeGrant, type Grant } from '../grants';
 import { appendEvent, toOrder, type Order } from './store';
 
@@ -22,6 +23,7 @@ export async function completeGrant(orderId: string, grant: Grant, actor = SYSTE
     payload: eventPayload(grant, grant.completedAt),
   });
   await writeGrant(grant);
+  await syncBotPausesOf(grant.subject);
 }
 
 export async function revokeGrant(orderId: string, grant: Grant, at: number, actor = SYSTEM): Promise<void> {
@@ -33,6 +35,7 @@ export async function revokeGrant(orderId: string, grant: Grant, at: number, act
     payload: eventPayload(grant, at),
   });
   await writeGrant(grant, at);
+  await syncBotPausesOf(grant.subject);
 }
 
 /** 订单对应的权益，编号就是订单编号。还不知道买家或没有付款时返回 null */

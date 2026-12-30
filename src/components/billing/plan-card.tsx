@@ -2,10 +2,9 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getBillingSettings } from '@/lib/billing/billing-settings';
-import { getPaidLimits, getPlanExpiresAt } from '@/lib/billing/plan';
+import { getUserActivePlan } from '@/lib/billing/plan';
 import { storage } from '@/lib/persistence';
 import type { OwnedResource } from '@/lib/persistence/data';
-import { getPlatformSettings } from '@/lib/platform-settings';
 import type { UserLimitKey } from '@/lib/security/user-limit-keys';
 
 const COUNTS: [OwnedResource, UserLimitKey][] = [
@@ -26,17 +25,13 @@ export async function PlanCard({ userId }: { userId: string }) {
   const settings = await getBillingSettings();
   if (!settings.enabled) return null;
 
-  const [t, tp, locale, expiresAt, paidLimits, free, used] = await Promise.all([
+  const [t, tp, locale, { paid, expiresAt, limits }, used] = await Promise.all([
     getTranslations('PlanCard'),
     getTranslations('PlatformSettingsPage'),
     getLocale(),
-    getPlanExpiresAt(userId),
-    getPaidLimits(userId),
-    getPlatformSettings(),
+    getUserActivePlan(userId),
     Promise.all(COUNTS.map(([resource]) => storage.countOwned(resource, userId))),
   ]);
-  const paid = paidLimits !== null;
-  const limits = paidLimits ?? free;
   const max = (key: UserLimitKey) => (limits[key] === 0 ? t('unlimited') : String(limits[key]));
   const date =
     expiresAt !== null &&

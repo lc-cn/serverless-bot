@@ -7,7 +7,7 @@ import { AutoReplySwitch } from './auto-reply-switch';
 import { PlatformMark } from './platform-mark';
 import { usePlatformText } from './platform-text';
 
-export const STATE_TONE = { on: 'ok', off: 'neutral', address: 'warn', silent: 'warn', stopped: 'warn' } as const;
+export const STATE_TONE = { plan: 'warn', on: 'ok', off: 'neutral', address: 'warn', silent: 'warn', stopped: 'warn' } as const;
 const TONE_TEXT = { ok: 'text-success', neutral: '', warn: 'text-warning' } as const;
 
 /** 我的机器人里的一张卡片：哪个平台的谁，在不在回，近 24 小时的数字；还不能用时只说下一步 */
@@ -21,7 +21,7 @@ export function BotCard({ bot, platformName: ownName, canEdit, shared }: { bot: 
   return (
     <article className="bot-card relative flex min-w-0 flex-col gap-3 rounded-2xl p-4 text-sm">
       <header className="flex items-center gap-3">
-        <PlatformMark platform={bot.platform} className={bot.state === 'off' ? 'opacity-60 grayscale' : undefined} />
+        <PlatformMark platform={bot.platform} className={bot.state === 'off' || bot.state === 'plan' ? 'opacity-60 grayscale' : undefined} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold" title={bot.name}>
             {/* 整张卡片都能点 */}
@@ -44,7 +44,7 @@ export function BotCard({ bot, platformName: ownName, canEdit, shared }: { bot: 
 
       {todo ? (
         <Next text={t(`todo.${todo}`, { platform: platformName })} warn>
-          <Link href={home}>{t(`fix.${todo}`)}</Link>
+          <Link href={todo === 'plan' ? '/billing' : home}>{t(`fix.${todo}`)}</Link>
         </Next>
       ) : bot.quiet && bot.state === 'on' && !shared ? (
         <Next text={t('noChats')}>

@@ -14,6 +14,7 @@ import { listBotCanvases } from '@/lib/canvas/store';
 import { getSmtpReadyError } from '@/lib/mail/smtp';
 import { hasAnyPermission, storage } from '@/lib/persistence';
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 interface BotPageProps {
   params: Promise<{ platform: string; bot_id: string }>;
@@ -27,7 +28,7 @@ export default async function BotPage({ params }: BotPageProps) {
     // 别人请我一起接待的，只给会话，机器人的设置和密钥都不带到页面上
     const shared = (await isMember(bot_id, user.id)) ? await storage.getBot(bot_id) : null;
     if (shared?.platform !== platform) return <BotNotFound />;
-    return <SharedBot bot={{ id: shared.id, platform, name: shared.name }} paused={!shared.enabled || (await isBotPaused(shared.id))} me={user.id} />;
+    return <SharedBot bot={{ id: shared.id, platform, name: shared.name }} paused={!isBotOn(shared) || (await isBotPaused(shared.id))} me={user.id} />;
   }
   if (bot.platform !== platform) return <BotNotFound />;
 

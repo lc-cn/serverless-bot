@@ -5,13 +5,14 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 import { storage } from '@/lib/persistence';
 import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
 export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string; bot?: string }> }) {
   const { user } = await requireAuth();
   const t = await getTranslations('Dashboard.schedule');
-  const bots = (await storage.getBots(user.id)).filter((b) => b.enabled);
+  const bots = (await storage.getBots(user.id)).filter(isBotOn);
   const { example: key, bot } = await searchParams;
   const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
   return (

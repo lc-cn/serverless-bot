@@ -1,5 +1,6 @@
 import { getKvRedis } from '@/lib/data-layer';
 import { eventLogKey } from '@/lib/kv/kv-logs';
+import { syncBotPauses } from '@/lib/billing/bot-pauses';
 import { storage } from '@/lib/persistence';
 import { detachOrders } from '@/lib/persistence/data';
 import { botChatCacheKeys, sandboxChatCacheKey } from '@/lib/persistence/chat-store';
@@ -33,6 +34,8 @@ export async function removeBot(bot: BotConfig): Promise<void> {
   if (bot.platform === 'telegram' && bot.enabled) await disconnectTelegram(bot);
   if (bot.platform === 'discord') await disconnectDiscord(bot);
   await storage.deleteBot(bot.id);
+  // 空出一个位置，付费版到期后暂停着的可以恢复一个。没成时定时任务会再做
+  if (bot.ownerId) await syncBotPauses(bot.ownerId).catch((e) => console.error('[removeBot] 恢复暂停的机器人失败', e));
   if (bot.platform === 'qq') await syncQQSockets();
   if (bot.platform === 'discord') await syncDiscordSockets();
   // 清理和删除之间可能又来了消息

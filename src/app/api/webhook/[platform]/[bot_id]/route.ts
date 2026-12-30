@@ -32,6 +32,7 @@ import { kvRestNetworkFailureHint } from '@/lib/kv/kv-error-hint';
 
 // 确保适配器被注册
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /** 公众号里对方用来取剩下内容的话 */
 const ASKS_FOR_REST = /^(1|继续|好|好的|嗯|ok|[?？])$/i;
@@ -205,7 +206,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return nextResponseFromWebhook(webhookResponse);
     }
     // 停用时仍要通过上面的地址核对，但不处理消息
-    if (!botConfig.enabled) {
+    if (!isBotOn(botConfig)) {
       console.info('[Webhook] Bot disabled', { botId });
       // Discord 的正常响应表示“稍后回复”，会让对方一直等
       return platform === 'discord' && rawData?.token

@@ -99,8 +99,11 @@ const cache = staleCache('platform-settings', () => readSettings(), { freshMs: 5
 
 export const invalidatePlatformSettingsCache = (): void => cache.clear();
 
+/** 读不出来时抛错，用在不能按默认值处理的地方 */
+export const readPlatformSettings = (): Promise<PlatformSettings> => cache.get('default');
+
 export const getPlatformSettings = (): Promise<PlatformSettings> =>
-  cache.get('default').catch((e) => {
+  readPlatformSettings().catch((e) => {
     console.warn('[platform-settings] 读取失败，使用内置默认值（若未跑迁移请先执行 upgrade）', e);
     return DEFAULT_PLATFORM_SETTINGS;
   });

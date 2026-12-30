@@ -5,6 +5,7 @@ import { getBotsByPlatform, storage } from '@/lib/persistence';
 import type { BotConfig } from '@/types';
 import { updateBotSettings } from './bot-settings';
 import { canHoldSockets, GatewaySocket, holdSockets, type AfterClose, type Payload, type Session } from './gateway-socket';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /**
  * 和 Discord 保持一条长连接：频道里的普通消息、私信、别人进出服务器只有这样才收得到。
@@ -237,7 +238,7 @@ export function liveState(bot: BotConfig, app?: DiscordApp): DiscordLive {
 /** Token 第一段是机器人的编号，换了 Token 也不变 */
 const accountOf = (bot: BotConfig) => String(bot.config.token ?? '').split('.')[0];
 
-/** 同一个机器人已经在别处连着；两边都连时每句话会回两遍 */
+/** 同一个机器人已经在别处连着；两边都连时每句话会回两遍。套餐到期暂停的也算，续费后它会接着连 */
 export async function liveElsewhere(bot: BotConfig): Promise<boolean> {
   return (await getBotsByPlatform('discord')).some((x) => x.id !== bot.id && x.enabled && isLive(x) && accountOf(x) === accountOf(bot));
 }
@@ -258,7 +259,7 @@ export async function setLive(bot: BotConfig, on: boolean): Promise<{ bot: BotCo
   await storage.updateBot(next);
   if (on) sockets.forget(bot.id, (socket) => socket.refused);
   await syncDiscordSockets();
-  if (on && next.enabled) await sockets.waitFor(bot.id);
+  if (on && isBotOn(next)) await sockets.waitFor(bot.id);
   return { bot: next };
 }
 

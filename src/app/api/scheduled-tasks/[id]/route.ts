@@ -14,6 +14,7 @@ import {
 } from '@/lib/bots/scheduled-message';
 import { readOnce } from '@/lib/shared/schedule-time';
 import type { ScheduledTask } from '@/types';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -66,7 +67,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const enabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
     const bot = await storage.getBot(botId);
     // 机器人停用后，仍然可以把它的定时关掉
-    if (!bot || (enabled && !bot.enabled)) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
+    if (!bot || (enabled && !isBotOn(bot))) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
     if (!userCanAccessBot(session!, bot)) {
       return NextResponse.json({ error: await apiMessage('botInaccessible') }, { status: 403 });
     }

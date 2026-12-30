@@ -25,6 +25,7 @@ import { carry, compileJob, pathOf } from './compile';
 import { startOf, type Graph, type Recipient } from './graph';
 import { claimTimedRun, listTimedCanvases, type Canvas } from './store';
 import '@/adapters';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 
 const targetOf = ({ type, id }: Recipient): SendTarget =>
   type === 'group' ? { type, groupId: id.trim() } : { type, userId: id.trim() };
@@ -67,7 +68,7 @@ export const replyingTo = (bot: Bot, to: Recipient): Bot =>
 
 async function runTimed(canvas: Canvas): Promise<string | undefined> {
   const config = await storage.getBot(canvas.botId);
-  if (!config?.enabled || (await isBotPaused(config.id))) return 'bot_missing_or_disabled';
+  if (!isBotOn(config) || (await isBotPaused(config.id))) return 'bot_missing_or_disabled';
   const owner = { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) };
   if (!userCanAccessBot({ user: owner }, config)) return 'bot_owner_mismatch';
   const adapter = adapterRegistry.get(config.platform);

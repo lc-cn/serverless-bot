@@ -13,8 +13,8 @@ import { isBotReached } from './webhook-seen';
 export const RECENT = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** off 暂停了自动回复；address 平台那边还没填地址；silent 还没有设置回复；stopped 设置过但都停用了 */
-export type BotState = 'on' | 'off' | 'address' | 'silent' | 'stopped';
+/** plan 付费版到期，超出免费数量被暂停；off 暂停了自动回复；address 平台那边还没填地址；silent 还没有设置回复；stopped 设置过但都停用了 */
+export type BotState = 'plan' | 'on' | 'off' | 'address' | 'silent' | 'stopped';
 type Counts = Pick<BotCounts, 'received' | 'replied' | 'failed'>;
 export type BotListItem = {
   id: string;
@@ -103,7 +103,7 @@ export async function listBotItems(bots: BotConfig[], locale: string): Promise<B
         id: bot.id,
         platform: bot.platform,
         name: bot.name,
-        state: !reached ? 'address' : !bot.enabled || paused ? 'off' : replying.on.has(bot.id) ? 'on' : replying.stopped.has(bot.id) ? 'stopped' : 'silent',
+        state: bot.planPausedAt ? 'plan' : !reached ? 'address' : !bot.enabled || paused ? 'off' : replying.on.has(bot.id) ? 'on' : replying.stopped.has(bot.id) ? 'stopped' : 'silent',
         enabled: bot.enabled,
         day: count(1),
         week: count(7),

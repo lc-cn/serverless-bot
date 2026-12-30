@@ -131,7 +131,7 @@ export async function closeStaleOrders(olderThan: number): Promise<void> {
   await db.execute("UPDATE billing_orders SET status = 'closed' WHERE status = 'pending' AND created_at < ?", [olderThan]);
 }
 
-export type BillingEventType = 'purchase.completed' | 'purchase.revoked' | 'order.gifted' | 'order.refund' | 'order.reviewed';
+export type BillingEventType = 'purchase.completed' | 'purchase.revoked' | 'order.gifted' | 'order.refund' | 'order.reviewed' | 'plan.reminder';
 
 /** 同一编号只记一次，返回是不是这次记下的 */
 export async function appendEvent(event: {
