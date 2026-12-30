@@ -111,6 +111,7 @@ describe('凭据入库', () => {
     await storage.saveLlmMcpServer(uid, { id: mcp.id, name: 'm2', url: 'https://m.example' });
     const s = await getAuthSettings();
     s.providers.profilehub.clientSecret = 'TOKEN_VALUE';
+    s.providers.profilehub.webhookSecret = 'TOKEN_VALUE';
     s.email.smtp.password = 'TOKEN_VALUE';
     await saveAuthSettings(s);
 
@@ -127,6 +128,7 @@ describe('凭据入库', () => {
     expect((await storage.getLlmMcpServerRuntimeForOwner(mcp.id, uid))?.headersJson).toBe('{"a":"TOKEN_VALUE"}');
     const back = await getAuthSettings();
     expect(back.providers.profilehub.clientSecret).toBe('TOKEN_VALUE');
+    expect(back.providers.profilehub.webhookSecret).toBe('TOKEN_VALUE');
     expect(back.email.smtp.password).toBe('TOKEN_VALUE');
   });
 

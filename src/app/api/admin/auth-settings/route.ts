@@ -16,6 +16,9 @@ function redactSecrets(s: AuthSettings): AuthSettings {
   if (o.providers.profilehub.clientSecret) {
     o.providers.profilehub.clientSecret = '********';
   }
+  if (o.providers.profilehub.webhookSecret) {
+    o.providers.profilehub.webhookSecret = '********';
+  }
   if (o.email.smtp.password) {
     o.email.smtp.password = '********';
   }
@@ -43,6 +46,7 @@ const patchSchema = z
             enabled: z.boolean().optional(),
             clientId: z.string().nullable().optional(),
             clientSecret: z.string().nullable().optional(),
+            webhookSecret: z.string().trim().max(512).nullable().optional(),
             baseUrl: baseUrlSchema,
             // 与 ProfileHub 的角色编码规则一致
             adminRole: z.string().trim().regex(/^[a-z0-9_-]*$/).max(64).nullable().optional(),
@@ -86,16 +90,15 @@ function mergeEmailTemplate(
   };
 }
 
+/** 没传或传回星号时保留原来的，传空表示清除 */
+function patchSecret(current: string | undefined, next: string | null | undefined): string | undefined {
+  if (next === undefined || next === '********') return current;
+  return next || undefined;
+}
+
 function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<typeof patchSchema>>): AuthSettings {
   const phPatch = patch.providers?.profilehub;
-  let profilehubClientSecret = current.providers.profilehub.clientSecret;
-  if (phPatch && 'clientSecret' in phPatch) {
-    const s = phPatch.clientSecret;
-    if (s != null && s !== '' && s !== '********') profilehubClientSecret = s;
-    if (s === '' || s === null) profilehubClientSecret = undefined;
-  }
-
-  const ph = { ...current.providers.profilehub, ...patch.providers?.profilehub };
+  const ph = { ...current.providers.profilehub, ...phPatch };
 
   const em = patch.email;
   let smtpPassword = current.email.smtp.password;
@@ -130,7 +133,8 @@ function buildPatchedSettings(current: AuthSettings, patch: NonNullable<z.infer<
       profilehub: {
         ...ph,
         clientId: ph.clientId ?? undefined,
-        clientSecret: profilehubClientSecret,
+        clientSecret: patchSecret(current.providers.profilehub.clientSecret, phPatch?.clientSecret),
+        webhookSecret: patchSecret(current.providers.profilehub.webhookSecret, phPatch?.webhookSecret),
         baseUrl: ph.baseUrl?.trim() ? ph.baseUrl.trim().replace(/\/+$/, '') : undefined,
         adminRole: ph.adminRole || undefined,
       },

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 /** 用真实数据库：User 对象不带密码哈希，模拟的账号测不出真实判断 */
 
-const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, broken: false, link: '', sessionUser: '' }));
+const h = vi.hoisted(() => ({ config: undefined as any, role: undefined as string | undefined, open: true, broken: false, link: '', sessionUser: '', webhookSecret: 'whs' as string | undefined }));
 
 vi.mock('next-auth', () => ({
   CredentialsSignin: class extends Error {},
@@ -25,7 +26,7 @@ vi.mock('./auth-settings', async (original) => ({
     if (h.broken) throw new Error('坏了');
     return {
     registrationEnabled: h.open,
-    providers: { profilehub: { enabled: true, clientId: 'cid', clientSecret: 's', baseUrl: 'https://id.example.com', adminRole: h.role } },
+    providers: { profilehub: { enabled: true, clientId: 'cid', clientSecret: 's', baseUrl: 'https://id.example.com', adminRole: h.role, webhookSecret: h.webhookSecret } },
     };
   },
 }));
@@ -246,6 +247,77 @@ describe('ProfileHub 停用通知', () => {
     email = `u${++n}@test.local`;
     const id = (await signIn(true)) as string;
     expect(await notify(await sign(`ext-${n}`, { toe: now() + 9999 }))).toBe(200);
+    expect(await isAlive(id, now() + 2)).toBe(true);
+  });
+});
+
+describe('OneID 用户事件通知', () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  type Options = { secret?: string; timestamp?: number; signed?: boolean };
+  /** 按 OneID 文档的格式签名并发送 */
+  const send = async (body: object | string, { secret = 'whs', timestamp = now(), signed = true }: Options = {}) => {
+    const { POST } = await import('@/app/api/webhooks/oneid/route');
+    const raw = typeof body === 'string' ? body : JSON.stringify(body);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-OneID-Timestamp': String(timestamp) };
+    if (signed) {
+      headers['X-OneID-Signature-256'] = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${raw}`).digest('hex')}`;
+    }
+    return (await POST(new NextRequest('http://x/', { method: 'POST', body: raw, headers }))).status;
+  };
+  const disabled = (sub: string, extra: object = {}) => ({
+    id: 'd', event: 'user.status.changed', client_id: 'cid', sub, occurred_at: now(), data: { status: 'disabled' }, ...extra,
+  });
+  /** 过了检查间隔后，会话是否还有效 */
+  const isAlive = async (id: string, signedInAt?: number) => {
+    const { callbacks } = await h.config();
+    const token = await callbacks.jwt({ token: { id, signedInAt, userCheckedAt: 0 } });
+    return !token.revoked;
+  };
+
+  it('没填通知密钥时返回 503，让对方重试', async () => {
+    h.webhookSecret = undefined;
+    expect(await send(disabled('nobody'))).toBe(503);
+    h.webhookSecret = 'whs';
+    expect(await send(disabled('nobody'))).toBe(200);
+  });
+
+  it('测试通知和恢复账号只确认收到，不影响会话', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true)) as string;
+    expect(await send({ id: 'p', event: 'ping', client_id: 'cid', occurred_at: now(), data: { zen: '' } })).toBe(200);
+    expect(await send(disabled(`ext-${n}`, { data: { status: 'enabled' } }))).toBe(200);
+    expect(await isAlive(id, 1)).toBe(true);
+  });
+
+  it('停用前的会话失效，之后重新登录的有效，重复和晚到的通知不影响', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true)) as string;
+    const toe = now();
+    expect(await isAlive(id)).toBe(true);
+    expect(await send(disabled(`ext-${n}`, { occurred_at: toe }))).toBe(200);
+    expect(await send(disabled(`ext-${n}`, { occurred_at: toe - 100 }))).toBe(200);
+    expect(await isAlive(id)).toBe(false);
+    expect(await isAlive(id, toe)).toBe(false);
+    expect(await isAlive(id, toe + 1)).toBe(true);
+  });
+
+  it('签名不对、过期或内容不合格的通知被拒绝，不影响会话', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true)) as string;
+    const sub = `ext-${n}`;
+    expect(await send(disabled(sub), { secret: 'other' })).toBe(401);
+    expect(await send(disabled(sub), { signed: false })).toBe(401);
+    expect(await send(disabled(sub), { timestamp: now() - 600 })).toBe(401);
+    expect(await send(disabled(sub, { client_id: 'other' }))).toBe(400);
+    expect(await send(disabled(sub, { sub: undefined }))).toBe(400);
+    expect(await send('x')).toBe(400);
+    expect(await isAlive(id, 1)).toBe(true);
+  });
+
+  it('事件时间写成将来时，不影响之后的登录', async () => {
+    email = `u${++n}@test.local`;
+    const id = (await signIn(true)) as string;
+    expect(await send(disabled(`ext-${n}`, { occurred_at: now() + 9999 }))).toBe(200);
     expect(await isAlive(id, now() + 2)).toBe(true);
   });
 });

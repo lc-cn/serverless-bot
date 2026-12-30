@@ -45,6 +45,7 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/health',
     '/api/auth',
     '/api/webhook',
+    '/api/webhooks/oneid',
     '/api/webchat',
     '/api/accesshub',
     '/api/internal/flow-queue',
