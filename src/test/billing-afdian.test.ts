@@ -256,6 +256,7 @@ describe('到账', () => {
     await notify(pay({ remark: order.reference, amount: '1.00' }));
     await admin.resolveReview(order.id, { email: '', months: 1, reason: '点错了' }, 'admin');
     expect(await months()).toBe(0);
+    await db.execute('UPDATE billing_orders SET paid_at = ?', [Date.now() - 60 * DAY]);
     await admin.resolveReview(order.id, { email: 'alice@test.local', months: 1, reason: '补上' }, 'admin');
     expect(await months()).toBe(1);
   });
@@ -362,6 +363,21 @@ describe('定时核对', () => {
     expect(await reconcile()).toBe(1);
   });
 
+  it('换账号后，新账号以前的赞助不算订单', async () => {
+    pay();
+    await reconcile();
+    const old = await settings.readBillingSettings();
+    await settings.saveBillingSettings({ ...old, channels: { afdian: { ...old.channels.afdian, userId: 'other' } } });
+    // 换账号时，旧账号的核对刚好还在跑
+    await rec.reconcile('afdian', old);
+    paid = [];
+    pay();
+    pay();
+    expect(await reconcile()).toBe(0);
+    pay();
+    expect(await reconcile()).toBe(1);
+  });
+
   it('读取失败时不移动位置', async () => {
     pay();
     await reconcile();
@@ -386,10 +402,7 @@ describe('渠道设置', () => {
     expect((await settings.readBillingSettings()).channels.afdian).toEqual({ userId: 'me', token: TOKEN, noticeKey: key });
     expect((await put({ ...form, channels: { afdian: { userId: 'other' } } })).status).toBe(400);
 
-    // 换账号后，新账号以前的赞助也不算订单
-    await rec.reconcile('afdian', await settings.readBillingSettings());
     expect((await put({ ...form, channels: { afdian: { userId: 'other', token: TOKEN } } })).status).toBe(200);
-    expect(await rec.getChannelSync('afdian')).toBeNull();
 
     const { encryptStoredCredentials } = await import('@/lib/persistence/encrypt-credentials');
     expect((await encryptStoredCredentials()).failed).toEqual([]);

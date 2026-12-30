@@ -30,6 +30,8 @@ export interface PaymentPage {
 export interface PaymentChannel {
   /** 已经填好，可以收款 */
   ready(settings: BillingSettings): boolean;
+  /** 收款账号，换了以后以前的核对位置作废 */
+  account(settings: BillingSettings): string;
   /** 这个规格没有在渠道里设置时返回 null */
   checkoutUrl(sku: BillingSku, reference: string): string | null;
   /** 通知是不是发给我们的，只看地址里的密钥 */

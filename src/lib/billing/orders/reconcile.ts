@@ -5,6 +5,8 @@ import { settlePayment } from './settle';
 import { findKnownTradeNos, getOrdersByReference } from './store';
 
 export interface ChannelSync {
+  /** 核对的是哪个收款账号；换了账号以后，原来的位置不能再用 */
+  account: string;
   /** 上次完整核对时最新一页的渠道订单号；往回读到其中任何一笔为止 */
   cursor: string[] | null;
   /** 积压太多、一次读不完时，下次从这一页接着读；newest 是读完后的新位置 */
@@ -14,11 +16,6 @@ export interface ChannelSync {
 }
 
 const rowId = (channel: string) => `billing_sync_${channel}`;
-
-/** 换了渠道账号以后，原来的位置不能再用 */
-export async function resetChannelSync(channel: ChannelName): Promise<void> {
-  await db.execute('DELETE FROM platform_settings WHERE id = ?', [rowId(channel)]);
-}
 
 export async function getChannelSync(channel: string): Promise<ChannelSync | null> {
   const row = await db.queryOne<{ settings_json: string }>('SELECT settings_json FROM platform_settings WHERE id = ?', [rowId(channel)]);
@@ -32,8 +29,10 @@ const MIN_PAGES = 3;
 /** 读渠道的付款记录，补上漏掉的通知。返回新记下的笔数 */
 export async function reconcile(name: ChannelName, settings: BillingSettings): Promise<number> {
   const channel = getChannel(name)!;
-  const last = await getChannelSync(name);
-  const save = (sync: Omit<ChannelSync, 'at'>) => writeSettingsRow(rowId(name), { ...sync, at: Date.now() });
+  const account = channel.account(settings);
+  const saved = await getChannelSync(name);
+  const last = saved?.account === account ? saved : null;
+  const save = (sync: Omit<ChannelSync, 'at' | 'account'>) => writeSettingsRow(rowId(name), { ...sync, account, at: Date.now() });
   const cursor = last?.cursor ?? null;
   const resume = last?.resume;
   let newest = resume?.newest ?? null;

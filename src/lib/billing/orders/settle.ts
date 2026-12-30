@@ -23,7 +23,7 @@ async function record(channel: string, payment: ConfirmedPayment): Promise<Order
   const open = started.find((o) => o.tradeNo === null);
 
   // 买的就是下单时的规格，按下单时的价格核对，不受后来改价影响
-  const original = bought && started.find((o) => o.planCode === bought.planCode && o.months === bought.months);
+  const original = bought && started.find((o) => o.planCode === bought.planCode && o.skuCode === bought.skuCode && o.months === bought.months);
   const due = original?.amountCents ?? bought?.priceCents ?? null;
   const enough = due !== null && payment.paidCents >= due && payment.currency === (original?.currency ?? payment.currency);
   const status = buyer && enough ? 'paid' : 'review';

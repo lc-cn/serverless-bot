@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthSettings } from '@/lib/auth/auth-settings';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import { billingSettingsSchema, findRemovedSoldCode, readBillingSettings, saveBillingSettings } from '@/lib/billing/billing-settings';
-import { getChannelSync, resetChannelSync } from '@/lib/billing/orders/reconcile';
+import { getChannelSync } from '@/lib/billing/orders/reconcile';
 import { clearPlanCache } from '@/lib/billing/plan';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
@@ -17,7 +17,7 @@ async function view() {
     afdian: {
       hasToken: Boolean(token),
       noticeUrl: noticeKey ? `${getPublicAppUrl()}/api/billing/notify/afdian?key=${noticeKey}` : null,
-      sync: sync && { at: sync.at, ok: sync.ok },
+      sync: sync?.account === afdian.userId ? { at: sync.at, ok: sync.ok } : null,
     },
     profilehubReady: Boolean(profilehub.enabled && profilehub.baseUrl?.trim()),
   };
@@ -48,8 +48,6 @@ export async function PUT(req: NextRequest) {
   if (afdian.userId === saved.userId) afdian.token ||= saved.token;
   afdian.noticeKey = afdian.userId ? saved.noticeKey : '';
   if (afdian.userId && !afdian.token) return fail('channelMissing', 400);
-  // 先清掉旧账号的位置，再换账号
-  if (afdian.userId !== saved.userId) await resetChannelSync('afdian');
   await saveBillingSettings(next);
   clearPlanCache();
   return NextResponse.json(await view());

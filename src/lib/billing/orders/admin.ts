@@ -79,13 +79,15 @@ export async function resolveReview(orderId: string, input: { email: string; mon
     orderId,
     type: 'order.reviewed',
     actor,
-    payload: { ...(buyer ? { subject: buyer.subject, months: input.months } : { ignored: true }), reason: input.reason },
+    payload: { ...(buyer ? { subject: buyer.subject, months: input.months } : { ignored: true }), paidAt: order.paidAt, reason: input.reason },
   });
+  // 从开通时算起，处理得晚也不会少给时间。原来的付款时间留在事件里
   const { changes } = buyer
-    ? await db.execute("UPDATE billing_orders SET status = 'paid', user_id = ?, subject = ?, months = ? WHERE id = ? AND status = ?", [
+    ? await db.execute("UPDATE billing_orders SET status = 'paid', user_id = ?, subject = ?, months = ?, paid_at = ? WHERE id = ? AND status = ?", [
         buyer.userId,
         buyer.subject,
         input.months,
+        Date.now(),
         orderId,
         order.status,
       ])

@@ -14,7 +14,7 @@ const PAID = 2;
  * 除了编号，别的字段读不懂时留空，之后由管理员处理。
  */
 const orderSchema = z.object({
-  out_trade_no: z.coerce.string().min(1).max(128),
+  out_trade_no: z.union([z.string(), z.number()]).transform(String).pipe(z.string().min(1).max(128)),
   plan_id: z.coerce.string().catch(''),
   month: z.coerce.number().int().min(1).max(1200).nullable().catch(null),
   total_amount: z.coerce.number().min(0).catch(0),
@@ -103,6 +103,8 @@ function readOrder(raw: unknown): AfdianOrder | null {
 
 export const afdian: PaymentChannel = {
   ready: ({ channels }) => Boolean(channels.afdian.userId && channels.afdian.token),
+
+  account: ({ channels }) => channels.afdian.userId,
 
   checkoutUrl(sku, reference) {
     const plan = sku.channels.afdian;
