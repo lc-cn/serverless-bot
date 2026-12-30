@@ -4,7 +4,8 @@ import { listOAuthAccountsForUser } from '@/lib/persistence/data';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import { USER_LIMIT_KEYS, type UserLimits } from '@/lib/security/user-limit-keys';
 import { staleCache } from '@/lib/shared/stale-cache';
-import { getAccessHubSettings, type SubscriptionTier } from './accesshub-settings';
+import { getBillingSettings } from './billing-settings';
+import { GRANT_ISSUER } from './grants';
 
 export interface PurchasePeriod {
   completedAt: number;
@@ -15,7 +16,6 @@ export interface UserActivePlan {
   paid: boolean;
   tierCode: string;
   tierName: string;
-  product: string | null;
   expiresAt: number | null;
   limits: UserLimits;
   /** 每月最多使用多少内置 AI token，0 表示不能使用 */
@@ -72,12 +72,13 @@ async function getUserValidPurchaseRows(
     .filter((a) => a.provider === 'profilehub')
     .map((a) => a.providerAccountId);
   const raw =
-    issuer && subjects.length > 0
+    subjects.length > 0
       ? await db.query<{ product: string; months: number; completed_at: number }>(
           `SELECT product, months, completed_at FROM accesshub_purchases
-           WHERE issuer = ? AND subject IN (${subjects.map(() => '?').join(', ')})
+           WHERE issuer IN (?, ?) AND subject IN (${subjects.map(() => '?').join(', ')})
              AND completed_at IS NOT NULL AND revoked_at IS NULL`,
-          [issuer, ...subjects]
+          // 以前由 AccessHub 写入的记录，issuer 是当时的 ProfileHub 地址
+          [GRANT_ISSUER, issuer || GRANT_ISSUER, ...subjects]
         )
       : [];
   const rows = raw.map((r) => ({
@@ -106,96 +107,50 @@ function higherAi(paid: AiAllowance, free: AiAllowance): AiAllowance {
   return { monthlyTokens, monthlyCreditUsdMicros, allowManagedModels };
 }
 
-/** 用户付费版的到期时间，可能已经过去；没有购买过时返回 null */
-export async function getPlanExpiresAt(userId: string): Promise<number | null> {
-  const settings = await getAccessHubSettings();
-  const rows = await getUserValidPurchaseRows(userId);
-
-  const products = new Set<string>();
-  if (settings.product) products.add(settings.product);
-  for (const tier of settings.tiers ?? []) {
-    if (tier.product) products.add(tier.product);
-  }
-
-  let latest: number | null = null;
-  for (const product of products) {
-    const exp = planExpiresAt(rows.filter((r) => r.product === product));
-    if (exp !== null && (latest === null || exp > latest)) {
-      latest = exp;
-    }
-  }
-  return latest;
+/** 每个档位的到期时间，可能已经过去；没有买过的档位不在里面 */
+async function tierExpiries(userId: string) {
+  const [{ tiers }, rows] = await Promise.all([getBillingSettings(), getUserValidPurchaseRows(userId)]);
+  return tiers.flatMap((tier) => {
+    const expiresAt = planExpiresAt(rows.filter((r) => r.product === tier.code));
+    return expiresAt === null ? [] : [{ tier, expiresAt }];
+  });
 }
 
-/** 获取用户当前生效的完整订阅套餐（支持单档与多档 AccessHub 商品）。读取失败时抛错 */
+const latest = (list: { expiresAt: number }[]) => (list.length ? Math.max(...list.map((x) => x.expiresAt)) : null);
+
+/** 用户付费版的到期时间，可能已经过去；没有购买过时返回 null */
+export async function getPlanExpiresAt(userId: string): Promise<number | null> {
+  return latest(await tierExpiries(userId));
+}
+
+/** 获取用户当前生效的套餐。读取失败时抛错 */
 export async function getUserActivePlan(userId: string): Promise<UserActivePlan> {
-  const [settings, freeLimits] = await Promise.all([getAccessHubSettings(), getPlatformSettings()]);
+  const [settings, freeLimits] = await Promise.all([getBillingSettings(), getPlatformSettings()]);
   const freePlan: UserActivePlan = {
     paid: false,
     tierCode: 'free',
     tierName: 'Free',
-    product: null,
     expiresAt: null,
     limits: freeLimits,
-    monthlyTokens: settings.freeAllowManagedModels ? (settings.freeMonthlyTokens ?? 0) : 0,
-    monthlyCreditUsdMicros: settings.freeMonthlyCreditUsdMicros ?? 0,
-    allowManagedModels: settings.freeAllowManagedModels ?? false,
+    monthlyTokens: settings.free.allowManagedModels ? settings.free.monthlyTokens : 0,
+    monthlyCreditUsdMicros: settings.free.monthlyCreditUsdMicros,
+    allowManagedModels: settings.free.allowManagedModels,
   };
-
   if (!settings.enabled) return freePlan;
 
-  const rows = await getUserValidPurchaseRows(userId);
+  const bought = await tierExpiries(userId);
   const now = Date.now();
-
-  // 1. 若配置了多档套餐，按每月 token 从多到少匹配当前有效的付费档
-  const activeTiers: Array<{ tier: SubscriptionTier; expiresAt: number }> = [];
-  for (const tier of settings.tiers ?? []) {
-    if (!tier.product) continue;
-    const exp = planExpiresAt(rows.filter((r) => r.product === tier.product));
-    if (exp !== null && exp > now) {
-      activeTiers.push({ tier, expiresAt: exp });
-    }
-  }
-
-  if (activeTiers.length > 0) {
-    activeTiers.sort((a, b) => b.tier.monthlyTokens - a.tier.monthlyTokens);
-    const best = activeTiers[0];
-    return {
-      paid: true,
-      tierCode: best.tier.code,
-      tierName: best.tier.name,
-      product: best.tier.product,
-      expiresAt: best.expiresAt,
-      limits: higherLimits(best.tier.limits, freeLimits),
-      ...higherAi(best.tier, freePlan),
-    };
-  }
-
-  // 2. 兼容原有的单档 product 配置
-  if (settings.product) {
-    const exp = planExpiresAt(rows.filter((r) => r.product === settings.product));
-    if (exp !== null && exp > now) {
-      return {
-        paid: true,
-        tierCode: 'pro',
-        tierName: 'Pro',
-        product: settings.product,
-        expiresAt: exp,
-        limits: higherLimits(settings.limits, freeLimits),
-        ...higherAi(
-          {
-            monthlyTokens: settings.paidMonthlyTokens ?? 0,
-            monthlyCreditUsdMicros: settings.paidMonthlyCreditUsdMicros ?? 0,
-            allowManagedModels: settings.paidAllowManagedModels ?? true,
-          },
-          freePlan,
-        ),
-      };
-    }
-    return { ...freePlan, expiresAt: exp };
-  }
-
-  return freePlan;
+  // 几档同时有效时用 token 最多的一档
+  const [best] = bought.filter((x) => x.expiresAt > now).sort((a, b) => b.tier.monthlyTokens - a.tier.monthlyTokens);
+  if (!best) return { ...freePlan, expiresAt: latest(bought) };
+  return {
+    paid: true,
+    tierCode: best.tier.code,
+    tierName: best.tier.name,
+    expiresAt: best.expiresAt,
+    limits: higherLimits(best.tier.limits, freeLimits),
+    ...higherAi(best.tier, freePlan),
+  };
 }
 
 /** 付费版有效时返回它的上限，否则返回 null，由调用方使用免费版的上限 */

@@ -2,177 +2,129 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Link } from '@/i18n/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Switch } from '@/components/ui/switch';
-import { USER_LIMIT_KEYS, type UserLimitKey } from '@/lib/security/user-limit-keys';
+import type { BillingSettings } from '@/lib/billing/billing-settings';
+import { parseYuan } from '@/lib/billing/format-cents';
+import { getJson, reason } from '@/lib/http/get-json';
+import { sendJson } from '@/lib/http/send-json';
+import { USER_LIMIT_KEYS } from '@/lib/security/user-limit-keys';
 
 interface View {
-  settings: {
-    enabled: boolean;
-    baseUrl: string;
-    product: string;
-    limits: Record<UserLimitKey, number>;
-    freeMonthlyTokens?: number;
-    paidMonthlyTokens?: number;
-    freeMonthlyCreditUsdMicros?: number;
-    paidMonthlyCreditUsdMicros?: number;
-    freeAllowManagedModels?: boolean;
-    paidAllowManagedModels?: boolean;
-    hasToken: boolean;
-    hasSigningSecret: boolean;
-  };
-  sync: { at: number; ok: boolean; skipped: number } | null;
+  settings: BillingSettings;
   profilehubReady: boolean;
 }
 
-const ERRORS = ['invalid', 'invalidUrl', 'incomplete', 'disabled', 'syncFailed'];
+interface SkuRow {
+  code: string;
+  months: number;
+  price: string;
+  onSale: boolean;
+}
+
+/** 输入框里的内容，保存时再转成数字 */
+interface Form {
+  enabled: boolean;
+  name: string;
+  skus: SkuRow[];
+  limits: Record<string, string>;
+  ai: Record<'free' | 'paid', { allowed: boolean; tokens: string; usd: string }>;
+}
+
+function toForm({ enabled, free, tiers: [tier] }: BillingSettings): Form {
+  const ai = (a: BillingSettings['free']) => ({
+    allowed: a.allowManagedModels,
+    tokens: String(a.monthlyTokens),
+    usd: String(a.monthlyCreditUsdMicros / 1_000_000),
+  });
+  return {
+    enabled,
+    name: tier.name,
+    skus: tier.skus.map((s) => ({ code: s.code, months: s.months, price: String(s.priceCents / 100), onSale: s.onSale })),
+    limits: Object.fromEntries(USER_LIMIT_KEYS.map((k) => [k, String(tier.limits[k])])),
+    ai: { free: ai(free), paid: ai(tier) },
+  };
+}
+
+/** 空着不等于 0（0 表示不限），留给服务器提示填写 */
+const number = (value: string, scale = 1) => (value.trim() === '' ? null : Math.round(Number(value) * scale));
+
+function toSettings(form: Form, saved: BillingSettings) {
+  const ai = (a: Form['ai']['free']) => ({
+    allowManagedModels: a.allowed,
+    monthlyTokens: number(a.tokens),
+    monthlyCreditUsdMicros: number(a.usd, 1_000_000),
+  });
+  const [tier, ...rest] = saved.tiers;
+  return {
+    enabled: form.enabled,
+    free: ai(form.ai.free),
+    tiers: [
+      {
+        ...tier,
+        ...ai(form.ai.paid),
+        name: form.name,
+        limits: Object.fromEntries(USER_LIMIT_KEYS.map((k) => [k, number(form.limits[k])])),
+        skus: form.skus.map(({ price, ...s }) => {
+          const old = tier.skus.find((x) => x.code === s.code);
+          return { currency: 'CNY', ...old, ...s, priceCents: parseYuan(price) };
+        }),
+      },
+      ...rest,
+    ],
+  };
+}
 
 export function BillingSettingsClient() {
   const t = useTranslations('BillingSettingsPage');
   const tp = useTranslations('PlatformSettingsPage');
   const [view, setView] = useState<View | null>(null);
-  const [form, setForm] = useState({
-    enabled: false,
-    baseUrl: '',
-    product: '',
-    token: '',
-    signingSecret: '',
-    freeCreditUsd: '0',
-    paidCreditUsd: '0',
-    freeTokens: '0',
-    paidTokens: '0',
-    freeAllowManagedModels: false,
-    paidAllowManagedModels: true,
-  });
-  const [limits, setLimits] = useState<Record<string, string>>({});
+  const [form, setForm] = useState<Form | null>(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [newMonths, setNewMonths] = useState('');
 
   const show = useCallback((next: View) => {
-    const {
-      enabled,
-      baseUrl,
-      product,
-      freeMonthlyCreditUsdMicros = 0,
-      paidMonthlyCreditUsdMicros = 0,
-      freeMonthlyTokens = 0,
-      paidMonthlyTokens = 0,
-      freeAllowManagedModels = false,
-      paidAllowManagedModels = true,
-    } = next.settings;
     setView(next);
-    setForm({
-      enabled,
-      baseUrl,
-      product,
-      token: '',
-      signingSecret: '',
-      freeCreditUsd: String(freeMonthlyCreditUsdMicros / 1_000_000),
-      paidCreditUsd: String(paidMonthlyCreditUsdMicros / 1_000_000),
-      freeTokens: String(freeMonthlyTokens),
-      paidTokens: String(paidMonthlyTokens),
-      freeAllowManagedModels,
-      paidAllowManagedModels,
-    });
-    setLimits(Object.fromEntries(USER_LIMIT_KEYS.map((k) => [k, String(next.settings.limits[k])])));
+    setForm(toForm(next.settings));
   }, []);
 
-  /** 成功时返回响应内容，失败时显示原因并返回 null */
-  const call = useCallback(
-    async (init?: RequestInit): Promise<(View & { count?: number }) | null> => {
-      setBusy(true);
-      setMsg(null);
-      try {
-        const res = await fetch('/api/admin/accesshub', init);
-        const body = await res.json();
-        if (res.ok) return body;
-        setMsg(ERRORS.includes(body.error) ? t(`errors.${body.error}`) : t('errors.failed'));
-      } catch {
-        setMsg(t('errors.failed'));
-      } finally {
-        setBusy(false);
-      }
-      return null;
-    },
-    [t]
-  );
-
   useEffect(() => {
-    void call().then((v) => v && show(v));
-  }, [call, show]);
+    getJson<View>('/api/admin/billing', t('loadFailed')).then(show, (e) => setError(reason(e, t('loadFailed'))));
+  }, [show, t]);
+
+  if (!view || !form) return error ? <ErrorAlert error={error} /> : <LoadingBlock label={t('loading')} lines={6} />;
+
+  const patch = (next: Partial<Form>) => setForm({ ...form, ...next });
+  const patchSku = (code: string, next: Partial<SkuRow>) =>
+    patch({ skus: form.skus.map((s) => (s.code === code ? { ...s, ...next } : s)) });
+  const patchAi = (plan: 'free' | 'paid', next: Partial<Form['ai']['free']>) =>
+    patch({ ai: { ...form.ai, [plan]: { ...form.ai[plan], ...next } } });
+
+  const months = Number(newMonths);
+  const canAdd = Number.isInteger(months) && months >= 1 && months <= 36 && !form.skus.some((s) => s.months === months);
+  const addSku = () => {
+    const code = `${view.settings.tiers[0].code}-${months}m`;
+    patch({ skus: [...form.skus, { code, months, price: '', onSale: true }].sort((a, b) => a.months - b.months) });
+    setNewMonths('');
+  };
 
   const save = async () => {
-    const numbers = Object.fromEntries(
-      // 空着不等于 0，0 表示不限
-      USER_LIMIT_KEYS.map((k) => [k, limits[k].trim() === '' ? null : Number(limits[k])])
-    );
-    // 空着不等于 0，由服务器提示填写
-    const number = (value: string, scale = 1) => (value.trim() === '' ? null : Math.round(Number(value) * scale));
-    const next = await call({
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        enabled: form.enabled,
-        baseUrl: form.baseUrl,
-        product: form.product,
-        token: form.token,
-        signingSecret: form.signingSecret,
-        freeMonthlyTokens: number(form.freeTokens),
-        paidMonthlyTokens: number(form.paidTokens),
-        freeMonthlyCreditUsdMicros: number(form.freeCreditUsd, 1_000_000),
-        paidMonthlyCreditUsdMicros: number(form.paidCreditUsd, 1_000_000),
-        freeAllowManagedModels: form.freeAllowManagedModels,
-        paidAllowManagedModels: form.paidAllowManagedModels,
-        limits: numbers,
-      }),
-    });
-    if (next) {
-      show(next);
-      setMsg(t('saved'));
-    }
+    setBusy(true);
+    const next = await sendJson<View>('/api/admin/billing', 'PUT', toSettings(form, view.settings), t('saveFailed'));
+    setBusy(false);
+    if (!next) return;
+    show(next);
+    toast.success(t('saved'));
   };
-
-  const sync = async () => {
-    const next = await call({ method: 'POST' });
-    if (next) {
-      setView(next);
-      setMsg(t('synced', { count: next.count ?? 0 }));
-    }
-  };
-
-  if (!view) {
-    return msg ? (
-      <p role="alert" className="text-sm text-destructive">{msg}</p>
-    ) : (
-      <div className="flex justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  const field = (
-    key: 'baseUrl' | 'product' | 'token' | 'signingSecret',
-    props: React.ComponentProps<typeof Input> = {}
-  ) => (
-    <div className="space-y-2">
-      <Label htmlFor={key}>{t(key)}</Label>
-      <Input
-        id={key}
-        autoComplete="off"
-        value={form[key]}
-        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-        {...props}
-      />
-      <p className="text-xs text-muted-foreground">{t(`${key}Hint`)}</p>
-    </div>
-  );
-  const savedPlaceholder = (saved: boolean) => (saved ? t('keepSecret') : undefined);
 
   return (
     <div className="space-y-6">
@@ -189,49 +141,75 @@ export function BillingSettingsClient() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t('connectionTitle')}</CardTitle>
-          <CardDescription>{t('connectionDesc')}</CardDescription>
+          <CardTitle>{t('planTitle')}</CardTitle>
+          <CardDescription>{t('planDesc')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="enabled">{t('enabled')}</Label>
-            <Switch
-              id="enabled"
-              checked={form.enabled}
-              onCheckedChange={(enabled) => setForm((f) => ({ ...f, enabled }))}
-            />
+        <CardContent className="space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="enabled" className="min-w-0">
+              <span className="block">{t('enabled')}</span>
+              <span className="block text-xs font-normal text-muted-foreground">{t('enabledHint')}</span>
+            </Label>
+            <Switch id="enabled" checked={form.enabled} onCheckedChange={(enabled) => patch({ enabled })} />
           </div>
-          {field('baseUrl', { placeholder: 'https://accesshub.example.com' })}
-          {field('product')}
-          {field('token', {
-            type: 'password',
-            autoComplete: 'new-password',
-            placeholder: savedPlaceholder(view.settings.hasToken),
-          })}
-          {field('signingSecret', {
-            type: 'password',
-            autoComplete: 'new-password',
-            placeholder: savedPlaceholder(view.settings.hasSigningSecret),
-          })}
-          {view.settings.enabled && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" onClick={() => void sync()} disabled={busy}>
-                {t('sync')}
+          <div className="space-y-2">
+            <Label htmlFor="tier-name">{t('name')}</Label>
+            <Input id="tier-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} className="sm:max-w-xs" />
+          </div>
+          <div className="space-y-3">
+            <p className="text-sm font-medium">{t('prices')}</p>
+            <ul className="divide-y divide-border rounded-md border">
+              {form.skus.map((s) => (
+                <li key={s.code} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+                  <span className="w-20 text-sm">{t('months', { count: s.months })}</span>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      className="w-28"
+                      inputMode="decimal"
+                      value={s.price}
+                      onChange={(e) => patchSku(s.code, { price: e.target.value })}
+                      aria-label={t('priceOf', { count: s.months })}
+                    />
+                    <span className="text-sm text-muted-foreground">{t('yuan')}</span>
+                  </div>
+                  <div className="ml-auto flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">{t(s.onSale ? 'onSale' : 'offSale')}</span>
+                    <Switch
+                      checked={s.onSale}
+                      onCheckedChange={(onSale) => patchSku(s.code, { onSale })}
+                      aria-label={t('saleOf', { count: s.months })}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t('removeSku', { count: s.months })}
+                      onClick={() => patch({ skus: form.skus.filter((x) => x.code !== s.code) })}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-center gap-2">
+              <Input
+                className="w-28"
+                type="number"
+                min={1}
+                max={36}
+                value={newMonths}
+                onChange={(e) => setNewMonths(e.target.value)}
+                placeholder={t('monthsPlaceholder')}
+                aria-label={t('newMonths')}
+              />
+              <Button type="button" variant="outline" onClick={addSku} disabled={!canAdd}>
+                <Plus aria-hidden />
+                {t('addSku')}
               </Button>
-              <span className="text-sm text-muted-foreground">
-                {view.sync
-                  ? t(view.sync.ok ? 'lastSync' : 'lastSyncFailed', {
-                      datetime: new Date(view.sync.at).toLocaleString(),
-                    })
-                  : t('neverSynced')}
-              </span>
-              {view.sync && view.sync.skipped > 0 && (
-                <p className="w-full text-sm text-destructive">
-                  {t('skipped', { count: view.sync.skipped })}
-                </p>
-              )}
             </div>
-          )}
+            <p className="text-xs text-muted-foreground">{t('pricesHint')}</p>
+          </div>
         </CardContent>
       </Card>
 
@@ -254,8 +232,8 @@ export function BillingSettingsClient() {
                 type="number"
                 min={0}
                 max={100_000}
-                value={limits[key]}
-                onChange={(e) => setLimits((l) => ({ ...l, [key]: e.target.value }))}
+                value={form.limits[key]}
+                onChange={(e) => patch({ limits: { ...form.limits, [key]: e.target.value } })}
               />
             </div>
           ))}
@@ -274,20 +252,20 @@ export function BillingSettingsClient() {
                 <Label htmlFor={`${plan}-managed`}>{t(`ai.${plan}`)}</Label>
                 <Switch
                   id={`${plan}-managed`}
-                  checked={form[`${plan}AllowManagedModels`]}
-                  onCheckedChange={(v) => setForm((f) => ({ ...f, [`${plan}AllowManagedModels`]: v }))}
+                  checked={form.ai[plan].allowed}
+                  onCheckedChange={(allowed) => patchAi(plan, { allowed })}
                 />
               </div>
-              {(['Tokens', 'CreditUsd'] as const).map((field) => (
+              {(['tokens', 'usd'] as const).map((field) => (
                 <div key={field} className="space-y-1.5">
-                  <Label htmlFor={`${plan}${field}`}>{t(`ai.${field}`)}</Label>
+                  <Label htmlFor={`${plan}-${field}`}>{t(`ai.${field}`)}</Label>
                   <Input
-                    id={`${plan}${field}`}
+                    id={`${plan}-${field}`}
                     type="number"
                     min={0}
-                    step={field === 'Tokens' ? 1 : 'any'}
-                    value={form[`${plan}${field}`]}
-                    onChange={(e) => setForm((f) => ({ ...f, [`${plan}${field}`]: e.target.value }))}
+                    step={field === 'tokens' ? 1 : 'any'}
+                    value={form.ai[plan][field]}
+                    onChange={(e) => patchAi(plan, { [field]: e.target.value })}
                   />
                   <p className="text-xs text-muted-foreground">{t(`ai.${field}Hint`)}</p>
                 </div>
@@ -297,13 +275,10 @@ export function BillingSettingsClient() {
         </CardContent>
       </Card>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={() => void save()} disabled={busy}>
-          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          {t('save')}
-        </Button>
-        {msg && <p role="status" className="text-sm text-muted-foreground">{msg}</p>}
-      </div>
+      <Button type="button" onClick={() => void save()} disabled={busy}>
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+        {t('save')}
+      </Button>
     </div>
   );
 }

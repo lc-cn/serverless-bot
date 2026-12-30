@@ -42,9 +42,8 @@ export default async function ProfilePage() {
 
       <div className="grid gap-6 xl:grid-cols-2">
       <ProfileClient user={userData} profilehubEnabled={profilehubReady(settings.providers.profilehub)} />
-      {/* 购买页地址来自 AccessHub，不等它返回就先显示其他内容 */}
       <Suspense>
-        <PlanCard userId={userId} linked={linked} />
+        <PlanCard userId={userId} />
       </Suspense>
       {emergency ? <ChangePassword /> : null}
       <DeveloperMode />

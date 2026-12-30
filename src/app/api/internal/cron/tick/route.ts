@@ -3,7 +3,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
 import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
-import { syncPurchasesIfDue } from '@/lib/billing/accesshub-events';
+import { runBilling } from '@/lib/billing/run';
 import { resumeBroadcasts } from '@/lib/broadcast/send';
 import { sendDigestsIfDue } from '@/lib/bots/digest';
 import { runDueCanvases } from '@/lib/canvas/run';
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   after(purgeOldChatsIfDue);
   after(runDueFollowUps);
   after(() => sendDigestsIfDue());
-  const purchases = syncPurchasesIfDue();
+  const billing = runBilling();
   const tasks = await storage.listEnabledScheduledTasks();
   const ran: string[] = [];
   const skippedNotDue: string[] = [];
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
   const canvases = await runDueCanvases();
   for (const { id, error } of canvases.errors) console.warn(JSON.stringify({ event: 'cron_tick_canvas', outcome: 'error', canvasId: id, error: errorForLog(error) }));
 
-  await purchases;
+  await billing;
 
   return NextResponse.json({
     ok: true,

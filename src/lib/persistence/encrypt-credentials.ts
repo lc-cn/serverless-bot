@@ -1,11 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { mapSecrets, parseAuthSettings } from '@/lib/auth/auth-settings';
 import {
-  ACCESSHUB_SETTINGS_ID,
-  accessHubSettingsSchema,
-  mapAccessHubSecrets,
-} from '@/lib/billing/accesshub-settings';
-import {
   MANAGED_LLM_SETTINGS_ID,
   managedLlmSettingsSchema,
   mapManagedLlmSecrets,
@@ -52,13 +47,9 @@ const COLUMNS: Column[] = [
     key: 'id',
     column: 'settings_json',
     reseal: (stored, id) => {
-      if (id === MANAGED_LLM_SETTINGS_ID) {
-        const settings = managedLlmSettingsSchema.parse(JSON.parse(stored));
-        return JSON.stringify(mapManagedLlmSecrets(mapManagedLlmSecrets(settings, openString), sealString));
-      }
-      if (id !== ACCESSHUB_SETTINGS_ID) return stored;
-      const settings = accessHubSettingsSchema.parse(JSON.parse(stored));
-      return JSON.stringify(mapAccessHubSecrets(mapAccessHubSecrets(settings, openString), sealString));
+      if (id !== MANAGED_LLM_SETTINGS_ID) return stored;
+      const settings = managedLlmSettingsSchema.parse(JSON.parse(stored));
+      return JSON.stringify(mapManagedLlmSecrets(mapManagedLlmSecrets(settings, openString), sealString));
     },
   },
 ];

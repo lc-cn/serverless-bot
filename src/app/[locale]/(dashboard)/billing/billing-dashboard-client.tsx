@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Bot, CalendarClock, ExternalLink, Gauge, Workflow } from 'lucide-react';
+import { Bot, CalendarClock, Gauge, Workflow } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -13,7 +13,7 @@ import { formatUsd } from '@/lib/billing/format-usd';
 
 interface BillingSummary {
   billingMonth: string;
-  accessHubEnabled: boolean;
+  paidPlanEnabled: boolean;
   profilehubLinked: boolean;
   plan: {
     paid: boolean;
@@ -33,7 +33,6 @@ interface BillingSummary {
   };
   ownUsage: { requestCount: number; totalInputTokens: number; totalOutputTokens: number } | null;
   models: { id: string; displayName: string; description: string; accessible: boolean }[];
-  purchaseUrl: string | null;
   ledger: {
     id: string;
     source: string;
@@ -128,40 +127,24 @@ export function BillingDashboardClient() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t(data.accessHubEnabled ? 'title' : 'titlePlain')}
+        title={t(data.paidPlanEnabled ? 'title' : 'titlePlain')}
         description={t('description')}
         actions={
-          data.accessHubEnabled ? (
-            <>
-              <Button variant="outline" asChild>
-                <Link
-                  href="/pricing"
-                  data-onetrack-event="cta_click"
-                  data-onetrack-props={JSON.stringify({ cta_id: 'billing_view_plans', section: 'billing', target: '/pricing' })}
-                >
-                  {t('viewPlans')}
-                </Link>
-              </Button>
-              {data.purchaseUrl && data.profilehubLinked ? (
-                <Button asChild>
-                  <a
-                    href={data.purchaseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-onetrack-event="cta_click"
-                    data-onetrack-props={JSON.stringify({ cta_id: 'billing_upgrade', section: 'billing' })}
-                  >
-                    {t(plan.paid ? 'renew' : 'buy')}
-                    <ExternalLink aria-hidden />
-                  </a>
-                </Button>
-              ) : null}
-            </>
+          data.paidPlanEnabled ? (
+            <Button variant="outline" asChild>
+              <Link
+                href="/pricing"
+                data-onetrack-event="cta_click"
+                data-onetrack-props={JSON.stringify({ cta_id: 'billing_view_plans', section: 'billing', target: '/pricing' })}
+              >
+                {t('viewPlans')}
+              </Link>
+            </Button>
           ) : undefined
         }
       />
 
-      {data.accessHubEnabled ? (
+      {data.paidPlanEnabled ? (
         <Card className="flex flex-row flex-wrap items-center gap-x-3 gap-y-2 p-4 text-sm">
           <span className="text-muted-foreground">{t('planTitle')}</span>
           <Badge variant={plan.paid ? 'default' : 'secondary'}>{plan.paid ? plan.tierName : t('free')}</Badge>

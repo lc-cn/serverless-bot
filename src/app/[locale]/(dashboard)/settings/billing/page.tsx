@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { requirePermission } from '@/lib/auth/permissions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BillingSettingsClient } from './billing-settings-client';
+import { OrdersPanel } from './orders-panel';
 import { ManagedLlmPanel } from './managed-llm-panel';
 
 export default async function BillingSettingsPage() {
@@ -14,13 +15,17 @@ export default async function BillingSettingsPage() {
         <h1 className="text-[22px] font-semibold">{t('title')}</h1>
         <p className="text-muted-foreground">{t('description')}</p>
       </div>
-      <Tabs defaultValue="accesshub" className="space-y-6">
+      <Tabs defaultValue="plans" className="space-y-6">
         <TabsList>
-          <TabsTrigger value="accesshub">{t('tabPlans')}</TabsTrigger>
+          <TabsTrigger value="plans">{t('tabPlans')}</TabsTrigger>
+          <TabsTrigger value="orders">{t('tabOrders')}</TabsTrigger>
           <TabsTrigger value="managed-llm">{t('tabBuiltInAi')}</TabsTrigger>
         </TabsList>
-        <TabsContent value="accesshub">
+        <TabsContent value="plans">
           <BillingSettingsClient />
+        </TabsContent>
+        <TabsContent value="orders">
+          <OrdersPanel />
         </TabsContent>
         <TabsContent value="managed-llm">
           <ManagedLlmPanel />

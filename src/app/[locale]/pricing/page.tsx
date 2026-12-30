@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
-import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
 import { getPricing } from '@/lib/billing/pricing';
 
@@ -71,25 +71,8 @@ export default async function PricingPage() {
             <CardHeader>
               <CardTitle>{tier.name}</CardTitle>
               <CardDescription>{tier.description || t('paidDesc')}</CardDescription>
-              {tier.priceLabel && <p className="pt-2 text-3xl font-bold">{tier.priceLabel}</p>}
             </CardHeader>
             <CardContent className="flex-1">{features(tier.limits, tier.monthlyTokens, tier.highlights)}</CardContent>
-            {tier.purchaseUrl && (
-              <CardFooter>
-                <Button className="w-full" asChild>
-                  <a
-                    href={tier.purchaseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-onetrack-event="cta_click"
-                    data-onetrack-props={JSON.stringify({ cta_id: 'pricing_buy', section: 'pricing', target: tier.code })}
-                  >
-                    {t('buy')}
-                    <ExternalLink className="ml-1.5 size-4" />
-                  </a>
-                </Button>
-              </CardFooter>
-            )}
           </Card>
         ))}
       </div>
