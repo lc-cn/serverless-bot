@@ -6,7 +6,8 @@ import { storage } from '@/lib/persistence';
 const reply = (status: number, body: object) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-/** ProfileHub 停用或删除账号时调用（OIDC Back-Channel Logout），让该用户已有的会话失效 */
+/** 旧版通知格式，OneID 已改用 /api/webhooks/oneid，下个版本删除。
+ * ProfileHub 停用或删除账号时调用（OIDC Back-Channel Logout），让该用户已有的会话失效 */
 export async function POST(req: NextRequest) {
   const { baseUrl, clientId } = (await getAuthSettings()).providers.profilehub;
   const token = new URLSearchParams(await req.text()).get('logout_token');

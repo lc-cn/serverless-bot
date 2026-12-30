@@ -21,6 +21,7 @@ export function AuthSettingsClient() {
 
   const [phClientId, setPhClientId] = useState('');
   const [phClientSecret, setPhClientSecret] = useState('');
+  const [phWebhookSecret, setPhWebhookSecret] = useState('');
   const [phBaseUrl, setPhBaseUrl] = useState('');
   const [phAdminRole, setPhAdminRole] = useState('');
   const [smtpPassword, setSmtpPassword] = useState('');
@@ -38,6 +39,7 @@ export function AuthSettingsClient() {
         setSmtpPassword('');
         setPhClientId(d.settings?.providers?.profilehub?.clientId ?? '');
         setPhClientSecret('');
+        setPhWebhookSecret('');
         setPhBaseUrl(d.settings?.providers?.profilehub?.baseUrl ?? '');
         setPhAdminRole(d.settings?.providers?.profilehub?.adminRole ?? '');
       }
@@ -68,6 +70,7 @@ export function AuthSettingsClient() {
       setSmtpPassword('');
       setPhClientId(d.settings?.providers?.profilehub?.clientId ?? '');
       setPhClientSecret('');
+      setPhWebhookSecret('');
       setPhBaseUrl(d.settings?.providers?.profilehub?.baseUrl ?? '');
       setPhAdminRole(d.settings?.providers?.profilehub?.adminRole ?? '');
       setMsg(t('saved'));
@@ -139,6 +142,7 @@ export function AuthSettingsClient() {
           baseUrl: phBaseUrl.trim() || null,
           adminRole: phAdminRole.trim() || null,
           ...(phClientSecret.trim() ? { clientSecret: phClientSecret.trim() } : {}),
+          ...(phWebhookSecret.trim() ? { webhookSecret: phWebhookSecret.trim() } : {}),
         },
       },
     });
@@ -201,6 +205,22 @@ export function AuthSettingsClient() {
               disabled={saving}
             />
             <p className="text-xs text-muted-foreground">{t('profilehubClientSecretHint')}</p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="ph-webhook-secret">{t('profilehubWebhookSecret')}</Label>
+            <Input
+              id="ph-webhook-secret"
+              type="password"
+              value={phWebhookSecret}
+              onChange={(e) => setPhWebhookSecret(e.target.value)}
+              placeholder={ph.webhookSecret ? t('profilehubWebhookSecretKeep') : ''}
+              autoComplete="new-password"
+              disabled={saving}
+              aria-describedby="ph-webhook-secret-hint"
+            />
+            <p id="ph-webhook-secret-hint" className="text-xs text-muted-foreground">
+              {ph.webhookSecret ? t('profilehubWebhookSecretHint') : t('profilehubWebhookSecretMissing')}
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="ph-admin-role">{t('profilehubAdminRole')}</Label>

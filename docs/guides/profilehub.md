@@ -8,9 +8,13 @@
 
 1. 在 ProfileHub 创建应用和机密客户端：
    - 回调地址：`https://你的域名/api/auth/callback/profilehub`
-   - 停用通知地址（back-channel logout）：`https://你的域名/api/auth/oauth/profilehub/logout`
+   - 用户事件 Webhook 地址：`https://你的域名/api/webhooks/oneid`
+   - Webhook Secret：自己定一串随机字符，例如用 `openssl rand -hex 32` 生成
    - 权限范围：`openid`、`profile`、`email`；要用角色决定管理员时，再加 `offline_access` 和 `permissions`
-2. 在本站 **设置 → 认证** 填写 ProfileHub 地址、Client ID 和 Client Secret，启用后保存。
+2. 在本站 **设置 → 认证** 填写 ProfileHub 地址、Client ID、Client Secret 和用户事件通知密钥（与 Webhook Secret 相同），启用后保存。
+3. 回到 ProfileHub（现名 OneID）的接入配置页，点 Webhook 的测试按钮，返回 200 就是通了。
+
+账号在 OneID 停用或删除后，OneID 会发来通知，本站让他已有的登录全部失效。通知密钥没填时本站不处理通知，OneID 会重试，最长 72 小时。
 
 「允许新用户进来」关闭时，只有已经登录过本站的 ProfileHub 账号能登录。
 

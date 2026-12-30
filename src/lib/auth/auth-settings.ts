@@ -9,6 +9,8 @@ const providerProfilehubSchema = z.object({
   clientSecret: z.string().optional(),
   /** ProfileHub 的根地址，须与它的 issuer 完全一致（勿尾斜杠） */
   baseUrl: z.string().optional(),
+  /** OneID 用户事件通知的签名密钥，与它那边填的 Webhook Secret 相同 */
+  webhookSecret: z.string().optional(),
   /** ProfileHub 里哪个角色编码是平台管理员；没填时由本站原来的超级管理员管理 */
   adminRole: z.string().optional(),
 });
@@ -162,6 +164,7 @@ export function mapSecrets(
   const out = structuredClone(settings);
   const ph = out.providers.profilehub;
   if (ph.clientSecret) ph.clientSecret = fn(ph.clientSecret, 'auth_settings:profilehub');
+  if (ph.webhookSecret) ph.webhookSecret = fn(ph.webhookSecret, 'auth_settings:profilehub_webhook');
   if (out.email.smtp.password) {
     out.email.smtp.password = fn(out.email.smtp.password, 'auth_settings:smtp');
   }
