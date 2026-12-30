@@ -799,13 +799,19 @@
       "onetrack": "Report payments and refunds to OneTrack",
       "onetrackHint": "First register the order_paid and order_refunded events in OneTrack.",
       "notReady": "The key is not set on the server, so this cannot be turned on.",
-      "failed": "These were not reported. Fix the cause, then select Send again. If one is not needed, select Do not send. Its refund is not reported either.",
+      "failed": "These were not reported. Fix the cause, then select Send again. If one is not needed, select Do not send. Its refund is not reported either. The other side may already have recorded it, so check there first and reverse any existing reward in OneAd yourself.",
       "noRule": "The site, campaign or rule is not set up in OneAd.",
       "rejected": "Not accepted: {result}",
       "retry": "Send again",
       "retryFailed": "That did not work. Refresh and try again.",
-      "signup": "New sign-up",
-      "drop": "Do not send"
+      "drop": "Do not send",
+      "kind": {
+        "signup": "New sign-up",
+        "purchase": "First payment",
+        "reverse": "Refund",
+        "order_paid": "Payment",
+        "order_refunded": "Refund"
+      }
     }
   },
   "BillingOrders": {

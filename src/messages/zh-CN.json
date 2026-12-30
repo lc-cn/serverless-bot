@@ -799,13 +799,19 @@
       "onetrack": "向 OneTrack 报告付款和退款",
       "onetrackHint": "先在 OneTrack 登记 order_paid 和 order_refunded 这两个事件。",
       "notReady": "服务器还没有配置密钥，不能打开。",
-      "failed": "下面的没有报告成功。改好以后点“重新发送”；不用报的点“不再发送”，对应的退款也不会再报。",
+      "failed": "下面的没有报告成功。改好以后点“重新发送”；不用报的点“不再发送”，对应的退款也不会再报。对方可能已经记下了，点“不再发送”前先去核对，已有的奖励要在 OneAd 手动撤销。",
       "noRule": "OneAd 还没有设置好对应的站点、活动或规则。",
       "rejected": "对方没有接受：{result}",
       "retry": "重新发送",
       "retryFailed": "操作失败，请刷新后再试。",
-      "signup": "新用户注册",
-      "drop": "不再发送"
+      "drop": "不再发送",
+      "kind": {
+        "signup": "新用户注册",
+        "purchase": "首次付款",
+        "reverse": "退款",
+        "order_paid": "付款",
+        "order_refunded": "退款"
+      }
     }
   },
   "BillingOrders": {

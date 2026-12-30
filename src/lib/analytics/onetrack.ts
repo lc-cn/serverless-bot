@@ -24,8 +24,8 @@ export async function readOneTrackAnonCookie(): Promise<string | undefined> {
   }
 }
 
-/** 返回 HTTP 状态码，没有发出或没有收到回复时为 null。对方只收下一部分时是 207，全部拒绝时是 422 */
-async function postIngest(payload: Record<string, unknown>): Promise<number | null> {
+/** 没有发出或没有收到回复时返回 null。对方只收下一部分时是 207，全部拒绝时是 422，reason 是拒绝的原因 */
+async function postIngest(payload: Record<string, unknown>): Promise<{ status: number; reason: string } | null> {
   const { writeKey, ingestUrl } = getConfig();
   if (!writeKey) return null;
   try {
@@ -40,11 +40,17 @@ async function postIngest(payload: Record<string, unknown>): Promise<number | nu
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok || res.status === 207) console.warn('[onetrack] ingest rejected:', res.status);
-    return res.status;
+    const reason = res.ok && res.status !== 207 ? '' : await res.json().then(readReason, () => '');
+    return { status: res.status, reason };
   } catch (err) {
     console.warn('[onetrack] ingest failed:', err instanceof Error ? err.message : String(err));
     return null;
   }
+}
+
+function readReason(body: { error?: unknown; errors?: { reason?: unknown }[] } | null): string {
+  const reason = body?.errors?.[0]?.reason ?? body?.error;
+  return typeof reason === 'string' ? reason : '';
 }
 
 /** 将前端匿名访客 anon_id 与登录用户 user_id 归并，自动回填过去 7 天事件 */
@@ -100,10 +106,11 @@ export function trackOneTrackServerEvent(input: ServerEvent): void {
 
 /** 等对方回复的上报。带 eventId，对方会去重，没收到回复时可以用同样的内容再发 */
 export async function sendOneTrackEvent(input: ServerEvent & { eventId: string }): Promise<ReportResult> {
-  const status = await postIngest(toPayload(input));
-  if (status === null) return { state: 'retry', result: 'network' };
+  const reply = await postIngest(toPayload(input));
+  if (reply === null) return { state: 'retry', result: 'network' };
+  const { status, reason } = reply;
   if (shouldRetry(status)) return { state: 'retry', result: `HTTP ${status}` };
   // 只有一条，部分拒绝就是这条被拒绝。409 是同一个编号的内容变了
-  if (status < 200 || status >= 300 || status === 207) return { state: 'attention', result: `HTTP ${status}` };
+  if (status < 200 || status >= 300 || status === 207) return { state: 'attention', result: `HTTP ${status} ${reason}`.trim() };
   return { state: 'sent', result: `HTTP ${status}` };
 }

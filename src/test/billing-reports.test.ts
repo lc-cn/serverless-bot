@@ -323,7 +323,7 @@ describe('上报付款', () => {
     expect(events().map((e) => e.event)).toEqual(['order_paid', 'order_paid']);
     expect(events()[1]).toEqual(events()[0]);
     await reports.sendReports();
-    expect(events().at(-1)).toMatchObject({ event_id: 'order_refunded:a:refund' });
+    expect(events().at(-1)).toMatchObject({ event_id: 'order_refunded:a:refund', userId: 'alice' });
   });
 
   it.each([207, 409, 422, 401])('OneTrack 返回 %s 时转给管理员，不重发', async (status) => {
@@ -335,6 +335,54 @@ describe('上报付款', () => {
     await reports.sendReports();
     expect(events()).toHaveLength(1);
     expect(await reports.listFailedReports()).toMatchObject([{ orderId: 'a', result: `HTTP ${status}` }]);
+  });
+
+  it('记下 OneTrack 拒绝的原因', async () => {
+    await turnOn({ onetrack: 1 });
+    await paid('a');
+    oneTrack = () => Response.json({ rejected: 1, errors: [{ index: 0, event: 'order_paid', reason: 'unknown_event' }] }, { status: 422 });
+    await reports.sendReports();
+    expect(await reports.listFailedReports()).toMatchObject([{ kind: 'order_paid', result: 'HTTP 422 unknown_event' }]);
+  });
+
+  it('OneAd 收下了但回复没读完时再发一次，记下对方说已经收到过', async () => {
+    await turnOn({ onead: 1 });
+    await paid('a');
+    oneAd = () => new Response(new ReadableStream({ start: (c) => c.error(new Error('timeout')) }));
+    await reports.sendReports();
+    expect(await rows()).toMatchObject([{ status: 'pending', attempts: 1 }]);
+    await due();
+    oneAd = () => Response.json({ ok: true, rewarded: false, status: 'pending', duplicate: true });
+    await reports.sendReports();
+    expect(await rows()).toMatchObject([{ status: 'done', result: 'pending (duplicate)' }]);
+  });
+
+  it('次数用完后点重新发送，出错仍会继续重试；发过的不会因为已退款就取消', async () => {
+    await turnOn({ onead: 1 });
+    await paid('a');
+    oneAd = () => new Response('', { status: 502 });
+    for (let i = 0; i < 10; i++) {
+      await reports.sendReports();
+      await due();
+    }
+    expect(await reports.listFailedReports()).toMatchObject([{ kind: 'purchase' }]);
+    await refund('a', 2900);
+    await reports.retryReport('onead:purchase:sub-alice');
+    await reports.sendReports();
+    expect(purchases()).toHaveLength(11);
+    expect(await rows()).toMatchObject([{ status: 'pending', attempts: 2 }]);
+  });
+
+  it('注销账号时删掉推荐注册的记录，付款的留着', async () => {
+    await turnOn({ onead: 1 });
+    await db.execute("INSERT INTO users (id, email, name, is_active, created_at, updated_at) VALUES ('carol', 'c@test.local', 'carol', 1, '', '')");
+    await db.execute("INSERT INTO oauth_accounts (id, user_id, provider, provider_account_id, created_at) VALUES ('oc', 'carol', 'profilehub', 'sub-carol', '')");
+    await reports.reportSignup('sub-carol', CLICK);
+    await paid('c', { subject: 'sub-carol' });
+    await reports.sendReports();
+    const { deleteUser } = await import('@/lib/persistence/data');
+    await deleteUser('carol');
+    expect(await rows()).toMatchObject([{ id: 'onead:purchase:sub-carol' }]);
   });
 
   it.each([408, 429, 500])('OneTrack 返回 %s 时过会儿再发', async (status) => {

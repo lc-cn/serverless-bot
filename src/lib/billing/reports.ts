@@ -134,10 +134,12 @@ async function collect({ onead, onetrack }: { onead: number | null; onetrack: nu
     const paidReported = `EXISTS (SELECT 1 FROM billing_deliveries d WHERE d.id = ${concat("'onetrack:order_paid:'", 'o.id')} AND d.status = 'done' AND d.result <> '${CANCELLED}')`;
     for (const row of await unreported(`o.status = 'refunded' AND o.refunded_cents > 0 AND ${paidReported} AND ${missing('order_refunded')}`, [])) {
       const order = toOrder(row);
+      // 付款后可能已经注销，订单上没有用户编号了，用报付款时的
+      const payment = await db.queryOne<{ payload: string }>('SELECT payload FROM billing_deliveries WHERE id = ?', [`onetrack:order_paid:${order.id}`]);
       await add(`onetrack:order_refunded:${order.id}`, order.id, 'onetrack', {
         event: 'order_refunded',
         eventId: `order_refunded:${refundId(order.id)}`,
-        userId: order.userId,
+        userId: payment && JSON.parse(payment.payload).userId,
         at: order.refundedAt,
         properties: {
           order_id: order.id,
@@ -213,8 +215,8 @@ export async function sendReports(): Promise<void> {
   for (const row of due) {
     // 先占下再发，几个进程同时执行时只发一次。别人刚发过又放回去的，次数已经变了
     const claimed = await db.execute(
-      "UPDATE billing_deliveries SET status = 'sending', attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND status = 'pending' AND attempts = ?",
-      [Date.now() + SENDING_MS, row.id, row.attempts],
+      "UPDATE billing_deliveries SET status = 'sending', attempts = attempts + 1, next_attempt_at = ? WHERE id = ? AND status = 'pending' AND attempts = ? AND next_attempt_at <= ?",
+      [Date.now() + SENDING_MS, row.id, row.attempts, now],
     );
     if (claimed.changes === 0) continue;
     const attempts = Number(row.attempts) + 1;
@@ -234,6 +236,7 @@ export async function sendReports(): Promise<void> {
 export interface FailedReport {
   id: string;
   target: ReportTarget;
+  kind: 'signup' | 'purchase' | 'reverse' | 'order_paid' | 'order_refunded';
   /** 注册没有订单，为空 */
   orderId: string;
   result: string;
@@ -245,12 +248,12 @@ export async function listFailedReports(): Promise<FailedReport[]> {
   const rows = await db.query<{ id: string; order_id: string; target: ReportTarget; result: string | null; created_at: number }>(
     "SELECT id, order_id, target, result, created_at FROM billing_deliveries WHERE status = 'attention' ORDER BY created_at DESC LIMIT 50",
   );
-  return rows.map((r) => ({ id: r.id, target: r.target, orderId: r.order_id, result: r.result ?? '', at: Number(r.created_at) }));
+  return rows.map((r) => ({ id: r.id, target: r.target, kind: r.id.split(':')[1] as FailedReport['kind'], orderId: r.order_id, result: r.result ?? '', at: Number(r.created_at) }));
 }
 
-/** 管理员改好以后重新发送，下一分钟发出 */
+/** 管理员改好以后重新发送，下一分钟发出。次数重新算，但仍然算发过：对方可能已经收到了 */
 export async function retryReport(id: string): Promise<boolean> {
-  const { changes } = await db.execute("UPDATE billing_deliveries SET status = 'pending', next_attempt_at = ? WHERE id = ? AND status = 'attention'", [Date.now(), id]);
+  const { changes } = await db.execute("UPDATE billing_deliveries SET status = 'pending', attempts = 1, next_attempt_at = ? WHERE id = ? AND status = 'attention'", [Date.now(), id]);
   return changes > 0;
 }
 

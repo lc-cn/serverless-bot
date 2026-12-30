@@ -1140,17 +1140,25 @@ export async function revokeOAuthSessions(
   providerAccountId: string,
   revokedAt: number
 ): Promise<boolean> {
-  const account = await getOAuthAccount(provider, providerAccountId);
-  if (!account) return false;
-  const previous = Number(account.metadata?.sessionsRevokedAt ?? 0);
-  // 通知可能重复或晚到，只保留最晚的时间
-  if (revokedAt > previous) {
-    await db.execute('UPDATE oauth_accounts SET metadata = ? WHERE id = ?', [
-      JSON.stringify({ ...account.metadata, sessionsRevokedAt: revokedAt }),
-      account.id,
-    ]);
+  // 读出来到写回去之间内容可能变了，变了就重来，不能互相盖掉
+  for (let i = 0; i < 5; i++) {
+    const row = await db.queryOne<{ id: string; metadata: string | null }>(
+      'SELECT id, metadata FROM oauth_accounts WHERE provider = ? AND provider_account_id = ?',
+      [provider, providerAccountId],
+    );
+    if (!row) return false;
+    const metadata = row.metadata ? JSON.parse(row.metadata) : {};
+    // 通知可能重复或晚到，只保留最晚的时间
+    if (revokedAt <= Number(metadata.sessionsRevokedAt ?? 0)) return true;
+    const json = JSON.stringify({ ...metadata, sessionsRevokedAt: revokedAt });
+    const { changes } =
+      row.metadata === null
+        ? await db.execute('UPDATE oauth_accounts SET metadata = ? WHERE id = ? AND metadata IS NULL', [json, row.id])
+        : await db.execute('UPDATE oauth_accounts SET metadata = ? WHERE id = ? AND metadata = ?', [json, row.id, row.metadata]);
+    if (changes > 0) return true;
   }
-  return true;
+  // 报错后，对方会再通知一次
+  throw new Error('记录停用时间失败');
 }
 
 const revokedKey = (userId: string) => `auth:sessions-revoked:${userId}`;
@@ -1312,6 +1320,11 @@ export async function deleteUser(id: string): Promise<boolean> {
   // 预设资源库是占位账号，删掉会连带删除所有人共用的预设
   if (id === PRESET_LIBRARY_OWNER_ID) return false;
   await detachOrders(id);
+  // 推荐注册的上报记录和交易无关，一起删掉
+  const signins = await db.query<{ provider_account_id: string }>("SELECT provider_account_id FROM oauth_accounts WHERE user_id = ? AND provider = 'profilehub'", [id]);
+  for (const { provider_account_id } of signins) {
+    await db.execute('DELETE FROM billing_deliveries WHERE id = ?', [`onead:signup:${provider_account_id}`]);
+  }
   // 外键只会把归属清空，而没有归属等于全局可见，所以先删掉该用户的数据
   for (const table of [
     'flows',
