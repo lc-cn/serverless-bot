@@ -1,0 +1,169 @@
+name: Cleanup Storage
+
+on:
+  schedule:
+    # 每天北京时间 04:15
+    - cron: '15 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  actions: write
+
+concurrency:
+  group: cleanup-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Clean up stale artifacts (>30 min old)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, subprocess
+
+          repo = os.environ["REPO"]
+          cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=30)
+          res = subprocess.run(["gh", "api", "--paginate", "--slurp", f"/repos/{repo}/actions/artifacts"], capture_output=True, text=True)
+          pages = json.loads(res.stdout or "[]")
+          artifacts = [a for p in pages for a in p.get("artifacts", [])]
+          deleted = 0
+          for a in artifacts:
+              if a.get("expired"):
+                  continue
+              ts = datetime.datetime.fromisoformat(a["created_at"].replace("Z", "+00:00"))
+              if ts < cutoff:
+                  r = subprocess.run(["gh", "api", "-X", "DELETE", f"/repos/{repo}/actions/artifacts/{a['id']}"], capture_output=True, text=True)
+                  if r.returncode == 0:
+                      deleted += 1
+          print(f"Artifacts: total={len(artifacts)}, deleted={deleted}")
+          PY
+
+      - name: Prune old GHCR images (keep latest 3 tags)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          PKG: ${{ github.event.repository.name }}
+          KEEP_TAGS: "3"
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 - <<'PY'
+          import datetime, json, os, subprocess, sys
+
+          owner = os.environ["OWNER"]
+          pkg = os.environ["PKG"]
+          image = os.environ["IMAGE"]
+          keep_n = int(os.environ.get("KEEP_TAGS", "3"))
+          base = f"/users/{owner}/packages/container/{pkg}/versions"
+
+          def gh_api(args):
+              return subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+
+          res = gh_api(["--paginate", "--slurp", base])
+          if res.returncode != 0:
+              print(f"Failed to list package versions: {res.stderr.strip()}")
+              sys.exit(0)
+
+          pages = json.loads(res.stdout or "[]")
+          versions = [v for page in pages for v in (page if isinstance(page, list) else [page])]
+          versions.sort(key=lambda v: v.get("created_at", ""), reverse=True)
+
+          tagged = [v for v in versions if (v.get("metadata", {}).get("container", {}).get("tags") or [])]
+          print(f"Found {len(versions)} total version objects, {len(tagged)} tagged.")
+          if len(tagged) <= keep_n:
+              print(f"Tagged count <= {keep_n}; nothing to prune.")
+              sys.exit(0)
+
+          def parse_ts(s):
+              return datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+          keep_versions = tagged[:keep_n]
+          keep_digests = set()
+          fallback_windows = []
+
+          for v in keep_versions:
+              keep_digests.add(v["name"])
+              tags = v["metadata"]["container"]["tags"]
+              ref = f"{image}:{tags[0]}"
+              ins = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", ref], capture_output=True, text=True)
+              if ins.returncode == 0:
+                  try:
+                      doc = json.loads(ins.stdout)
+                      for m in doc.get("manifests", []) or []:
+                          if m.get("digest"):
+                              keep_digests.add(m["digest"])
+                  except Exception:
+                      t = parse_ts(v["created_at"])
+                      fallback_windows.append((t - datetime.timedelta(seconds=180), t + datetime.timedelta(seconds=180)))
+              else:
+                  t = parse_ts(v["created_at"])
+                  fallback_windows.append((t - datetime.timedelta(seconds=180), t + datetime.timedelta(seconds=180)))
+
+          def should_keep(v):
+              if v["name"] in keep_digests:
+                  return True
+              if fallback_windows:
+                  t = parse_ts(v["created_at"])
+                  for lo, hi in fallback_windows:
+                      if lo <= t <= hi:
+                          return True
+              return False
+
+          del_tagged = [v for v in versions if not should_keep(v) and (v.get("metadata", {}).get("container", {}).get("tags") or [])]
+          del_untagged = [v for v in versions if not should_keep(v) and not (v.get("metadata", {}).get("container", {}).get("tags") or [])]
+
+          errors_403 = 0
+          deleted = 0
+          for v in del_tagged + del_untagged:
+              r = gh_api(["-X", "DELETE", f"{base}/{v['id']}"])
+              if r.returncode == 0:
+                  deleted += 1
+              else:
+                  msg = (r.stderr or r.stdout).strip()
+                  if "403" in msg or "permission" in msg.lower():
+                      errors_403 += 1
+                  print(f"Skip delete {v['id']}: {msg[:180]}")
+                  if errors_403 >= 2:
+                      print("Multiple 403 errors — set repository Actions access to Admin in GHCR package settings.")
+                      break
+
+          print(f"GHCR prune complete: kept_tags={len(keep_versions)}, deleted={deleted}")
+          PY
+
+      - name: Prune Actions caches (keep latest 2 on main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          repo = os.environ["REPO"]
+          default_ref = os.environ["DEFAULT_REF"]
+          res = subprocess.run(["gh", "api", "--paginate", "--slurp", f"/repos/{repo}/actions/caches?per_page=100"], capture_output=True, text=True)
+          pages = json.loads(res.stdout or "[]")
+          caches = [c for p in pages for c in p.get("actions_caches", [])]
+          caches.sort(key=lambda c: c.get("created_at", ""), reverse=True)
+
+          kept = 0
+          deleted = 0
+          for c in caches:
+              if c.get("ref") == default_ref and kept < 2:
+                  kept += 1
+                  continue
+              r = subprocess.run(["gh", "api", "-X", "DELETE", f"/repos/{repo}/actions/caches/{c['id']}"], capture_output=True, text=True)
+              if r.returncode == 0:
+                  deleted += 1
+          print(f"Caches: total={len(caches)}, kept={kept}, deleted={deleted}")
+          PY

@@ -18,6 +18,7 @@ permissions:
 
 concurrency:
   group: image-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -58,7 +59,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       packages: write
+      actions: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -69,3 +72,108 @@ jobs:
           docker load -i image.tar.gz
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push -q "$IMAGE:$GITHUB_SHA"
+
+      - name: Prune old GHCR images (keep latest 3 tags)
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          PKG: ${{ github.event.repository.name }}
+          KEEP_TAGS: "3"
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, subprocess, sys
+
+          owner = os.environ["OWNER"]
+          pkg = os.environ["PKG"]
+          image = os.environ["IMAGE"]
+          keep_n = int(os.environ.get("KEEP_TAGS", "3"))
+          base = f"/users/{owner}/packages/container/{pkg}/versions"
+
+          def gh_api(args):
+              return subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+
+          res = gh_api(["--paginate", "--slurp", base])
+          if res.returncode != 0:
+              print(f"Failed to list package versions (status={res.returncode}): {res.stderr.strip()}")
+              sys.exit(0)
+
+          pages = json.loads(res.stdout or "[]")
+          versions = [v for page in pages for v in (page if isinstance(page, list) else [page])]
+          versions.sort(key=lambda v: v.get("created_at", ""), reverse=True)
+
+          tagged = [v for v in versions if (v.get("metadata", {}).get("container", {}).get("tags") or [])]
+          print(f"Found {len(versions)} total version objects, {len(tagged)} tagged.")
+          if len(tagged) <= keep_n:
+              print(f"Tagged count <= {keep_n}; nothing to prune.")
+              sys.exit(0)
+
+          def parse_ts(s):
+              return datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+          keep_versions = tagged[:keep_n]
+          keep_digests = set()
+          fallback_windows = []
+
+          for v in keep_versions:
+              keep_digests.add(v["name"])
+              tags = v["metadata"]["container"]["tags"]
+              ref = f"{image}:{tags[0]}"
+              ins = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", ref], capture_output=True, text=True)
+              if ins.returncode == 0:
+                  try:
+                      doc = json.loads(ins.stdout)
+                      for m in doc.get("manifests", []) or []:
+                          if m.get("digest"):
+                              keep_digests.add(m["digest"])
+                  except Exception as exc:
+                      print(f"Warn: failed to parse manifest JSON for {ref}: {exc}")
+                      t = parse_ts(v["created_at"])
+                      fallback_windows.append((t - datetime.timedelta(seconds=180), t + datetime.timedelta(seconds=180)))
+              else:
+                  print(f"Warn: inspect failed for {ref}, using 180s timestamp window fallback")
+                  t = parse_ts(v["created_at"])
+                  fallback_windows.append((t - datetime.timedelta(seconds=180), t + datetime.timedelta(seconds=180)))
+
+          def should_keep(v):
+              if v["name"] in keep_digests:
+                  return True
+              if fallback_windows:
+                  t = parse_ts(v["created_at"])
+                  for lo, hi in fallback_windows:
+                      if lo <= t <= hi:
+                          return True
+              return False
+
+          del_tagged = [v for v in versions if not should_keep(v) and (v.get("metadata", {}).get("container", {}).get("tags") or [])]
+          del_untagged = [v for v in versions if not should_keep(v) and not (v.get("metadata", {}).get("container", {}).get("tags") or [])]
+
+          print(f"Keeping {len(keep_versions)} tagged images ({len(keep_digests)} digests). Deleting {len(del_tagged)} old tagged + {len(del_untagged)} orphan untagged.")
+
+          errors_403 = 0
+          deleted = 0
+          for v in del_tagged + del_untagged:
+              r = gh_api(["-X", "DELETE", f"{base}/{v['id']}"])
+              if r.returncode == 0:
+                  deleted += 1
+              else:
+                  msg = (r.stderr or r.stdout).strip()
+                  if "403" in msg or "permission" in msg.lower():
+                      errors_403 += 1
+                  print(f"Skip delete {v['id']} ({v['name'][:19]}): {msg[:180]}")
+                  if errors_403 >= 2:
+                      print("Multiple 403 errors — set repository Actions access to Admin in GHCR package settings.")
+                      break
+
+          print(f"Prune complete: deleted={deleted}")
+          PY
+
+      - name: Clean up workflow artifacts
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api --paginate "/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/$id" || true
+          done
