@@ -31,7 +31,7 @@ async function postIngest(payload: Record<string, unknown>): Promise<void> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'X-OneTrack-Write-Key': writeKey,
+        'X-OneTrack-Key': writeKey,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(4000),
