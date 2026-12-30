@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, type FormEvent, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent, type ReactNode } from 'react';
 import { signIn } from 'next-auth/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -96,7 +96,7 @@ function SwitchLink({ prefix, link, href }: { prefix: string; link: string; href
   );
 }
 
-export function SignInForm() {
+export function SignInForm({ autoSso = false, signedOut = false }: { autoSso?: boolean; signedOut?: boolean } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tForm = useTranslations('SignInUpForm');
@@ -107,16 +107,51 @@ export function SignInForm() {
 
   const [loading, setLoading] = useState<string | null>(null);
   const oauthError = searchParams.get('error');
-  const [error, setError] = useState<string | null>(
-    oauthError && tForm(oauthError === 'AccessDenied' ? 'errAccessDenied' : 'errOAuthFailed'),
-  );
+  const [error, setError] = useState<string | null>(null);
+  const autoSsoStartedRef = useRef(false);
+  const probeHandledRef = useRef(false);
   const changed = Boolean(searchParams.get('changed'));
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
+  useEffect(() => {
+    if (!autoSso || autoSsoStartedRef.current) return;
+    autoSsoStartedRef.current = true;
+    document.cookie = 'sbot_sso_skip=1; Path=/; Max-Age=120; SameSite=Lax';
+    try {
+      sessionStorage.setItem('sbot_sso_probe', '1');
+    } catch {
+      // ignore storage errors
+    }
+    void signIn('profilehub', { callbackUrl: `/${locale}${callbackUrl}` }, { prompt: 'none' });
+  }, [autoSso, locale, callbackUrl]);
+
+  useEffect(() => {
+    if (!oauthError || probeHandledRef.current) return;
+    probeHandledRef.current = true;
+    let fromProbe = false;
+    try {
+      if (sessionStorage.getItem('sbot_sso_probe') === '1') {
+        fromProbe = true;
+        sessionStorage.removeItem('sbot_sso_probe');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (!fromProbe) {
+      setError(tForm(oauthError === 'AccessDenied' ? 'errAccessDenied' : 'errOAuthFailed'));
+    }
+  }, [oauthError, tForm]);
+
   const viaProfilehub = async () => {
     setLoading('profilehub');
     setError(null);
+    document.cookie = 'sbot_sso_skip=; Path=/; Max-Age=0; SameSite=Lax';
+    try {
+      sessionStorage.removeItem('sbot_sso_probe');
+    } catch {
+      // ignore storage errors
+    }
     try {
       await signIn('profilehub', { callbackUrl: `/${locale}${callbackUrl}` });
     } catch {
@@ -158,6 +193,15 @@ export function SignInForm() {
       setLoading(null);
     }
   };
+
+  if (autoSso) {
+    return (
+      <Card className="flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
+        <p className="text-sm text-muted-foreground">正在同步 OneID 登录态…</p>
+      </Card>
+    );
+  }
 
   if (!cfg) return <AuthLoading />;
 
@@ -204,6 +248,18 @@ export function SignInForm() {
       }
     >
       {!cfg.databaseConfigured ? <p className="text-sm text-warning">{tForm('noDatabase')}</p> : null}
+
+      {signedOut ? (
+        <p role="status" className="text-center text-xs text-muted-foreground">
+          已退出当前站点。{' '}
+          <a
+            href="https://id.l2cl.link/logout"
+            className="font-medium underline underline-offset-4 hover:text-foreground"
+          >
+            前往 OneID 退出全局账号
+          </a>
+        </p>
+      ) : null}
 
       {withProfilehub ? (
         <>

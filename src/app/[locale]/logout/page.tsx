@@ -11,7 +11,8 @@ export default function LogoutPage() {
   const locale = typeof params?.locale === 'string' ? params.locale : 'zh-CN';
 
   useEffect(() => {
-    signOut({ callbackUrl: `/${locale}/sign-in` });
+    document.cookie = 'sbot_sso_skip=1; Path=/; Max-Age=86400; SameSite=Lax';
+    signOut({ callbackUrl: `/${locale}/sign-in?signed_out=1` });
   }, [locale]);
 
   return (
