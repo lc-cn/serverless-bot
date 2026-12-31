@@ -3227,7 +3227,26 @@
     "leave": "Leave without saving",
     "stay": "Stay"
   },
+  "Teach": {
+    "title": {
+      "fix": "Correct this answer",
+      "keep": "Teach the bot this answer"
+    },
+    "hint": {
+      "fix": "Write the right answer. The bot uses it next time someone asks.",
+      "keep": "This goes into the bot’s documents, so it can answer next time. Remove names, order numbers and other personal details first."
+    },
+    "saved": "Got it. The bot will answer this way next time",
+    "failed": "Couldn’t save. Please try again",
+    "tell": "Tell them too"
+  },
   "ChatPanel": {
+    "teach": {
+      "fix": "Correct",
+      "fixHint": "Wrong answer? Fix it so the bot gets it right next time",
+      "keep": "Teach the bot",
+      "keepHint": "Save it so the bot can answer this itself next time"
+    },
     "loadFailed": "Could not load. Try again",
     "sendFailed": "Could not send. Try again",
     "loading": "Loading",

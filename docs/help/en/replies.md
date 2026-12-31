@@ -68,6 +68,7 @@ With “AI answers” selected, “What the AI refers to” appears below. Add p
 
 - Paste text, import a PDF, Word (docx), txt, md or csv file, or read a public web page. Text in scans and images can’t be read.
 - Questions the AI couldn’t answer are listed here. Choose “Add answer” to turn one into a document, or “Ignore” to hide it.
+- You can teach the bot right in “Chats”: click “Correct” under an AI answer that is wrong, or “Teach the bot” under a reply of your own. Both go into a document called “Added answers”, which wins when other documents disagree. Correcting the same question again replaces the earlier answer.
 - Leave an empty line between questions or topics.
 - When the content is longer than 6,000 characters, the AI first thinks of similar wording before it looks things up (for example, “cost” also finds “price”). This uses a little more of your model quota for each answer. WeChat allows little time, so only the original words are used there. Include the different words your customers use.
 - Each bot holds up to 100 documents and 200,000 characters in total.

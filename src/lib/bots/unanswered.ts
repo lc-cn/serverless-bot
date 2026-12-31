@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { takeMark, UPSET_PROMPT } from './reply-marks';
-import { appendToDocument, KNOWLEDGE_LIMITS, listDocuments, saveDocument, tokenize } from './knowledge';
+import { saveAnswer, tokenize } from './knowledge';
 
 /** 每个机器人最多留这么多条，超过时去掉最久没人问的 */
 const KEEP = 100;
@@ -49,12 +49,16 @@ export function unsureReply(question: string): string {
   return /\p{Script=Han}/u.test(question) ? '这个问题我暂时不清楚。' : 'Sorry, I’m not sure about that.';
 }
 
+/** 只有标点和大小写不同的算同一个问题；没有字时为空 */
+const idOf = (question: string) => {
+  const key = tokenize(question).join(' ');
+  return key && createHash('sha256').update(key).digest('hex').slice(0, 32);
+};
+
 export async function recordUnanswered(botId: string, question: string): Promise<void> {
   const text = Array.from(question.replace(/\s+/g, ' ').trim()).slice(0, QUESTION_CHARS).join('');
-  const key = tokenize(text).join(' ');
-  if (!key) return;
-  // 只有标点和大小写不同的算同一个问题
-  const id = createHash('sha256').update(key).digest('hex').slice(0, 32);
+  const id = idOf(text);
+  if (!id) return;
   await db.execute(
     `INSERT INTO bot_unanswered (bot_id, id, question, last_at) VALUES (?, ?, ?, ?) ${
       getSqlDialect() === 'mysql'
@@ -87,22 +91,18 @@ export async function hideUnanswered(botId: string, id: string): Promise<void> {
   await db.execute('UPDATE bot_unanswered SET hidden = 1 WHERE bot_id = ? AND id = ?', [botId, id]);
 }
 
-/** 把答案写进名为 name 的资料，没有就新建；资料放不下时返回 false */
+/** 把答案写进资料，并从没答上来的问题里去掉；资料放不下时返回 false */
 export async function answerUnanswered(
   botId: string,
   id: string,
   input: z.infer<typeof AnswerSchema>,
   name: string,
 ): Promise<boolean> {
-  // 前后留空行，每个问答单独成块
-  const entry = `问：${input.question}\n答：${input.answer}`;
-  const target = (await listDocuments(botId)).findLast(
-    (d) => d.name === name && d.chars + entry.length + 2 <= KNOWLEDGE_LIMITS.charsPerDocument,
-  );
-  const saved = target
-    ? await appendToDocument(botId, target, `\n\n${entry}`)
-    : await saveDocument(botId, { name, content: entry });
-  if (!saved) return false;
+  if (!(await saveAnswer(botId, input, name))) return false;
   await db.execute('DELETE FROM bot_unanswered WHERE bot_id = ? AND id = ?', [botId, id]);
   return true;
 }
+
+/** 在会话里改正或记下的一条问答 */
+export const teachAnswer = (botId: string, input: z.infer<typeof AnswerSchema>, name: string) =>
+  answerUnanswered(botId, idOf(input.question), input, name);

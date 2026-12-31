@@ -1,5 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
+import { newBotMessageId } from '@/lib/chat/ai-message';
 import { OWNER_MESSAGE } from '@/lib/chat/owner-message';
 import { messageText } from '@/lib/chat/message-text';
 import { contentOf, plainMessageId, saveMessage } from '@/lib/persistence/chat-store';
@@ -50,7 +51,7 @@ export async function saveVisitorMessage(botId: string, visitorId: string, id: s
 export async function saveWebReply(botId: string, visitorId: string, message: Message, by: 'bot' | 'person', name?: string): Promise<SendResult> {
   const text = messageText(message);
   if (!text) return { success: false, error: '消息是空的' };
-  const id = `${by === 'person' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`;
+  const id = by === 'person' ? `${OWNER_MESSAGE}${crypto.randomUUID()}` : newBotMessageId();
   const peer = { peerType: 'contact' as const, peerId: visitorId };
   const plain = message.every((seg) => seg.type === 'text');
   try {

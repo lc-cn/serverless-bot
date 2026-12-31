@@ -59,6 +59,7 @@ export function Composer({
   callName,
   hint,
   autoFocus,
+  offer,
   onSend,
 }: {
   botId: string;
@@ -70,6 +71,8 @@ export function Composer({
   hint: string | null;
   /** 打开会话后直接能打字 */
   autoFocus: boolean;
+  /** 从别处放进来的话，每次都是新的对象；已经写了一半的接在后面 */
+  offer: { text: string } | null;
   /** 返回有没有发出去 */
   onSend: (text: string) => Promise<boolean>;
 }) {
@@ -138,6 +141,17 @@ export function Composer({
     change({ ...rest, text: next, blanks: [...(rest.blanks ?? blanks), ...blanksIn(added)] });
     setWarning('');
   };
+  const offered = useRef(offer);
+  useEffect(() => {
+    if (!offer || offered.current === offer) return;
+    offered.current = offer;
+    const written = slash ? '' : text.trimEnd();
+    const next = written ? `${written}\n${offer.text}` : offer.text;
+    caret.current = [next.length, next.length];
+    change({ text: next });
+    // 只在放进来的那一刻接上
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer]);
   const pick = (phrase: Phrase) => {
     const added = fillName(phrase.content, callName);
     const el = box.current!;

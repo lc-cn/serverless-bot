@@ -4,6 +4,7 @@ import type { PeerType } from '@/lib/persistence/chat-store';
 import type { BotEvent, Message, MessageEvent, SendResult, SendTarget } from '@/types';
 import { withoutMarks } from '@/lib/shared/plain-marks';
 import { messageText } from './message-text';
+import { isFromAi, newBotMessageId, sendAs } from './ai-message';
 import { OWNER_MESSAGE } from './owner-message';
 import { resolveChatMemoryPeer } from './chat-memory-peer';
 
@@ -30,7 +31,7 @@ export async function recordBotMessage(
       platform: bot.platform,
       botId: bot.id,
       ...peer,
-      message: { id: `${by === 'owner' ? OWNER_MESSAGE : 'bot-'}${crypto.randomUUID()}`, role: 'bot', text, timestamp: Date.now(), ...peer, from: name, broadcast: by === 'broadcast' || undefined },
+      message: { id: by === 'owner' ? `${OWNER_MESSAGE}${crypto.randomUUID()}` : newBotMessageId(), role: 'bot', text, timestamp: Date.now(), ...peer, from: name, broadcast: by === 'broadcast' || undefined },
       cap: CAP[peer.peerType],
     });
   } catch (e) {
@@ -52,7 +53,7 @@ function peerOfReply(event: BotEvent): { peerType: PeerType; peerId: string } | 
 }
 
 /** 包装机器人：流程发送成功的每条消息都写进聊天记录，供控制台查看和大模型记忆使用 */
-export function withHistory(bot: Bot): Bot {
+export function withHistory(bot: Bot, /** 这次处理里 AI 答过的话，边答边加进来 */ aiAnswers: ReadonlySet<string> = new Set()): Bot {
   return new Proxy(bot, {
     get(target, prop, receiver) {
       // 直接调用原对象，避免 reply 内部的 sendMessage 再记一次
@@ -73,14 +74,15 @@ export function withHistory(bot: Bot): Bot {
         };
       }
       if (prop === 'reply') {
-        return async (event: BotEvent, message: Message): Promise<SendResult> => {
-          const result = await target.reply(event, message);
-          const peer = peerOfReply(event);
-          if (result.success && peer) {
-            await recordBotMessage(target, peer, message);
-          }
-          return result;
-        };
+        return (event: BotEvent, message: Message): Promise<SendResult> =>
+          sendAs(isFromAi(message, aiAnswers), async () => {
+            const result = await target.reply(event, message);
+            const peer = peerOfReply(event);
+            if (result.success && peer) {
+              await recordBotMessage(target, peer, message);
+            }
+            return result;
+          });
       }
       return Reflect.get(target, prop, receiver);
     },
