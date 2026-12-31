@@ -7,6 +7,8 @@ import { WebChatSchema } from '@/lib/webchat/look';
 import { hookKind } from './hook-notice';
 import type { PeerType } from '@/lib/persistence/chat-store';
 
+export const DEFAULT_TIMEZONE = 'Asia/Shanghai';
+
 const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 /** 聊天记录可以选的保留天数；0 表示一直保留 */
@@ -18,7 +20,7 @@ export const BotSettingsSchema = z.object({
   /** 欢迎语带的图片和按钮 */
   welcomeExtras: ReplyExtrasSchema.default({}),
   /** 每日次数按这个时区的零点重新计算，人工回复的时间也按它算 */
-  timezone: z.string().max(64).default('Asia/Shanghai'),
+  timezone: z.string().max(64).default(DEFAULT_TIMEZONE),
   /** 自动回复出错时发给对方；空表示不发 */
   failureReply: z.string().trim().max(500).default(''),
   /** 每个人每天最多问几次 AI；0 表示不限 */
@@ -47,6 +49,8 @@ export const BotSettingsSchema = z.object({
     .default([]),
   /** 一句话符合好几条回复时先用哪条，按流程的编号排；空表示没排过 */
   replyOrder: z.array(z.string()).default([]),
+  /** 还参考哪些机器人的资料，都是同一个主人的；那边改了，这边跟着变 */
+  sharedDocs: z.array(z.string().max(100)).max(20).default([]),
   /** 网页聊天窗口的外观和窗口里写的信息 */
   webChat: WebChatSchema.prefault({}),
 });

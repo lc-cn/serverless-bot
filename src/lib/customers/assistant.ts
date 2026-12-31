@@ -1,5 +1,5 @@
 import { listAutoReplies } from '@/lib/bots/auto-reply';
-import { knowledgePrompt, readDocuments, listDocuments } from '@/lib/bots/knowledge';
+import { knowledgePrompt, readDocuments } from '@/lib/bots/knowledge';
 import { listReplyModels } from '@/lib/bots/reply-options';
 import { takeMark } from '@/lib/bots/reply-marks';
 import { withoutInstructions } from '@/lib/bots/unanswered';
@@ -113,7 +113,8 @@ export async function draftReply(
   input: { callName?: string; style?: DraftStyle; previous?: string },
 ): Promise<Draft> {
   const { lines, asked } = await readChat(bot, peer);
-  const [knowledge, documents] = await Promise.all([knowledgePrompt(readDocuments(bot.id), asked), listDocuments(bot.id)]);
+  const reading = readDocuments(bot.id);
+  const [knowledge, documents] = await Promise.all([knowledgePrompt(reading, asked), reading]);
   const system = [brain.prompt && `## 这个店铺平时的回复要求\n\n${brain.prompt}`, knowledge, `## 现在要做的事\n\n${DRAFT_PROMPT}`].filter(Boolean).join('\n\n');
   const request = [
     `聊天记录：\n${lines || '（还没有聊过）'}`,

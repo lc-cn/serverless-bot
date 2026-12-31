@@ -24,6 +24,8 @@ export interface JobContext {
   stepResults: StepResult[];
   /** 绝对时间戳（ms）；若设置，步骤开始前与 delay 会尊重剩余时间 */
   flowDeadlineAt?: number;
+  /** AI 在这次处理里答过的话，存聊天记录时用来认出哪条是 AI 答的 */
+  aiAnswers?: Set<string>;
   /** 平台级运行时参数（FlowProcessor 从数据库注入） */
   platform?: FlowPlatformRuntimeOptions;
 }

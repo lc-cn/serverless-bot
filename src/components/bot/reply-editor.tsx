@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Ban, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
@@ -41,12 +41,15 @@ export function ReplyEditor({
   schedules,
   options,
   canEdit,
+  copy,
 }: {
   bot: { id: string; platform: string; live?: boolean };
   flows: BotFlow[];
   schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
+  /** 从别的机器人带设置过来的按钮，什么都还没设时显示 */
+  copy?: ReactNode;
 }) {
   const t = useTranslations('ReplyEditor');
   const f = useTranslations('ReplyFields');
@@ -227,6 +230,12 @@ export function ReplyEditor({
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
       <div className="grid min-w-0 items-start gap-4 3xl:grid-cols-2">
+        {copy && saved?.mode === null ? (
+          <Card className="flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 3xl:col-span-2">
+            <p className="min-w-0 flex-1 basis-56 text-sm">{t('copyHint')}</p>
+            {copy}
+          </Card>
+        ) : null}
         <Card id="usual-reply" className="scroll-mt-4 gap-4 p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

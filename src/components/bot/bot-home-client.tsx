@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert } from 'lucide-react';
+import { Copy, ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { PageCrumb } from '@/components/layout/page-crumb';
@@ -26,6 +26,9 @@ import { BotStats } from './bot-stats';
 import { ChatMenu } from './chat-menu';
 import { ChatPanel } from './chat-panel';
 import { ChatRules } from './chat-rules';
+import { CopySetup, type CopySource } from './copy-setup';
+import { SettingsGroup } from './settings-group';
+import { useRefresh } from './use-refresh';
 import { DeleteBot } from './delete-bot';
 import { DiscordLiveSwitch } from './discord-live';
 import { FailureText } from './failure-notice';
@@ -68,6 +71,7 @@ export function BotHomeClient({
   canDelete,
   canInvite,
   untold,
+  others,
 }: {
   bot: PublicBot;
   /** 状态和近期的数字，和“我的机器人”里的一致 */
@@ -88,6 +92,8 @@ export function BotHomeClient({
   canInvite: boolean;
   /** 没有设置有事时告诉谁 */
   untold: boolean;
+  /** 自己的其他机器人，可以从那里带设置过来 */
+  others: CopySource[];
 }) {
   const t = useTranslations('BotHomeClient');
   const c = useTranslations('BotCard');
@@ -98,6 +104,20 @@ export function BotHomeClient({
   /** 打开过的标签留在页面上，切走再回来，没保存的内容还在 */
   const [opened, setOpened] = useState<BotTab[]>([tab]);
   if (!opened.includes(tab)) setOpened([...opened, tab]);
+  const refresh = useRefresh();
+  /** 带过设置几次：里面的内容都换了，几个标签要重新载入 */
+  const [copies, setCopies] = useState(0);
+  const copyFrom =
+    canEditReplies && others.length > 0 ? (
+      <CopySetup
+        botId={bot.id}
+        sources={others}
+        onCopied={() => {
+          setCopies((n) => n + 1);
+          refresh();
+        }}
+      />
+    ) : null;
   const isTelegram = bot.platform === 'telegram';
   const link = useBotConnection(bot.platform, bot.id, canCheckConnection(bot.platform) && bot.enabled);
   const broken = link.connection && !['connected', 'unknown'].includes(link.connection.state);
@@ -223,11 +243,12 @@ export function BotHomeClient({
         </TabsList>
 
         <TabsContent value="reply" {...keep('reply')}>
-          <ReplyEditor bot={bot} flows={flows} schedules={schedules} options={replyOptions} canEdit={canEditReplies} />
+          <ReplyEditor key={copies} copy={copyFrom} bot={bot} flows={flows} schedules={schedules} options={replyOptions} canEdit={canEditReplies} />
         </TabsContent>
         <TabsContent value="chat" {...keep('chat')}>
           {opened.includes('chat') ? (
             <ChatPanel
+              key={copies}
               platform={bot.platform}
               botId={bot.id}
               botPaused={state === 'off' || state === 'plan'}
@@ -256,7 +277,7 @@ export function BotHomeClient({
         </TabsContent>
         <TabsContent value="settings" {...keep('settings')}>
           <div className="max-w-3xl space-y-6 xl:max-w-none">
-            <BotSettingsForm bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
+            <BotSettingsForm key={copies} bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
               {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
             {bot.platform === 'discord' ? <DiscordLiveSwitch link={link} enabled={bot.enabled} canEdit={canEdit} /> : null}
@@ -265,6 +286,11 @@ export function BotHomeClient({
               <div key={String(bot.config.appId ?? '')} className="grid items-start gap-6 empty:hidden xl:grid-cols-2">
                 {canInvite ? <TeamSettings botId={bot.id} /> : null}
                 <ChatMenu bot={bot} />
+                {copyFrom ? (
+                  <SettingsGroup icon={Copy} title={t('copyTitle')} hint={t('copyHint')}>
+                    <div>{copyFrom}</div>
+                  </SettingsGroup>
+                ) : null}
                 {bot.platform === 'wechat_mp' ? <WechatAbilities botId={bot.id} /> : null}
               </div>
             ) : null}

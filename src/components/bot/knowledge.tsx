@@ -13,12 +13,16 @@ import { Overlay } from '@/components/ui/overlay';
 import { Textarea } from '@/components/ui/textarea';
 import { IMPORT_ACCEPT, type ImportedDocument, type ImportError } from '@/lib/bots/import-document';
 import type { DocumentInput, DocumentSummary } from '@/lib/bots/knowledge';
+import type { DocumentSource } from '@/lib/bots/shared-documents';
 import type { UnansweredQuestion } from '@/lib/bots/unanswered';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
+import { Switch } from '@/components/ui/switch';
+import { AnswerForm } from './answer-form';
+import { PlatformMark } from './platform-mark';
 
 type Limits = { documents: number; charsPerDocument: number; charsPerBot: number };
-type Library = { documents: DocumentSummary[]; limits: Limits };
+type Library = { documents: DocumentSummary[]; limits: Limits; sources: DocumentSource[] };
 
 /** 没写名称时，用内容的第一行 */
 const titleOf = (content: string) => (content.trim().split('\n')[0] ?? '').replace(/^(#+|问[：:]|Q[：:])\s*/i, '').slice(0, 30);
@@ -192,47 +196,6 @@ function DocumentForm({
   );
 }
 
-function AnswerForm({
-  question,
-  onSave,
-  onCancel,
-}: {
-  question: string;
-  onSave: (input: { question: string; answer: string }) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const t = useTranslations('Knowledge');
-  const [form, setForm] = useState({ question, answer: '' });
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    await onSave(form);
-    setBusy(false);
-  };
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="answer-question">{t('question')}</Label>
-        <Input id="answer-question" required maxLength={500} value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="answer-text">{t('answerLabel')}</Label>
-        <Textarea id="answer-text" required autoFocus rows={5} maxLength={5000} value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} />
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
-          {t('cancel')}
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-          {t('save')}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 /** 先露出几个，其余点开再看 */
 const SHOWN_QUESTIONS = 3;
 
@@ -305,6 +268,13 @@ export function Knowledge({ botId, canEdit }: { botId: string; canEdit: boolean 
     if (await sendJson(`${questionsBase}/${encodeURIComponent(id)}`, 'DELETE', undefined, t('saveFailed'))) {
       setQuestions((list) => list.filter((q) => q.id !== id));
     }
+    setBusy(false);
+  };
+
+  const share = async (from: string, on: boolean) => {
+    setBusy(true);
+    const data = await sendJson<{ sources: DocumentSource[] }>(`${base}/shared`, 'PUT', { from, on }, t('saveFailed'));
+    if (data) setLibrary((now) => now && { ...now, sources: data.sources });
     setBusy(false);
   };
 
@@ -383,6 +353,27 @@ export function Knowledge({ botId, canEdit }: { botId: string; canEdit: boolean 
         <p className="text-xs text-muted-foreground">
           {t('usage', { used: format.number(used), max: format.number(library.limits.charsPerBot) })}
         </p>
+      ) : null}
+
+      {library && library.sources.length > 0 ? (
+        <div className="space-y-2 border-t border-border pt-4">
+          <h4 className="text-sm font-medium">{t('shared')}</h4>
+          <p className="text-[13px] text-muted-foreground">{t('sharedHint')}</p>
+          <ul>
+            {library.sources.map((x) => (
+              <li key={x.id}>
+                <label className="flex min-h-11 items-center gap-3 py-1.5 text-sm">
+                  <PlatformMark platform={x.platform} className="size-7" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{x.name}</span>
+                    <span className="block text-xs text-muted-foreground">{t('sharedMeta', { count: x.documents, chars: format.number(x.chars) })}</span>
+                  </span>
+                  <Switch checked={x.used} disabled={busy || !canEdit} aria-label={t('sharedToggle', { name: x.name })} onCheckedChange={(on) => void share(x.id, on)} />
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       <Overlay isOpen={dialog !== null} onClose={() => setDialog(null)} title={dialog ? t(`title.${dialog.type}`) : ''}>

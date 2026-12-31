@@ -395,9 +395,11 @@ export class FlowProcessor {
     console.debug(`${tr(traceId)}[Job] Start`, { jobId: job.id, jobName: job.name, stepCount: job.steps.length });
 
     // 创建 Job 执行上下文
+    const aiAnswers = new Set<string>();
     const context: JobContext = {
       event,
-      bot: withHistory(bot),
+      bot: withHistory(bot, aiAnswers),
+      aiAnswers,
       flow,
       job,
       variables: { ...inheritedVariables },

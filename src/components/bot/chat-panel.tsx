@@ -28,6 +28,7 @@ import { Composer, unsentText } from './composer';
 import { CustomerPanel } from './customer-panel';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { PeerAvatar } from './peer-avatar';
+import { lessonOf, TeachDialog, type Lesson } from './teach';
 import { useCustomer, usePhrases, type Phrases } from './use-customer';
 import { useLivePoll } from './use-live-poll';
 
@@ -117,6 +118,9 @@ function Conversation({
   const [done, setDone] = useState(false);
   const [side, setSide] = useState<'customer' | 'bot'>('customer');
   const [sheet, setSheet] = useState(false);
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  /** 要放进输入框的话 */
+  const [offer, setOffer] = useState<{ text: string } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const openedAt = useRef(0);
   /** 刚点完“不用回了”，“去回复”就出现在同一个地方，连点时不算 */
@@ -347,6 +351,7 @@ function Conversation({
           const speaker = m.role !== 'bot' && m.from && (newDay || before.from !== m.from || before.role === 'bot') ? m.from : null;
           const theirs = m.role !== 'bot';
           const image = extrasOf(m.content ?? []).image;
+          const teach = canSend && phrases.canManage && phrases.canAskAi && !theirs ? lessonOf(messages, i) : null;
           const owner = !theirs && m.id.split(':').at(-1)!.startsWith(OWNER_MESSAGE);
           return (
             <Fragment key={m.id}>
@@ -373,6 +378,19 @@ function Conversation({
                 {theirs ? null : `${m.from ?? t(m.broadcast ? 'byBroadcast' : !owner ? 'byBot' : team.people.length > 0 ? 'byPerson' : 'byOwner')} · `}
                 {clock(m.timestamp)}
                 {m.delivery ? ` · ${t(`delivery.${m.delivery}`)}` : null}
+                {teach ? (
+                  <>
+                    {' · '}
+                    <button
+                      type="button"
+                      className="relative rounded-sm text-brand underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-1.5 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:-inset-y-3"
+                      title={t(`teach.${teach.kind}Hint`)}
+                      onClick={() => setLesson(teach)}
+                    >
+                      {t(`teach.${teach.kind}`)}
+                    </button>
+                  </>
+                ) : null}
               </p>
             </div>
             </Fragment>
@@ -400,6 +418,7 @@ function Conversation({
             autoFocus={byHand}
             hint={keeps ? t('keepsHint') : phrases.canPush === 'unknown' ? t('mayKeepHint') : !mine && !botPaused && peer.type === 'contact' ? t('pauseHint') : null}
             onSend={send}
+            offer={offer}
           />
         ) : null}
         </div>
@@ -422,6 +441,7 @@ function Conversation({
         ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto">{peer.type === 'contact' && side === 'customer' ? panel : aside}</div>
       </div>
+      <TeachDialog botId={botId} lesson={lesson} onClose={() => setLesson(null)} onTell={(text) => setOffer({ text })} />
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent side="right" className="overflow-hidden wide:hidden" tabIndex={-1} aria-describedby={undefined} onOpenAutoFocus={(e) => {
           // 不直接停在输入框，手机上会弹出键盘

@@ -18,7 +18,7 @@ import {
 } from '@/lib/bots/auto-reply';
 import { hasPermission, storage } from '@/lib/persistence';
 import { allowAiRequest } from '@/lib/security/rate-limit';
-import { createWithinLimit } from '@/lib/security/resource-limits';
+import { saveRecords, undoAll } from '@/lib/bots/save-reply';
 
 export const maxDuration = 60;
 
@@ -83,11 +83,7 @@ export async function POST(request: NextRequest, { params }: Route) {
   }
 
   const undo: (() => Promise<unknown>)[] = [];
-  const rollback = async () => {
-    for (const step of undo.reverse()) {
-      await step().catch((e) => console.error('[quick-start] rollback failed', e));
-    }
-  };
+  const rollback = () => undoAll(undo);
 
   try {
     const name = await autoReplyName(bot, words);
@@ -105,34 +101,10 @@ export async function POST(request: NextRequest, { params }: Route) {
       enabled,
     });
 
-    const steps = [
-      {
-        resource: 'triggers' as const,
-        save: () => storage.saveTrigger(trigger),
-        undo: () => storage.deleteTrigger(trigger.id, user.id),
-      },
-      ...(job
-        ? [
-            {
-              resource: 'jobs' as const,
-              save: () => storage.saveJob(job),
-              undo: () => storage.deleteJob(job.id, user.id),
-            },
-          ]
-        : []),
-      {
-        resource: 'flows' as const,
-        save: () => storage.saveFlow(flow),
-        undo: () => storage.deleteFlow(flow.id, user.id),
-      },
-    ];
-    for (const step of steps) {
-      const limited = await createWithinLimit({ user, ...step });
-      if (limited) {
-        await rollback();
-        return limited;
-      }
-      undo.push(step.undo);
+    const limited = await saveRecords(user, { trigger, job, flow }, undo);
+    if (limited) {
+      await rollback();
+      return limited;
     }
     if (old?.parts) {
       // 新的接着排在原来的位置

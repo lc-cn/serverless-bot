@@ -608,6 +608,7 @@ async function runLlmAgent(
   if (['qq', 'wechat_mp', 'line', 'web', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
 
   context.variables[varName] = lastContent;
+  if (lastContent.trim()) context.aiAnswers?.add(lastContent.trim());
 
   if (config.saveRawAs && String(config.saveRawAs).trim()) {
     context.variables[String(config.saveRawAs).trim()] = lastRaw;

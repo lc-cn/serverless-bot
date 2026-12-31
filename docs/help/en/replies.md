@@ -68,6 +68,7 @@ With “AI answers” selected, “What the AI refers to” appears below. Add p
 
 - Paste text, import a PDF, Word (docx), txt, md or csv file, or read a public web page. Text in scans and images can’t be read.
 - Questions the AI couldn’t answer are listed here. Choose “Add answer” to turn one into a document, or “Ignore” to hide it.
+- You can teach the bot right in “Chats”: click “Correct” under an AI answer that is wrong, or “Teach the bot” under a reply of your own. Both go into a document called “Added answers”, which wins when other documents disagree. Correcting the same question again replaces the earlier answer.
 - Leave an empty line between questions or topics.
 - When the content is longer than 6,000 characters, the AI first thinks of similar wording before it looks things up (for example, “cost” also finds “price”). This uses a little more of your model quota for each answer. WeChat allows little time, so only the original words are used there. Include the different words your customers use.
 - Each bot holds up to 100 documents and 200,000 characters in total.
@@ -106,6 +107,15 @@ In “Settings”:
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram and LINE groups, QQ groups that let the bot receive all messages, and Discord bots that listen to channel messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.
+
+## Set up your second bot without starting over
+
+When one shop is on several platforms, set up one bot and reuse it. Open the new bot, choose “Copy from another bot” (also under “Settings” later), pick the source and tick what to bring over: usual answer, special cases, saved replies, other settings.
+
+- Documents are shared, so you only edit them in one place. You can also turn this on or off under the AI’s documents.
+- Everything else is a separate copy. Later changes on one bot don’t affect the other.
+- What you already have isn’t added twice, and anything that would replace existing content is only replaced if you tick it.
+- Who gets notified differs per bot, so choose that again. Flows with steps this platform can’t do stay off, and are listed when the copy finishes.
 
 ## The menu at the bottom of the chat
 
