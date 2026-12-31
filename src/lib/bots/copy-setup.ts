@@ -127,8 +127,8 @@ function withoutPeople(graph: Graph): { graph: Graph; removed: boolean; /** 去�
   return { graph: { ...graph, nodes: graph.nodes.map((n) => ({ ...n, data: clear(n.data) })) }, removed, harmless, widened };
 }
 
-/** 比较两个流程是不是一样。人和图片各个机器人不同，不比 */
-const shapeOf = (graph: Graph) => JSON.stringify(withoutPeople(graph).graph, (key, value) => (key === 'image' ? undefined : value));
+/** 比较两个流程是不是一样。人和图片各个机器人不同，摆在哪里不影响，都不比 */
+const shapeOf = (graph: Graph) => JSON.stringify(withoutPeople(graph).graph, (key, value) => (['image', 'x', 'y'].includes(key) ? undefined : value));
 
 export async function copySetup(user: User, from: BotConfig, to: BotConfig, parts: CopyPart[]): Promise<CopyResult> {
   const result: CopyResult = { copied: {}, same: 0, notes: [], limit: null };

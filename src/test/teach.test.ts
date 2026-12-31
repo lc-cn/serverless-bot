@@ -133,6 +133,13 @@ it('改正时不动主人自己加的内容，只差符号的问题不算同一�
   await teach('c++课多少钱？', '300');
   expect((await contents())[0]).toContain('答：200\n\n问：c++课多少钱？\n答：300');
   expect((await contents())[0]).not.toContain('答：100');
+  await teach('「C#」课多少钱😊', '400');
+  expect((await contents())[0]).not.toContain('答：200');
+  // 手动写的、别处粘贴来的，没有空行或换行符不同也分得开
+  const now = (await knowledge.getDocument('b1', id))!;
+  await knowledge.saveDocument('b1', { name: doc.name, content: '问：甲\r\n答：1\r\n问：乙\r\n答：2\r\n \r\n备注' }, now);
+  await teach('甲', '3');
+  expect(await contents()).toEqual(['问：乙\n答：2\n\n备注\n\n问：甲\n答：3']);
 });
 
 it('一起用的资料里有同一个问题时，用自己改正的', async () => {

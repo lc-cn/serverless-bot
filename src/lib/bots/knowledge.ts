@@ -86,13 +86,13 @@ export async function deleteDocument(botId: string, id: string): Promise<void> {
 /** 主人补充和改正的问答存在这份资料里，两种语言建的都认 */
 export const ANSWERS_NAMES = ['补充问答', 'Added answers'];
 /** 一条问答里没有空行，空行后面是另一条，或者主人自己加的内容 */
-const ENTRY = /\n{2,}/;
+const splitEntries = (content: string) => content.replace(/\r\n?/g, '\n').split(/\n[^\S\n]*\n\s*|\n(?=问：[^\n]*\n答：)/);
 /** 标点、大小写和空格不同算同一个问题；C++ 和 C#、-5 和 5 不算 */
 const sameQuestion = (question: string) =>
   question
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[?!;"“”'‘’。、~]|(?<!\d)[.,:]|[.,:](?!\d)/g, ' ')
+    .replace(/[?!;"“”'‘’。、~()「」『』【】《》]|[—–]+|\p{Extended_Pictographic}|\u200d|\ufe0f|(?<!\d)[.,:]|[.,:](?!\d)/gu, ' ')
     .replace(/(?<![a-z0-9])\s+|\s+(?![a-z0-9])/g, '');
 const askedIn = (entry: string) => sameQuestion(/^问：([^\n]*)\n答：/.exec(entry.trimStart())?.[1] ?? '');
 
@@ -104,11 +104,11 @@ export async function saveAnswer(botId: string, input: { question: string; answe
   for (let attempt = 0; attempt < 5; attempt++) {
     const targets = (await listDocuments(botId)).filter((d) => ANSWERS_NAMES.includes(d.name) || d.name === name);
     const old = asked
-      ? (await Promise.all(targets.map((d) => getDocument(botId, d.id)))).find((d) => d?.content.split(ENTRY).some((x) => askedIn(x) === asked))
+      ? (await Promise.all(targets.map((d) => getDocument(botId, d.id)))).find((d) => splitEntries(d?.content ?? '').some((x) => askedIn(x) === asked))
       : undefined;
     if (old) {
       // 新的放在最后，和后来补充的一样
-      const content = [...old.content.split(ENTRY).filter((x) => askedIn(x) !== asked), entry].join('\n\n');
+      const content = [...splitEntries(old.content).filter((x) => askedIn(x) !== asked), entry].join('\n\n');
       if (content.length > KNOWLEDGE_LIMITS.charsPerDocument || !(await withinLimits(botId, old.id, content.length))) return false;
       const { changes } = await db.execute(
         'UPDATE bot_documents SET content = ?, chars = ?, updated_at = ? WHERE id = ? AND bot_id = ? AND content = ?',
@@ -319,9 +319,9 @@ export async function readDocuments(botId: string): Promise<Document[]> {
       }),
   ]);
   // 同一个问题自己的机器人改正过，就不看那边怎么答的
-  const answered = new Set(own.filter((d) => ANSWERS_NAMES.includes(d.name)).flatMap((d) => d.content.split(ENTRY).map(askedIn)).filter(Boolean));
+  const answered = new Set(own.filter((d) => ANSWERS_NAMES.includes(d.name)).flatMap((d) => splitEntries(d.content).map(askedIn)).filter(Boolean));
   if (answered.size === 0) return [...own, ...shared];
-  const rest = shared.map((d) => (ANSWERS_NAMES.includes(d.name) ? { ...d, content: d.content.split(ENTRY).filter((x) => !answered.has(askedIn(x))).join('\n\n') } : d));
+  const rest = shared.map((d) => (ANSWERS_NAMES.includes(d.name) ? { ...d, content: splitEntries(d.content).filter((x) => !answered.has(askedIn(x))).join('\n\n') } : d));
   return [...own, ...rest.filter((d) => d.content.trim())];
 }
 
