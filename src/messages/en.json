@@ -1976,7 +1976,8 @@
     "same": "{count, plural, one {# item was} other {# items were}} already here and not added again.",
     "look": "Please check these:",
     "note": {
-      "people": "“{name}”: choose again who gets notified or messaged on this bot",
+      "people": "“{name}”: the people chosen there were not copied. Choose them again on this bot",
+      "named": "“{name}” was not copied: this bot has a different flow with the same name. Rename one of them to copy it",
       "unfit": "“{name}” has steps this platform can’t do or that aren’t filled in, so it is off for now",
       "advanced": "“{name}” was built in developer mode and wasn’t copied. Please set it up again",
       "image": "The picture in “{name}” wasn’t copied. Please add it again",

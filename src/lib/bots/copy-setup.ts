@@ -17,7 +17,7 @@ import {
   pickPriority,
   type AutoReply,
 } from './auto-reply';
-import { getBotSettings, updateBotSettings } from './bot-settings';
+import { type BotSettings, DEFAULT_TIMEZONE, getBotSettings, updateBotSettings } from './bot-settings';
 import { hasExtras } from './reply-extras';
 import { readReplyImage, saveReplyImage } from './reply-images';
 import { listReplyModels } from './reply-options';
@@ -32,8 +32,8 @@ export type CopyPart = (typeof COPY_PARTS)[number];
 type User = { id: string; permissions?: string[] };
 type Simple = Exclude<AutoReply, { kind: 'advanced' }>;
 
-/** 要主人看一眼的：people 要重新选人；unfit 这个平台做不到或没填好；advanced 结构复杂没有带过来；image 图片没带过来；usual 平时的回答没换成；failed 没有存上 */
-export type CopyNote = { name: string; why: 'people' | 'unfit' | 'advanced' | 'image' | 'failed' | 'usual' };
+/** 要主人看一眼的：people 要重新选人；unfit 这个平台做不到或没填好；advanced 结构复杂没有带过来；image 图片没带过来；usual 平时的回答没换成；named 这边有同名但不一样的流程；failed 没有存上 */
+export type CopyNote = { name: string; why: 'people' | 'unfit' | 'advanced' | 'image' | 'failed' | 'usual' | 'named' };
 export type CopyResult = {
   /** 每一样带过来几项 */
   copied: Partial<Record<CopyPart, number>>;
@@ -58,6 +58,24 @@ const caseKey = (r: Pick<Simple, 'words' | 'where'>) => JSON.stringify([r.words.
 
 const SETTINGS = ['timezone', 'failureReply', 'aiDailyLimit', 'aiLimitReply', 'hours'] as const;
 
+const greets = (s: BotSettings) => Boolean(s.welcome || hasExtras(s.welcomeExtras));
+
+/** 这边自己设过的会被换成不一样的。时区和出错时的回复每个新机器人都有默认的，没动过不算 */
+function replacesSettings(theirs: BotSettings, ours: BotSettings, defaultFailure: string): boolean {
+  const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  const isSet: Record<(typeof SETTINGS)[number], boolean> = {
+    timezone: ours.timezone !== DEFAULT_TIMEZONE || Boolean(ours.hours),
+    failureReply: Boolean(ours.failureReply) && ours.failureReply !== defaultFailure,
+    aiDailyLimit: Boolean(ours.aiDailyLimit),
+    aiLimitReply: Boolean(ours.aiLimitReply),
+    hours: Boolean(ours.hours),
+  };
+  return (
+    SETTINGS.some((key) => isSet[key] && theirs[key] && differs(ours[key], theirs[key])) ||
+    (greets(ours) && greets(theirs) && differs([ours.welcome, ours.welcomeExtras], [theirs.welcome, theirs.welcomeExtras]))
+  );
+}
+
 export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyPreview> {
   const [replies, canvases, sources, phrases, theirs, ours, mine, defaultFailure] = await Promise.all([
     listAutoReplies(from),
@@ -79,15 +97,15 @@ export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyP
     },
     replaces: {
       usual: mine.some((r) => isUsual(r) && r.enabled),
-      // 出错时的回复每个新机器人都有默认的，不算设过
-      settings: (['welcome', 'aiDailyLimit', 'aiLimitReply', 'hours'] as const).some((key) => ours[key] && theirs[key] && JSON.stringify(ours[key]) !== JSON.stringify(theirs[key])) || (ours.failureReply !== theirs.failureReply && Boolean(theirs.failureReply) && Boolean(ours.failureReply) && ours.failureReply !== defaultFailure),
+      settings: replacesSettings(theirs, ours, defaultFailure),
     },
   };
 }
 
 /** 编号是各个平台、各个机器人自己的，另一个机器人发不到，要重新选 */
-function withoutPeople(graph: Graph): { graph: Graph; removed: boolean; /** 去掉以后还能照常开着 */ harmless: boolean } {
+function withoutPeople(graph: Graph): { graph: Graph; removed: boolean; /** 去掉以后还能照常开着 */ harmless: boolean; /** 原来只对选中的人，现在对所有人 */ widened: boolean } {
   let removed = false;
+  let widened = false;
   let harmless = true;
   const nobody = { type: 'private' as const, id: '', name: '' };
   const clear = (data: NodeData): NodeData => {
@@ -101,12 +119,16 @@ function withoutPeople(graph: Graph): { graph: Graph; removed: boolean; /** 去�
     if ('people' in next && next.people?.length) {
       removed = true;
       harmless = false;
+      widened = true;
       next = { ...next, people: [] };
     }
     return next;
   };
-  return { graph: { ...graph, nodes: graph.nodes.map((n) => ({ ...n, data: clear(n.data) })) }, removed, harmless };
+  return { graph: { ...graph, nodes: graph.nodes.map((n) => ({ ...n, data: clear(n.data) })) }, removed, harmless, widened };
 }
+
+/** 比较两个流程是不是一样。人和图片各个机器人不同，不比 */
+const shapeOf = (graph: Graph) => JSON.stringify(withoutPeople(graph).graph, (key, value) => (key === 'image' ? undefined : value));
 
 export async function copySetup(user: User, from: BotConfig, to: BotConfig, parts: CopyPart[]): Promise<CopyResult> {
   const result: CopyResult = { copied: {}, same: 0, notes: [], limit: null };
@@ -208,9 +230,11 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
       // 复杂的流程已经在回答所有消息，要主人自己决定用哪个
       if (others.length > 0) result.notes.push({ name, why: 'usual' });
       else if (await attempt(name, () => copyReply(source, old[0]?.id))) {
-        count('usual');
+        // 没有内容可以存时，这边原来的留着
+        if (!ids.has(source.id)) result.notes.push({ name, why: 'failed' });
+        else count('usual');
         // 新的存好了才去掉原来的
-        for (const { id } of old) {
+        for (const { id } of ids.has(source.id) ? old : []) {
           const found = await findAutoReply(to, id);
           if (found?.parts) await attempt(name, () => deleteAutoReply(found.parts!, found.shared || !canUseAi));
         }
@@ -229,7 +253,7 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
     const [canvases, before, mine] = await Promise.all([listBotCanvases(from.id), listAutoReplies(to), listBotCanvases(to.id)]);
     const isNew = !before.some((r) => !isUsual(r)) && mine.length === 0;
     const have = new Set(before.filter(isCase).map(caseKey));
-    const names = new Set(mine.map((c) => c.name));
+    const shapes = Map.groupBy(mine, (c) => c.name);
     for (const r of replies) {
       const usual: boolean = isUsual(r);
       if (usual) continue;
@@ -246,11 +270,13 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
     // 先加的在前，列表里的先后和来源一样
     for (const source of canvases.toReversed()) {
       if (result.limit) break;
-      if (names.has(source.name)) {
-        result.same++;
+      const named = shapes.get(source.name);
+      if (named) {
+        if (named.some((c) => shapeOf(c.graph) === shapeOf(source.graph))) result.same++;
+        else result.notes.push({ name: source.name, why: 'named' });
         continue;
       }
-      const { graph: bare, removed, harmless } = withoutPeople(source.graph);
+      const { graph: bare, removed, harmless, widened } = withoutPeople(source.graph);
       const saved = await attempt(source.name, async () => {
         const nodes = [];
         for (const n of bare.nodes) nodes.push(n.data.kind === 'reply' && n.data.extras ? { ...n, data: { ...n.data, extras: await withImage(n.data.extras, source.name) } } : n);
@@ -259,8 +285,8 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
         if (uses && !canUseAi) throw new Error('no permission to use AI');
         const fits = (await checkGraph(graph, to.platform, user.id, true)) === null;
         const enabled = source.enabled && harmless && fits && (await checkReceiving(to, graph)) === null;
-        // 原来就关着的，没填好也不用提醒
-        if (source.enabled && (removed || !enabled)) result.notes.push({ name: source.name, why: harmless && !fits ? 'unfit' : removed ? 'people' : 'unfit' });
+        // 原来就关着的，没填好也不用提醒；但去掉了“只对这些人”要说，不然以后打开会对所有人
+        if (widened || (source.enabled && (removed || !enabled))) result.notes.push({ name: source.name, why: harmless && !fits ? 'unfit' : removed ? 'people' : 'unfit' });
         const canvas = newCanvas({ botId: to.id, ownerId: user.id, name: source.name, enabled, graph });
         const limited = await createWithinLimit({ user, resource: 'flows', save: () => insertCanvas(canvas), undo: () => deleteCanvas(canvas.id, user.id) });
         if (!limited) ids.set(source.id, canvas.id);
@@ -288,8 +314,8 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
     await attempt(await apiMessage('copySetup.settings'), async () => {
       const theirs = await getBotSettings(from.id);
       // 来源没填的，不把这边写好的清掉
-      const greets = Boolean(theirs.welcome || hasExtras(theirs.welcomeExtras));
-      const welcome = greets ? { welcome: theirs.welcome, welcomeExtras: await withImage(theirs.welcomeExtras, await apiMessage('copySetup.welcome')) } : {};
+      const greeting = { welcome: theirs.welcome, welcomeExtras: await withImage(theirs.welcomeExtras, await apiMessage('copySetup.welcome')) };
+      const welcome = greeting.welcome || hasExtras(greeting.welcomeExtras) ? greeting : {};
       const some = Object.fromEntries(SETTINGS.filter((key) => theirs[key]).map((key) => [key, theirs[key]]));
       await updateBotSettings(to.id, (old) => ({ ...old, ...some, ...welcome, notifyUrl: old.notifyUrl || theirs.notifyUrl }));
       count('settings');

@@ -197,3 +197,42 @@ it('别人的机器人、自己复制给自己都不行', async () => {
   expect((await copy(['usual'], 'to', 'to')).status).toBe(404);
   expect((await copy(['usual'], 'theirs', 'from')).status).toBeGreaterThanOrEqual(403);
 });
+
+it('没有内容可以带过来时，这边原来的回答留着', async () => {
+  const images = await import('@/lib/bots/reply-images');
+  const image = (await images.saveReplyImage(await botOf('from'), new Uint8Array([0xff, 0xd8, 0xff, 1])))!;
+  await reply('from', { reply: { kind: 'text', texts: [''], extras: { image } } });
+  await reply('to', { reply: { kind: 'text', texts: ['旧的'] } });
+  await settings.updateBotSettings('from', (old) => ({ ...old, welcomeExtras: { image } }));
+  await settings.updateBotSettings('to', (old) => ({ ...old, welcome: '写好的' }));
+  const spy = vi.spyOn(images, 'readReplyImage').mockRejectedValue(new Error('down'));
+  const { body } = await copy(['usual', 'settings']);
+  spy.mockRestore();
+  expect(body.copied).toEqual({ settings: 1 });
+  expect(body.notes.map((n) => n.why)).toEqual(['image', 'failed', 'image']);
+  expect(await repliesOf('to')).toMatchObject([{ kind: 'text', texts: ['旧的'], enabled: true }]);
+  expect((await settings.getBotSettings('to')).welcome).toBe('写好的');
+});
+
+it('会换掉这边设过的时区、欢迎语时先说；没动过的不说', async () => {
+  const { GET } = await import('@/app/api/bots/[bot_id]/copy/route');
+  const replaces = async () => (await call(GET, 'to', 'GET', undefined, '?from=from')).body.replaces.settings;
+  await settings.updateBotSettings('from', (old) => ({ ...old, welcome: '你好', aiDailyLimit: 5 }));
+  expect(await replaces()).toBe(false);
+  await settings.updateBotSettings('to', (old) => ({ ...old, timezone: 'America/New_York' }));
+  expect(await replaces()).toBe(true);
+  await settings.updateBotSettings('to', (old) => ({ ...old, timezone: 'Asia/Shanghai', welcome: '这边的' }));
+  expect(await replaces()).toBe(true);
+});
+
+it('关着的流程去掉“只对这些人”也要说；同名但不一样的不当成已经有', async () => {
+  const boss = { type: 'private' as const, id: 'boss-id', name: '老板' };
+  await canvas('from', '只对老板', chain(start({ words: [], people: [boss] }), say('老板好')), false);
+  await canvas('from', '退款', chain(start(), say('稍等')));
+  await canvas('to', '退款', chain(start(), say('不退')));
+  const { body } = await copy(['cases']);
+  expect(body).toMatchObject({ copied: { cases: 1 }, same: 0 });
+  expect(Object.fromEntries(body.notes.map((n) => [n.name, n.why]))).toEqual({ 只对老板: 'people', 退款: 'named' });
+  // 带过来的再复制一次算一样的
+  expect((await copy(['cases'])).body.same).toBe(1);
+});

@@ -120,3 +120,29 @@ it('找到对方问的那句；写好的内容、群发和没人问的不提供'
   expect(lessonOf(list, 5)).toEqual({ kind: 'keep', question: '你好 几点关门', answer: '八点' });
   expect(lessonOf([list[1], { ...m('me-2', 'bot', '通知'), broadcast: true }], 1)).toBeNull();
 });
+
+it('改正时不动主人自己加的内容，只差符号的问题不算同一个', async () => {
+  await teach('几点关门', '九点\n\n问：这也是答案');
+  const [{ id }] = await knowledge.listDocuments('b1');
+  const doc = (await knowledge.getDocument('b1', id))!;
+  await knowledge.saveDocument('b1', { name: doc.name, content: `${doc.content}\n\n## 售后\n七天可退` }, doc);
+  await teach('几点关门？', '八点');
+  expect(await contents()).toEqual(['## 售后\n七天可退\n\n问：几点关门？\n答：八点']);
+  await teach('C++ 课多少钱', '100');
+  await teach('C# 课多少钱', '200');
+  await teach('c++课多少钱？', '300');
+  expect((await contents())[0]).toContain('答：200\n\n问：c++课多少钱？\n答：300');
+  expect((await contents())[0]).not.toContain('答：100');
+});
+
+it('一起用的资料里有同一个问题时，用自己改正的', async () => {
+  const { updateBotSettings } = await import('@/lib/bots/bot-settings');
+  await knowledge.saveDocument('w1', { name: 'Added answers', content: '问：几点关门\n答：十点\n\n问：能停车吗\n答：能' });
+  await updateBotSettings('b1', (old) => ({ ...old, sharedDocs: ['w1'] }));
+  await teach('几点关门', '八点');
+  const prompt = await knowledge.knowledgePrompt(knowledge.readDocuments('b1'), '几点关门');
+  await updateBotSettings('b1', (old) => ({ ...old, sharedDocs: [] }));
+  expect(prompt).not.toContain('十点');
+  expect(prompt).toContain('能停车吗');
+  expect(prompt).toContain('“补充问答”和“Added answers”');
+});
