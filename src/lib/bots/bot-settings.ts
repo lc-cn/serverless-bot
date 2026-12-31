@@ -47,6 +47,8 @@ export const BotSettingsSchema = z.object({
     .default([]),
   /** 一句话符合好几条回复时先用哪条，按流程的编号排；空表示没排过 */
   replyOrder: z.array(z.string()).default([]),
+  /** 还参考哪些机器人的资料，都是同一个主人的；那边改了，这边跟着变 */
+  sharedDocs: z.array(z.string().max(100)).max(20).default([]),
   /** 网页聊天窗口的外观和窗口里写的信息 */
   webChat: WebChatSchema.prefault({}),
 });

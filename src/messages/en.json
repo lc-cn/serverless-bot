@@ -71,6 +71,12 @@
       "sharedAgent": "This AI is used elsewhere. Edit it on its own page.",
       "defaultFailure": "Sorry, I can’t answer right now. Please try again later."
     },
+    "copySetup": {
+      "missing": "That bot can’t be found. It may have been deleted.",
+      "usual": "Usual answer",
+      "settings": "Other settings",
+      "welcome": "Welcome message"
+    },
     "knowledge": {
       "invalid": "Enter a name and content. One document can hold up to 100,000 characters.",
       "full": "No room left: each bot holds up to 100 documents and 200,000 characters in total",
@@ -1753,6 +1759,8 @@
     "recheck": "Check again"
   },
   "BotHomeClient": {
+    "copyTitle": "Copy from another bot",
+    "copyHint": "Bring over replies, documents, saved replies and settings instead of filling them in again.",
     "noMessages": "Not receiving",
     "tab": {
       "reply": "Replies",
@@ -1930,7 +1938,56 @@
       "default": "We’re closed right now, but we’ve got your message. Someone is here from {from} to {to} and will reply first thing."
     }
   },
+  "CopySetup": {
+    "open": "Copy from another bot",
+    "title": "Copy from another bot",
+    "loadFailed": "Couldn’t load. Please try again",
+    "failed": "Couldn’t copy. Please try again",
+    "loading": "Checking what can be copied",
+    "from": "Copy from",
+    "what": "What to copy",
+    "part": {
+      "usual": "Usual answer",
+      "documents": "Documents ({count})",
+      "cases": "Special cases ({count})",
+      "phrases": "Saved replies ({count})",
+      "settings": "Other settings"
+    },
+    "partHint": {
+      "usual": "AI instructions and model, or the fixed text",
+      "documents": "Both bots use the same documents. Changes there show up here right away",
+      "cases": "Keyword replies and flows. Ones you already have aren’t added again",
+      "phrases": "Lines you use when replying yourself. Ones you already have aren’t added again",
+      "settings": "Welcome message, staffed hours, AI limits, the reply for errors, and which Feishu, WeCom or DingTalk group gets alerts"
+    },
+    "replaces": "Already set here. Ticking this replaces it",
+    "copy": "Copy",
+    "cancel": "Cancel",
+    "close": "Got it",
+    "done": {
+      "usual": "Usual answer now matches",
+      "documents": "Documents are now shared",
+      "cases": "{count, plural, one {# special case} other {# special cases}}",
+      "phrases": "{count, plural, one {# saved reply} other {# saved replies}}",
+      "settings": "Other settings"
+    },
+    "nothing": "Nothing new was copied.",
+    "same": "{count, plural, one {# item was} other {# items were}} already here and not added again.",
+    "look": "Please check these:",
+    "note": {
+      "people": "“{name}”: choose again who gets notified or messaged on this bot",
+      "unfit": "“{name}” has steps this platform can’t do or that aren’t filled in, so it is off for now",
+      "advanced": "“{name}” was built in developer mode and wasn’t copied. Please set it up again",
+      "image": "The picture in “{name}” wasn’t copied. Please add it again",
+      "usual": "“{name}” wasn’t copied. A flow here already handles every message, or your account can’t use AI",
+      "failed": "“{name}” wasn’t copied. Please try again"
+    }
+  },
   "Knowledge": {
+    "shared": "Use documents from your other bots",
+    "sharedHint": "When on, the AI also looks for answers there. Changes there show up here right away.",
+    "sharedMeta": "{count, plural, one {# document} other {# documents}}, {chars} characters",
+    "sharedToggle": "Use documents from “{name}”",
     "hint": "Add product details, prices, FAQs and so on. This bot looks things up here when it answers with AI.",
     "add": "Add document",
     "loadFailed": "Couldn’t load documents. Refresh and try again.",
@@ -2463,6 +2520,7 @@
     "wordsPlaceholderAsk": "e.g. sign up, booking"
   },
   "ReplyEditor": {
+    "copyHint": "Already set up another bot? Bring its replies, documents and saved replies over.",
     "title": "How it usually answers",
     "mode": {
       "ai": "AI answers",

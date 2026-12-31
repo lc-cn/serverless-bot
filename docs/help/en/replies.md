@@ -108,6 +108,15 @@ In “Settings”:
 - **AI questions per person per day**: stops one person from running up your model bill.
 - **Stay quiet in groups**: for Telegram and LINE groups, QQ groups that let the bot receive all messages, and Discord bots that listen to channel messages. On by default. Messages that don’t mention or reply to the bot only get an answer when one of your words comes up. Otherwise platforms only send messages that mention the bot.
 
+## Set up your second bot without starting over
+
+When one shop is on several platforms, set up one bot and reuse it. Open the new bot, choose “Copy from another bot” (also under “Settings” later), pick the source and tick what to bring over: usual answer, special cases, saved replies, other settings.
+
+- Documents are shared, so you only edit them in one place. You can also turn this on or off under the AI’s documents.
+- Everything else is a separate copy. Later changes on one bot don’t affect the other.
+- What you already have isn’t added twice, and anything that would replace existing content is only replaced if you tick it.
+- Who gets notified differs per bot, so choose that again. Flows with steps this platform can’t do stay off, and are listed when the copy finishes.
+
 ## The menu at the bottom of the chat
 
 WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” in “Settings”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.

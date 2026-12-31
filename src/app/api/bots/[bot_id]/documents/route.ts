@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { DocumentSchema, KNOWLEDGE_LIMITS, listDocuments, saveDocument } from '@/lib/bots/knowledge';
+import { listSources } from '@/lib/bots/shared-documents';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 type Route = { params: Promise<{ bot_id: string }> };
@@ -9,7 +10,8 @@ type Route = { params: Promise<{ bot_id: string }> };
 export async function GET(_request: NextRequest, { params }: Route) {
   const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'read');
   if (error) return error;
-  return NextResponse.json({ documents: await listDocuments(bot!.id), limits: KNOWLEDGE_LIMITS });
+  const [documents, sources] = await Promise.all([listDocuments(bot!.id), listSources(bot!)]);
+  return NextResponse.json({ documents, limits: KNOWLEDGE_LIMITS, sources });
 }
 
 export async function POST(request: NextRequest, { params }: Route) {

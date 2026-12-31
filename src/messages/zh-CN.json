@@ -71,6 +71,12 @@
       "sharedAgent": "这个 AI 还用在别的地方，请到它的页面修改",
       "defaultFailure": "抱歉，我暂时没法回答，请稍后再试。"
     },
+    "copySetup": {
+      "missing": "找不到这个机器人，可能已经删除",
+      "usual": "平时怎么回答",
+      "settings": "其他设置",
+      "welcome": "欢迎语"
+    },
     "knowledge": {
       "invalid": "请填写名称和内容，单份内容不超过 10 万字",
       "full": "资料放不下了：每个机器人最多 100 份，总共 20 万字",
@@ -1753,6 +1759,8 @@
     "recheck": "再查一次"
   },
   "BotHomeClient": {
+    "copyTitle": "从别的机器人复制",
+    "copyHint": "把另一个机器人的回复、资料、话术和设置带过来，不用再填一遍。",
     "noMessages": "收不到消息",
     "tab": {
       "reply": "回复",
@@ -1930,7 +1938,56 @@
       "default": "现在是休息时间，已经记下了。{from} 到 {to} 有人在，到时第一时间回复你。"
     }
   },
+  "CopySetup": {
+    "open": "从别的机器人复制",
+    "title": "从别的机器人复制",
+    "loadFailed": "没有加载出来，请重试",
+    "failed": "没有复制成功，请重试",
+    "loading": "正在看有哪些可以复制",
+    "from": "从哪个机器人",
+    "what": "复制哪些",
+    "part": {
+      "usual": "平时怎么回答",
+      "documents": "资料（{count} 份）",
+      "cases": "特定情况（{count} 条）",
+      "phrases": "话术（{count} 条）",
+      "settings": "其他设置"
+    },
+    "partHint": {
+      "usual": "AI 的要求和模型，或固定内容",
+      "documents": "两边一起用同一份，在那边改了，这里马上跟着变",
+      "cases": "关键词回复和流程。已经有的不重复加",
+      "phrases": "人工回复时用的常用语。已经有的不重复加",
+      "settings": "欢迎语、人工回复的时间、AI 次数限制、出错时的回复，以及通知到哪个飞书、企业微信或钉钉群"
+    },
+    "replaces": "这边已经设过，勾上会换掉",
+    "copy": "复制",
+    "cancel": "取消",
+    "close": "知道了",
+    "done": {
+      "usual": "平时怎么回答，已经换成一样的",
+      "documents": "资料已经一起用",
+      "cases": "{count} 条特定情况",
+      "phrases": "{count} 条话术",
+      "settings": "其他设置"
+    },
+    "nothing": "没有复制到新的内容。",
+    "same": "{count} 条这边原来就有，没有重复加。",
+    "look": "这几处要你看一眼：",
+    "note": {
+      "people": "「{name}」里通知或发给谁，要在这个机器人里重新选",
+      "unfit": "「{name}」里有这个平台做不到或没填好的步骤，先没有开启",
+      "advanced": "「{name}」是在开发者模式里搭的，没有复制，需要自己再建",
+      "image": "「{name}」的图片没有复制过来，请重新加",
+      "usual": "「{name}」没有复制，这边有流程在处理所有消息，或者你的账号不能用 AI",
+      "failed": "「{name}」没有复制成功，请再试一次"
+    }
+  },
   "Knowledge": {
+    "shared": "一起用别的机器人的资料",
+    "sharedHint": "打开后，AI 也从那边的资料里找答案。那边改了，这里马上跟着变。",
+    "sharedMeta": "{count} 份，{chars} 字",
+    "sharedToggle": "一起用「{name}」的资料",
     "hint": "放进产品介绍、价格、常见问题等内容，这个机器人用 AI 回答时会从中查找。",
     "add": "添加资料",
     "loadFailed": "资料加载失败，请刷新重试",
@@ -2463,6 +2520,7 @@
     "wordsPlaceholderAsk": "例如：报名，预约"
   },
   "ReplyEditor": {
+    "copyHint": "别的机器人已经设好了？可以把回复、资料和话术直接带过来。",
     "title": "平时怎么回答",
     "mode": {
       "ai": "AI 回答",

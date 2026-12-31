@@ -3,6 +3,7 @@ import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { generateId } from '@/lib/shared/utils';
 import type { ChatMessage } from '@/llm/types';
+import { getBotSettings } from './bot-settings';
 
 export const KNOWLEDGE_LIMITS = { documents: 100, charsPerDocument: 100_000, charsPerBot: 200_000 } as const;
 
@@ -285,9 +286,32 @@ export function searchTermsMessages(documents: Document[], question: string): Ch
   ];
 }
 
-/** 回答时用的全部资料。可以先开始读，等要用时再交给 knowledgePrompt */
-export const readDocuments = (botId: string): Promise<Document[]> =>
-  db.query<Document>('SELECT name, content FROM bot_documents WHERE bot_id = ? ORDER BY created_at, id', [botId]);
+/** 同一个主人的其他机器人的资料。ids 里换了主人的、删掉的都不算 */
+const readShared = (botId: string, ids: string[]): Promise<Document[]> =>
+  db.query<Document>(
+    `SELECT d.name, d.content FROM bot_documents d JOIN bots b ON b.id = d.bot_id
+     WHERE d.bot_id IN (${ids.map(() => '?').join(', ')}) AND b.owner_id = (SELECT owner_id FROM bots WHERE id = ?)
+     ORDER BY d.created_at, d.id`,
+    [...ids, botId],
+  );
+
+/** 回答时用的全部资料，自己的在前。可以先开始读，等要用时再交给 knowledgePrompt */
+export async function readDocuments(botId: string): Promise<Document[]> {
+  const [own, shared] = await Promise.all([
+    db.query<Document>('SELECT name, content FROM bot_documents WHERE bot_id = ? ORDER BY created_at, id', [botId]),
+    // 读不到一起用的资料时，自己的照常用
+    getBotSettings(botId)
+      .then(({ sharedDocs }) => {
+        const ids = sharedDocs.filter((id) => id !== botId);
+        return ids.length > 0 ? readShared(botId, ids) : [];
+      })
+      .catch((e) => {
+        console.warn('[knowledge] load shared documents failed', e);
+        return [];
+      }),
+  ]);
+  return [...own, ...shared];
+}
 
 /**
  * 加在系统提示词后面的资料；没有资料时返回空字符串。
