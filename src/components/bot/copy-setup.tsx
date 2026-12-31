@@ -62,11 +62,14 @@ function CopyDialog({ botId, sources, onState, onClose }: { botId: string; sourc
     return (
       <div className="space-y-4 text-sm" role="status">
         {copied.length > 0 ? (
-          <ul className="space-y-1">
+          <>
+          <p className="font-medium">{t('copied')}</p>
+          <ul className="list-disc space-y-1 pl-4">
             {copied.map((part) => (
               <li key={part}>{t(`done.${part}`, { count: result.copied[part]! })}</li>
             ))}
           </ul>
+          </>
         ) : (
           <p>{t('nothing')}</p>
         )}

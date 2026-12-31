@@ -59,7 +59,7 @@ const caseKey = (r: Pick<Simple, 'words' | 'where'>) => JSON.stringify([r.words.
 const SETTINGS = ['timezone', 'failureReply', 'aiDailyLimit', 'aiLimitReply', 'hours'] as const;
 
 export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyPreview> {
-  const [replies, canvases, sources, phrases, theirs, ours, mine] = await Promise.all([
+  const [replies, canvases, sources, phrases, theirs, ours, mine, defaultFailure] = await Promise.all([
     listAutoReplies(from),
     listBotCanvases(from.id),
     listSources(to),
@@ -67,6 +67,7 @@ export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyP
     getBotSettings(from.id),
     getBotSettings(to.id),
     listAutoReplies(to),
+    apiMessage('autoReply.defaultFailure'),
   ]);
   return {
     counts: {
@@ -78,7 +79,8 @@ export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyP
     },
     replaces: {
       usual: mine.some((r) => isUsual(r) && r.enabled),
-      settings: Boolean((ours.welcome && theirs.welcome) || ours.hours),
+      // 出错时的回复每个新机器人都有默认的，不算设过
+      settings: (['welcome', 'aiDailyLimit', 'aiLimitReply', 'hours'] as const).some((key) => ours[key] && theirs[key] && JSON.stringify(ours[key]) !== JSON.stringify(theirs[key])) || (ours.failureReply !== theirs.failureReply && Boolean(theirs.failureReply) && Boolean(ours.failureReply) && ours.failureReply !== defaultFailure),
     },
   };
 }
@@ -285,10 +287,10 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
   if (wants('settings')) {
     await attempt(await apiMessage('copySetup.settings'), async () => {
       const theirs = await getBotSettings(from.id);
-      // 来源没写欢迎语时，不把这边写好的清掉
+      // 来源没填的，不把这边写好的清掉
       const greets = Boolean(theirs.welcome || hasExtras(theirs.welcomeExtras));
       const welcome = greets ? { welcome: theirs.welcome, welcomeExtras: await withImage(theirs.welcomeExtras, await apiMessage('copySetup.welcome')) } : {};
-      const some = Object.fromEntries(SETTINGS.map((key) => [key, theirs[key]]));
+      const some = Object.fromEntries(SETTINGS.filter((key) => theirs[key]).map((key) => [key, theirs[key]]));
       await updateBotSettings(to.id, (old) => ({ ...old, ...some, ...welcome, notifyUrl: old.notifyUrl || theirs.notifyUrl }));
       count('settings');
     });

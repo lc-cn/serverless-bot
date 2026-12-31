@@ -1965,12 +1965,13 @@
     "cancel": "Cancel",
     "close": "Got it",
     "done": {
-      "usual": "Usual answer now matches",
-      "documents": "Documents are now shared",
+      "usual": "Usual answer",
+      "documents": "Documents, shared by both bots",
       "cases": "{count, plural, one {# special case} other {# special cases}}",
       "phrases": "{count, plural, one {# saved reply} other {# saved replies}}",
       "settings": "Other settings"
     },
+    "copied": "Copied:",
     "nothing": "Nothing new was copied.",
     "same": "{count, plural, one {# item was} other {# items were}} already here and not added again.",
     "look": "Please check these:",

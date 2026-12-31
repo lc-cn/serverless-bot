@@ -1965,12 +1965,13 @@
     "cancel": "取消",
     "close": "知道了",
     "done": {
-      "usual": "平时怎么回答，已经换成一样的",
-      "documents": "资料已经一起用",
+      "usual": "平时怎么回答",
+      "documents": "资料，两边一起用",
       "cases": "{count} 条特定情况",
       "phrases": "{count} 条话术",
       "settings": "其他设置"
     },
+    "copied": "复制好了：",
     "nothing": "没有复制到新的内容。",
     "same": "{count} 条这边原来就有，没有重复加。",
     "look": "这几处要你看一眼：",
