@@ -96,7 +96,7 @@ async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<
   }
   // 点按钮、改消息、发图片都算来找过
   if (event.edited || event.tapped !== undefined || !(await allowStrangerReply(bot.id, event.sender.userId))) return;
-  return say(bot, event, { text: zh ? '这是私人助手，只有主人能用。你就是主人的话，请到网页上连上你的账号。' : 'This is a private assistant. If you are the owner, connect your account on the website.' });
+  return say(bot, event, { text: zh ? '这是私人助手，只有主人能用，刚才这句没有设，也没有记。你就是主人的话，请到网页上这个机器人的“助手”里连上你的账号。' : 'This is a private assistant, so nothing was set or saved. If you are the owner, open this bot’s Assistant page on the website and connect your account.' });
 }
 
 /** 引用了客人来消息的提醒，或者发“回复 …”：是要回客人的话，不是对助手说的 */

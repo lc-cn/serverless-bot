@@ -11,6 +11,7 @@ import { ErrorAlert } from '@/components/ui/page';
 import { ShortTime } from '@/components/ui/short-time';
 import { Switch } from '@/components/ui/switch';
 import type { CleanupLog as Log, LogItem } from '@/lib/groups/cleanup-log';
+import { badWord } from '@/lib/groups/rules';
 import { findPosted, isAllowedHost, toSite } from '@/lib/groups/text';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
@@ -22,7 +23,7 @@ const REFRESH_MS = 15_000;
 const REASONS = ['no_permission', 'is_admin', 'too_late', 'gone', 'needs_supergroup', 'too_fast'] as const;
 
 /** 处理记录：做了什么、没做成是为什么；弄错了可以撤销，也可以把人移出群 */
-export function CleanupLog({ bot, scope, settings, communities, canEdit, reload, fresh }: Pick<GroupCardProps<'cleanup'>, 'bot' | 'scope' | 'settings' | 'communities' | 'canEdit' | 'reload'> & { /** 变了就重新读一遍 */ fresh: number }) {
+export function CleanupLog({ bot, scope, settingsIn, communities, canEdit, reload, fresh }: Pick<GroupCardProps<'cleanup'>, 'bot' | 'scope' | 'settingsIn' | 'communities' | 'canEdit' | 'reload'> & { /** 变了就重新读一遍 */ fresh: number }) {
   const t = useTranslations('Groups.cleanup.log');
   const r = useTranslations('Groups.cleanup.rule');
   const nameOf = useCommunityName(bot.platform);
@@ -81,10 +82,12 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload,
     return x.muteResult === null ? deleted : t('both', { first: deleted, second: x.muteResult === 'ok' ? t('muted') : t('notMuted', { why: why(x.muteResult) }) });
   };
   /** 因为哪个网站，放行了以后就不再拦 */
-  const siteOf = ({ rule, excerpt }: LogItem) => {
-    const link = rule === 'link' && excerpt ? findPosted(excerpt).find((x) => !isAllowedHost(x.host, settings.sites)) : undefined;
+  const siteOf = ({ rule, excerpt, communityId }: LogItem) => {
+    const link = rule === 'link' && excerpt ? findPosted(excerpt).find((x) => !isAllowedHost(x.host, settingsIn(communityId).sites)) : undefined;
     return link ? toSite(link.host) : null;
   };
+  /** 因为哪个词，去掉了以后就不再拦 */
+  const wordOf = ({ rule, excerpt, communityId }: LogItem) => (rule === 'word' && excerpt ? (badWord({ text: excerpt }, settingsIn(communityId).words) ?? null) : null);
   const who = (x: LogItem) => x.name || t('someone', { tail: x.userId.slice(-4) });
   const ask = (todo: 'undo' | 'remove', item: LogItem) => {
     setTrust(false);
@@ -95,20 +98,22 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload,
     if (!step) return;
     setBusy(true);
     const site = allow ? siteOf(step.item) : null;
-    const done = await sendJson<{ unmuted?: boolean | null }>(`${base}/${encodeURIComponent(step.item.id)}`, 'POST', step.do === 'undo' ? { do: 'undo', trust, ...(site ? { site, here: Boolean(scope) } : {}) } : { do: 'remove' }, t('failed'));
+    const word = allow ? wordOf(step.item) : null;
+    const done = await sendJson<{ unmuted?: boolean | null }>(`${base}/${encodeURIComponent(step.item.id)}`, 'POST', step.do === 'undo' ? { do: 'undo', trust, ...(site ? { site } : {}), ...(word ? { word } : {}), here: Boolean(scope) } : { do: 'remove' }, t('failed'));
     setBusy(false);
     if (!done) return;
     if (step.do === 'remove') toast.success(t('removed'));
     else if (done.unmuted === false) toast.error(t('stillMuted'));
     else toast.success(t('undoneNow'));
     setStep(null);
-    await Promise.all([load(), step.do === 'undo' && (site || trust) ? reload() : undefined]);
+    await Promise.all([load(), step.do === 'undo' && (site || word || trust) ? reload() : undefined]);
   };
 
   if (error && !log) return <ErrorAlert error={error} />;
   if (!log) return null;
   const items = all ? log.items : log.items.slice(0, SHOWN);
   const site = step ? siteOf(step.item) : null;
+  const word = step ? wordOf(step.item) : null;
   return (
     <section className="space-y-2 border-t pt-4" aria-labelledby="cleanup-log">
       <h3 id="cleanup-log" className="text-sm font-medium">
@@ -166,10 +171,10 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload,
                   <Label htmlFor="cleanup-trust">{t('trust')}</Label>
                   <Switch id="cleanup-trust" checked={trust} onCheckedChange={setTrust} />
                 </div>
-                {site ? (
+                {site || word ? (
                   <div className="flex items-center justify-between gap-4">
                     <Label htmlFor="cleanup-allow" className="min-w-0 break-all">
-                      {t(scope ? 'allowHere' : 'allow', { site })}
+                      {site ? t(scope ? 'allowHere' : 'allow', { site }) : t(scope ? 'dropWordHere' : 'dropWord', { word: word! })}
                     </Label>
                     <Switch id="cleanup-allow" checked={allow} onCheckedChange={setAllow} />
                   </div>

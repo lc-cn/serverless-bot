@@ -12,7 +12,7 @@ import { allowBotAction } from '@/lib/security/rate-limit';
 import '@/adapters';
 
 const Body = z.discriminatedUnion('do', [
-  z.object({ do: z.literal('undo'), trust: z.boolean().default(false), /** 顺手放行的网站 */ site: z.string().max(253).refine((x) => toSite(x) === x).optional(), /** 只在这个群放行 */ here: z.boolean().default(false) }),
+  z.object({ do: z.literal('undo'), trust: z.boolean().default(false), /** 顺手放行的网站 */ site: z.string().max(253).refine((x) => toSite(x) === x).optional(), /** 顺手去掉的违禁词 */ word: z.string().min(1).max(50).optional(), /** 只在这个群改 */ here: z.boolean().default(false) }),
   z.object({ do: z.literal('remove') }),
 ]);
 

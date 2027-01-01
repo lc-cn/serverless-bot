@@ -70,9 +70,11 @@ const COLUMNS: Record<keyof Timing, string> = { repeat: 'repeat_json', anchorDay
 const timingOf = (x: Timing) =>
   (Object.keys(COLUMNS) as (keyof Timing)[]).filter((k) => x[k] !== undefined).map((k) => ({ column: COLUMNS[k], value: k === 'repeat' ? (x.repeat === null ? null : JSON.stringify(x.repeat)) : x[k] }));
 
+export const itemIdOf = (personId: string, op: string) => `i${digest('item', personId, op)}`;
+
 /** op 是哪件事做的（见 registry 的 execute）。同一个 op 再来一次，返回原来那条，不会多一条。太多时返回 null */
 export async function addItem(personId: string, op: string, draft: Draft): Promise<Item | null> {
-  const id = `i${digest('item', personId, op)}`;
+  const id = itemIdOf(personId, op);
   const saved = await getItem(personId, id);
   if (saved) return saved;
   const count = await db.queryOne<{ n: number }>("SELECT COUNT(*) AS n FROM assistant_items WHERE person_id = ? AND kind = ? AND state <> 'done'", [personId, draft.kind]);

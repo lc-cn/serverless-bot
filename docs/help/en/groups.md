@@ -14,7 +14,7 @@ All groups share one set of settings. To treat one group differently, pick it at
 
 ## Cleanup
 
-Once it is on, the bot deletes these messages and posts the reason in the group (at most once a minute, but every time someone is muted):
+Once it is on, the bot deletes these messages and posts the reason in the group (at most once a minute per person and three times a minute per group, but every time someone is muted):
 
 - **Ad links**: every link except to the sites you allow.
 - **Banned words**: the words you enter.

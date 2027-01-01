@@ -148,7 +148,8 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
   );
 }
 
-const isDue = (x: Todo, now: number) => x.occurrenceAt !== null && x.occurrenceAt <= now;
+/** 到了时间、还没做完的。已经叫完的也算：这台电脑的时间可能慢一点 */
+const isDue = (x: Todo, now: number) => x.occurrenceAt !== null && (x.occurrenceAt <= now || (x.at === null && x.nextAt === null));
 
 function When({ item, zone, now, zh }: { item: Todo; zone: string; now: number; zh: boolean }) {
   const t = useTranslations('Assistant.todo');

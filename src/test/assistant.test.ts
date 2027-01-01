@@ -472,11 +472,11 @@ it('密码和证件号不存也不发给 AI；AI 坏了说清楚', async () => {
   expect(texts().at(-1)).toContain('还没有可以用的 AI');
 });
 
-it('别人找私人助手只回一句；同时用来回答客户时，别人照旧走客服', async () => {
+it('别人找私人助手，一小时最多回三句；同时用来回答客户时，别人照旧走客服', async () => {
   await ready();
   await say('你好', 8);
-  await say('在吗', 8);
-  expect(texts()).toEqual([expect.stringContaining('私人助手')]);
+  for (let i = 0; i < 4; i++) await say('在吗', 8);
+  expect(texts()).toEqual(Array(3).fill(expect.stringContaining('没有设，也没有记')));
   expect(await db.query('SELECT * FROM contacts')).toEqual([]);
 
   const uses = (await import('@/app/api/bots/[bot_id]/uses/route')).PUT;

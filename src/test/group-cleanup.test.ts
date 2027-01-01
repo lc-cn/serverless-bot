@@ -223,18 +223,20 @@ describe('正式开始以后', () => {
     expect(landed.at(-1)).toBe(600);
   });
 
-  it('别人刚被提醒过，被禁言的人也看得到原因；只删没禁言的一分钟说一次', async () => {
+  it('只删没禁言的，每个人一分钟说一次、一个群最多三次；被禁言的每次都说', async () => {
     await openLive({ mute1: 0, mute2: 600 });
     const from = (who: number) => ({ from: { id: who, first_name: `人${who}`, is_bot: false } });
     const { addStrike } = await import('@/lib/groups/members');
     await addStrike({ botId: BOT, communityId: GROUP, userId: '8' });
     await db.execute('UPDATE community_members SET last_strike_at = ? WHERE bot_id = ?', [Date.now() - 2 * 60_000, BOT]);
     await say('https://evil.com');
-    await say('https://evil.com', 1, from(9));
+    await say('https://evil.com', 1);
     expect(inGroup()).toHaveLength(1);
+    for (const who of [9, 10, 11, 12]) await say('https://evil.com', 1, from(who));
+    expect(inGroup()).toHaveLength(3);
     await say('https://evil.com', 2, from(8));
-    expect(inGroup()).toHaveLength(2);
-    expect(inGroup()[1]).toMatch(/人8 .*禁言 10 分钟/);
+    expect(inGroup()).toHaveLength(4);
+    expect(inGroup()[3]).toMatch(/人8 .*禁言 10 分钟/);
   });
 
   it('平台把同一条推送两次，只处罚一次，两次都当违规', async () => {
@@ -517,6 +519,26 @@ describe('控制台接口', () => {
     const { getGroupSettings } = await import('@/lib/groups/settings');
     expect((await getGroupSettings(BOT)).cleanup.sites).toEqual(['good.com']);
     expect((await getGroupSettings(BOT, GROUP)).cleanup.sites).toEqual(['good.com', 'here.com']);
+  });
+
+  it('弄错了时去掉那个违禁词；上面的近 7 天只数真的处理过、没撤销的', async () => {
+    await openLive({ words: ['兼职', '刷单'] });
+    await say('有人做兼职吗');
+    const { groupsOverview } = await import('@/lib/groups/overview');
+    const week = async () => (await groupsOverview((await (await import('@/lib/persistence')).storage.getBot(BOT))!, { paused: false } as never)).week;
+    expect(await week()).toEqual([{ communityId: GROUP, deleted: 1, muted: 0, joined: 0, failed: 0, trial: 0 }]);
+    const { items } = await (await call('log', 'GET')).json();
+    await call('action', 'POST', { do: 'undo', word: '兼职' }, { action: items[0].id });
+    expect((await (await import('@/lib/groups/settings')).getGroupSettings(BOT)).cleanup.words).toEqual(['刷单']);
+    expect((await week())[0]?.deleted ?? 0).toBe(0);
+  });
+
+  it('“常见的广告词”不会删掉平常的话', async () => {
+    const { badWord } = await import('@/lib/groups/rules');
+    const { splitWords } = await import('@/lib/bots/match-words');
+    const words = await Promise.all(['zh-CN', 'en'].map(async (x) => splitWords((await import(`@/messages/${x}.json`)).default.Groups.cleanup.commonWords)));
+    for (const text of ['活动今日结束', '这套现在多少钱', '学校举办证书颁发仪式', '我自带单反', '刷单词一百个', '周末做兼职吗', 'I will AirDrop you the photos', 'I was betting on rain']) expect(badWord({ text }, words.flat())).toBeUndefined();
+    expect(badWord({ text: '招人，日结工资三百' }, words.flat())).toBe('日结工资');
   });
 
   it('后来又被禁言过，撤销前一次不会把他放出来', async () => {

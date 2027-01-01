@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronDown, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Plus, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -49,6 +49,8 @@ export function CleanupCard(props: GroupCardProps<'cleanup'>) {
   const change = (patch: Partial<CleanupSettings>) => void save(patch);
   /** 信任的人是每个群自己的：选了一个群，或者只有一个群时才能设 */
   const only = scope || (communities.length === 1 ? communities[0].id : '');
+  /** 群里最常见的广告词，还没加的那些 */
+  const common = splitWords(t('commonWords')).filter((x) => !settings.words.includes(x));
   const live = communities.filter((c) => c.liveAt !== null);
   const backToTrial = async () => {
     setWorking(true);
@@ -89,6 +91,12 @@ export function CleanupCard(props: GroupCardProps<'cleanup'>) {
           }}
           onChange={(words) => save({ words })}
         />
+        {common.length && !locked ? (
+          <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 w-fit max-w-full whitespace-normal text-left" onClick={() => change({ words: [...settings.words, ...common].slice(0, 500) })}>
+            <Plus aria-hidden />
+            {t('common', { words: common.slice(0, 3).join(t('comma')) })}
+          </Button>
+        ) : null}
         <Rule title={t('flood')} hint={t('floodHint')} on={settings.flood} disabled={locked} onChange={(flood) => change({ flood })} />
         <Rule title={t('newcomers')} hint={t('newcomersHint')} on={settings.newcomers} disabled={locked} onChange={(newcomers) => change({ newcomers })} />
       </div>

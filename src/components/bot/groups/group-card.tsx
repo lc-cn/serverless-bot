@@ -34,6 +34,8 @@ export type GroupCardProps<C extends CardName = CardName> = {
   recheck: () => Promise<void>;
   /** 重新读一遍页面上的内容，改了试运行状态这些以后用 */
   reload: () => Promise<void>;
+  /** 某一个群实际用的，可能单独改过 */
+  settingsIn: (communityId: string) => GroupSettings[C];
   /** Discord 重新授权的网址 */
   invite?: string;
 };
