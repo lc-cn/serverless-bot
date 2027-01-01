@@ -42,6 +42,8 @@ export function CleanupCard(props: GroupCardProps<'cleanup'>) {
   const { bot, scope, settings, communities, canEdit, busy, save, reload } = props;
   const [more, setMore] = useState(false);
   const [working, setWorking] = useState(false);
+  /** 重新检查过几次，处理记录跟着更新 */
+  const [fresh, setFresh] = useState(0);
   const moreId = useId();
   const locked = !canEdit || busy;
   const change = (patch: Partial<CleanupSettings>) => void save(patch);
@@ -54,7 +56,7 @@ export function CleanupCard(props: GroupCardProps<'cleanup'>) {
     setWorking(false);
   };
   return (
-    <GroupCard card="cleanup" icon={ShieldCheck} {...props}>
+    <GroupCard card="cleanup" icon={ShieldCheck} {...props} recheck={() => props.recheck().then(() => setFresh((x) => x + 1))}>
       <CleanupTrial {...props} />
       <div className="space-y-5">
         <Rule title={t('links')} hint={t('linksHint')} on={settings.links} disabled={locked} onChange={(links) => change({ links })}>
@@ -127,7 +129,7 @@ export function CleanupCard(props: GroupCardProps<'cleanup'>) {
           </div>
         ) : null}
       </div>
-      <CleanupLog {...props} />
+      <CleanupLog {...props} fresh={fresh} />
     </GroupCard>
   );
 }

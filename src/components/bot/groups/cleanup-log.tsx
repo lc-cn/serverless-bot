@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,7 +22,7 @@ const REFRESH_MS = 15_000;
 const REASONS = ['no_permission', 'is_admin', 'too_late', 'gone', 'needs_supergroup', 'too_fast'] as const;
 
 /** 处理记录：做了什么、没做成是为什么；弄错了可以撤销，也可以把人移出群 */
-export function CleanupLog({ bot, scope, settings, communities, canEdit, reload }: Pick<GroupCardProps<'cleanup'>, 'bot' | 'scope' | 'settings' | 'communities' | 'canEdit' | 'reload'>) {
+export function CleanupLog({ bot, scope, settings, communities, canEdit, reload, fresh }: Pick<GroupCardProps<'cleanup'>, 'bot' | 'scope' | 'settings' | 'communities' | 'canEdit' | 'reload'> & { /** 变了就重新读一遍 */ fresh: number }) {
   const t = useTranslations('Groups.cleanup.log');
   const r = useTranslations('Groups.cleanup.rule');
   const nameOf = useCommunityName(bot.platform);
@@ -35,23 +35,27 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
   const [allow, setAllow] = useState(false);
   const base = `/api/bots/${encodeURIComponent(bot.id)}/groups/cleanup/log`;
 
+  /** 后发出的请求为准，先发后到的不能盖掉它 */
+  const latest = useRef(0);
   const load = useCallback(
     async (before?: string) => {
+      const mine = ++latest.current;
       const query = new URLSearchParams({ ...(scope ? { community: scope } : {}), ...(before ? { before } : {}) });
       try {
         const page = await getJson<Log>(`${base}?${query}`, t('failed'));
+        if (mine !== latest.current) return;
         setLog((old) => (before && old ? { items: [...old.items, ...page.items], next: page.next } : page));
         setError('');
       } catch (e) {
-        setError(reason(e, t('failed')));
+        if (mine === latest.current) setError(reason(e, t('failed')));
       }
     },
     // t 在页面刷新时会变，不用再读一遍
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [base, scope],
   );
-  // 重新检查、正式开始以后 communities 会换成新的，记录也跟着读一遍
-  useEffect(() => void load(), [load, communities]);
+  const checked = JSON.stringify(communities.map((c) => [c.id, c.liveAt]));
+  useEffect(() => void load(), [load, checked, fresh]);
   // 新的处理自己出现。翻看更早的时候不动，免得跳回开头
   useEffect(() => {
     if (all) return;
@@ -68,11 +72,12 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
   const outcome = (x: LogItem) => {
     if (x.undoneAt) return t('undone');
     if (x.deleteResult === 'role_unknown') return t('unknownRole');
-    if (x.trial) return t('trial');
+    const removed = x.muteResult === 'removed';
+    if (x.trial) return removed ? t('both', { first: t('trial'), second: t('removed') }) : t('trial');
     if (x.deleteResult === null) return t('working');
     if (x.deleteResult === 'interrupted') return t('interrupted');
     const deleted = x.deleteResult === 'ok' ? t('deleted') : t('notDeleted', { why: why(x.deleteResult) });
-    if (x.muteResult === 'removed') return t('both', { first: deleted, second: t('removed') });
+    if (removed) return t('both', { first: deleted, second: t('removed') });
     return x.muteResult === null ? deleted : t('both', { first: deleted, second: x.muteResult === 'ok' ? t('muted') : t('notMuted', { why: why(x.muteResult) }) });
   };
   /** 因为哪个网站，放行了以后就不再拦 */

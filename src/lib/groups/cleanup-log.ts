@@ -49,10 +49,12 @@ const mutedLater = async (botId: string, x: GroupAction) =>
 export async function undo(bot: Bot, id: string, { trust, site, here = false }: { trust: boolean; site?: string; /** 网站只在这个群放行 */ here?: boolean }): Promise<{ unmute: ActionResult | null } | null> {
   const action = await getAction(bot.id, id);
   if (!action) return null;
-  const mine = !action.undoneAt && action.muteResult === 'ok' && !(await mutedLater(bot.id, action));
+  const mine = !action.undoneAt && (action.muteResult === 'ok' || action.muteResult === 'removed') && !(await mutedLater(bot.id, action));
   await undoAction(bot.id, action, trust);
   if (site) await allowSite(bot.id, action.communityId, site, here);
-  return { unmute: mine ? await bot.tryMute(action.communityId, action.userId, 0) : null };
+  const unmute = mine ? await bot.tryMute(action.communityId, action.userId, 0) : null;
+  // 已经移出群的，不用解除
+  return { unmute: action.muteResult === 'removed' && !unmute?.ok ? null : unmute };
 }
 
 /** 主人在看单独这个群，或者这个群单独改过放行的网站，就加在它那里；不然加在共用的里 */

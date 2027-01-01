@@ -10,8 +10,18 @@ type Words = Pick<Spoken, 'text'> & Partial<Pick<Spoken, 'hidden' | 'names'>>;
 /** 排版符号显示不出来，夹在中间也认得出 */
 const MARKS = /[*_~`|\\]/;
 const PLAIN_MARKS = /[*_~`|\\]/g;
-/** “加 微 信”“赌.博”“刷(单)”“赌🎲博”：中文字之间的空格、换行、符号和表情。逗号、句号这些多半真的在断句，不跳过 */
-const GAPS = /(?<=\p{Script=Han})(?:(?![，。！？；：,!?;:])[\s\p{P}\p{S}\p{M}\p{Cf}丶丨])+(?=\p{Script=Han})/gu;
+/** “加 微 信”“赌.博”“赌🎲博”：中文字之间的空格、符号和表情。逗号、顿号、句号、省略号和括号多半真的在断句，不跳过 */
+const GAPS = /(?<=\p{Script=Han})(?:[^\S\n]|(?![，。！？；：、…,!?;:\p{Ps}\p{Pe}\p{Pi}\p{Pf}])[\p{P}\p{S}\p{M}\p{Cf}丶丨])+(?=\p{Script=Han})/gu;
+/** “刷(单)”：括号、引号里只有一个字 */
+const LONELY = /[\p{Ps}\p{Pi}]\s*(\p{Script=Han})\s*[\p{Pe}\p{Pf}]/gu;
+
+/** 一行只写一个字的，连起来读 */
+function joinLines(text: string): string {
+  if (!text.includes('\n')) return text;
+  const single = (x: string | undefined) => x !== undefined && /^\p{Script=Han}$/u.test(x);
+  const lines = text.split('\n').map((x) => x.trim()).filter(Boolean);
+  return lines.map((x, i) => (single(x) && single(lines[i + 1]) ? x : `${x}\n`)).join('');
+}
 
 /** 第一个没放行的网址 */
 export function badLink({ text, hidden = [] }: Words, sites: readonly string[]): string | undefined {
@@ -26,9 +36,13 @@ export function badLink({ text, hidden = [] }: Words, sites: readonly string[]):
 
 export function badWord({ text, hidden = [], names = [] }: Words, words: readonly string[]): string | undefined {
   if (!words.length) return undefined;
-  const all = [text, ...names, ...hidden].join('\n');
-  const plain = all.replace(PLAIN_MARKS, '');
-  return findWord(all, words) ?? findWord(plain, words) ?? findWord(plain.replace(GAPS, ''), words);
+  // 每一处分开看，正文的最后一个字和文件名的第一个字不能连起来
+  for (const one of [text, ...names, ...hidden]) {
+    const plain = one.replace(PLAIN_MARKS, '');
+    const found = findWord(one, words) ?? findWord(plain, words) ?? findWord(joinLines(plain).replace(LONELY, '$1').replace(GAPS, ''), words);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 export function contentHit(said: Words, { links, sites, words }: CleanupSettings): Hit | null {
