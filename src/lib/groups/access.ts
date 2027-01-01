@@ -4,7 +4,7 @@ import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
 import { db, getKvRedis } from '@/lib/data-layer';
 import type { GroupAbility, GroupAccess } from '@/types';
 import { CARDS, needsOf } from './cards';
-import { getCommunity, noteLeft } from './communities';
+import { getCommunity, noteLeft, type Community } from './communities';
 import { getGroupSettings } from './settings';
 
 const NAMES: Record<GroupAbility, { zh: string; en: string }> = {
@@ -54,30 +54,29 @@ async function check(bot: Bot, communityId: string, refused?: GroupAbility): Pro
 
 const DAY_SEC = 24 * 60 * 60;
 const PER_DAY = 10;
-/** 谁都能把机器人拉进自己的群，反复改权限来刷通知：一个群一天只说一次，所有群一天最多十次 */
-async function mayTell(botId: string, communityId: string): Promise<boolean> {
-  const kv = getKvRedis();
-  if ((await kv.set(`groups:lost:${botId}:${communityId}`, 1, { nx: true, ex: DAY_SEC })) == null) return false;
-  return (await kv.incr(`groups:lost:${botId}:${Math.floor(Date.now() / DAY_SEC / 1000)}`, DAY_SEC)) <= PER_DAY;
-}
-
 /** 群名是别人起的，里面可能有网址、@ 和排版符号 */
 const plainName = (name: string) => Array.from(name.replace(/[\n\r@＠<>[\]()*_~`|]/g, ' ').replace(/\./g, '·')).slice(0, 40).join('').trim();
 
-async function tellLost(bot: Bot, { id, name }: { id: string; name: string }, lost: GroupAbility[]): Promise<void> {
+/** 谁都能把机器人拉进自己的群，反复改权限来刷通知：一个群的同一件事一天只说一次，还没正式开始清理的群合起来一天最多十次 */
+async function tellLost(bot: Bot, { id, name, liveAt }: Community, lost: GroupAbility[]): Promise<void> {
   const cards = await getGroupSettings(bot.id, id);
   const needed = new Set(CARDS.filter((c) => cards[c].enabled).flatMap((c) => Object.values(needsOf(bot.platform, c)).flat()));
   const missing = lost.filter((x) => needed.has(x));
-  if (!missing.length || !(await mayTell(bot.id, id))) return;
+  if (!missing.length) return;
+  const kv = getKvRedis();
+  const told = `groups:lost:${bot.id}:${id}:${missing.sort().join()}`;
+  if (await kv.get(told)) return;
+  if (!liveAt && (await kv.incr(`groups:lost:${bot.id}:${Math.floor(Date.now() / DAY_SEC / 1000)}`, DAY_SEC)) > PER_DAY) return;
   const settings = await getBotSettings(bot.id);
   const zh = ownerReadsChinese(bot.name, settings);
   const list = missing.map((x) => NAMES[x][zh ? 'zh' : 'en']).join(zh ? '、' : ', ');
   const where = plainName(name) || id;
-  await tellOwner(
+  const sent = await tellOwner(
     bot,
     settings,
     zh
       ? `⚠️ 机器人「${bot.name}」在「${where}」里没有这些权限了：${list}。群管理有一部分做不了，去控制台的「群管理」看怎么打开。`
       : `⚠️ Your bot (机器人) “${bot.name}” no longer has these permissions in “${where}”: ${list}. Part of group management has stopped working. See Groups in the console for how to turn them back on.`,
   );
+  if (sent) await kv.set(told, 1, { ex: DAY_SEC });
 }

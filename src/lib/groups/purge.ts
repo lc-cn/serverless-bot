@@ -104,18 +104,21 @@ const anyBot = async (botId: string) => {
 
 const LOOK_MAX = 300;
 const LOOK_AT_ONCE = 5;
-/** 被移出的通知可能没收到。用过群管理的，每个群大约一天核对一次还在不在 */
+/** 被移出的通知可能没收到。用过群管理的，每个群隔半天核对一次还在不在 */
 async function findLeftOneByOne(now: number): Promise<void> {
   const rows = await db.query<{ bot_id: string; community_id: string }>(
     `SELECT c.bot_id, c.community_id FROM communities c JOIN bots b ON b.id = c.bot_id
      WHERE c.active = 1 AND b.platform IN ('telegram', 'qq') AND (c.access_at IS NULL OR c.access_at < ?) AND c.bot_id IN (SELECT bot_id FROM community_settings)
      ORDER BY c.access_at LIMIT ${LOOK_MAX}`,
-    [now - 20 * HOUR_MS],
+    [now - 10 * HOUR_MS],
   );
   for (let i = 0; i < rows.length; i += LOOK_AT_ONCE) {
     await Promise.all(
       rows.slice(i, i + LOOK_AT_ONCE).map(async ({ bot_id, community_id }) => {
-        const access = await (await anyBot(bot_id))?.checkAccess(community_id);
+        // 一个机器人出错不耽误别的
+        const access = await anyBot(bot_id)
+          .then((bot) => bot?.checkAccess(community_id))
+          .catch(() => undefined);
         if (access?.state === 'out') await noteLeft(bot_id, community_id);
         else await db.execute('UPDATE communities SET access_at = ? WHERE bot_id = ? AND community_id = ?', [now, bot_id, community_id]);
       }),

@@ -81,6 +81,10 @@ export async function setNoSummary(who: Who, on: boolean): Promise<void> {
   await db.execute(`UPDATE community_members SET no_summary = ? WHERE ${KEY}`, [on ? 1 : 0, ...keyOf(who)]);
 }
 
+/** 私聊过的、主人记过资料或标签的是客户，名字要留着 */
+const NOT_CUSTOMER = `peer_id NOT IN (SELECT peer_id FROM messages WHERE bot_id = ? AND peer_type = 'contact')
+  AND peer_id NOT IN (SELECT peer_id FROM customer_profiles WHERE bot_id = ?) AND peer_id NOT IN (SELECT peer_id FROM customer_tags WHERE bot_id = ?)`;
+
 const FOUND_MAX = 20;
 
 /** 按名字或编号找群成员，主人要删某个人的数据、信任某个人时用。只找得到机器人记下过的人 */
@@ -118,8 +122,8 @@ export async function deleteContactsOf(bot: { id: string; platform: string }, co
   for (let i = 0; i < all.length; i += BATCH) {
     const some = all.slice(i, i + BATCH);
     await db.execute(
-      `DELETE FROM contacts WHERE bot_id = ? AND peer_id IN (${some.map(() => '?').join(', ')}) AND peer_id NOT IN (SELECT peer_id FROM messages WHERE bot_id = ? AND peer_type = 'contact')`,
-      [bot.id, ...some, bot.id],
+      `DELETE FROM contacts WHERE bot_id = ? AND peer_id IN (${some.map(() => '?').join(', ')}) AND ${NOT_CUSTOMER}`,
+      [bot.id, ...some, bot.id, bot.id, bot.id],
     );
   }
 }
@@ -134,8 +138,8 @@ export async function deleteMemberData(bot: { id: string; platform: string }, co
   await db.execute(`DELETE FROM community_members WHERE ${KEY} AND no_summary = 0`, who);
   // 没私聊过机器人的，名字和头像也不留
   await db.execute(
-    `DELETE FROM contacts WHERE bot_id = ? AND peer_id = ? AND NOT EXISTS (SELECT 1 FROM messages WHERE bot_id = ? AND peer_type = 'contact' AND peer_id = ?)`,
-    [bot.id, userId, bot.id, userId],
+    `DELETE FROM contacts WHERE bot_id = ? AND peer_id = ? AND ${NOT_CUSTOMER}`,
+    [bot.id, userId, bot.id, bot.id, bot.id],
   );
   // 小结里分不出哪句是谁说的，整个删掉
   await db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ?', [bot.id, communityId]);

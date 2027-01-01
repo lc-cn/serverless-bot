@@ -164,6 +164,8 @@ describe('群', () => {
     expect((await getCommunity(BOT, '-200'))?.liveAt).toEqual(expect.any(Number));
     expect((await m.getGroupMember({ ...who, communityId: '-200' }))?.strikes).toBe(1);
     expect((await m.listTrusted(BOT, '-200')).map((x) => x.userId)).toEqual(['8']);
+    const { getEventLogs } = await import('@/lib/kv/kv-logs');
+    expect((await getEventLogs('telegram', BOT)).filter((x) => x.summary?.text === '升级前').map((x) => x.groupId)).toEqual(['-200']);
     expect(await sql('SELECT DISTINCT peer_id FROM messages')).toEqual([{ peer_id: '-200' }]);
   });
 
@@ -325,6 +327,18 @@ describe('绕着写的也拦得住', () => {
     expect(await check('看 https://ok.com/?r=evil.com 和 evil.com 吧')).toBe('看 https://ok.com/?r=evil.com 和  吧');
     for (const x of ['evil．com', 'evil\u200b.com', 'e\u{E0100}vil.com']) expect(await check(`去 ${x} 看`)).toBe('去  看');
     for (const x of ['ba**dwo**rd', 'bad\u180Bword', 'ＢＡＤｗｏｒｄ']) expect(await check(`说 ${x} 了`)).toMatch(/^说 [＊*\u180B]+ 了$/);
+    for (const [said, sent] of [
+      ['官网是 https://ok.com，欢迎大家来看看', '官网是 https://ok.com，欢迎大家来看看'],
+      ['官网：https://ok.com：欢迎', '官网：https://ok.com：欢迎'],
+      ['[官网](https://ok.com)查看', '[官网](https://ok.com)查看'],
+      ['官网https://ok.com欢迎大家', '官网https://ok.com欢迎大家'],
+      ['请看 https://bad.com，以后再聊', '请看 ，以后再聊'],
+      ['去 bad.com？好的，没问题', '去 ？好的，没问题'],
+      ['去 https：//bad．com/a后面的话', '去 后面的话'],
+      ['去 https://ok.com欢迎.evil.com 看', '去  看'],
+      ['去 https://ok.com@evil.com 看', '去  看'],
+      ['去 ev**il**.com 看', '去  看'],
+    ]) expect(await check(said), said).toBe(sent);
     expect(await check('@@everyone <@a<@all>ll> 好')).not.toMatch(/@everyone|<@all>/);
     expect(await check('👨‍👩‍👧 一家人 ❤️')).toBe('👨‍👩‍👧 一家人 ❤️');
   });

@@ -14,7 +14,7 @@ const owner = new AsyncLocalStorage<true>();
 /** 主人亲自发的、群发的和发给主人的提醒，照原样发 */
 export const withoutCheck = <T>(send: () => Promise<T>): Promise<T> => owner.run(true, send);
 
-const EVERYONE = /<@all>|[@＠](?=\s*(?:(?:everyone|here)(?!\w|\.\w)|全体|所有人))/gi;
+const EVERYONE = /<@all>|(?<![@＠])[@＠]+(?=\s*(?:(?:everyone|here)(?!\w|\.\w)|全体|所有人))/gi;
 /** 去掉一处以后剩下的可能又拼成一个，所以去到没有为止 */
 function dropEveryone(text: string): string {
   for (;;) {
@@ -29,10 +29,10 @@ const MARKS = /[*_~`|\\]/;
 
 /** 把违禁词换成星号 */
 function maskWords(text: string, words: readonly string[]): string {
-  const plain = mapped(text, MARKS);
+  const plain = mapped(text, { skip: MARKS });
   const hidden = new Set<number>();
   for (const w of words) {
-    const word = mapped(w.trim(), MARKS).text;
+    const word = mapped(w.trim(), { skip: MARKS }).text;
     if (!word) continue;
     for (let at = plain.text.indexOf(word); at >= 0; at = plain.text.indexOf(word, at + 1)) for (let i = at; i < at + word.length; i++) hidden.add(i);
   }
@@ -49,12 +49,13 @@ function maskWords(text: string, words: readonly string[]): string {
 
 /** 去掉没放行的网址，换了写法的也认得出 */
 function dropLinks(text: string, sites: readonly string[]): string {
-  for (let round = 0; round < 5; round++) {
-    const plain = mapped(text);
-    const bad = findLinks(plain.text).filter((x) => x.text && !isAllowedHost(x.host, sites));
-    if (!bad.length) return text;
-    // 从后往前去，前面的位置不变
-    for (const { at, text: link } of bad.reverse()) text = text.slice(0, plain.from[at]) + text.slice(plain.to[at + link.length - 1]);
+  for (const skip of [undefined, MARKS]) {
+    for (let round = 0; round < 5; round++) {
+      const bad = findLinks(text, skip).filter((x) => !isAllowedHost(x.host, sites));
+      if (!bad.length) break;
+      // 从后往前去，前面的位置不变
+      for (const { from, to } of bad.reverse()) text = text.slice(0, from) + text.slice(to);
+    }
   }
   return text;
 }

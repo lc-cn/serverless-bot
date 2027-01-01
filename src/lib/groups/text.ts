@@ -7,21 +7,21 @@ export const normalize = (text: string) => text.normalize('NFKC').replace(INVISI
 
 /**
  * 一个字一个字地统一写法，同时记下每个字在原文里的位置，才能准确地去掉原文里的那一段。
- * skip：另外跳过的字，例如排版用的 ** 发出去以后看不见
+ * skip：另外跳过的字，例如排版用的 ** 发出去以后看不见。keep：保持原样的字
  */
-export function mapped(text: string, skip?: RegExp): { text: string; /** 第 i 个字在原文里从哪到哪 */ from: number[]; to: number[] } {
+export function mapped(text: string, { skip, keep }: { skip?: RegExp; keep?: RegExp } = {}): { text: string; /** 第 i 个字在原文里从哪到哪 */ from: number[]; to: number[] } {
   let out = '';
   const from: number[] = [];
   const to: number[] = [];
-  let at = 0;
-  for (const char of text) {
-    const plain = skip?.test(char) ? '' : normalize(char);
+  // 字母和跟在后面的音标算一个字
+  for (const match of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    const [char] = match;
+    const plain = skip?.test(char) ? '' : keep?.test(char) ? char : normalize(char);
     for (let i = 0; i < plain.length; i++) {
-      from.push(at);
-      to.push(at + char.length);
+      from.push(match.index);
+      to.push(match.index + char.length);
     }
     out += plain;
-    at += char.length;
   }
   return { text: out, from, to };
 }
@@ -40,7 +40,7 @@ export function findWord(text: string, words: readonly string[]): string | undef
 const ENDINGS = 'com|cn|net|org|me|io|xyz|top|vip|cc|co|info|app|gg|link|shop|site|online|club|tv|ru|in|live|pro|fun|ink|tk|ml|ga|cf|gq|ly|to|so|ai|dev|us|uk|jp|kr|hk|tw|sg|de|fr|eu|biz|icu|win|bet|store|tech|space|website|work|world|life|wang|ltd|group|mobi|name|asia|sh|im|la|ws|pw|click|buzz|today|chat|be|gl|page|plus|one|red|run|zone|art|bio|cam|cyou|sbs|rest|lol|mom|quest|bond|cfd|hair|makeup|monster|autos|boats|homes|yachts|beauty|skin';
 const LINK = new RegExp(`(?:[a-z][a-z0-9+.-]{1,20}:\\/\\/|www\\.)[^\\s<>"'，。！？、；：（）【】《》「」]+|(?<![a-z0-9@._-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${ENDINGS})(?![a-z0-9-]|\\.[a-z0-9])(?::\\d+)?(?:[/?#][^\\s<>"'，。！？、；：（）【】《》「」]*)?`, 'gi');
 
-export type Link = { text: string; /** 在传进来的文字里的位置 */ at: number; /** 认不出时是空的，按没放行处理 */ host: string };
+export type Link = { text: string; /** 在传进来的文字里从哪到哪 */ from: number; to: number; /** 认不出时是空的，按没放行处理 */ host: string };
 
 export function hostOf(address: string): string {
   try {
@@ -51,15 +51,36 @@ export function hostOf(address: string): string {
   }
 }
 
-/** 文字里的网址。隐藏在文字、按钮下面的要另外从原始消息里取 */
-export const findLinks = (text: string): Link[] => [...text.matchAll(LINK)].map((match) => {
-    // 写成 [文字](网址) 或放在句尾时，后面的括号和标点不是网址
-    const [found] = match;
-    let end = found.length;
-    while (end > 0 && `)].,;:!?'"*_~\``.includes(found[end - 1])) end -= 1;
-    const address = found.slice(0, end);
-    return { text: address, at: match.index, host: hostOf(address) };
+/** 中文标点是网址的结尾，不能变成半角；只有 https：// 里的冒号要变 */
+const ENDS = /^[，！？；（）]/;
+const COLON = /：(?![/／])/g;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** 网址到哪里为止：后面紧跟着的中文、多出来的右括号和句尾的标点都不算 */
+function endOf(found: string): number {
+  let end = found.length;
+  const wide = found.search(CJK);
+  // 域名还没写完的不能截断：中文也可以是域名的一部分
+  if (wide > 0 && /^(?:[a-z][a-z0-9+.-]*:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?:[/?#][\s\S]*)?$/i.test(found.slice(0, wide)) && (/^[^:]*:\/\/[^/?#]*[/?#]/.test(found.slice(0, wide)) || !/^[^/?#]*\./.test(found.slice(wide)))) end = wide;
+  let open = 0;
+  for (let i = 0; i < end; i++) {
+    if (found[i] === '(' || found[i] === '[') open += 1;
+    else if ((found[i] === ')' || found[i] === ']') && --open < 0) end = i;
+  }
+  while (end > 0 && `)].,;:!?'"*_~\``.includes(found[end - 1])) end -= 1;
+  return end;
+}
+
+/** 文字里的网址，全角、夹着零宽字符的也认得出；直接传原文，不用先 normalize。隐藏在文字、按钮下面的要另外从原始消息里取 */
+export function findLinks(text: string, skip?: RegExp): Link[] {
+  const plain = mapped(text.replace(COLON, '，'), { skip, keep: ENDS });
+  return [...plain.text.matchAll(LINK)].flatMap((match) => {
+    const end = endOf(match[0]);
+    if (!end) return [];
+    const [from, to] = [plain.from[match.index], plain.to[match.index + end - 1]];
+    return [{ text: text.slice(from, to), from, to, host: hostOf(match[0].slice(0, end)) }];
   });
+}
 
 /** 放行了 example.com，它下面的 a.example.com 也放行 */
 export const isAllowedHost = (host: string, sites: readonly string[]) => host !== '' && sites.some((site) => host === site || host.endsWith(`.${site}`));

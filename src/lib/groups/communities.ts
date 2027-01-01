@@ -1,5 +1,6 @@
 import type { Bot } from '@/core/bot';
 import { db, getKvRedis } from '@/lib/data-layer';
+import { rewriteEventLogs } from '@/lib/kv/kv-logs';
 import { chatCacheKey } from '@/lib/persistence/chat-store';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { canModerate } from '@/lib/bots/platform-abilities';
@@ -126,6 +127,9 @@ async function move(bot: Bot, from: string, to: string): Promise<void> {
   }
   const ignore = getSqlDialect() === 'mysql' ? 'IGNORE' : 'OR IGNORE';
   await db.execute(`UPDATE ${ignore} community_summaries SET channel_id = ? WHERE bot_id = ? AND channel_id = ?`, [to, ...ids]);
+  // 新群的消息编号从头开始，旧记录的编号不改会把新消息当成处理过了
+  const oldId = getSqlDialect() === 'mysql' ? "CONCAT('old:', message_id)" : "'old:' || message_id";
+  await db.execute(`UPDATE community_actions SET message_id = ${oldId} WHERE bot_id = ? AND community_id = ?`, ids);
   for (const table of ['community_settings', 'community_members', 'community_actions', 'community_summaries']) {
     await db.execute(`UPDATE ${ignore} ${table} SET community_id = ? WHERE bot_id = ? AND community_id = ?`, [to, ...ids]);
     // 搬不动的是新编号下已经有了的
@@ -134,6 +138,7 @@ async function move(bot: Bot, from: string, to: string): Promise<void> {
   // 不一起搬的话，以后按群删除、到期清理都找不到这些消息
   await db.execute("UPDATE messages SET peer_id = ? WHERE bot_id = ? AND peer_type = 'group' AND peer_id = ?", [to, ...ids]);
   await getKvRedis().del(chatCacheKey(bot.platform, bot.id, 'group', from), chatCacheKey(bot.platform, bot.id, 'group', to));
+  await rewriteEventLogs(bot.platform, bot.id, (x) => (String(x.groupId) === from ? { ...x, groupId: to } : x));
   await db.execute('DELETE FROM communities WHERE bot_id = ? AND community_id = ?', ids);
 }
 

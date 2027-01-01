@@ -209,8 +209,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 停用时仍要通过上面的地址核对，但不处理消息
     if (!isBotOn(botConfig)) {
       console.info('[Webhook] Bot disabled', { botId });
-      // 被移出群要记下，群里的数据才会按时删掉
-      if (event.type === 'notice' && event.ownStatus === 'removed') await noteCommunity(adapter.getOrCreateBot(botConfig), event);
+      // 被移出群、群换了编号要记下，群里的数据才会按时删掉
+      if (event.type === 'notice' && (event.ownStatus === 'removed' || typeof event.ownStatus === 'object')) await noteCommunity(adapter.getOrCreateBot(botConfig), event);
       // Discord 的正常响应表示“稍后回复”，会让对方一直等
       return platform === 'discord' && rawData?.token
         ? NextResponse.json({ error: 'Bot is disabled' }, { status: 403 })

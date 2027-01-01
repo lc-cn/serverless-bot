@@ -38,14 +38,17 @@ export async function trimEventLog(platform: string, botId: string, before: numb
   if (expired > 0) await kv.ltrim(key, 0, -(expired + 1));
 }
 
-/** 去掉符合条件的几条：群里的人要求删除，或者机器人离开了群 */
-export async function dropEventLogs(platform: string, botId: string, drop: (entry: EventLogEntry) => boolean): Promise<void> {
+/** 改写最近的记录，返回 null 的去掉：群里的人要求删除、机器人离开了群、群换了编号 */
+export async function rewriteEventLogs(platform: string, botId: string, change: (entry: EventLogEntry) => EventLogEntry | null): Promise<void> {
   const kv = getKvRedis();
   const key = eventLogKey(platform, botId);
   const logs = (await kv.lrange<EventLogEntry>(key, 0, -1)) || [];
-  const kept = logs.filter((x) => !drop(x));
-  if (kept.length === logs.length) return;
-  await kv.del(key);
-  // 刚写进来的新记录在前面，这些放在后面
+  const next = logs.map(change);
+  if (next.every((x, i) => x === logs[i])) return;
+  // 新的在前面：只去掉后面读到的这几条，这时刚写进来的不受影响
+  await kv.ltrim(key, 0, -(logs.length + 1));
+  const kept = next.filter((x) => x !== null);
   if (kept.length) await kv.rpush(key, ...kept);
 }
+
+export const dropEventLogs = (platform: string, botId: string, drop: (entry: EventLogEntry) => boolean) => rewriteEventLogs(platform, botId, (x) => (drop(x) ? null : x));
