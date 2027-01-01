@@ -401,6 +401,53 @@ it('改过内容以后，不能再按旧内容补发', async () => {
   expect((await retry(req(), on(id))).status).toBe(409);
   await flush();
   expect(sent).toEqual([]);
+
+  // 在流程页改的也一样
+  respond = (to) => (to === '2' ? refuse('Forbidden: bot was kicked from the group chat') : ok);
+  await minute(NINE + 24 * 3600_000);
+  respond = () => ok;
+  const [job] = await data.listJobsForUser('alice');
+  const { PUT } = await import('@/app/api/jobs/[id]/route');
+  expect((await PUT(req({ steps: job.steps }, 'PUT'), on(job.id))).status).toBe(200);
+  expect((await retry(req(), on(id))).status).toBe(409);
+});
+
+it('发的时候正好停了：没发成的不再试，恢复后能补；不确定的照实写', async () => {
+  const late = await create();
+  await minute(NINE + 2 * 3600_000);
+  for (const [n, error, outcome] of [[1, refuse('odd'), 'skipped'], [2, Object.assign(new Error('aborted due to timeout'), { name: 'TimeoutError' }), 'unsure']] as const) {
+    at(NINE + 2 * 3600_000 + n * 5000);
+    expect((await retry(req(), on(late))).status).toBe(200);
+    respond = () => error;
+    const { cancelOutgoing } = await import('@/lib/notices/outbox');
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      await cancelOutgoing({ kind: 'schedule', id: late }, 'botOff');
+      return real(...args);
+    });
+    await flush();
+    vi.stubGlobal('fetch', real);
+    respond = () => ok;
+    expect((await outcomes(late))[0]).toBe(outcome);
+  }
+});
+
+it('发到钉钉的长内容，每一条都带着要求的关键词', async () => {
+  const { sendToHook } = await import('@/lib/bots/owner-notice');
+  const real = globalThis.fetch;
+  const got: string[] = [];
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    got.push(JSON.parse(String(init.body)).text.content);
+    return Response.json({ errcode: 0 });
+  });
+  try {
+    expect(await sendToHook({ name: '小助手' }, 'https://oapi.dingtalk.com/robot/send?access_token=x', '早'.repeat(7990))).toEqual({ success: true });
+  } finally {
+    vi.stubGlobal('fetch', real);
+  }
+  expect(got).toHaveLength(2);
+  expect(got.every((x) => x.includes('机器人'))).toBe(true);
+  expect(got.join('').split('早')).toHaveLength(7991);
 });
 
 it('补发时机器人正好停着，恢复以后还能再补', async () => {

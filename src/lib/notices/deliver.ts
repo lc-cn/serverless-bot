@@ -5,8 +5,9 @@ import { userCanAccessBot } from '@/lib/auth/permissions';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { fillName, hasName } from '@/lib/bots/fill-name';
 import { canHoldSockets } from '@/lib/bots/gateway-socket';
+import { hookKind } from '@/lib/bots/hook-notice';
 import { isBotOn } from '@/lib/bots/is-bot-on';
-import { sendToHook } from '@/lib/bots/owner-notice';
+import { hookParts, sendToHook } from '@/lib/bots/owner-notice';
 import { messageText } from '@/lib/chat/message-text';
 import { platformName } from '@/lib/chat/peer-name';
 import { recordBotMessage } from '@/lib/chat/record-history';
@@ -142,7 +143,7 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   }, RENEW_MS);
   let result: SendResult;
   try {
-    notePaced(row.botId, ready.platform, target);
+    for (let n = postsFor(target, row.body); n > 0; n--) notePaced(row.botId, ready.platform, target);
     result = await sendTo(ready, target, row.body).catch((e) => ({ success: false, error: String(e) }));
   } finally {
     clearInterval(renew);
@@ -155,9 +156,20 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   if (error === null) await mark('sent', null);
   else if (result.partial) await mark('partial', error);
   else if (trouble === 'blocked' || trouble === 'unknown') await mark(trouble, error);
-  else if (again !== undefined && Date.now() + again < row.expiresAt) return void (await mark('todo', error, Date.now() + again));
+  else if (again !== undefined && Date.now() + again < row.expiresAt) {
+    await mark('todo', error, Date.now() + again);
+    if ((await getOutgoing(row.id))?.status !== 'cancelled') return;
+    // 发的时候整条被取消了，不会再试
+    await db.execute("UPDATE outgoing_targets SET state = 'skipped' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);
+  }
   else await mark('failed', error);
   await settle(row.id);
+}
+
+/** 发给这里要占几条的次数：群机器人的长内容会分几条 */
+function postsFor(target: Target, { message }: Body): number {
+  const kind = target.type === 'hook' && hookKind(openAddress(target));
+  return kind ? hookParts(kind, messageText(message)).length : 1;
 }
 
 /** 现在还能不能发：每个人发之前都看一遍，停用、暂停、换了主人都马上算数。不能时返回原因 */
@@ -223,8 +235,9 @@ async function settle(id: string): Promise<void> {
   const missed = targets.filter((t) => t.state !== 'sent' && t.state !== 'skipped');
   if (row.status === 'cancelled') {
     // 取消时正在发的那个，现在有结果了
-    const sent = targets.filter((t) => t.state === 'sent').length;
-    if (row.source.kind === 'schedule' && sent) await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome: sent < targets.length ? 'partial' : 'ok', errorMessage: row.reason ?? undefined });
+    const some = (...states: TargetState[]) => targets.some((t) => states.includes(t.state));
+    const outcome = targets.every((t) => t.state === 'sent') ? 'ok' : some('sent', 'partial') ? 'partial' : some('unknown') ? 'unsure' : null;
+    if (row.source.kind === 'schedule' && outcome) await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome, errorMessage: row.reason ?? undefined });
     return;
   }
   const outcome = outcomeOf(targets);

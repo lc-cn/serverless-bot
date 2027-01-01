@@ -24,10 +24,14 @@ export const hookParts = (kind: HookKind, text: string): string[] => (kind === '
 export async function sendHook(address: string, text: string): Promise<void> {
   const kind = hookKind(address);
   if (!kind) throw new Error('unknown address');
+  await post(address, kind, hookParts(kind, text)[0]);
+}
+
+async function post(address: string, kind: HookKind, text: string): Promise<void> {
   const res = await outboundFetch(address.trim(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(hookBody(kind, hookParts(kind, text)[0])),
+    body: JSON.stringify(hookBody(kind, text)),
     // Workers 不支持 error；跳转的状态码不是 2xx，下面会当成出错
     redirect: 'manual',
     signal: AbortSignal.timeout(8000),
@@ -51,7 +55,7 @@ export async function sendToHook(bot: Pick<Bot, 'name'>, address: string, text: 
     // 钉钉要求内容里有设好的关键词，我们让主人填的是“机器人”
     const signed = kind === 'dingtalk' && !part.includes('机器人') ? `\n（来自机器人「${bot.name}」）` : '';
     try {
-      await sendHook(address, part + signed);
+      await post(address, kind, part + signed);
     } catch (e) {
       return { success: false, error: String(e), ...(i ? { partial: { sent: parts.slice(0, i).join('\n'), unsent: parts.slice(i).join('\n') } } : {}) };
     }

@@ -173,6 +173,12 @@ export async function cancelOutgoing({ kind, id }: Source, reason: string): Prom
   for (const row of rows) await cancelOne(row.id, kind, reason);
 }
 
+/** 用户在流程里改了内容：用到这个流程的定时消息也算改过 */
+export async function cancelForJob(jobId: string): Promise<void> {
+  const tasks = await db.query<{ id: string }>('SELECT id FROM scheduled_tasks WHERE job_id = ?', [jobId]);
+  for (const { id } of tasks) await cancelOutgoing({ kind: 'schedule', id }, 'edited');
+}
+
 export async function cancelOne(id: string, kind: SourceKind, reason: string): Promise<void> {
   const { changes } = await db.execute("UPDATE outgoing SET status = 'cancelled', reason = ? WHERE id = ? AND status <> 'cancelled'", [reason, id]);
   if (!changes) return;
