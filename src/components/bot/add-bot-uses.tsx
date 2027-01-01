@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellRing, Loader2, MessageSquareText, Users } from 'lucide-react';
+import { AlarmClock, BellRing, Loader2, MessageSquareText, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page';
@@ -16,10 +16,11 @@ const CHOICES = [
   { use: 'answer', icon: MessageSquareText },
   { use: 'groups', icon: Users },
   { use: 'notices', icon: BellRing },
+  { use: 'self', icon: AlarmClock },
 ] as const satisfies { use: BotUse; icon: unknown }[];
 
 /** 这个平台做得到的。只剩回答一种时不用问 */
-export const usesFor = (platform: string): BotUse[] => ['answer', ...(canManageGroups(platform) ? (['groups'] as const) : []), ...(canPush(platform) ? (['notices'] as const) : [])];
+export const usesFor = (platform: string): BotUse[] => ['answer', ...(canManageGroups(platform) ? (['groups'] as const) : []), ...(canPush(platform) ? (['notices', 'self'] as const) : [])];
 
 /** 接好以后问一句拿来做什么，只决定先显示什么 */
 export function AskUses({ botId, platform, onDone }: { botId: string; platform: string; /** 跳过时是空的 */ onDone: (uses: BotUse[]) => void }) {
@@ -36,7 +37,7 @@ export function AskUses({ botId, platform, onDone }: { botId: string; platform: 
     <div className="mx-auto w-full max-w-3xl space-y-6">
       <PageHeader title={t('title')} description={t('hint')} />
       <Card className="gap-5 p-5">
-        <div className={cn('grid gap-3', choices.length === 2 && 'sm:grid-cols-2')} role="group" aria-label={t('title')}>
+        <div className={cn('grid gap-3', choices.length % 2 === 0 && 'sm:grid-cols-2')} role="group" aria-label={t('title')}>
           {choices.map(({ use, icon: Icon }) => (
             <label
               key={use}

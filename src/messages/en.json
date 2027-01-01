@@ -2260,6 +2260,10 @@
         "title": "Managing groups",
         "desc": "Welcome new members and check join requests"
       },
+      "assistant": {
+        "title": "Your own assistant",
+        "desc": "Set reminders in one sentence and get a message when they are due"
+      },
       "faq": {
         "title": "FAQ",
         "desc": "No reply, costs, your data and deleting your account"
@@ -2547,7 +2551,7 @@
     },
     "uses": {
       "title": "Connected. What will you use it for?",
-      "hint": "Pick one or more. This only decides what you see first, and you can change your mind any time.",
+      "hint": "Pick one or more. You can change this any time.",
       "answer": {
         "title": "Answer customers",
         "hint": "It answers people who write in, and tells you when they need you."
@@ -2562,6 +2566,10 @@
       "notices": {
         "title": "Send automatic messages",
         "hint": "Tell groups or people at a set time, or when something new happens."
+      },
+      "self": {
+        "title": "For myself",
+        "hint": "Your personal assistant. It messages you when something is due. If you pick only this, other people cannot use the bot."
       }
     }
   },
@@ -4875,7 +4883,7 @@
     "more": "{count} more not shown",
     "unreadable": "This one can no longer be read. You can delete it",
     "paused": "The bot is paused, so it will not remind you. Turn on auto reply at the top right and it will catch up.",
-    "trouble": "The latest reminder did not reach you. Check that you have not blocked or removed the bot. Time:",
+    "trouble": "Your latest reminder did not arrive. Check whether you blocked or deleted the bot or, on LINE, used up this month’s free messages. Time:",
     "noAi": "No AI is available, so it only knows common phrases. Add an AI answer under Replies and it will use the same AI.",
     "connected": "Your account is connected",
     "connectedAs": "Connected to {name}",
@@ -4898,7 +4906,7 @@
       "hint": "So it knows which one is you. Other people cannot see your content.",
       "staleTitle": "Connect your account again",
       "staleHint": "This bot now uses a different account, so the old connection no longer works. Your reminders and notes are still here.",
-      "start": "Connect my account",
+      "start": "Start connecting",
       "open": "Open Telegram",
       "send": "From your own {platform} account, send this to the bot “{name}” in a private chat:",
       "waitingStart": "Tap Start in Telegram, then come back here. Valid for 10 minutes.",
@@ -4909,7 +4917,16 @@
       "yes": "That’s me",
       "no": "Not me",
       "cancel": "Cancel",
-      "failed": "That did not work. Please try again"
+      "failed": "That did not work. Please try again",
+      "scan": "Scan with your phone camera, or open it on this device:",
+      "alt": "QR code that opens the chat with the bot",
+      "friend": "If you have not added it as a friend yet, do that first.",
+      "discord": "On Discord, first turn on <link>“Listen to channel messages”</link> so it can receive your direct messages. It will then also record what people say, under Chats, in every channel it can see.",
+      "yesAgree": "That’s me, agree and start",
+      "moveTitle": "Change to another account",
+      "moveHint": "Once the new account is connected, the old one stops working. Your reminders and notes stay.",
+      "elsewhere": "Another window or device is connecting. If you start here, the code there stops working.",
+      "expired": "That code has expired. Please start again."
     },
     "agree": {
       "title": "Before you start",
@@ -4933,6 +4950,26 @@
       "hint": "Things you asked it to remember.",
       "empty": "No notes yet."
     },
-    "unsure": "We are not sure the latest reminder reached you. Please check the chat. Time:"
+    "unsure": "We are not sure the latest reminder reached you. Please check the chat. Time:",
+    "try": {
+      "title": "Make it ring once",
+      "hint": "In {platform}, tell it:",
+      "say": "remind me to drink water in 1 minute",
+      "open": "Open {platform}",
+      "ask": "Lock your phone after sending it and wait a minute. Did it ring?",
+      "rang": "It rang",
+      "silent": "It did not",
+      "skip": "Skip",
+      "silentTitle": "Which one is it?",
+      "silentPhone": "The message came without a sound: allow {platform} notifications in your phone settings and turn off Do Not Disturb.",
+      "silentChat": "Other chats ring but this one does not: open the chat with it and unmute.",
+      "silentNone": "No message came: refresh this page after a few minutes and look for a notice at the top.",
+      "silentAgain": "Then send the message above again. Phones stay quiet while the chat is open, so lock the screen first.",
+      "alarm": "Chat messages can be silenced. Use an alarm clock for anything you cannot miss, such as waking up.",
+      "notice": "Forward a real one, or copy this example. It lists what you need to do.",
+      "noticeExample": "[Class notice] Bring colored pens next Wednesday. Pay the $20 materials fee by next Friday.",
+      "noticeTitle": "Now forward it a notice",
+      "noticeDone": "Got it"
+    }
   }
 }
