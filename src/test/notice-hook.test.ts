@@ -252,6 +252,18 @@ it('设了密钥以后，没签名或签错的不收，并告诉主人', async (
   await flush();
   expect((await store.listStates('alice')).get(to.id)!.problem).toBeNull();
 
+  // 改好以后，接通测试、没勾选的事、把密钥去掉，都不再说对不上
+  const problem = async () => (await store.listStates('alice')).get(to.id)!.problem;
+  const fixes = [() => github(to, 'ping', { zen: 'x' }, 'p', sign({ zen: 'x' }, 'my-secret')), () => github(to, 'star', { action: 'created' }, 's', sign({ action: 'created' }, 'my-secret')), () => one.PATCH(req({ signing: null }, 'PATCH'), on(to.id))];
+  for (const fix of fixes) {
+    await github(to, 'issues', issue(4));
+    await flush();
+    expect(await problem()).toContain('密钥对不上');
+    expect((await fix()).status).toBe(200);
+    await flush();
+    expect(await problem()).toBeNull();
+  }
+
   const gitee = await add({ app: 'gitee', events: ['issue'] }, { signing: 's' });
   const body = { action: 'open', issue: { number: 'I1', title: 'x' } };
   const event = { 'X-Gitee-Event': 'Issue Hook' };

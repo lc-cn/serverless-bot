@@ -125,6 +125,8 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
       await noteProblem(id, reason).catch(() => undefined);
       await tellTrouble({ botId, ownerId, source: { kind: 'notice', id }, name, trouble: 'source', reason });
     });
+  /** 密钥对得上、也读得懂，以前说的问题就不在了 */
+  const solved = () => after(() => clearProblem(id).catch(() => undefined));
   if (!bytes) {
     tell(say({ zh: '有一条内容超过 256 KB，没有收。', en: 'One message was over 256 KB and was not accepted.' }));
     return refuse(413, 'too large');
@@ -152,13 +154,21 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
   let read = repo ? readRepo(repo, (fromGitHub ?? fromGitee)!, headers, body, config, zh) : readOther(body, config, zh);
   if (!read) {
     // 没选的事不发。一件都没收到过时留下来，让主人知道接通了
-    if ((await listEvents(id, 1)).some((x) => x.at > (notice.addressAt ?? 0))) return received();
+    if ((await listEvents(id, 1)).some((x) => x.at > (notice.addressAt ?? 0))) {
+      solved();
+      return received();
+    }
     placeholder = true;
     read = { items: [{ title: say({ zh: '接通了。这件事没有勾选，所以没有发', en: 'Connected. This event is not chosen, so it was not sent' }) }], hold: true };
   }
 
+  // 还在等主人选要发哪几项的，重发一次不算解决
+  const unchosen = Boolean(read.hold && read.raw);
   const key = await keyOf(notice, headers, body, bytes);
-  if (!key) return received();
+  if (!key) {
+    if (!unchosen) solved();
+    return received();
+  }
   // 占位的用另一个编号：以后勾上了，对方重发时还能发
   const got = await enqueueNotice(id, placeholder ? `seen:${key}` : key, read.items, {
     raw: read.raw,
@@ -170,8 +180,8 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
       }),
   });
   if (got === 'held' && read.reason) tell(read.reason);
-  else if (got === 'queued' || got === 'filtered') after(() => clearProblem(id).catch(() => undefined));
   // 刚建好时主人就在页面上，不用另外提醒
-  else if (got === 'held' && read.raw && Date.now() - notice.updatedAt > 60 * MINUTE) tell(say(NOT_CHOSEN));
+  else if (got === 'held' && unchosen && Date.now() - notice.updatedAt > 60 * MINUTE) tell(say(NOT_CHOSEN));
+  else if (got === 'held' || !unchosen) solved();
   return received();
 }

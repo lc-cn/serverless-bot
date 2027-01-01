@@ -25,11 +25,11 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
   const t = useTranslations('HookNotice');
   const ui = useTranslations('Ui');
   const [address, setAddress] = useState('');
-  const [since, setSince] = useState(0);
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const { app, events } = config;
+  const { since, setSince } = received;
   const url = `/api/notices/${noticeId}/address`;
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
     return () => {
       stale = true;
     };
-  }, [url, ui]);
+  }, [url, ui, setSince]);
 
   const change = async () => {
     setBusy(true);
