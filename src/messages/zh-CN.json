@@ -13,7 +13,7 @@
       "flows": "回复规则和流程的数量已达上限（{limit} 个）",
       "triggers": "回复规则和流程的数量已达上限（{limit} 个）",
       "jobs": "回复规则和流程的数量已达上限（{limit} 个）",
-      "scheduled_tasks": "定时消息数量已达上限（{limit} 个）"
+      "scheduled_tasks": "自动消息数量已达上限（{limit} 个）"
     },
     "sandbox": {
       "INVALID_JSON": "请求体不是合法 JSON",
@@ -239,6 +239,21 @@
         "failed": "没能移出，请稍后再试"
       }
     },
+    "feedNotice": {
+      "bad": "这个网址不能用，请检查有没有写错",
+      "unsupported": "微博、B 站、公众号、淘宝、小红书这些不让外面的程序读，暂时不支持",
+      "banned": "管理员不让看这个网站",
+      "refused": "这个网站不让我们读，换一个网站试试",
+      "gone": "找不到这个网页，请检查网址。GitHub 的私有仓库看不了",
+      "down": "打不开这个网站，请检查网址，或者过一会儿再试",
+      "busy": "这个网站让我们等一会儿，请过一会儿再试",
+      "tooBig": "这个网页太大，读不了",
+      "odd": "读不懂这个网址里的内容，请换成文章列表那一页",
+      "none": "在这一页上没有认出文章列表。请换成“通知公告”“新闻”这样的列表页",
+      "needFeed": "这个网站没有自带更新列表，暂时还看不了。GitHub 仓库、大多数博客和新闻网站可以",
+      "often": "看得太频繁了，请过一会儿再试",
+      "crowded": "现在看网站的人太多，请过一会儿再试"
+    },
     "notices": {
       "incomplete": "请填好名字、机器人和发给谁",
       "cannotReach": "这个平台不能主动发给选中的人或群",
@@ -407,7 +422,7 @@
     "navTrigger": "触发器",
     "navFlow": "事件路由",
     "navJob": "步骤流水线",
-    "navSchedule": "定时消息",
+    "navSchedule": "自动消息",
     "navStep": "步骤类型说明",
     "navVendors": "模型连接",
     "navAgents": "Agent",
@@ -433,7 +448,7 @@
     "flow": "事件路由",
     "trigger": "触发器",
     "customers": "客户",
-    "schedule": "定时消息",
+    "schedule": "自动消息",
     "adapter": "适配器",
     "onebot11": "OneBot 11",
     "satori": "Satori",
@@ -760,7 +775,7 @@
     "maxFlowsPerUser": "流程",
     "maxTriggersPerUser": "触发器",
     "maxJobsPerUser": "步骤流水线",
-    "maxScheduledTasksPerUser": "定时消息",
+    "maxScheduledTasksPerUser": "自动消息",
     "callApiPerMinutePerUser": "call_api 每分钟调用次数",
     "aiRequestsPerMinutePerUser": "大模型和 MCP 工具每分钟请求次数",
     "botActionsPerMinutePerUser": "机器人每分钟操作次数（发消息、查询资料等）",
@@ -774,7 +789,11 @@
     "saveFailed": "保存失败",
     "linkToAuth": "→ 认证设置（ProfileHub、发信邮箱）",
     "noticesTitle": "自动消息",
-    "noticesDesc": "网站有新内容、外部软件发来消息时自动发的。定时消息不受影响。",
+    "noticesDesc": "网站有新内容、外部软件发来消息时自动发的。到点就发的不受影响。",
+    "noticesBlocked": "不许看的网站",
+    "noticesBlockedHint": "一行一个域名，例如 example.com，下级域名也算。已经在看的会停下，并告诉主人。",
+    "noticesBlockedSave": "保存名单",
+    "noticesBlockedSaved": "名单保存好了",
     "noticesEnabled": "允许自动消息",
     "noticesList": "最近建的",
     "noticesNone": "没有找到。",
@@ -846,7 +865,7 @@
       "usdHint": "0 表示只按 token 限制"
     },
     "limitsTitle": "付费版的上限",
-    "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期并过了宽限期后，超出免费版数量的机器人会暂停；流程和定时消息保留，但不能再新建。",
+    "limitsDesc": "填 0 表示不限，低于免费版的项目按免费版计算。到期并过了宽限期后，超出免费版数量的机器人会暂停；流程和自动消息保留，但不能再新建。",
     "aiTitle": "每人每月的内置 AI 上限",
     "aiDesc": "输入和输出的 token 合计，用完就停。模型和密钥在“内置 AI”里设置。",
     "salesOpen": "开放购买",
@@ -1116,7 +1135,7 @@
       "tip": "想让机器人进群，在 Messaging API 页打开「Allow bot to join group chats」。",
       "warnTitle": "LINE 的费用：",
       "warnReply": "对方说话后 1 分钟内的第一次回复不收费",
-      "warnPush": "更晚的回复、定时消息和群发算主动发送，每月免费条数以 LINE 的套餐为准"
+      "warnPush": "更晚的回复、自动消息和群发算主动发送，每月免费条数以 LINE 的套餐为准"
     }
   },
   "AgentFormPage": {
@@ -1558,10 +1577,10 @@
       "claim": "认领"
     },
     "schedule": {
-      "title": "定时消息",
-      "newTask": "新建定时消息",
-      "editTask": "修改定时消息",
-      "needBot": "先添加一个机器人，再来设置定时消息",
+      "title": "自动消息",
+      "newTask": "新建自动消息",
+      "editTask": "修改自动消息",
+      "needBot": "先添加一个机器人，再来设置自动消息",
       "bot": "用哪个机器人",
       "text": "发什么",
       "textPlaceholder": "例如：早上好，今天别忘了交日报。",
@@ -1597,7 +1616,7 @@
       "runsJob": "执行流程「{name}」",
       "fromTo": "{bot} 发给 {to}",
       "enable": "启用",
-      "deleteTitle": "删除定时消息",
+      "deleteTitle": "删除自动消息",
       "runs": "最近发送",
       "refresh": "刷新",
       "noRuns": "还没有发送过。",
@@ -1611,9 +1630,9 @@
         "6": "周六"
       },
       "addBot": "添加机器人",
-      "description": "到点自动把消息发给人或群。",
-      "emptyTitle": "还没有定时消息，从一个例子开始",
-      "emptyHint": "时间和内容都可以改。",
+      "description": "到了时间，或者有新情况时，主动发给选好的群或人。原来叫“定时消息”，以前设好的都在这里。",
+      "emptyTitle": "还没有自动消息，从一个例子开始",
+      "emptyHint": "点开以后，时间、内容和发给谁都可以改。",
       "examples": {
         "report": {
           "title": "工作日 17:30 提醒交日报",
@@ -1645,7 +1664,7 @@
       "past": "这个时间已经过了，选一个还没到的。",
       "onceDone": "只发一次，时间已过",
       "onceRan": "已在 <datetime></datetime> 执行",
-      "hookOnly": "这个平台不能主动发消息。可以发到飞书、企业微信或钉钉的群。",
+      "hookOnly": "这个平台不让机器人主动发消息。可以改发到飞书、企业微信或钉钉的群：在“发给谁”里填上群机器人的地址。",
       "toMany": "{names} 等 {count} 个",
       "comma": "、",
       "colon": "：",
@@ -1703,7 +1722,15 @@
         "stopped": "管理员停掉了",
         "rotated": "换了接收地址",
         "erased": "收到的内容删掉了"
-      }
+      },
+      "onlyBot": "只看「{name}」的",
+      "showAll": "看全部",
+      "botEmpty": "「{name}」还没有自动消息，从一个例子开始",
+      "imageGone": "换了机器人，图片要重新加一次",
+      "hookTextOnly": "飞书、企业微信和钉钉的群只收文字：图片不发，打开网页的按钮写成网址，其他按钮不写。",
+      "extrasGone": "这个机器人只能发文字：按钮里的网址写进了内容里，图片和其他按钮去掉了",
+      "botIsOff": "「{name}」停着，先打开它，再来新建自动消息",
+      "openBot": "去打开"
     }
   },
   "FlowTemplateHint": {
@@ -2260,7 +2287,7 @@
     "expiredAt": "付费版已于 {date} 到期",
     "bots": "机器人",
     "flows": "回答和流程",
-    "scheduledTasks": "定时消息",
+    "scheduledTasks": "自动消息",
     "linkFirst": "购买前请先在<link>个人设置</link>绑定 ProfileHub 账号，付款后会自动到账。",
     "aiTitle": "内置 AI 用量（{month}）",
     "aiDesc": "使用自己的模型不占用这个额度。每月 1 日 08:00（北京时间）重新计算。",
@@ -2344,7 +2371,7 @@
     "freeDesc": "搭建和试用自己的机器人",
     "paidDesc": "机器人更多，回复更频繁",
     "unlimited": "不限",
-    "resources": "机器人 {bots} 个，流程 {flows} 条，定时消息 {tasks} 条",
+    "resources": "机器人 {bots} 个，流程 {flows} 条，自动消息 {tasks} 条",
     "aiPerMinute": "每分钟 AI 请求 {count} 次",
     "ownKey": "可以使用自己的模型密钥",
     "builtInTokens": "每月 {tokens} token 的内置 AI，不用准备密钥",
@@ -2520,7 +2547,7 @@
     },
     "uses": {
       "title": "接好了，打算拿它做什么？",
-      "hint": "可以都选。这只决定先给你看什么，以后在设置里随时能改。",
+      "hint": "可以多选。这只决定先给你看什么，以后随时能改。",
       "answer": {
         "title": "回答客户",
         "hint": "有人来问时自动回答，要你来回的会提醒你。"
@@ -2531,14 +2558,18 @@
       },
       "next": "继续",
       "skip": "以后再说",
-      "failed": "没有保存成功，请重试"
+      "failed": "没有保存成功，请重试",
+      "notices": {
+        "title": "自动发消息",
+        "hint": "到了时间，或有新情况时，主动告诉群或人。"
+      }
     }
   },
   "DeleteBot": {
     "title": "删除机器人",
-    "hint": "会话、资料、统计和定时消息会一起删除。",
+    "hint": "会话、资料、统计和自动消息会一起删除。",
     "confirmTitle": "删除「{name}」",
-    "confirm": "会话、资料、统计、自动回复和定时消息都会删除，不能恢复。确定删除吗？",
+    "confirm": "会话、资料、统计、自动回复和自动消息都会删除，不能恢复。确定删除吗？",
     "cancel": "取消",
     "submit": "删除",
     "failed": "没有删除成功，请重试"
@@ -2778,7 +2809,12 @@
     "testFailed": "没有发出去",
     "needText": "先写好要发什么",
     "defaultHook": "群机器人",
-    "discord": "Discord 只能发到频道。"
+    "discord": "Discord 只能发到频道。",
+    "line": "LINE 按收到的人数算条数：发到 100 人的群，一次用掉 100 条。",
+    "lineCost": "LINE 按收到的人数算条数，这样发一次约用 {cost} 条。",
+    "lineUnsure": "有的群查不到人数，没有算进去。",
+    "lineLeft": "这个月还剩 {left} 条。",
+    "lineShort": "这个月只剩 {left} 条，不够发这一次。"
   },
   "Canvas": {
     "tag": {
@@ -3040,7 +3076,7 @@
         "reply": "欢迎{name}！先看一下群公告。"
       },
       "daily": {
-        "name": "定时发消息",
+        "name": "到点发一句话",
         "first": "每天 09:00",
         "example": "早上好，新的一天开始了。",
         "reply": "早上好，新的一天开始了。"
@@ -3407,7 +3443,7 @@
     "label": "自动回复",
     "named": "{name}的自动回复",
     "failed": "没有设置成功，请重试",
-    "paused": "已暂停：不回复、不通知你，也不发定时消息。对方的话列在「等你回复」里",
+    "paused": "已暂停：不回复、不通知你，也不发自动消息。对方的话列在「等你回复」里",
     "resumed": "自动回复已恢复",
     "stillWaiting": "还有 {count} 个会话没人回，机器人不会补答。",
     "see": "去看看"
@@ -3475,7 +3511,6 @@
     "humanSends": "叫你来回，并发给「{name}」；先回一句「{text}」",
     "examples": "下面是例子，还没有生效。点一个照着改。",
     "humanStays": "把原话发给「{name}」，并回「{text}」",
-    "schedules": "{count} 条定时消息",
     "fork": "看有没有说到{words}，分两路",
     "more": "，共 {count} 步",
     "then": "，就",
@@ -4273,7 +4308,7 @@
     },
     "links": {
       "answer": "设置群里 @ 它时怎么回答",
-      "schedule": "设置定时消息"
+      "schedule": "设置自动消息"
     },
     "uses": {
       "title": "管理群",
@@ -4601,7 +4636,7 @@
       "time": "到了某个时间",
       "timeHint": "每天、每周，或只发一次",
       "feed": "网站有新内容",
-      "feedHint": "学校通知、公告、GitHub 新版本",
+      "feedHint": "博客、新闻网站、GitHub 新版本",
       "hook": "GitHub、表单或其他软件有新消息",
       "hookHint": "有人报名、出了新问题，就告诉群里"
     },
@@ -4629,7 +4664,8 @@
       "checked": "上次看过 <datetime></datetime>",
       "dropped": "一天里有 {count} 条来得太快，没有收",
       "deleteTitle": "删除自动消息",
-      "deleteText": "收到的内容也会一起删掉，还没发的不再发。确定删除吗？"
+      "deleteText": "收到的内容也会一起删掉，还没发的不再发。确定删除吗？",
+      "needsFields": "还没选要发哪几项，收到的先不发。点铅笔去选。"
     },
     "events": {
       "title": "最近收到",
@@ -4638,13 +4674,182 @@
       "keep": "最多留 50 件、7 天。",
       "clear": "全部删掉",
       "clearText": "收到的内容会马上删掉，还没发的不再发，也不能再补发。确定删掉吗？"
+    },
+    "examples": {
+      "school": {
+        "title": "学校官网有新通知，发到班级群",
+        "name": "学校通知",
+        "hint": "贴上通知那一页的网址"
+      },
+      "release": {
+        "title": "GitHub 项目出了新版本，告诉大家",
+        "name": "新版本",
+        "hint": "贴上公开项目的网址，不用别的设置"
+      },
+      "signup": {
+        "title": "有人填了报名表，马上告诉我",
+        "name": "有人报名",
+        "hint": "金数据、飞书多维表格等"
+      },
+      "daily": {
+        "title": "每天 09:00 提醒一件事",
+        "hint": "时间和内容都能改"
+      }
     }
   },
   "FeedNotice": {
-    "soon": "还在做，过些天再来看"
+    "url": "网址",
+    "placeholder": "例如：博客、新闻网站或 GitHub 仓库的网址",
+    "look": "看一下",
+    "again": "重新看一下",
+    "looking": "正在看…",
+    "hint": "贴上经常有新内容的那一页。从现在开始，只发新出现的。",
+    "needLook": "请先点“看一下”，确认找到的内容",
+    "needPick": "请选出要通知的是哪一组",
+    "found": "找到了，最新的是这些：",
+    "empty": "现在还没有内容，有了就会发。",
+    "every": "大约每 {minutes} 分钟看一次，有新的就发标题和链接。",
+    "pick": "哪一组是你要的？",
+    "yes": "对，就是这些",
+    "count": "共 {count} 条",
+    "home": "这看起来是首页。用“通知公告”那样的列表页会更准。",
+    "suggest": "也可以试试这些页面：",
+    "failed": "没看成，请再试一次",
+    "nameGithub": "{repo} 新版本",
+    "placeholderLists": "例如：学校通知公告页，或 GitHub 仓库的网址"
   },
   "HookNotice": {
-    "soon": "还在做，过些天再来看"
+    "from": "哪里发来的",
+    "app": {
+      "github": "GitHub",
+      "gitee": "Gitee",
+      "jinshuju": "金数据",
+      "feishu": "飞书多维表格",
+      "other": "其他软件"
+    },
+    "about": {
+      "github": "自己有管理权限的仓库。",
+      "gitee": "自己有管理权限的仓库。",
+      "jinshuju": "要先有金数据的专业版或更高的套餐，免费版不能往外发。",
+      "feishu": "表格里新增一行就发，要会用表格的“自动化”。",
+      "other": "自己写的程序、Uptime Kuma，或者能往飞书、企业微信、钉钉、Slack 机器人发消息的软件。问卷星要旗舰版，腾讯问卷暂不支持。"
+    },
+    "events": "哪些事要发",
+    "event": {
+      "release": "发了新版本",
+      "tag": "有了新标签",
+      "issue": "有人提了新问题（Issue）",
+      "pull": "新的合并请求，或者合并了",
+      "build": "构建失败（GitHub Actions）",
+      "push": "推送了代码，会比较多"
+    },
+    "noEvents": "一样都没选，什么也不会发。",
+    "strangers": "填的人写什么，群里就会看到什么。建议先只发给自己，没问题了再选群。",
+    "address": "接收地址",
+    "saveFirst": "选好发给谁、起好名字，点“保存”，就会给你一个地址，再教你贴到哪里。",
+    "copyAddress": "复制接收地址",
+    "copyOne": "复制“{name}”",
+    "addressHint": "别发给别人：谁有这个地址，谁就能往这里发。",
+    "change": "换一个地址",
+    "changeText": "旧地址马上失效，排着没发的也不再发。换好以后，要到对方那里把地址也改成新的。",
+    "changed": "换好了，记得把对方那里的也改掉",
+    "changeFailed": "没有换成，再试一次",
+    "howTo": "贴到哪里",
+    "comma": "、",
+    "fill": {
+      "events": "勾选",
+      "when": "触发条件",
+      "newData": "有新数据提交时",
+      "how": "推送方式",
+      "webhook": "发 Webhook",
+      "target": "接收地址",
+      "method": "请求方法",
+      "url": "请求地址",
+      "headers": "请求头",
+      "body": "请求体",
+      "try": "发一条试试"
+    },
+    "feishuBody": "{\n  \"姓名\": \"这里插入“姓名”字段\",\n  \"电话\": \"这里插入“电话”字段\"\n}",
+    "curlBody": "{\"title\":\"备份完成\",\"text\":\"用了 3 分钟\"}",
+    "steps": {
+      "github": {
+        "1": "打开仓库，点 Settings，再点左边的 Webhooks，然后点 Add webhook。",
+        "2": "照下面填好。选 Let me select individual events 以后，去掉不要的，勾上列出来的几项。",
+        "3": "点最下面的 Add webhook。",
+        "4": "GitHub 会马上发一条测试，收到后这里会写“接通了”。"
+      },
+      "gitee": {
+        "1": "打开仓库，点“管理”，再点 WebHooks，然后点“添加”。",
+        "2": "照下面填好，点“添加”。",
+        "3": "在列表里点“测试”，收到后这里会写“接通了”。"
+      },
+      "jinshuju": {
+        "1": "打开表单，点“设置”，再点“提醒推送”，然后点“新建提醒推送”。",
+        "2": "照下面选好、填好，再选要推送哪些字段。",
+        "3": "点“检测”，通过以后点“保存并启用”。",
+        "4": "自己填一份表单。收到后，下面会列出每一项，勾选要发的。"
+      },
+      "feishu": {
+        "1": "打开多维表格，点“自动化”，新建一个流程，触发条件选“新增记录时”。",
+        "2": "操作选“发送 HTTP 请求”，照下面填好。",
+        "3": "请求体里，左边写每一项的名字，右边的引号里用“插入字段”放进对应的那一列。引号和逗号不能少。",
+        "4": "启用以后，在表格里加一行试试。收到后，下面会列出每一项，勾选要发的。"
+      },
+      "other": {
+        "1": "软件里能填 Webhook 地址的，把接收地址贴进去，方法选 POST。Uptime Kuma 的通知类型选 Webhook。",
+        "2": "只能填飞书、企业微信、钉钉或 Slack 机器人地址的，把那个地址换成这里的。",
+        "3": "自己写的程序，照下面发一条：title 是标题，text 是内容，url 是网址，后两个可以不写。"
+      }
+    },
+    "note": {
+      "github": "GitHub 没送到时不会自己重发。到 Webhooks 页面的 Recent Deliveries 里，可以点 Redeliver 再发一次。",
+      "gitee": "对方页面上的字可能和这里写的略有不同。",
+      "jinshuju": "连续六次没送到，金数据会停掉推送，要到那里重新保存一次。对方页面上的字可能和这里写的略有不同。",
+      "feishu": "对方页面上的字可能和这里写的略有不同。",
+      "other": "每分钟最多收 60 条，每条不超过 256 KB。文字里的网址会去掉，要发网址就写在 url 里。"
+    },
+    "connected": "接通了，最近一次收到是 <datetime></datetime>",
+    "waiting": "等着收第一条，收到后这里会自己变。",
+    "stillWaiting": "最近七天还没有收到。看看地址是不是贴全了，对方那里有没有启用。",
+    "waitMore": "接着等",
+    "pick": {
+      "title": "要发哪几项",
+      "hint": "这是刚才收到的。勾选要发的，再起个名字。第一项会当标题。",
+      "known": "这种格式认得出，会照“最近收到”里的样子发。",
+      "custom": "自己选要发哪几项",
+      "another": "换一份看（第 {at} 份，共 {count} 份）",
+      "name": "这一项叫什么？",
+      "nameOf": "给“{value}”起个名字",
+      "blank": "（没有填）",
+      "personal": "个人信息，发到群里会遮住",
+      "extra": "编号、时间这些（{count} 项）",
+      "none": "还没选。选好并保存以前，收到的都不会发出去。",
+      "save": "选好以后，点最下面的“保存”才生效。"
+    },
+    "signing": {
+      "title": "更安全（可选）",
+      "on": "已经打开",
+      "github": "设一个密钥，再把同一个填到 GitHub 的 Secret 那一格。以后光有地址、没有密钥的，都发不进来。",
+      "gitee": "设一个密钥，再把同一个填到 Gitee 的“WebHook 密码”或“签名密钥”。以后光有地址、没有密钥的，都发不进来。",
+      "secret": "密钥",
+      "make": "生成一个",
+      "use": "保存密钥",
+      "replace": "已经设好了，填新的就换掉",
+      "done": "保存好了，记得把同一个填到对方那里",
+      "remove": "不用密钥了",
+      "removed": "去掉了",
+      "copy": "复制密钥"
+    },
+    "useFeed": "只想收别人仓库的新版本，用“网站有新内容”更省事。",
+    "saveApp": "来源改了，还没保存。先点最下面的“保存”，再照新的步骤做。",
+    "gather": "第一条马上发；随后一分钟内来的，会合成一条再发，可能要等一两分钟。"
+  },
+  "AutoMessages": {
+    "title": "自动消息",
+    "hint": "到了时间，或者有新情况时，主动发给选好的群或人。",
+    "count": "{count} 条",
+    "open": "查看",
+    "add": "新建"
   },
   "TelegramManager": {
     "create": "点下面的“创建机器人”，取个名字，确认就好。\n\n看不到按钮时，点输入框右边的键盘图标，或更新 Telegram。",

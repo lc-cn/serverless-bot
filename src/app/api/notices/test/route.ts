@@ -9,6 +9,8 @@ import { apiMessage } from '@/lib/i18n/api-message';
 import { readsChinese } from '@/lib/notices/compose';
 import { sendTo } from '@/lib/notices/deliver';
 import { bodyOf } from '@/lib/notices/fill';
+import type { HookConfig } from '@/lib/notices/hook/config';
+import { lastItems } from '@/lib/notices/hook/last';
 import { isStopped } from '@/lib/notices/stops';
 import { checkConfig, checkTargets, failed, ownBot, refuse } from '@/lib/notices/input';
 import { isNoticeReady, NOTICE_KINDS, NoticeBasicsSchema, sampleOf } from '@/lib/notices/settings';
@@ -47,8 +49,10 @@ export async function POST(req: NextRequest) {
     if (!bot) return refuse('schedule.botMissing', 404);
 
     // 收到过真的，就用最近一件
-    const last = notice && (await listEvents(notice.id, 1))[0];
-    const items = last?.items.length ? last.items : sampleOf(body.kind, settings.config, readsChinese(body.name));
+    const zh = readsChinese(body.name);
+    const events = notice ? await listEvents(notice.id, body.kind === 'hook' ? 10 : 1) : [];
+    const last = body.kind === 'hook' ? lastItems(settings.config as HookConfig, events, zh) : events[0];
+    const items = last?.items.length ? last.items : sampleOf(body.kind, settings.config, zh);
     const { message, full, note } = bodyOf(body.name, items, last?.more);
     const prefix = { type: 'text' as const, data: { text: await apiMessage('schedule.testPrefix') } };
     const sent = await sendTo(bot, to.targets[0], { message: [prefix, ...message], full: full && [prefix, ...full], note, quiet: true }).catch((e) => ({ success: false, error: e instanceof Error ? e.message : String(e) }));

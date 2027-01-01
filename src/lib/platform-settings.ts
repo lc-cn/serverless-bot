@@ -4,6 +4,7 @@ import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { staleCache } from '@/lib/shared/stale-cache';
 
 export const MAX_STOPPED = 1000;
+export const MAX_BLOCKED_HOSTS = 500;
 
 export const platformSettingsSchema = z.object({
   version: z.number(),
@@ -36,6 +37,8 @@ export const platformSettingsSchema = z.object({
   noticesEnabled: z.boolean(),
   /** 停掉自动消息的用户 */
   noticesStoppedUsers: z.array(z.string().max(255)).max(MAX_STOPPED),
+  /** 自动消息不去看的网站，包括下级域名 */
+  noticesBlockedHosts: z.array(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)).max(MAX_BLOCKED_HOSTS),
 });
 
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
@@ -68,6 +71,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   botActionsPerMinutePerUser: 120,
   noticesEnabled: true,
   noticesStoppedUsers: [],
+  noticesBlockedHosts: [],
 };
 
 function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>): T {

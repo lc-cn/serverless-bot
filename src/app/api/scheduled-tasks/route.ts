@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     const input = body.message ? ScheduledMessageSchema.safeParse(body.message).data : undefined;
     const targets = input && sealTargets(input.targets);
     if (input && !targets) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
-    const message = input && targets ? { text: input.text, targets } : undefined;
+    const message = input && targets ? { ...input, targets } : undefined;
     const name = String(body.name ?? '').trim() || (message ? scheduledMessageName(message.text) : '');
     const cronExpr = String(body.cronExpr ?? body.cron_expr ?? '').trim();
     const timezone = String(body.timezone ?? 'UTC').trim() || 'UTC';

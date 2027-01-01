@@ -32,7 +32,7 @@ export async function queueDueItems(now = Date.now()): Promise<number> {
     const dropped = await db.query<Dropped>(
       `SELECT DISTINCT o.id, i.person_id FROM outgoing o JOIN assistant_items i ON i.batch = o.dedupe_key AND i.person_id = o.source_id
        WHERE o.source_kind = 'assistant' AND o.status = 'cancelled' AND o.reason IN ('botOff', 'changed', 'owner', 'platform') AND i.state = 'open'
-         AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state <> 'skipped')`,
+         AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state NOT IN ('skipped', 'todo'))`,
     );
     const people = [...new Set([...rows, ...dropped].map((r) => String(r.person_id)))];
     let queued = 0;

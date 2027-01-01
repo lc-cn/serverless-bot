@@ -15,17 +15,20 @@ import { isBotPaused } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { resendable } from '@/lib/notices/outbox';
 import { listResults } from '@/lib/notices/results';
+import { isNoticeReady } from '@/lib/notices/settings';
 import { listNotices, listStates, publicNotice } from '@/lib/notices/store';
 import type { ScheduledTaskRun } from '@/types';
 import { nextRunAt } from '@/lib/runtime/cron-due';
 import { toCron } from '@/lib/shared/schedule-time';
-import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
+import { NOTICE_EXAMPLES, SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
 const lastOf = (run?: ScheduledTaskRun) => run && { at: run.startedAt, outcome: run.outcome, error: run.errorMessage };
 
-export default async function SchedulePage() {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ bot?: string }> }) {
   const { user } = await requireAuth();
+  const { bot: wanted } = await searchParams;
   const t = await getTranslations('Dashboard.schedule');
+  const n = await getTranslations('Notices.examples');
   const [tasks, jobs, bots, canvases, runs] = await Promise.all([
     storage.listScheduledTasksForUser(user.id),
     storage.listJobsForUser(user.id),
@@ -45,8 +48,12 @@ export default async function SchedulePage() {
   ]);
   const jobOf = new Map(jobs.map((j) => [j.id, j]));
   const botOf = new Map(bots.map((b) => [b.id, b]));
+  /** 从机器人页面进来时只看它的 */
+  const only = wanted ? botOf.get(wanted) : undefined;
+  const ofBot = (x: { botId: string }) => !only || x.botId === only.id;
+  const withBot = (query: string) => `/schedule/new?${new URLSearchParams([...new URLSearchParams(query), ...(only ? [['bot', only.id]] : [])])}`;
   const now = new Date().getTime();
-  const rows: ScheduleRow[] = tasks.map((task) => ({
+  const rows: ScheduleRow[] = tasks.filter(ofBot).map((task) => ({
     ...task,
     message: publicMessage(readMessageJob(jobOf.get(task.jobId))),
     jobName: jobOf.get(task.jobId)?.name ?? task.name,
@@ -58,7 +65,7 @@ export default async function SchedulePage() {
     botOff: paused.has(task.botId),
   }));
   // 在画布里搭的、到点开始的流程也列在这里
-  for (const { id, botId, name, enabled, event, graph, lastRunAt } of canvases) {
+  for (const { id, botId, name, enabled, event, graph, lastRunAt } of canvases.filter(ofBot)) {
     if (event !== 'time') continue;
     const { at, timezone, to } = startOf(graph).data;
     const steps = stepsOf(graph);
@@ -84,10 +91,16 @@ export default async function SchedulePage() {
       botOff: paused.has(botId),
     });
   }
-  const noticeRows: NoticeRow[] = notices.map((n) => ({ ...publicNotice(n), botName: botOf.get(n.botId)?.name ?? n.botId, botOff: paused.has(n.botId), last: results?.get(n.id), state: states?.get(n.id) }));
+  const noticeRows: NoticeRow[] = notices.filter(ofBot).map((x) => ({ ...publicNotice(x), botName: botOf.get(x.botId)?.name ?? x.botId, botOff: paused.has(x.botId), last: results?.get(x.id), state: states?.get(x.id) }));
+  const examples = [
+    ...NOTICE_EXAMPLES.filter((x) => isNoticeReady(x.kind)).map(({ key }) => ({ key, title: n(`${key}.title`), hint: n(`${key}.hint`) })),
+    { key: 'morning', title: n('daily.title'), hint: n('daily.hint') },
+    // 别的来源还没开放时，多给几个到点发的
+    ...SCHEDULE_EXAMPLES.filter((x) => x.key !== 'morning').map(({ key }) => ({ key, title: t(`examples.${key}.title`), hint: t(`examples.${key}.text`) })),
+  ].slice(0, 4);
   const newTask = (
     <Button asChild>
-      <Link href="/schedule/new">
+      <Link href={withBot('')}>
         <Plus aria-hidden />
         {t('newTask')}
       </Link>
@@ -96,6 +109,14 @@ export default async function SchedulePage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} description={t('description')} actions={bots.length > 0 ? newTask : undefined} />
+      {only ? (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="min-w-0 break-words">{t('onlyBot', { name: only.name })}</span>
+          <Link href="/schedule" className="text-brand underline-offset-4 hover:underline">
+            {t('showAll')}
+          </Link>
+        </p>
+      ) : null}
       {noticeRows.length > 0 ? <NoticeList notices={noticeRows} /> : null}
       {rows.length > 0 ? (
         <ScheduleList tasks={rows} />
@@ -114,19 +135,19 @@ export default async function SchedulePage() {
       ) : (
         <Card className="gap-4 p-5">
           <div>
-            <h2 className="text-base font-semibold">{t('emptyTitle')}</h2>
+            <h2 className="text-base font-semibold">{only ? t('botEmpty', { name: only.name }) : t('emptyTitle')}</h2>
             <p className="text-sm text-muted-foreground">{t('emptyHint')}</p>
           </div>
-          <ul className="grid gap-3 md:grid-cols-3">
-            {SCHEDULE_EXAMPLES.slice(0, 3).map(({ key }) => (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {examples.map(({ key, title, hint }) => (
               <li key={key}>
                 <Link
-                  href={`/schedule/new?example=${key}`}
+                  href={withBot(`example=${key}`)}
                   className="flex h-full items-center gap-3 rounded-xl border border-border bg-sunken p-4 text-sm transition-colors hover:border-primary-line focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <span className="min-w-0 flex-1 space-y-1">
-                    <span className="block font-medium">{t(`examples.${key}.title`)}</span>
-                    <span className="block text-xs text-muted-foreground">{t(`examples.${key}.text`)}</span>
+                    <span className="block font-medium">{title}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>

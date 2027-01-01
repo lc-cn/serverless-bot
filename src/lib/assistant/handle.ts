@@ -41,13 +41,13 @@ export async function handleMine(bot: Bot, mine: Mine): Promise<void> {
       return await work();
     } catch (e) {
       // 断开了、换了账号、关掉了：到此为止。让平台重发的话，这句会被当成客人说的
-      if (mine.who === 'person' && !(await stillMine(mine.person))) return;
+      if (mine.who === 'person' && !(await stillMine(mine.person).catch(() => true))) return;
       console.error('[assistant] message failed', errorForLog(e));
       // 别的平台早就收到了响应，不会再发来，就在这里多试两次
       const again = bot.platform === 'telegram' ? !(await isOld(bot, mine.event)) : n < TRY_AGAIN_MS.length;
       if (again && bot.platform === 'telegram') throw e;
       if (again) await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_MS[n]));
-      else return giveUp(bot, mine);
+      else return mine.who === 'person' ? giveUp(bot, mine) : undefined;
     }
   }
 }
@@ -90,13 +90,16 @@ async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<
     });
   }
   if (mine.who === 'stale') {
-    if (event.edited) return;
+    if (event.edited || (await passQuoted(bot, event))) return;
     return say(bot, event, { text: zh ? '这个机器人换过账号，请到网页上重新连一次。要做的和记下的都还在。' : 'This bot now uses a different account. Please connect again on the website. Your reminders and notes are still there.' });
   }
   // 点按钮、改消息、发图片都算来找过
   if (event.edited || event.tapped !== undefined || !(await allowStrangerReply(bot.id, event.sender.userId))) return;
   return say(bot, event, { text: zh ? '这是私人助手，只有主人能用。你就是主人的话，请到网页上连上你的账号。' : 'This is a private assistant. If you are the owner, connect your account on the website.' });
 }
+
+/** 引用了客人来消息的提醒：是要回客人的话，不是对助手说的 */
+const passQuoted = async (bot: Bot, event: MessageEvent) => Boolean(quoteOf(event)?.messageId && (await passAnswer(bot, event, { quiet: true })));
 
 /** 命令、网址和数字看不出他说什么话，看机器人的名字 */
 const readsChinese = (text: string, name: string) => {
@@ -107,8 +110,7 @@ const readsChinese = (text: string, name: string) => {
 async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, following: MessageEvent[], take: (wanted: (event: MessageEvent) => boolean) => MessageEvent[]): Promise<void> {
   const { event, person, settings } = mine;
   if (event.edited) return;
-  // 引用了客人来消息的提醒：是要回客人的话，不是对助手说的
-  if (quoteOf(event)?.messageId && (await passAnswer(bot, event, { quiet: true }))) return;
+  if (await passQuoted(bot, event)) return;
 
   const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, zh: true, gather };
   const read = () => {
@@ -122,7 +124,7 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   async function gather(ms: number) {
     await new Promise((resolve) => setTimeout(resolve, ms));
     // 点按钮和改消息不是接着说的话，照样排队
-    ctx.following.push(...take((x) => x.tapped === undefined && !x.edited));
+    for (const x of take((x) => x.tapped === undefined && !x.edited)) if (!ctx.following.some((y) => y.id === x.id)) ctx.following.push(x);
     read();
     const secret = findSecret(ctx.text);
     if (secret) throw new SecretFound(secret);

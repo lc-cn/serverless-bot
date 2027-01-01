@@ -201,3 +201,27 @@ it('图片、长文字和按钮；一次最多 5 条，后面的主动发送', a
     { type: 'uri', label: '官网', uri: 'https://shop.test/%E8%8F%9C%E5%8D%95' },
   ]);
 });
+
+it('主动发一次要用几条：群按人数算，不限或查不到时不写还剩多少', async () => {
+  const { GET } = await import('@/app/api/bots/[bot_id]/push-cost/route');
+  const ask = async (...groups: string[]) => {
+    const res = await GET(new NextRequest(`http://t/api?${new URLSearchParams(groups.map((id) => ['group', id]))}`), { params: Promise.resolve({ bot_id: botId }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const ROOM = `R${'3'.repeat(32)}`;
+  const LEFT = `C${'4'.repeat(32)}`;
+  respond = (c) => {
+    if (c.path === `/group/${GROUP}/members/count`) return Response.json({ count: 100 });
+    if (c.path === `/room/${ROOM}/members/count`) return Response.json({ count: 3 });
+    if (c.path === '/message/quota') return Response.json({ type: 'limited', value: 200 });
+    if (c.path === '/message/quota/consumption') return Response.json({ totalUsage: 150 });
+    if (c.path.endsWith('/members/count')) return Response.json({ message: 'Not found' }, { status: 404 });
+  };
+  expect((await ask(GROUP, ROOM)).body).toEqual({ cost: 103, unsure: false, left: 50 });
+  expect((await ask(GROUP, LEFT)).body).toEqual({ cost: 100, unsure: true, left: 50 });
+  // 人数一小时查一次
+  expect(calls.filter((c) => c.path === `/group/${GROUP}/members/count`)).toHaveLength(1);
+  respond = (c) => (c.path === '/message/quota' ? Response.json({ type: 'none' }) : undefined);
+  expect((await ask(GROUP)).body).toEqual({ cost: 100, unsure: false, left: null });
+  expect((await ask('../../message/quota')).status).toBe(400);
+});

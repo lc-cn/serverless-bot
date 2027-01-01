@@ -633,6 +633,11 @@ it('排上以后换了账号，发给新账号，不丢；只改文字的照样�
   expect((await items.changeItem(person.id, item.id, { seq: queued.seq, op: 'text' }, { text: '开大会', nag: 'off' })).result).toBe('ok');
   await connect(70);
   sent = [];
+  // 取消到一半断掉：收件人还没改成跳过
+  const { deliverOutgoing } = await import('@/lib/notices/deliver');
+  await deliverOutgoing();
+  expect(sent).toEqual([]);
+  await db.execute("UPDATE outgoing_targets SET state = 'todo'");
   await minute(NINE + MINUTE);
   await Promise.all([minute(NINE + 2 * MINUTE), minute(NINE + 2 * MINUTE)]);
   await minute(NINE + 3 * MINUTE);

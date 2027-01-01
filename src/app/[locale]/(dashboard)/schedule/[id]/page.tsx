@@ -6,6 +6,7 @@ import { ScheduleForm } from '@/components/schedule/schedule-form';
 import { ScheduleRuns } from '@/components/schedule/schedule-runs';
 import { PageHeader } from '@/components/ui/page';
 import { requireAuth } from '@/lib/auth/permissions';
+import { canSendImages } from '@/lib/bots/reply-images';
 import { publicMessage, readMessageJob } from '@/lib/bots/scheduled-message';
 import { isNoticeId } from '@/lib/notices/settings';
 import { getNoticeForUser, publicNotice } from '@/lib/notices/store';
@@ -44,6 +45,7 @@ export default async function EditSchedulePage({ params }: { params: Promise<{ i
       <ScheduleForm
         task={{ ...task, message: publicMessage(readMessageJob(job)) }}
         jobName={job?.name}
+        canUseImages={await canSendImages()}
         bots={usable.map(({ id: botId, name, platform }) => ({ id: botId, name, platform }))}
       />
       <ScheduleRuns taskId={task.id} zone={task.timezone} />

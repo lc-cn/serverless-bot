@@ -30,7 +30,7 @@ export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | nu
   const settings = await orMissing(getBotSettings(bot.id), null);
   if (!settings?.uses.includes('self')) return null;
   /** 没说还要回答客户或管理群的，就是私人助手 */
-  const onlySelf = settings.uses.every((use) => use === 'self');
+  const onlySelf = !settings.uses.some((use) => use === 'answer' || use === 'groups');
   const mine = { settings, event };
   /** 群管理开着的，清理违规和入群时的回答还要照常 */
   const keepsOut = async () => onlySelf && !(await isAnyOn(bot.id));

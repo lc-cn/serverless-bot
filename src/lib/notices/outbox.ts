@@ -220,8 +220,8 @@ export async function cancelOne(id: string, kind: SourceKind, reason: string): P
 
 /** 取消了、一个都没发出去的，写上新的正文再发。几处同时来、中途断了都没关系 */
 export async function revive(id: string, body: Body, expiresAt: number): Promise<void> {
-  // 只动取消时跳过的：别处已经重新排上的不会被删掉
-  await db.execute("DELETE FROM outgoing_targets WHERE outgoing_id = ? AND state = 'skipped'", [id]);
+  // 还是取消的才删：别处已经重新排上的不动。取消到一半断了的，收件人还写着 todo
+  await db.execute("DELETE FROM outgoing_targets WHERE outgoing_id = ? AND state IN ('skipped', 'todo') AND EXISTS (SELECT 1 FROM outgoing o WHERE o.id = ? AND o.status = 'cancelled')", [id, id]);
   await db.execute("UPDATE outgoing SET status = 'filling', reason = NULL, body_enc = ?, total = ?, send_after = ?, expires_at = ? WHERE id = ? AND status = 'cancelled'", [sealString(JSON.stringify(body), sealOf(id)), body.targets.length, Date.now(), expiresAt, id]);
   const row = await getOutgoing(id);
   if (row) await fillTargets(row);

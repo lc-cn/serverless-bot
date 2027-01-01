@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { checkConfig, checkTargets, failed, loadNotice, NoticeInputSchema, ownBot, reaches, refuse } from '@/lib/notices/input';
-import { deleteNotice, publicNotice, setSigning, updateNotice, type Notice } from '@/lib/notices/store';
+import { clearProblem, deleteNotice, publicNotice, setSigning, updateNotice, type Notice } from '@/lib/notices/store';
 
 type Route = { params: Promise<{ id: string }> };
 
@@ -49,6 +49,8 @@ export async function PATCH(req: NextRequest, { params }: Route) {
     if (body.signing !== undefined) {
       await setSigning(notice.id, body.signing);
       next.signed = Boolean(body.signing);
+      // 以前说的密钥对不上，换过就不算了
+      await clearProblem(notice.id);
     }
     await updateNotice(notice, next);
     await writeAuditLog({ actorUserId: userId, action: 'notice.update', entityType: 'notice', entityId: notice.id, payload: { enabled, botId: bot.id }, request: req });

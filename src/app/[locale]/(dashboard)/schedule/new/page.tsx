@@ -5,23 +5,44 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
+import { canSendImages } from '@/lib/bots/reply-images';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { NOTICE_KINDS } from '@/lib/notices/settings';
 import { storage } from '@/lib/persistence';
-import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
+import { NOTICE_EXAMPLES, SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
 export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string; bot?: string; start?: string }> }) {
   const { user } = await requireAuth();
   const t = await getTranslations('Dashboard.schedule');
-  const bots = (await storage.getBots(user.id)).filter(isBotOn);
+  const all = await storage.getBots(user.id);
+  const bots = all.filter(isBotOn);
   const { example: key, bot, start } = await searchParams;
   const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
+  const notice = NOTICE_EXAMPLES.find((e) => e.key === key);
+  const n = await getTranslations('Notices.examples');
+  /** 从停用的机器人那里点进来的，不能悄悄换成别的机器人 */
+  const off = all.find((b) => b.id === bot && !isBotOn(b));
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('newTask')} />
-      {bots.length > 0 ? (
+      {off ? (
+        <Card className="p-5">
+          <EmptyState
+            illustration="tasks"
+            title={t('botIsOff', { name: off.name })}
+            action={
+              <Button asChild>
+                <Link href={`/adapter/${off.platform}/${off.id}`}>{t('openBot')}</Link>
+              </Button>
+            }
+          />
+        </Card>
+      ) : bots.length > 0 ? (
         <NewMessage
-          start={NOTICE_KINDS.find((x) => x === start)}
+          start={notice?.kind ?? NOTICE_KINDS.find((x) => x === start)}
+          suggestedName={notice && n(`${notice.key}.name`)}
+          suggestedConfig={notice && 'config' in notice ? notice.config : undefined}
+          canUseImages={await canSendImages()}
           bots={bots.map(({ id, name, platform }) => ({ id, name, platform }))}
           botId={bots.some((b) => b.id === bot) ? bot : undefined}
           example={example && { at: example.at, text: t(`examples.${example.key}.text`) }}

@@ -57,6 +57,9 @@ export async function allowPageImport(userId: string): Promise<boolean> {
   return hit([{ name: 'page-import', subject: userId, limit: 20, windowSec: 60 }]);
 }
 
+/** 自动消息里填网址时看一下网站 */
+export const allowFeedLook = (userId: string): Promise<boolean> => hit([{ name: 'feed-look', subject: userId, limit: 10, windowSec: 60 }, { name: 'feed-look-day', subject: userId, limit: 200, windowSec: 86_400 }]);
+
 /** 导出聊天记录要把整个机器人的记录读一遍 */
 export async function allowChatExport(userId: string): Promise<boolean> {
   return hit([{ name: 'chat-export', subject: userId, limit: 5, windowSec: 60 }]);
@@ -93,6 +96,33 @@ export const allowWebImage = (headers: Headers, botId: string, visitorId: string
     { name: 'web-image-day', subject: `${botId}\n${visitorId}`, limit: 20, windowSec: 86_400 },
     { name: 'web-image-ip-day', subject: trustedClientIp(headers), limit: 40, windowSec: 86_400 },
   ]);
+
+/** 本进程里这一分钟的次数。不用等 Redis，它出错时也管用 */
+const thisMinute = { minute: 0, counts: new Map<string, number>() };
+function hitHere(key: string, limit: number): boolean {
+  const minute = Math.floor(Date.now() / 60_000);
+  if (minute !== thisMinute.minute || thisMinute.counts.size > 50_000) {
+    thisMinute.minute = minute;
+    thisMinute.counts.clear();
+  }
+  const count = (thisMinute.counts.get(key) ?? 0) + 1;
+  thisMinute.counts.set(key, count);
+  return count <= limit;
+}
+
+const countHere = (key: string) => (thisMinute.minute === Math.floor(Date.now() / 60_000) ? (thisMinute.counts.get(key) ?? 0) : 0);
+
+/** 自动消息的接收地址，还没查是哪一条时。GitHub 和表单的服务器替很多人发，同一个来源不能限得太紧；也不设总数，不然谁都能把别人的挡在外面 */
+export function allowHookCaller(headers: Headers): boolean {
+  const ip = trustedClientIp(headers);
+  return !ip || (countHere(`hook-wrong:${ip}`) < 300 && hitHere(`hook-ip:${ip}`, 1200));
+}
+/** 地址不对的。一直在乱猜的来源，后面的不再查 */
+export const noteWrongHook = (headers: Headers): void => void hitHere(`hook-wrong:${trustedClientIp(headers) ?? ''}`, 300);
+
+/** 每个地址每分钟 60 条。超了自己那份的不再算进这个人的总数，免得一个地址把别的都挡住 */
+export const allowHook = async (noticeId: string, ownerId: string): Promise<boolean> =>
+  hitHere(`hook-notice:${noticeId}`, 60) && (await hit([{ name: 'hook', subject: noticeId, limit: 60, windowSec: 60 }])) && hit([{ name: 'hook-owner', subject: ownerId, limit: 300, windowSec: 60 }]);
 
 /** 网页聊天换自己的域名 */
 export const allowWebDomain = (userId: string): Promise<boolean> => hit([{ name: 'web-domain', subject: userId, limit: 10, windowSec: 86_400 }]);

@@ -17,8 +17,8 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { useRouter } from '@/i18n/navigation';
 import { errorText } from '@/lib/http/api-wire-error';
 import { trackOneTrackClient } from '@/components/analytics/onetrack-bridge';
-import { canManageGroups } from '@/lib/groups/cards';
-import { AskUses } from './add-bot-uses';
+import type { BotUse } from '@/lib/bots/bot-settings';
+import { AskUses, usesFor } from './add-bot-uses';
 import { QQScan } from './qq-scan';
 import { TelegramCreate } from './telegram-create';
 import { usePlatformText } from './platform-text';
@@ -113,12 +113,19 @@ export function AddBot({
       trackOneTrackClient('onboarding_action', { action: 'complete', platform_adapter: platformId });
     }
     await complete().catch(() => undefined);
-    // 没有群的平台不用问
-    if (canManageGroups(platformId)) setAdded(botId);
+    // 只能拿来回答的平台不用问
+    if (usesFor(platformId).length > 1) setAdded(botId);
     else show(botId, platformId === 'web' ? 'window' : undefined);
   };
 
-  if (added) return <AskUses botId={added} onDone={(uses) => show(added, uses.includes('groups') && !uses.includes('answer') ? 'groups' : undefined)} />;
+  if (added) {
+    const next = (uses: BotUse[]) => {
+      // 只拿来自动发消息的，直接去建第一条
+      if (uses.length === 1 && uses[0] === 'notices') return router.push(`/schedule/new?bot=${encodeURIComponent(added)}`);
+      show(added, uses.includes('groups') && !uses.includes('answer') ? 'groups' : undefined);
+    };
+    return <AskUses botId={added} platform={platformId} onDone={next} />;
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

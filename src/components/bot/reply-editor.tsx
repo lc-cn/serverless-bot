@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Ban, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
+import { Ban, CalendarClock, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -56,6 +56,7 @@ export function ReplyEditor({
 }) {
   const t = useTranslations('ReplyEditor');
   const f = useTranslations('ReplyFields');
+  const auto = useTranslations('AutoMessages');
   const refresh = useRefresh();
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
   const [order, setOrder] = useState<string[]>([]);
@@ -286,7 +287,6 @@ export function ReplyEditor({
           usual={mode === 'ai' ? main : undefined}
           flows={flows}
           order={order}
-          schedules={schedules}
           options={options}
           canEdit={canEdit}
           managesGroups={managesGroups}
@@ -295,6 +295,22 @@ export function ReplyEditor({
             refresh();
           }}
         />
+
+        {schedules > 0 || canEdit ? (
+          <Card className="flex-row flex-wrap items-center gap-x-4 gap-y-3 p-5 3xl:col-span-2">
+            <CalendarClock className="size-5 shrink-0 text-brand" aria-hidden />
+            <div className="min-w-0 flex-1 basis-56">
+              <h2 className="text-base font-semibold">
+                {auto('title')}
+                {schedules > 0 ? <span className="ml-2 text-sm font-normal text-muted-foreground">{auto('count', { count: schedules })}</span> : null}
+              </h2>
+              <p className="text-sm text-muted-foreground">{auto('hint')}</p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`${schedules > 0 ? '/schedule' : '/schedule/new'}?bot=${encodeURIComponent(bot.id)}`}>{auto(schedules > 0 ? 'open' : 'add')}</Link>
+            </Button>
+          </Card>
+        ) : null}
 
         <SaveBar className="3xl:col-span-2" dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
       </div>

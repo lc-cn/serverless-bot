@@ -13,7 +13,7 @@
       "flows": "You have reached the limit of {limit} replies and flows",
       "triggers": "You have reached the limit of {limit} replies and flows",
       "jobs": "You have reached the limit of {limit} replies and flows",
-      "scheduled_tasks": "You have reached the limit of {limit} scheduled messages"
+      "scheduled_tasks": "You have reached the limit of {limit} automatic messages"
     },
     "sandbox": {
       "INVALID_JSON": "Request body is not valid JSON",
@@ -239,6 +239,21 @@
         "failed": "Not removed. Please try again later"
       }
     },
+    "feedNotice": {
+      "bad": "This address cannot be used, please check it",
+      "unsupported": "Weibo, Bilibili, WeChat articles, Taobao and Xiaohongshu cannot be read by other software, so they are not supported",
+      "banned": "The administrator does not allow this site",
+      "refused": "This site refuses to be read, please try another one",
+      "gone": "Page not found, please check the address. Private GitHub repositories cannot be followed",
+      "down": "The site could not be reached, please check the address or try again later",
+      "busy": "The site asked us to wait, please try again later",
+      "tooBig": "This page is too large to read",
+      "odd": "We cannot make sense of this address, please use the page that lists the posts",
+      "none": "We found no list of posts on this page. Please use a list page such as “News” or “Announcements”",
+      "needFeed": "This site has no feed, so it cannot be followed yet. GitHub repositories, most blogs and news sites work",
+      "often": "Too many checks, please try again later",
+      "crowded": "Too many people are checking sites right now, please try again shortly"
+    },
     "notices": {
       "incomplete": "Fill in the name, the bot and who to send to",
       "cannotReach": "This platform can’t send to the selected chat first",
@@ -407,7 +422,7 @@
     "navTrigger": "Triggers",
     "navFlow": "Event routing",
     "navJob": "Step pipelines",
-    "navSchedule": "Scheduled",
+    "navSchedule": "Automatic",
     "navStep": "Step types",
     "navVendors": "Model connections",
     "navAgents": "Agents",
@@ -433,7 +448,7 @@
     "flow": "Event routing",
     "trigger": "Triggers",
     "customers": "Customers",
-    "schedule": "Scheduled messages",
+    "schedule": "Automatic messages",
     "adapter": "Adapters",
     "onebot11": "OneBot 11",
     "satori": "Satori",
@@ -760,7 +775,7 @@
     "maxFlowsPerUser": "Flows",
     "maxTriggersPerUser": "Triggers",
     "maxJobsPerUser": "Step pipelines",
-    "maxScheduledTasksPerUser": "Scheduled tasks",
+    "maxScheduledTasksPerUser": "Automatic messages",
     "callApiPerMinutePerUser": "call_api requests per minute",
     "aiRequestsPerMinutePerUser": "LLM and MCP tool requests per minute",
     "botActionsPerMinutePerUser": "Bot actions per minute (messages, lookups and similar)",
@@ -774,7 +789,11 @@
     "saveFailed": "Save failed",
     "linkToAuth": "→ Authentication (ProfileHub, outgoing email)",
     "noticesTitle": "Automatic messages",
-    "noticesDesc": "Sent when a website posts something new or other software sends news. Scheduled messages are not affected.",
+    "noticesDesc": "Sent when a website posts something new or other software sends news. Messages sent at a set time are not affected.",
+    "noticesBlocked": "Sites that may not be followed",
+    "noticesBlockedHint": "One domain per line, such as example.com. Subdomains count too. Messages already following them stop, and their owners are told.",
+    "noticesBlockedSave": "Save list",
+    "noticesBlockedSaved": "List saved",
     "noticesEnabled": "Allow automatic messages",
     "noticesList": "Most recent",
     "noticesNone": "Nothing found.",
@@ -846,7 +865,7 @@
       "usdHint": "0 means only tokens are limited"
     },
     "limitsTitle": "Paid plan limits",
-    "limitsDesc": "0 means unlimited. Anything lower than the free plan uses the free plan’s value. After the plan and its grace period end, bots over the free limit are paused. Flows and scheduled messages are kept, but no new ones can be added.",
+    "limitsDesc": "0 means unlimited. Anything lower than the free plan uses the free plan’s value. After the plan and its grace period end, bots over the free limit are paused. Flows and automatic messages are kept, but no new ones can be added.",
     "aiTitle": "Built-in AI limit per person, per month",
     "aiDesc": "Input and output tokens combined. Requests stop when it runs out. Set the model and key under Built-in AI.",
     "salesOpen": "Open for purchase",
@@ -1116,7 +1135,7 @@
       "tip": "To use the bot in groups, turn on “Allow bot to join group chats” on the Messaging API tab.",
       "warnTitle": "What LINE charges for:",
       "warnReply": "The first reply within 1 minute of a message is free",
-      "warnPush": "Later replies, scheduled messages and broadcasts count toward the monthly allowance of your LINE plan"
+      "warnPush": "Later replies, automatic messages and broadcasts count toward the monthly allowance of your LINE plan"
     }
   },
   "AgentFormPage": {
@@ -1558,10 +1577,10 @@
       "claim": "Claim"
     },
     "schedule": {
-      "title": "Scheduled messages",
-      "newTask": "New scheduled message",
-      "editTask": "Edit scheduled message",
-      "needBot": "Add a bot first, then schedule messages",
+      "title": "Automatic messages",
+      "newTask": "New automatic message",
+      "editTask": "Edit automatic message",
+      "needBot": "Add a bot first, then set up automatic messages",
       "bot": "Bot",
       "text": "Message",
       "textPlaceholder": "For example: Good morning! Don’t forget the daily report.",
@@ -1597,7 +1616,7 @@
       "runsJob": "Runs “{name}”",
       "fromTo": "{bot} to {to}",
       "enable": "Enable",
-      "deleteTitle": "Delete scheduled message",
+      "deleteTitle": "Delete automatic message",
       "runs": "Recent runs",
       "refresh": "Refresh",
       "noRuns": "Nothing sent yet.",
@@ -1611,9 +1630,9 @@
         "6": "Saturday"
       },
       "addBot": "Add a bot",
-      "description": "Send messages to people or groups on a schedule.",
-      "emptyTitle": "No scheduled messages yet. Start from an example",
-      "emptyHint": "You can change the time and the text.",
+      "description": "Sent to the groups or people you choose, at a set time or when something new happens. These used to be called “scheduled messages”; the ones you set up are all here.",
+      "emptyTitle": "No automatic messages yet. Start from an example",
+      "emptyHint": "You can change the time, the text and who gets it.",
       "examples": {
         "report": {
           "title": "Weekdays 17:30: daily report",
@@ -1645,7 +1664,7 @@
       "past": "This time has passed. Choose one in the future.",
       "onceDone": "One time only, already past",
       "onceRan": "Ran <datetime></datetime>",
-      "hookOnly": "This platform does not let bots send first. You can send to a Feishu, WeCom or DingTalk group instead.",
+      "hookOnly": "This platform does not let bots send first. You can send to a Feishu, WeCom or DingTalk group instead: add its webhook address under “Send to”.",
       "toMany": "{names} and others ({count} in total)",
       "comma": ", ",
       "colon": ": ",
@@ -1703,7 +1722,15 @@
         "stopped": "An administrator stopped it",
         "rotated": "The receiving address was changed",
         "erased": "What was received has been deleted"
-      }
+      },
+      "onlyBot": "Only “{name}”",
+      "showAll": "Show all",
+      "botEmpty": "“{name}” has no automatic messages yet. Start from an example",
+      "imageGone": "The bot changed, so please add the picture again",
+      "hookTextOnly": "Feishu, WeCom and DingTalk groups only take text: the picture is left out, buttons that open a page become links, and other buttons are dropped.",
+      "extrasGone": "This bot can only send text. Links from your buttons are now in the message; the picture and other buttons were removed",
+      "botIsOff": "“{name}” is off. Turn it on first, then add an automatic message",
+      "openBot": "Open the bot"
     }
   },
   "FlowTemplateHint": {
@@ -2227,7 +2254,7 @@
       },
       "daily-use": {
         "title": "Daily use",
-        "desc": "Take over a chat, failure notices, stats and scheduled messages"
+        "desc": "Take over a chat, failure notices, stats and automatic messages"
       },
       "groups": {
         "title": "Managing groups",
@@ -2260,7 +2287,7 @@
     "expiredAt": "Your paid plan expired {date}",
     "bots": "Bots",
     "flows": "Replies and flows",
-    "scheduledTasks": "Scheduled tasks",
+    "scheduledTasks": "Automatic messages",
     "linkFirst": "Before you buy, link your ProfileHub account in <link>your profile</link>. Your plan then updates by itself after you pay.",
     "aiTitle": "Built-in AI usage ({month})",
     "aiDesc": "Your own models don’t count toward this. It starts again on the 1st of each month at 00:00 UTC.",
@@ -2344,7 +2371,7 @@
     "freeDesc": "Build and try your own bots",
     "paidDesc": "More bots, more replies",
     "unlimited": "Unlimited",
-    "resources": "Bots: {bots}, flows: {flows}, scheduled tasks: {tasks}",
+    "resources": "Bots: {bots}, flows: {flows}, automatic messages: {tasks}",
     "aiPerMinute": "AI requests per minute: {count}",
     "ownKey": "Use your own model key",
     "builtInTokens": "{tokens} built-in AI tokens a month, no key needed",
@@ -2520,7 +2547,7 @@
     },
     "uses": {
       "title": "Connected. What will you use it for?",
-      "hint": "Pick one or both. This only decides what you see first, and you can change it in Settings.",
+      "hint": "Pick one or more. This only decides what you see first, and you can change your mind any time.",
       "answer": {
         "title": "Answer customers",
         "hint": "It answers people who write in, and tells you when they need you."
@@ -2531,14 +2558,18 @@
       },
       "next": "Continue",
       "skip": "Decide later",
-      "failed": "It was not saved. Please try again."
+      "failed": "It was not saved. Please try again.",
+      "notices": {
+        "title": "Send automatic messages",
+        "hint": "Tell groups or people at a set time, or when something new happens."
+      }
     }
   },
   "DeleteBot": {
     "title": "Delete bot",
-    "hint": "Its chats, documents, stats and scheduled messages are deleted too.",
+    "hint": "Its chats, documents, stats and automatic messages are deleted too.",
     "confirmTitle": "Delete “{name}”",
-    "confirm": "Its chats, documents, stats, replies and scheduled messages will be deleted. This can’t be undone.",
+    "confirm": "Its chats, documents, stats, replies and automatic messages will be deleted. This can’t be undone.",
     "cancel": "Cancel",
     "submit": "Delete",
     "failed": "Couldn’t delete. Try again."
@@ -2778,7 +2809,12 @@
     "testFailed": "Not sent",
     "needText": "Write the message first",
     "defaultHook": "Group webhook",
-    "discord": "On Discord you can only send to channels."
+    "discord": "On Discord you can only send to channels.",
+    "line": "LINE counts a message for everyone who gets it: one message to a group of 100 uses 100.",
+    "lineCost": "LINE counts a message for everyone who gets it. Sending this once uses about {cost}.",
+    "lineUnsure": "Some groups could not be counted and are not included.",
+    "lineLeft": "{left} left this month.",
+    "lineShort": "Only {left} left this month, not enough to send this once."
   },
   "Canvas": {
     "tag": {
@@ -3040,7 +3076,7 @@
         "reply": "Welcome, {name}! Please read the group notice first."
       },
       "daily": {
-        "name": "Send a message on schedule",
+        "name": "Send a message at a set time",
         "first": "Every day at 09:00",
         "example": "Good morning! Have a great day.",
         "reply": "Good morning! Have a great day."
@@ -3407,7 +3443,7 @@
     "label": "Auto reply",
     "named": "Auto reply for {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused: no replies, no notifications to you and no scheduled messages. Chats wait under “Waiting for you”",
+    "paused": "Paused: no replies, no notifications to you and no automatic messages. Chats wait under “Waiting for you”",
     "resumed": "Auto reply is back on",
     "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
@@ -3475,7 +3511,6 @@
     "humanSends": "Calls you in and tells {name}, after replying “{text}”",
     "examples": "These are examples and aren’t active yet. Pick one to adapt it.",
     "humanStays": "Forwards the message to {name} and replies “{text}”",
-    "schedules": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
     "fork": "splits on whether they mention {words}",
     "more": " ({count} steps in total)",
     "then": " → ",
@@ -4273,7 +4308,7 @@
     },
     "links": {
       "answer": "Choose how it answers mentions in groups",
-      "schedule": "Set up timed messages"
+      "schedule": "Set up automatic messages"
     },
     "uses": {
       "title": "Manage groups",
@@ -4601,7 +4636,7 @@
       "time": "At a set time",
       "timeHint": "Daily, weekly or just once",
       "feed": "A website posts something new",
-      "feedHint": "School notices, announcements, GitHub releases",
+      "feedHint": "Blogs, news sites, GitHub releases",
       "hook": "GitHub, a form or other software has news",
       "hookHint": "Tell a group about sign-ups or new issues"
     },
@@ -4629,7 +4664,8 @@
       "checked": "Last checked <datetime></datetime>",
       "dropped": "{count} arrived too fast within a day and were not accepted",
       "deleteTitle": "Delete automatic message",
-      "deleteText": "What it received is deleted too, and anything not sent yet won’t go out. Delete it?"
+      "deleteText": "What it received is deleted too, and anything not sent yet won’t go out. Delete it?",
+      "needsFields": "You have not chosen which fields to send, so nothing goes out yet. Click the pencil to choose."
     },
     "events": {
       "title": "Recently received",
@@ -4638,13 +4674,182 @@
       "keep": "Up to 50 items are kept, for 7 days.",
       "clear": "Delete all",
       "clearText": "Everything received is deleted now. Anything not sent yet won’t go out and can’t be resent. Delete it?"
+    },
+    "examples": {
+      "school": {
+        "title": "Post new school notices to the class group",
+        "name": "School notices",
+        "hint": "Paste the address of the notices page"
+      },
+      "release": {
+        "title": "Tell everyone about a new GitHub release",
+        "name": "New release",
+        "hint": "Paste the address of a public project, nothing else to set up"
+      },
+      "signup": {
+        "title": "Tell me as soon as someone signs up",
+        "name": "New sign-up",
+        "hint": "Jinshuju, Feishu Base and others"
+      },
+      "daily": {
+        "title": "Send a reminder every day at 09:00",
+        "hint": "You can change the time and the text"
+      }
     }
   },
   "FeedNotice": {
-    "soon": "Still in the works, check back soon"
+    "url": "Web address",
+    "placeholder": "For example a blog, a news site or a GitHub repository",
+    "look": "Check",
+    "again": "Check again",
+    "looking": "Checking…",
+    "hint": "Paste the page that gets new posts. Only posts that appear from now on are sent.",
+    "needLook": "Please press “Check” first and confirm what we found",
+    "needPick": "Please choose the list you want to follow",
+    "found": "Found it. The latest posts:",
+    "empty": "Nothing there yet. New posts will be sent.",
+    "every": "Checked about every {minutes} minutes. New posts are sent with title and link.",
+    "pick": "Which list do you want?",
+    "yes": "Yes, these",
+    "count": "{count, plural, one {# post} other {# posts}}",
+    "home": "This looks like a home page. A list page such as “News” works better.",
+    "suggest": "You can also try these pages:",
+    "failed": "The check failed, please try again",
+    "nameGithub": "{repo} releases",
+    "placeholderLists": "For example a news page or a GitHub repository"
   },
   "HookNotice": {
-    "soon": "Still in the works, check back soon"
+    "from": "Where it comes from",
+    "app": {
+      "github": "GitHub",
+      "gitee": "Gitee",
+      "jinshuju": "Jinshuju",
+      "feishu": "Feishu Base",
+      "other": "Other software"
+    },
+    "about": {
+      "github": "For repositories you manage.",
+      "gitee": "For repositories you manage.",
+      "jinshuju": "Needs Jinshuju’s Professional plan or higher. The free plan cannot send data out.",
+      "feishu": "Sends when a row is added. You set it up in the table’s Automations.",
+      "other": "Your own program, Uptime Kuma, or anything that can post to a Feishu, WeCom, DingTalk or Slack bot. Wenjuanxing needs its top plan; Tencent Survey is not supported yet."
+    },
+    "events": "What to send",
+    "event": {
+      "release": "A new release",
+      "tag": "A new tag",
+      "issue": "Someone opened an issue",
+      "pull": "A pull request was opened or merged",
+      "build": "A build failed (GitHub Actions)",
+      "push": "Code was pushed (can be a lot)"
+    },
+    "noEvents": "Nothing is chosen, so nothing will be sent.",
+    "strangers": "Whatever people type in the form will show up in the group. Send it only to yourself first, then add groups once it looks right.",
+    "address": "Receiving address",
+    "saveFirst": "Choose who gets it, give it a name and save. You will then get an address and the steps for where to paste it.",
+    "copyAddress": "Copy the receiving address",
+    "copyOne": "Copy “{name}”",
+    "addressHint": "Keep it private: anyone with this address can send messages here.",
+    "change": "Get a new address",
+    "changeText": "The old address stops working right away, and anything waiting is not sent. Remember to paste the new one on the other side.",
+    "changed": "Changed. Remember to update it on the other side",
+    "changeFailed": "Could not change it, please try again",
+    "howTo": "Where to paste it",
+    "comma": ", ",
+    "fill": {
+      "events": "Tick",
+      "when": "Trigger",
+      "newData": "有新数据提交时",
+      "how": "Method",
+      "webhook": "发 Webhook",
+      "target": "Address",
+      "method": "Method",
+      "url": "URL",
+      "headers": "Header",
+      "body": "Body",
+      "try": "Send one to try"
+    },
+    "feishuBody": "{\n  \"Name\": \"insert the Name field here\",\n  \"Phone\": \"insert the Phone field here\"\n}",
+    "curlBody": "{\"title\":\"Backup finished\",\"text\":\"Took 3 minutes\"}",
+    "steps": {
+      "github": {
+        "1": "Open the repository, go to Settings, then Webhooks, and click Add webhook.",
+        "2": "Fill it in as shown below. After “Let me select individual events”, untick what you don’t need and tick the listed ones.",
+        "3": "Click Add webhook at the bottom.",
+        "4": "GitHub sends a test right away. Once it arrives, this page says it is connected."
+      },
+      "gitee": {
+        "1": "Open the repository, go to 管理 (Manage), then WebHooks, and click 添加 (Add).",
+        "2": "Fill it in as shown below and click 添加 (Add).",
+        "3": "Click 测试 (Test) in the list. Once it arrives, this page says it is connected."
+      },
+      "jinshuju": {
+        "1": "Open the form, go to 设置 (Settings), then 提醒推送, and click 新建提醒推送.",
+        "2": "Fill it in as shown below, then choose which fields to push.",
+        "3": "Click 检测 (Check), and once it passes, 保存并启用 (Save and enable).",
+        "4": "Submit the form once yourself. Each field will be listed below for you to choose from."
+      },
+      "feishu": {
+        "1": "Open the table, click Automations, create one, and choose “When a record is added” as the trigger.",
+        "2": "Choose “Send HTTP request” as the action and fill it in as shown below.",
+        "3": "In the body, write a name on the left, and insert the matching column between the quotes on the right. Keep the quotes and commas.",
+        "4": "Turn it on and add a row to try. Each field will be listed below for you to choose from."
+      },
+      "other": {
+        "1": "If the software has a webhook address, paste this one and use POST. In Uptime Kuma, choose Webhook as the notification type.",
+        "2": "If it only accepts a Feishu, WeCom, DingTalk or Slack bot address, use this address instead of that one.",
+        "3": "From your own program, send one as shown below: title, text and url. The last two are optional."
+      }
+    },
+    "note": {
+      "github": "GitHub does not retry by itself. Use Redeliver under Recent Deliveries on the Webhooks page to send one again.",
+      "gitee": "The wording on their page may differ slightly.",
+      "jinshuju": "After six failed tries in a row Jinshuju stops pushing until you save the setting there again. The wording on their page may differ slightly.",
+      "feishu": "The wording on their page may differ slightly.",
+      "other": "Up to 60 messages a minute, 256 KB each. Links inside the text are removed; put a link in url instead."
+    },
+    "connected": "Connected. Last received <datetime></datetime>",
+    "waiting": "Waiting for the first one. This updates by itself.",
+    "stillWaiting": "Nothing in the last seven days. Check that the whole address was pasted and that it is turned on over there.",
+    "waitMore": "Keep waiting",
+    "pick": {
+      "title": "What to send",
+      "hint": "This is what just arrived. Tick what to send and give each a name. The first one becomes the title.",
+      "known": "We recognise this format and will send it as shown under “Recently received”.",
+      "custom": "Choose the fields myself",
+      "another": "See another ({at} of {count})",
+      "name": "What is this called?",
+      "nameOf": "Name for “{value}”",
+      "blank": "(empty)",
+      "personal": "personal, partly hidden in groups",
+      "extra": "Numbers, times and so on ({count})",
+      "none": "Nothing chosen yet. Until you choose and save, nothing that arrives is sent.",
+      "save": "Click Save at the bottom when you are done."
+    },
+    "signing": {
+      "title": "Extra security (optional)",
+      "on": "On",
+      "github": "Set a secret here and put the same one in GitHub’s Secret box. Having the address alone is then not enough.",
+      "gitee": "Set a secret here and put the same one in Gitee as the WebHook password or signing key. Having the address alone is then not enough.",
+      "secret": "Secret",
+      "make": "Generate one",
+      "use": "Save the secret",
+      "replace": "Already set. Type a new one to replace it",
+      "done": "Saved. Remember to put the same one on the other side",
+      "remove": "Stop using a secret",
+      "removed": "Removed",
+      "copy": "Copy the secret"
+    },
+    "useFeed": "To follow releases of someone else’s repository, “A website has something new” is simpler.",
+    "saveApp": "You changed the source but have not saved yet. Click Save at the bottom first, then follow the new steps.",
+    "gather": "The first one goes out right away. Any others within the next minute are combined into one, which can take a minute or two."
+  },
+  "AutoMessages": {
+    "title": "Automatic messages",
+    "hint": "Sent to the groups or people you choose, at a set time or when something new happens.",
+    "count": "{count, plural, one {# message} other {# messages}}",
+    "open": "View",
+    "add": "New"
   },
   "TelegramManager": {
     "create": "Tap “Create a bot” below, pick a name and confirm.\n\nNo button? Tap the keyboard icon next to the message box, or update Telegram.",

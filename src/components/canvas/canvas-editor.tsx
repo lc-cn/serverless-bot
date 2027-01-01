@@ -519,6 +519,7 @@ function Editor({
   };
 
   const open = (template: Template) => {
+    if (template.id === 'daily' && !touched) return router.push(`/schedule/new?example=morning&bot=${encodeURIComponent(bot.id)}`);
     const card = managesGroups && !touched ? cardOfTemplate(bot.platform, template.id) : undefined;
     if (card) return router.push(`${home}?tab=groups&card=${card}`);
     setPicture(toPicture(template.graph));

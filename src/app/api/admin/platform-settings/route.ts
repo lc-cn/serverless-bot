@@ -36,6 +36,7 @@ const patchSchema = z
     aiRequestsPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
     botActionsPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
     noticesEnabled: z.boolean().optional(),
+    noticesBlockedHosts: platformSettingsSchema.shape.noticesBlockedHosts.optional(),
   })
   .optional();
 

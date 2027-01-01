@@ -17,12 +17,14 @@ export function SelfSwitch({ botId, uses, canEdit }: { botId: string; uses: BotU
   const refresh = useRefresh();
   const [busy, setBusy] = useState(false);
   const on = uses.includes('self');
-  const only = on && uses.length === 1;
+  const others = uses.some((x) => x === 'answer' || x === 'groups');
+  const only = on && !others;
   const change = async (next: boolean) => {
     setBusy(true);
-    // 以前没问过的机器人，都是拿来回答的
+    // 别人来找它照常回答：没问过用途的、只发自动消息的也一样
     const rest = uses.filter((x) => x !== 'self');
-    if (await sendJson(`/api/bots/${encodeURIComponent(botId)}/uses`, 'PUT', { uses: [...(rest.length ? rest : ['answer']), ...(next ? ['self'] : [])] }, t('failed'))) refresh();
+    if (!others) rest.unshift('answer');
+    if (await sendJson(`/api/bots/${encodeURIComponent(botId)}/uses`, 'PUT', { uses: [...rest, ...(next ? ['self'] : [])] }, t('failed'))) refresh();
     setBusy(false);
   };
   return (
