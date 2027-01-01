@@ -60,6 +60,9 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 
 /** 网址到哪里为止：后面紧跟着的中文、多出来的右括号和句尾的标点都不算 */
 function endOf(found: string): number {
+  // [文字](网址) 里的文字到 ]( 为止，不管前面的括号有没有成对
+  const label = found.indexOf('](');
+  if (label > 0) found = found.slice(0, label);
   let end = found.length;
   // @ 和 \ 后面的才是真正的网站，这样的整段都算，不能只看前面
   const site = found.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/, 1)[0];

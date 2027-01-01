@@ -339,6 +339,7 @@ describe('绕着写的也拦得住', () => {
       ['去 https://ok.com@evil.com 看', '去  看'],
       ['去 ev**il**.com 看', '去  看'],
       ['[https://ok.com](https://bad.com)', '[https://ok.com]()'],
+      ['[https://ok.com/(](https://bad.com)', '[https://ok.com/(]()'],
       ['https://ok.com看https://bad.com', 'https://ok.com看'],
       ['https://ok.com)https://bad.com', 'https://ok.com)'],
       ['https://ok.com/a看https://bad.com', 'https://ok.com/a看'],
