@@ -154,6 +154,10 @@ export interface MessageEvent extends BaseEvent {
   inForm?: boolean;
   /** 改了以前发的消息：只查违规，不记下也不回答 */
   edited?: boolean;
+  /** 点了带编号的按钮：按钮的 data。rawContent 和 content 是空的，没人认领就丢掉 */
+  tapped?: string;
+  /** 内容是别人写的，由他转来。at：原来什么时候发的。QQ 和 LINE 不说是不是转发，认不出 */
+  forwarded?: { at?: number };
 }
 
 export interface RequestEvent extends BaseEvent {

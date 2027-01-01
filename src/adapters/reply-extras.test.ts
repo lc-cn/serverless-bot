@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { withExtras, cleanExtras } from '@/lib/bots/reply-extras';
+import { withExtras, cleanExtras, MAX_TAP_BYTES } from '@/lib/bots/reply-extras';
 import { wechatMpPassiveReplyStorage, type WechatMpPassiveReplyStore } from '@/lib/runtime/wechat-mp-passive-context';
 import type { BotConfig, Message } from '@/types';
+import { getKvRedis } from '@/lib/data-layer';
 import { DiscordAdapter } from './discord';
+import { LineAdapter } from './line';
 import { QQAdapter } from './qq';
+import { INTERACTION, qqSessionKey } from './qq/session';
 import { TelegramAdapter } from './telegram';
 import { WechatMpAdapter } from './wechat-mp';
 
@@ -183,4 +186,75 @@ it('按钮没填好不能保存', () => {
     expect(cleanExtras({ buttons })).toBeNull();
   }
   expect(cleanExtras({ image: '../x.jpg' })).toBeNull();
+});
+
+/** 发出两个按钮，把平台会还回来的内容再交给它解析 */
+const DONE = [{ text: '做完了', data: 'done:i1:3' }, { text: '营业时间' }];
+const TAPPED = { type: 'message', tapped: 'done:i1:3', rawContent: '', content: [], sender: { userId: '5' } };
+const SAID = { type: 'message', rawContent: '营业时间', content: [{ type: 'text', data: { text: '营业时间' } }] };
+async function both(parse: (callback: string) => Promise<unknown>, callbacks: string[]) {
+  expect(await parse(callbacks[0])).toMatchObject(TAPPED);
+  const said = await parse(callbacks[1]);
+  expect(said).toMatchObject(SAID);
+  expect(said).not.toHaveProperty('tapped');
+}
+
+it('带编号的按钮：点了只收到编号，不当成对方说的话；旁边的文字按钮照旧', async () => {
+  const message = make('交作业', { buttons: DONE });
+  await telegram().sendMessage(to, message);
+  await both(
+    (data) => new TelegramAdapter().parseEvent('b', { update_id: 1, callback_query: { id: 'q', from: { id: 5, first_name: 'A' }, data, message: { message_id: 1, chat: { id: 5, type: 'private' } } } }, {}),
+    calls[0].body.reply_markup.inline_keyboard[0].map((b: any) => b.callback_data),
+  );
+
+  calls = [];
+  await new DiscordAdapter().createBot(config('discord', { token: 't' })).sendMessage({ type: 'group', groupId: 'C' }, message);
+  await both((custom_id) => new DiscordAdapter().parseEvent('b', { id: 'i', token: 'k', application_id: 'a', type: 3, user: { id: '5' }, data: { custom_id, component_type: 2 } }, {}), calls[0].body.components[0].components.map((b: any) => b.custom_id));
+
+  calls = [];
+  await new LineAdapter().createBot(config('line', { accessToken: 't' })).sendMessage(to, message);
+  const actions = calls[0].body.messages.at(-1).contents.body.contents.map((b: any) => b.action);
+  expect(actions[0]).toMatchObject({ label: '做完了', displayText: '做完了' });
+  await both((data) => new LineAdapter().parseEvent('b', { type: 'postback', webhookEventId: 'e', timestamp: 1, source: { userId: '5' }, postback: { data } }), actions.map((a: any) => a.data));
+});
+
+it('QQ：能收到点击时只通知机器人，收不到时退回文字按钮', async () => {
+  const keys = async () => {
+    calls = [];
+    await qq().sendMessage(to, make('交作业', { buttons: DONE }));
+    return calls[0].body.keyboard.content.rows[0].buttons.map((b: any) => b.action);
+  };
+  const say = { type: 2, enter: true };
+  expect(await keys()).toMatchObject([{ ...say, data: '做完了' }, { ...say, data: '营业时间' }]);
+  await getKvRedis().set(qqSessionKey('b'), { id: 's', seq: 1, intents: 1 << 25 });
+  expect(await keys()).toMatchObject([{ ...say, data: '做完了' }, { ...say, data: '营业时间' }]);
+  await getKvRedis().set(qqSessionKey('b'), { id: 's', seq: 1, intents: INTERACTION | (1 << 25) });
+  const actions = await keys();
+  expect(actions).toMatchObject([{ type: 1 }, { ...say, data: '营业时间' }]);
+  expect(actions[0]).not.toHaveProperty('enter');
+  await both(
+    (button_data) => new QQAdapter().parseEvent('b', { op: 0, id: 'e', t: 'INTERACTION_CREATE', d: { id: 'i', type: 11, user_openid: '5', data: { type: 11, resolved: { button_data } } } }, {}),
+    actions.map((a: any) => a.data),
+  );
+  await getKvRedis().del(qqSessionKey('b'));
+});
+
+it('编号太长或是空的早点报错；主人填的按钮带不进编号', () => {
+  expect(() => make('x', { buttons: [{ text: 'a', data: 'x'.repeat(MAX_TAP_BYTES) }] })).not.toThrow();
+  for (const data of ['', 'x'.repeat(MAX_TAP_BYTES + 1)]) expect(() => make('x', { buttons: [{ text: 'a', data }] })).toThrow();
+  expect(cleanExtras({ buttons: [{ text: 'a', data: 'x' }] })).toEqual({ buttons: [{ text: 'a' }] });
+});
+
+it('认出转来的消息，带上原来的时间；自己写的没有这一项', async () => {
+  const at = Date.parse('2026-12-28T01:00:00Z');
+  const tg = (more: object) => new TelegramAdapter().parseEvent('b', { update_id: 1, message: { message_id: 1, date: 1, from: { id: 5, first_name: 'A' }, chat: { id: 5, type: 'private' }, text: '周五交', ...more } }, {});
+  expect(await tg({ forward_origin: { type: 'hidden_user', sender_user_name: '老师', date: at / 1000 } })).toMatchObject({ rawContent: '周五交', forwarded: { at } });
+  expect(await tg({})).not.toHaveProperty('forwarded');
+
+  const discord = (raw: object) => new DiscordAdapter().parseEvent('b', raw, {});
+  const posted = (d: object) => discord({ op: 0, t: 'MESSAGE_CREATE', me: '1', d: { id: '2', channel_id: 'C', author: { id: '5' }, content: '', ...d } });
+  expect(await posted({ message_snapshots: [{ message: { content: '周五交', timestamp: '2026-12-28T01:00:00Z' } }] })).toMatchObject({ rawContent: '周五交', forwarded: { at } });
+  expect(await posted({ content: '自己写的' })).not.toHaveProperty('forwarded');
+  const about = { id: 'i', type: 2, user: { id: '5' }, data: { type: 3, name: 'Ask the bot', target_id: '8', resolved: { messages: { '8': { id: '8', content: '周五交', timestamp: '2026-12-28T01:00:00Z' } } } } };
+  expect(await discord(about)).toMatchObject({ forwarded: { at } });
 });

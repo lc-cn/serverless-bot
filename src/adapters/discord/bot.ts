@@ -1,7 +1,7 @@
 import { pathForLog } from '@/lib/shared/log-privacy';
 import { Bot } from '@/core/bot';
 import { platformFetch } from '@/lib/http/platform-fetch';
-import { extrasOf } from '@/lib/bots/reply-extras';
+import { callbackOf, extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import { isGatewayEvent, isGatewayMessage } from './gateway';
 import { EPHEMERAL, isChinese, isConversation, isHidden, isManager, sayButton, type Interaction } from './interaction';
@@ -148,7 +148,7 @@ export class DiscordBot extends Bot {
     const { image, buttons } = extrasOf(message);
     if (!content && !image) return [];
     // 每行最多 5 个按钮
-    const keys: object[] = buttons.map(({ text, url }) => (url ? { type: 2, style: 5, label: text, url } : { type: 2, style: 2, label: text, custom_id: text }));
+    const keys: object[] = buttons.map((b) => (b.url ? { type: 2, style: 5, label: b.text, url: b.url } : { type: 2, style: 2, label: b.text, custom_id: callbackOf(b) }));
     if (say) keys.push(sayButton(isChinese(say.locale, content)));
     const rows = Array.from({ length: Math.ceil(keys.length / 5) }, (_, i) => ({ type: 1, components: keys.slice(i * 5, i * 5 + 5) }));
     const extras = { ...(image ? { embeds: [{ image: { url: image } }] } : {}), ...(rows.length ? { components: rows } : {}) };
