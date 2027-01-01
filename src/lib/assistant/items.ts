@@ -87,6 +87,13 @@ export async function addItem(personId: string, op: string, draft: Draft): Promi
   return item;
 }
 
+/** 没做完的和记下的各有几条 */
+export async function countItems(personId: string): Promise<Record<Kind, number>> {
+  const rows = await db.query<{ kind: Kind; n: number }>("SELECT kind, COUNT(*) AS n FROM assistant_items WHERE person_id = ? AND state <> 'done' GROUP BY kind", [personId]);
+  const of = (kind: Kind) => Number(rows.find((r) => r.kind === kind)?.n ?? 0);
+  return { todo: of('todo'), note: of('note') };
+}
+
 /** 只找得到他自己的 */
 export async function getItem(personId: string, id: string): Promise<Item | null> {
   const row = await db.queryOne<Record<string, unknown>>('SELECT * FROM assistant_items WHERE id = ? AND person_id = ?', [id, personId]);

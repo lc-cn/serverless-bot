@@ -5,6 +5,7 @@ import { storage } from '@/lib/persistence';
 import { allowAiRequest } from '@/lib/security/rate-limit';
 import { errorForLog } from '@/lib/shared/log-privacy';
 import { LlmHttpError, type ChatMessage } from '@/llm/types';
+import { NOTICE_READY } from './notes/config';
 import { asSource, CLAIMS, dayTable, MAX_TEXT, withoutNewLinks } from './prompt-text';
 import type { BotConfig } from '@/types';
 import { FEATURES, type Ctx, type Tool } from './registry';
@@ -48,7 +49,9 @@ export async function withBrain(ctx: Ctx, work: (modelRef: string, config: BotCo
   const { bot, event, settings, zh } = ctx;
   const config = await storage.getBot(bot.id);
   const brain = config && (await findBrain(config));
-  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法，比如“明天下午三点提醒我开会”“每月10号提醒我还信用卡”。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases, such as “remind me to call mom tomorrow at 3pm”. You can choose an AI on the website.');
+  // 照着“明天下午三点提醒我开会”转来一条，不能再回“只认得这样的说法”
+  if (!brain && ctx.external) return words(zh, `这条没有设上。${NOTICE_READY ? '还没有可以用的 AI，' : ''}转来的、引用的、带链接或图片的，还有太长的，我现在都不能拿来设提醒。请自己打一句短的，比如“明天下午三点提醒我开会”。`, 'Nothing was set. I cannot make a reminder from messages that are forwarded, quoted, very long, or that contain links or pictures. Please type a short one yourself, such as “remind me to call mom tomorrow at 3pm”.');
+  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法，比如“明天下午三点提醒我开会”“每月10号提醒我还信用卡”。想让我听懂更多，可以在网页的「自动回复」里加一个 AI 回答。', 'I did not understand that. No AI is set up yet, so I only know common phrases, such as “remind me to call mom tomorrow at 3pm”. To help me understand more, add an AI answer under Replies on the website.');
   if (!(await allowChatterAi(bot.id, event, Promise.resolve(settings)))) return words(zh, '今天问 AI 的次数用完了。设好的提醒照样叫你，常见的说法也还认得。', 'You have used up today’s AI questions. Your reminders still work, and so do common phrases.');
 
   const stop = bot.startTyping(event);

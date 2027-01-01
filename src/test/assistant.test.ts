@@ -11,11 +11,12 @@ import type { BotConfig } from '@/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-assistant-'));
 const session = vi.hoisted(() => ({ id: 'alice', admin: false }));
+const page = vi.hoisted(() => ({ locale: 'zh-CN' }));
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 const ai = vi.hoisted(() => ({ on: true, asked: [] as { messages: { role: string; content: string | null }[]; tools?: { function: { name: string } }[] }[], answers: [] as (Partial<LlmChatResult> | Error)[] }));
 vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after: (run: () => unknown) => void later.push(run) }));
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: session.id, permissions: (session.admin ? SYSTEM_ROLES.ADMIN : SYSTEM_ROLES.MEMBER).permissions } }) }));
-vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
+vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => page.locale }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));
 vi.mock('@/lib/customers/assistant', async (original) => ({
   ...(await original<typeof import('@/lib/customers/assistant')>()),
@@ -90,12 +91,15 @@ const connect = async (from = ME) => {
   const { code } = await (await link.POST(req('POST'), params)).json();
   await say(`/start ${code}`, from);
   const { link: pending } = await state();
-  return confirm(req('POST', { peerId: pending.peer.id, timezone: 'Asia/Shanghai' }), params);
+  const done = await confirm(req('POST', { peerId: pending.peer.id, timezone: 'Asia/Shanghai' }), params);
+  await flush();
+  return done;
 };
 /** 连好也同意了 */
 const ready = async () => {
   expect((await connect()).status).toBe(200);
   await home.PATCH(req('PATCH', { agree: true }), params);
+  await flush();
   sent = [];
   return (await people.findPerson('tg', String(ME)))!;
 };
@@ -763,4 +767,58 @@ it('正在发的时候进程没了：占用过期后再叫一次，别的来源�
   await minute(NINE + 4 * MINUTE);
   expect(texts()).toEqual(['⏰ 开会']);
   expect(await db.queryOne("SELECT t.state FROM outgoing_targets t JOIN outgoing o ON o.id = t.outgoing_id WHERE o.source_kind = 'notice'")).toMatchObject({ state: 'unknown' });
+});
+
+it('网页是英文的，连账号、点按钮、发数字都回英文；说过中文以后跟着换，转来的不算', async () => {
+  page.locale = 'en';
+  try {
+    const { code } = await (await link.POST(req('POST'), params)).json();
+    await say(`/start ${code}`);
+    expect(texts().at(-1)).toContain('Got it');
+    await confirm(req('POST', { peerId: String(ME), timezone: 'Asia/Shanghai' }), params);
+    await flush();
+    // 还没同意，先不说连好了
+    expect(sent).toHaveLength(1);
+    await home.PATCH(req('PATCH', { agree: true }), params);
+    await flush();
+    expect(texts().at(-1)).toContain('You are connected');
+    await home.PATCH(req('PATCH', { agree: true }), params);
+    await flush();
+    expect(sent).toHaveLength(2);
+  } finally {
+    page.locale = 'zh-CN';
+  }
+  const old = { callback_data: '#tap:a:none:0' };
+  await post(tapOn(old));
+  expect(texts().at(-1)).toContain('expired');
+  ai.on = false;
+  await say('明天下午三点提醒我开会', ME, { forward_origin: { type: 'user' } });
+  expect(texts().at(-1)).toContain('Nothing was set');
+  await say('123');
+  expect(texts().at(-1)).toContain('did not understand');
+  await say('帮我看看这个');
+  expect(texts().at(-1)).toContain('没看懂');
+  await say('ok');
+  await post(tapOn(old));
+  expect(texts().at(-1)).toContain('过期');
+  await say('明天下午三点提醒我开会', ME, { forward_origin: { type: 'user' } });
+  expect(texts().at(-1)).toContain('没有设上');
+  await settings.updateBotSettings('tg', (old) => ({ ...old, paused: true }));
+  await say('明天下午三点提醒我开会');
+  expect(texts().at(-1)).toContain('什么都没设');
+  const person = (await people.findPerson('tg', String(ME)))!;
+  expect(await items.listItems(person.id, 'todo')).toEqual([]);
+});
+
+it('关掉“自己用”以后还写着留了几条，能全部删掉；开着时不写', async () => {
+  const person = await ready();
+  await todo(person.id, '一', NINE);
+  const two = await todo(person.id, '二', NINE);
+  await items.changeItem(person.id, two!.id, { seq: two!.seq, op: 'x' }, { state: 'done' });
+  await items.addItem(person.id, 'note', { kind: 'note', text: '三' });
+  expect(await state()).toMatchObject({ on: true, kept: null });
+  await settings.updateBotSettings('tg', (old) => ({ ...old, uses: ['answer'] }));
+  expect(await state()).toMatchObject({ on: false, kept: { todo: 1, note: 1 } });
+  await home.DELETE(req('DELETE'), params);
+  expect(await state()).toMatchObject({ kept: { todo: 0, note: 0 }, person: { agreed: true } });
 });

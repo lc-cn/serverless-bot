@@ -4946,13 +4946,14 @@
       "hint": "Your private assistant, which messages you when something is due.",
       "label": "Use it myself",
       "off": "It messages you when something is due and keeps notes for you. Connect your account to start. Everyone else gets the usual answers.",
-      "on": "Your messages go to the assistant and everyone else gets the usual answers. Turning this off stops reminders but keeps your content.",
+      "on": "Your messages go to the assistant and everyone else gets the usual answers. To see what customers get, use “Try it” under Replies. Turning this off stops reminders but keeps your content.",
       "only": "Only you can use it now. Turning this off stops reminders, and the bot will answer other people too.",
       "failed": "Not saved. Please try again",
       "startTitle": "Let it help you too",
       "start": "Turn on",
       "onlyMe": "Only you can use this bot now. It doesn’t answer anyone else.",
-      "openToOthers": "Answer others too"
+      "openToOthers": "Answer others too",
+      "turnedOff": "Turned off. Reminders have stopped and your content is kept. Your messages to the bot are now answered like anyone else’s"
     },
     "connect": {
       "title": "Connect your account first",
@@ -5046,6 +5047,16 @@
       "noticeExample": "[Class notice] Bring colored pens the day after tomorrow. Pay the $20 materials fee by next Monday.",
       "noticeTitle": "Now forward it a notice",
       "noticeDone": "Got it"
+    },
+    "zoneHint": "If you change the time zone, repeating reminders keep their clock time. One-time reminders stay at the same moment, so the time shown changes.",
+    "stopped": {
+      "title": "Turned off, so it won’t message you",
+      "kept": "{todo, plural, =0 {} one {# reminder is on hold. } other {# reminders are on hold. }}{note, plural, =0 {} one {# note is kept. } other {# notes are kept. }}",
+      "back": "Choose “Turn on” below to continue. Missed reminders will catch up.",
+      "none": "Nothing is kept, but your account is still connected.",
+      "show": "Show content",
+      "hide": "Hide",
+      "unlink": "Disconnect account"
     }
   }
 }

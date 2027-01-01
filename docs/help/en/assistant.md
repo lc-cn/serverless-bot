@@ -22,11 +22,11 @@ Say it in your own words, for example:
 - pay the credit card on the 10th of every month
 - remind me to drink water in 1 minute
 
-A reminder is set only once it replies with the date and time. Assistant lists all of them. You can edit them, mark them done or delete them there. Times follow the time zone chosen there. If you give no time of day, it picks one and tells you. If a time could mean two things, it asks you to choose.
+A reminder is set only once it replies with the date and time. Assistant lists all of them. You can edit them, mark them done or delete them there. Times follow the time zone chosen there. If you change it, repeating reminders keep their clock time and one-time reminders stay at the same moment. If you give no time of day, it picks one and tells you. If a time could mean two things, it asks you to choose.
 
 When something is due, the message has the buttons “Done”, “In 1 hour” and “Tomorrow”. You can also just reply “done”. If you do nothing, it reminds you once more after 30 minutes. The time you set is always kept, even at night. Only that second reminder waits until 8 am if it would fall between 10 pm and 8 am. You can change this for each reminder in Assistant: no second reminder, or one every hour until it is done, up to 5 more a day.
 
-While the bot is paused it does not message you. It catches up when you turn it back on, and says how late it is.
+While the bot is paused it does not message you. It catches up when you turn it back on, and says how late it is. Turning off “Use it myself” works the same way: reminders stop, and your content is kept. You can still see it or delete it all in Assistant.
 
 ## Save notes
 
@@ -46,7 +46,7 @@ Chat messages can be silenced at any time. For anything you cannot miss, such as
 ## When other people message it
 
 - If you chose only “For myself”, they just get a line saying this is a private assistant.
-- If the bot also answers customers or manages groups, they get answers as usual. Only your own private chat goes to the assistant.
+- If the bot also answers customers or manages groups, they get answers as usual. Only your own private chat goes to the assistant, so if you pose as a customer yourself, the assistant answers you. To see what customers get, use “Try it” under Replies.
 - It does not act as your assistant in groups. Use a private chat.
 
 ## Your content
