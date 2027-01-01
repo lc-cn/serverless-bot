@@ -37,6 +37,8 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
   const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? (kind === 'hook' ? { ...HOOK_DEFAULTS, ...suggestedConfig } : configDefaults(kind)));
   const [to, setTo] = useState<PickedTarget[]>(notice?.targets ?? []);
   const [name, setName] = useState(notice?.name ?? suggestedName);
+  /** 帮主人起的，没改过的话，换了网站就跟着换 */
+  const [autoName, setAutoName] = useState('');
   const [words, setWords] = useState(notice?.words.join(readsChinese(...notice.words) ? '，' : ', ') ?? '');
   const bot = bots.find((b) => b.id === botId);
 
@@ -72,8 +74,12 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
     if (notice) setSaving(false);
   };
 
+  const named = (suggested: string) => {
+    setName((now) => (now && now !== autoName ? now : suggested));
+    setAutoName(suggested);
+  };
   const toGroup = to.some((x) => x.type !== 'private');
-  const source = { toGroup, noticeId: notice?.id, onName: (suggested: string) => setName((now) => now || suggested) };
+  const source = { toGroup, noticeId: notice?.id, onName: named };
   const sample = composeNotice(name || t('namePlaceholder'), sampleOf(kind, config, readsChinese(name || t('namePlaceholder'))), { mask: toGroup });
 
   return (

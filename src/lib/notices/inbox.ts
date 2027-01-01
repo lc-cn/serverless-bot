@@ -32,7 +32,7 @@ export async function whyInactive(notice: Notice): Promise<'off' | 'stopped' | '
 }
 
 /** 有设好的字才发 */
-function wanted(words: readonly string[], item: NoticeItem): boolean {
+export function isWanted(words: readonly string[], item: NoticeItem): boolean {
   if (!words.length) return true;
   const said = [item.title, ...(item.lines ?? []).flatMap((l) => [l.label ?? '', l.value])].join('\n').normalize('NFKC').toLowerCase();
   return words.some((w) => said.includes(w.normalize('NFKC').toLowerCase()));
@@ -51,22 +51,24 @@ type Extra = {
   generation?: string;
   /** 存好以后的事放到响应之后做。金数据两秒没等到回应就当没收到 */
   later?: (work: () => Promise<void>) => void;
+  /** 已经用 isWanted 挑过，more 里的也都合适 */
+  picked?: boolean;
 };
 
 /**
  * 有新鲜事时调用。eventKey 是这件事自己的编号，同一个编号只发一次。
  * 没存下来时抛出，不能当成收下了；存下来以后断了会自己接着做。调用的人在响应之后运行 deliverOutgoing 马上发。
  */
-export async function enqueueNotice(noticeId: string, eventKey: string, items: readonly NoticeItem[], { more, raw, hold, generation, later }: Extra = {}): Promise<Received> {
+export async function enqueueNotice(noticeId: string, eventKey: string, items: readonly NoticeItem[], { more, raw, hold, generation, later, picked }: Extra = {}): Promise<Received> {
   const notice = await getNotice(noticeId);
   assertConnected();
   if (!notice || (await whyInactive(notice))) return 'skipped';
   if (generation && !(await isCurrent(noticeId, generation))) return 'skipped';
   if (hold) return (await saveEvent(noticeId, eventKey, { items: [...items], more, raw }, true)).isNew ? 'held' : 'duplicate';
-  const fits = items.filter((x) => wanted(notice.words, x));
+  const fits = picked ? [...items] : items.filter((x) => isWanted(notice.words, x));
   if (!fits.length) return 'filtered';
   // 设了要有哪些字时，没列出来的不知道有没有，不说还有几条
-  const event = await saveEvent(noticeId, eventKey, { items: fits, more: notice.words.length ? 0 : more, raw });
+  const event = await saveEvent(noticeId, eventKey, { items: fits, more: notice.words.length && !picked ? 0 : more, raw });
   if (!event.isNew) return 'duplicate';
   const receivedAt = Date.now();
   const join = () => attach(notice, event.id, receivedAt).catch((e) => console.error('[notices] attach failed', { noticeId }, String(e).slice(0, 300)));
