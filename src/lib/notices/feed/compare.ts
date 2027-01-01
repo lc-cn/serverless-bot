@@ -55,5 +55,19 @@ export function findNew(items: readonly Found[], seen: readonly string[], sorted
   return { fresh: fresh.filter((x) => !older.includes(x)), known };
 }
 
+/** 网站的钟可能快一点 */
+const AHEAD_MS = 5 * 60_000;
+/**
+ * 第一次看：写了时间，而且是 since 以后发的才算新的。
+ * 没写时区的、有写到以后去的，时间都不准，差几个小时就会把旧的当成新的。
+ * 有的网站把每条都写成现在的时间，这样的也不能信：主人确认时就有的（sample）也成了新的，或者好几条全是新的。
+ */
+export function newSince(items: readonly Found[], since: number, sample?: { title: string; url?: string }, now = Date.now()): Found[] {
+  if (items.some((x) => x.at !== undefined && (x.vague || x.at > now + AHEAD_MS))) return [];
+  const fresh = items.filter((x) => x.at !== undefined && x.at > since);
+  const wrong = sample && (fresh.some((x) => x.title === sample.title && (!sample.url || x.url === sample.url)) || (items.length > 1 && fresh.length === items.length));
+  return wrong ? [] : fresh;
+}
+
 /** 网页上的文章几乎全换了，多半是改版，或者认到了别的地方 */
 export const looksReplaced = (total: number, known: number) => total >= 2 && known < total * 0.2;

@@ -3,6 +3,7 @@ import { DEFAULT_BOT_SETTINGS, getBotSettings } from '@/lib/bots/bot-settings';
 import { getPaidRateLimits } from '@/lib/billing/plan';
 import { db } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
+import { deliverOutgoing } from '../deliver';
 import { enqueueNotice, isWanted, whyInactive } from '../inbox';
 import { claimCheck, dueChecks, getNotice, listEvents, noteChecked, noteFailed, resetState, saveCheck, type Check, type Notice } from '../store';
 import { tellTrouble } from '../tell';
@@ -10,7 +11,7 @@ import { LISTS_READY, MAX_LISTED, type FeedConfig } from './config';
 import { itemsOf, LostError } from './look';
 import { hostOf, isHeld, ReadError, readSite, restingUntil, type Site } from './read';
 import { digest, type Found } from './scan';
-import { findNew, looksReplaced, nextCheck, remember } from './compare';
+import { findNew, looksReplaced, newSince, nextCheck, remember } from './compare';
 
 /** 定时看网站有没有新内容 */
 
@@ -42,20 +43,20 @@ async function handle(notice: Notice, check: Check, site: Site | null): Promise<
     return false;
   }
   const { items, sorted } = itemsOf(config, site, seen && new Set(seen));
-  const { fresh, known } = seen ? findNew(items, seen, sorted) : { fresh: [], known: 0 };
+  const { fresh, known } = seen ? findNew(items, seen, sorted) : { fresh: newSince(items, check.since, config.sample), known: 0 };
   if (config.list && seen && looksReplaced(items.length, known)) throw new ChangedError();
 
   let queued = false;
   const wanted = fresh.filter((x) => isWanted(notice.words, x));
-  if (seen && wanted.length) {
+  if (wanted.length) {
     // 存下来以后、记住见过的之前断了，下次算出来的编号还是一样，不会发两遍
-    const key = `${generation}\n${digest(seen.join())}`;
+    const key = `${generation}\n${digest((seen ?? []).join())}`;
     const add = (list: Found[], name: string) => enqueueNotice(id, name, list.slice(0, MAX_LISTED).map(({ title, url }) => ({ title, url })), { more: Math.max(0, list.length - MAX_LISTED), picked: true, generation });
     let got = await add(wanted, key);
     if (got === 'duplicate') {
       // 断了的这段时间里又多出来的
       const row = await db.queryOne<{ last_ok_at: number | null }>('SELECT last_ok_at FROM notice_state WHERE notice_id = ?', [id]);
-      const since = (await listEvents(id)).filter((x) => x.at >= Number(row?.last_ok_at ?? 0));
+      const since = (await listEvents(id)).filter((x) => x.at >= Math.max(check.since, Number(row?.last_ok_at ?? 0)));
       const sent = new Set(since.flatMap((x) => x.items.map((i) => `${i.title}\n${i.url ?? ''}`)));
       const told = since.reduce((sum, x) => sum + x.items.length + (x.more ?? 0), 0);
       const rest = wanted.filter((x) => !sent.has(`${x.title}\n${x.url ?? ''}`)).slice(0, Math.max(0, wanted.length - told));
@@ -119,13 +120,16 @@ async function onFailed(notice: Notice, check: Check, error: unknown, now: numbe
 
 type Due = { notice: Notice; config: FeedConfig };
 
-/** 停着的不查，也忘掉见过的，恢复后从新的开始。能查的返回 */
+/** 停着的不查，也忘掉见过的，恢复后从新的开始：最多早到上一次来看它停没停。能查的返回 */
 async function prepare(id: string, now: number): Promise<Due | null> {
   const notice = await getNotice(id);
   if (!notice) return null;
   if (!(await whyInactive(notice))) return { notice, config: notice.config as FeedConfig };
-  const check = await claimCheck(notice, now + INACTIVE_EVERY_MS, now);
-  if (check && (check.seen || check.failCount)) await resetState(notice);
+  // 先占住：刚重新打开的可能已经在看了，不能把它记下的清掉
+  if (await claimCheck(notice, now + INACTIVE_EVERY_MS, now)) {
+    await resetState(notice, now);
+    await claimCheck(notice, now + INACTIVE_EVERY_MS, now);
+  }
   return null;
 }
 
@@ -155,6 +159,16 @@ async function runHost(list: Due[], deadline: number): Promise<number> {
     }
   }
   return queued;
+}
+
+/** 刚保存、刚重新打开的马上看一次，不等下一分钟。没轮到的由 pollDueFeeds 接着 */
+export async function checkSoon(id: string): Promise<void> {
+  try {
+    const due = await prepare(id, Date.now());
+    if (due && (await runHost([due], Date.now() + 2 * ONE_READ_MS))) await deliverOutgoing();
+  } catch (e) {
+    console.error('[notices] feed failed', { id }, String(e).slice(0, 300));
+  }
 }
 
 let running = false;
