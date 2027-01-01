@@ -19,6 +19,7 @@ import {
   releaseWebhookEvent,
   settleWebhookEvent,
 } from '@/lib/webhook/webhook-flow-queue';
+import { noteCommunity } from '@/lib/groups/communities';
 import { keepDbConnected } from '@/lib/database/keep-connected';
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { isWebhookFlowAsync, isWebhookFlowDedupeOnSuccessOnly } from '@/lib/webhook/webhook-env';
@@ -208,6 +209,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 停用时仍要通过上面的地址核对，但不处理消息
     if (!isBotOn(botConfig)) {
       console.info('[Webhook] Bot disabled', { botId });
+      // 被移出群、群换了编号要记下，群里的数据才会按时删掉
+      if (event.type === 'notice' && (event.ownStatus === 'removed' || typeof event.ownStatus === 'object')) await noteCommunity(adapter.getOrCreateBot(botConfig), event);
       // Discord 的正常响应表示“稍后回复”，会让对方一直等
       return platform === 'discord' && rawData?.token
         ? NextResponse.json({ error: 'Bot is disabled' }, { status: 403 })
@@ -277,6 +280,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await bot.completeEvent(event).catch((e) => console.warn('[Webhook] complete event failed', errorForLog(e)));
 
+    // 记下机器人在哪些群里；事件里的群名要上一步补好才有
+    const community = noteCommunity(bot, event);
+
     // 9. 预处理：缓存联系人/群组，便于聊天面板读取
     // 回复用不到，不等它写完
     const directory = cacheWebhookChatDirectory({ platform, botId, event }).then(
@@ -342,6 +348,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await Promise.all([
       directory,
+      community,
       claimed &&
         settleWebhookEvent(platform, botId, event.id).catch((e) =>
           console.warn(`[trace:${traceId}] [Webhook] settle dedupe failed`, e),

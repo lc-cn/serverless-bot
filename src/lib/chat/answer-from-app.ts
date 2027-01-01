@@ -1,3 +1,4 @@
+import { withoutCheck } from '@/lib/groups/outgoing';
 import type { Bot } from '@/core/bot';
 import { getBotSettings, getChatPausedUntil, PAUSE_AFTER_MANUAL_REPLY_MS, pauseChat, type ChatPeer } from '@/lib/bots/bot-settings';
 import { db, getKvRedis } from '@/lib/data-layer';
@@ -60,7 +61,7 @@ export async function sendAsOwner(bot: Bot, peer: ChatPeer, text: string, by?: s
   const target: SendTarget = peer.peerType === 'group' ? { type: 'group', groupId: peer.peerId } : { type: 'private', userId: peer.peerId };
   const content: Message = [{ type: 'text', data: { text } }];
   // 网页聊天的访客直接从聊天记录里取，写的时候要标明是人回的
-  const result = bot.platform === 'web' ? await saveWebReply(bot.id, peer.peerId, content, 'person', by) : await bot.sendMessage(target, content);
+  const result = bot.platform === 'web' ? await saveWebReply(bot.id, peer.peerId, content, 'person', by) : await withoutCheck(() => bot.sendMessage(target, content));
   const kept = !result.success && (await canKeep(bot, peer, result.error));
   if (!result.success && !kept) return { ...result, pausedUntil: null };
   if (kept) {

@@ -229,5 +229,5 @@ export function parseAppEvent(botId: string, { event }: AppEvent): NoticeEvent |
   if (event.data?.integration_type === 1 || !guild) return { ...base, subType: 'friend_add', happening: 'follow' };
   // 服务器没有设“系统消息频道”时，不知道往哪里说话，流程不处理
   const channel = guild.system_channel_id;
-  return { ...base, subType: 'custom', ...(channel ? { happening: 'added', groupId: channel } : {}), groupName: guild.name, operatorId: user.id };
+  return { ...base, subType: 'custom', ownStatus: 'added', guildId: guild.id, guildName: guild.name, ...(channel ? { happening: 'added', groupId: channel } : {}), groupName: guild.name, operatorId: user.id };
 }

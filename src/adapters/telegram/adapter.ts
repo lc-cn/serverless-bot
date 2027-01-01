@@ -105,10 +105,18 @@ export class TelegramAdapter extends Adapter {
     if (update.message?.new_chat_members || update.message?.left_chat_member) {
       return this.parseMemberEvent(botId, eventId, update.message);
     }
+    if (update.message?.migrate_to_chat_id) {
+      const { chat, date, migrate_to_chat_id } = update.message;
+      return { ...this.ownNotice(botId, eventId, chat, date), ownStatus: { movedTo: String(migrate_to_chat_id) } };
+    }
     if (update.message) {
       return this.parseMessageEvent(botId, eventId, update.message);
     }
-    // 改过的消息不再处理，否则对方改个错字就会收到两次回复
+    // 改过的消息不再回答，否则对方改个错字就会收到两次回复；群里的只查有没有改成违规的
+    if (update.edited_message) {
+      const event = update.edited_message.chat.type === 'private' ? null : this.parseMessageEvent(botId, eventId, update.edited_message);
+      return event && { ...event, edited: true };
+    }
     if (update.channel_post) {
       return this.parseMessageEvent(botId, eventId, update.channel_post);
     }
@@ -198,12 +206,31 @@ export class TelegramAdapter extends Adapter {
     };
   }
 
-  /** 机器人自己被拉进群，或者被对方停用；其他变化不管 */
+  /** 只用来更新我们记的群，不运行流程 */
+  private ownNotice(botId: string, eventId: string, chat: TelegramChat, date: number): NoticeEvent {
+    return {
+      id: eventId,
+      type: 'notice',
+      subType: 'custom',
+      platform: 'telegram',
+      botId,
+      timestamp: date * 1000,
+      sender: { userId: '', role: 'normal' },
+      groupId: String(chat.id),
+      recordOnly: true,
+      raw: { chat },
+    };
+  }
+
+  /** 机器人自己被拉进群、移出群、改了权限，或者被对方停用 */
   private parseOwnStatus(botId: string, eventId: string, update: TelegramOwnStatus): NoticeEvent | null {
     const { chat, from, date } = update;
     const out = (status: string) => status === 'left' || status === 'kicked';
     const [before, now] = [out(update.old_chat_member.status), out(update.new_chat_member.status)];
     const inPrivate = chat.type === 'private';
+    if (!inPrivate && (now || before === now)) {
+      return now && before ? null : { ...this.ownNotice(botId, eventId, chat, date), ...(now ? { ownStatus: 'removed' } : { groupName: chat.title, ownStatus: 'changed' }) };
+    }
     if (before === now || inPrivate !== now) return null;
     return {
       id: eventId,
@@ -213,7 +240,7 @@ export class TelegramAdapter extends Adapter {
       botId,
       timestamp: date * 1000,
       sender: { userId: String(from.id), nickname: from.first_name, role: 'normal' },
-      ...(inPrivate ? {} : { groupId: String(chat.id), groupName: chat.title }),
+      ...(inPrivate ? {} : { groupId: String(chat.id), groupName: chat.title, ownStatus: 'added' as const }),
       operatorId: String(from.id),
       happening: inPrivate ? 'unfollow' : 'added',
       extra: { event_type: inPrivate ? 'bot_blocked' : 'bot_added' },
@@ -282,6 +309,7 @@ export class TelegramAdapter extends Adapter {
       ...(humans.length === 0 ? { recordOnly: true } : {}),
       operatorId: message.from ? String(message.from.id) : undefined,
       targetId: String(people[0].id),
+      ...(joined ? { people: people.map((m) => ({ id: String(m.id), name: m.first_name })) } : {}),
       raw: message,
     };
   }
@@ -499,6 +527,7 @@ function otherContent(message: TelegramMessage): { segment: MessageSegment; text
 interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
+  edited_message?: TelegramMessage;
   channel_post?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
   inline_query?: unknown;
@@ -566,6 +595,10 @@ interface TelegramMessage {
   /** 机器人替主人发出的消息 */
   sender_business_bot?: unknown;
   is_from_offline?: boolean;
+  /** 关联的频道发了新内容，自动转到群里 */
+  is_automatic_forward?: boolean;
+  /** 普通群升级成了超级群，编号换成这个 */
+  migrate_to_chat_id?: number;
   new_chat_members?: TelegramUser[];
   left_chat_member?: TelegramUser;
 }

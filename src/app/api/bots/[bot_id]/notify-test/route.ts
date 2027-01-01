@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { BotSettingsSchema } from '@/lib/bots/bot-settings';
+import { withoutCheck } from '@/lib/groups/outgoing';
 import { sendHook, targetOf } from '@/lib/bots/owner-notice';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     if (notifyTo && canPush(bot!.platform)) {
       const adapter = adapterRegistry.get(bot!.platform);
-      const sent = await adapter!.getOrCreateBot(bot!).sendMessage(targetOf(notifyTo), [{ type: 'text', data: { text } }]);
+      const sent = await withoutCheck(() => adapter!.getOrCreateBot(bot!).sendMessage(targetOf(notifyTo), [{ type: 'text', data: { text } }]));
       if (!sent.success) throw new Error(sent.error || 'send failed');
     }
     if (notifyUrl) await sendHook(notifyUrl, text);

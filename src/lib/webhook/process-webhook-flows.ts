@@ -13,7 +13,7 @@ import { getChatStore, storage } from '@/lib/persistence';
 import type { ChatMessage } from '@/lib/persistence/chat-store';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import type { Bot } from '@/core/bot';
-import type { BotEvent, Message, MessageEvent, SendTarget } from '@/types';
+import type { BotEvent, Message, MessageEvent, NoticeEvent, RequestEvent, SendTarget } from '@/types';
 import { markWebhookFlowDedupeAfterSuccess } from '@/lib/webhook/webhook-flow-queue';
 import type { FlowExecutionResult, StepResult } from '@/core/flow/types';
 import {
@@ -23,6 +23,15 @@ import {
   type BotSettings,
   type ChatPeer,
 } from '@/lib/bots/bot-settings';
+import { isAnyOn, getGroupSettings } from '@/lib/groups/settings';
+import { CARDS } from '@/lib/groups/cards';
+import type { GroupContext } from '@/lib/groups/context';
+import { guardMessage } from '@/lib/groups/guard';
+import { communityIdOf } from '@/lib/groups/ids';
+import { withoutCheck } from '@/lib/groups/outgoing';
+import { noteJoined } from '@/lib/groups/members';
+import { hearForSummary } from '@/lib/groups/summary';
+import { greetNewcomer, handleJoinRequest, hearAnswer } from '@/lib/groups/welcome';
 import { addExtras } from '@/lib/bots/reply-images';
 import { recordBotStats, recordOutcome } from '@/lib/bots/bot-stats';
 import { fillName } from '@/lib/bots/fill-name';
@@ -49,6 +58,7 @@ export async function cacheWebhookChatDirectory(params: {
 }): Promise<void> {
   const { platform, botId, event } = params;
   const { groupId, groupName } = event as { groupId?: string; groupName?: string };
+  if (event.type === 'message' && event.edited) return;
   // 通知里只有带群名称的才记，免得用编号盖掉原来的名称
   if (event.type !== 'message' && !(groupName && event.subType !== 'group_member_decrease')) return;
   const store = getChatStore();
@@ -116,6 +126,7 @@ export async function appendInboundChatUserMessage(event: BotEvent): Promise<voi
     peerId: peer.peerId,
     peerType: peer.peerType,
     from: peer.peerType === 'group' ? me.sender?.fullName || me.sender?.nickname : undefined,
+    uid: peer.peerType === 'group' ? me.sender?.userId || undefined : undefined,
     // 访客刷新后还能看到自己发的图
     content: me.platform === 'web' && me.content.some((seg) => seg.type === 'image') ? me.content : undefined,
   };
@@ -278,6 +289,13 @@ async function sayAway(bot: Bot, event: BotEvent, { hours, timezone }: BotSettin
   }
 }
 
+/** 群管理出错时当成没打开，不能耽误回答 */
+const orFalse = (what: string, work: Promise<boolean>): Promise<boolean> =>
+  work.catch((e) => {
+    console.warn(`[groups] ${what} failed`, String(e).slice(0, 200));
+    return false;
+  });
+
 /** 加载快照并执行 Flow + 事件日志（Webhook 同步路径与异步 worker 共用） */
 export async function runWebhookFlowPipeline(params: {
   platform: string;
@@ -326,16 +344,47 @@ export async function runWebhookFlowPipeline(params: {
   takenOver.catch(() => undefined);
   const nudged = event.type === 'message' && !onlyFlowIds ? peekNudge(params.bot, event as MessageEvent) : undefined;
   const from = platform !== 'sandbox' && !onlyFlowIds ? resolveChatMemoryPeer(event) : null;
-  const [settings] = await Promise.all([
+  const communityId = platform === 'sandbox' || onlyFlowIds ? null : communityIdOf(event);
+  const inGroup = event.type === 'message' && event.subType === 'group';
+  const note = async () => {
+    if (event.type !== 'message' || event.edited) return;
+    await appendInboundChatUserMessage(event).catch((e) => console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e));
+  };
+  /** 打开了清理违规的群，先查完再存 */
+  const readCards = async (id: string) => {
+    const found = await getGroupSettings(botId, id);
+    if (inGroup && !found.cleanup.enabled) await note();
+    return found;
+  };
+  const [settings, cards] = await Promise.all([
     getBotSettings(botId).catch((e) => {
       // 刚升级、还没执行数据库迁移时没有这张表，按默认设置继续回复
       console.warn(`[trace:${traceId}] [Webhook] bot settings unavailable`, e);
       return DEFAULT_BOT_SETTINGS;
     }),
-    appendInboundChatUserMessage(event).catch((e) => console.warn(`[trace:${traceId}] [Webhook] appendInboundChatUserMessage failed`, e)),
+    communityId ? readCards(communityId) : null,
+    inGroup && communityId ? undefined : note(),
     // 对方又说话了，约好“没下文再问”的就不问了；要在流程重新约之前
     from?.peerType === 'contact' ? dropWhenHeard(botId, from.peerId) : undefined,
   ]);
+
+  // ---------- 群管理 ----------
+  /** 有卡片打开着时才有 */
+  const group: GroupContext | null = communityId && cards && CARDS.some((c) => cards[c].enabled) ? { bot: params.bot, event, communityId, settings: cards, botSettings: settings } : null;
+  // 关了自动回复、主人接手了会话时也照样查
+  const moderated = Boolean(event.type === 'message' && group?.settings.cleanup.enabled && bot.isMemberSpeech(event) && (await orFalse('guard', guardMessage(group as GroupContext<MessageEvent>))));
+  if (moderated || (event.type === 'message' && event.edited)) {
+    // 违规的不存、不回答、不算进统计；改过的消息只查这一次
+    params.onAnswered?.();
+    return [];
+  }
+  if (inGroup && cards?.cleanup.enabled) await note();
+  if (event.type === 'notice' && event.happening === 'join' && group) {
+    // 要知道进群多久，和欢不欢迎没关系
+    for (const { id, name } of event.people ?? [{ id: event.sender.userId, name: event.sender.nickname }]) {
+      await noteJoined({ botId, communityId: group.communityId, userId: id, name }, event.timestamp).catch((e) => console.warn('[groups] note joined failed', String(e).slice(0, 200)));
+    }
+  }
 
   try {
     await bot.noteIncoming(event);
@@ -345,6 +394,20 @@ export async function runWebhookFlowPipeline(params: {
 
   /** 专门为刚关注、刚加好友搭了流程的，由流程来欢迎 */
   const hasOwnGreeting = async () => (await loading)[1].triggers.some((x) => x.scope?.event?.allowHappenings?.includes('follow'));
+
+  /** 自己搭了流程来管这件事的，由流程来做，不做两遍 */
+  const hasOwnFlow = async (what: 'join' | 'request') => (await loading)[1].triggers.some((x) => (what === 'request' ? x.eventType === 'request' : x.scope?.event?.allowHappenings?.includes('join')));
+  /** 群管理的卡片处理了这件事 */
+  const byCard = async (): Promise<boolean> => {
+    if (event.type === 'message' && event.subType === 'private') {
+      return platform === 'telegram' && !onlyFlowIds && (await orFalse('hear answer', isAnyOn(botId, 'welcome').then((on) => on && hearAnswer(params.bot, event))));
+    }
+    if (!group) return false;
+    if (event.type === 'message') return group.settings.summary.enabled && orFalse('hear for summary', hearForSummary(group as GroupContext<MessageEvent>));
+    if (!group.settings.welcome.enabled) return false;
+    if (event.type === 'request') return !(await hasOwnFlow('request')) && orFalse('join request', handleJoinRequest(group as GroupContext<RequestEvent>));
+    return event.happening === 'join' && !settings.paused && !(await hasOwnFlow('join')) && orFalse('greet', greetNewcomer(group as GroupContext<NoticeEvent>));
+  };
 
   /** 配置错误、次数上限这类失败不会重试 */
   const willRetry = (r: FlowExecutionResult[]) => Boolean(params.willRetry) && r.some(isFailedFlowResult);
@@ -359,7 +422,7 @@ export async function runWebhookFlowPipeline(params: {
   let needs: { reason: WaitingReason; said?: string } | undefined;
   /** 只约时间的流程，不对对方说话，和回答一起跑 */
   let planning: Promise<void> | undefined;
-  let handledBy: 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout' | undefined;
+  let handledBy: 'group' | 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout' | undefined;
   try {
     // 主人引用提醒回话，转给对方；暂停时也可以
     if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent, nudged))) {
@@ -368,6 +431,9 @@ export async function runWebhookFlowPipeline(params: {
     } else if (event.type === 'message' && platform !== 'sandbox' && !onlyFlowIds && (await handleOptOut(bot, event as MessageEvent))) {
       // 暂停或由主人接手时也要能退订
       handledBy = 'optout';
+      answered = true;
+    } else if (await byCard()) {
+      handledBy = 'group';
       answered = true;
     } else if (settings.paused && platform !== 'sandbox') {
       // “试一试”不受暂停影响
@@ -479,7 +545,7 @@ export async function runWebhookFlowPipeline(params: {
         if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
           const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;
           try {
-            const sent = await params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]);
+            const sent = await withoutCheck(() => params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]));
             forwarded = sent.success;
             await rememberNotice(params.bot, owner, sent, { ...peer, name: event.sender?.nickname || peer.peerId });
           } catch (e) {

@@ -13,8 +13,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isRejected = (e: unknown) => /Discord API error: 401/.test(message(e));
 const addressOf = (botId: string) => `${getPublicAppUrl()}/api/webhook/discord/${botId}`;
 
-/** 加进服务器时要的权限：看频道、发消息、贴图和文件、加表情、看以前的消息、在讨论串里说话、开讨论串 */
-const PERMISSIONS = [10, 11, 14, 15, 6, 16, 38, 35].reduce((sum, bit) => sum | (BigInt(1) << BigInt(bit)), BigInt(0));
+/** 加进服务器时要的权限：看频道、发消息、贴图和文件、加表情、看以前的消息、在讨论串里说话、开讨论串；管理群要用的管理消息、禁言成员、移出成员 */
+const PERMISSIONS = [10, 11, 14, 15, 6, 16, 38, 35, 13, 40, 1].reduce((sum, bit) => sum | (BigInt(1) << BigInt(bit)), BigInt(0));
 export const inviteUrl = (appId: string) =>
   `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot+applications.commands&permissions=${PERMISSIONS}`;
 

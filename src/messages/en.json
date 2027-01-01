@@ -220,7 +220,13 @@
       "keepBots": "Choose from your own bots, up to the free plan’s limit",
       "contactMissing": "Add contact details before opening sales, so buyers can ask for a refund."
     },
-    "botPlanPaused": "Your paid plan has ended and this bot is paused. Renew to keep using it."
+    "botPlanPaused": "Your paid plan has ended and this bot is paused. Renew to keep using it.",
+    "groups": {
+      "invalid": "Something isn’t filled in correctly. Please check and try again",
+      "missing": "Group not found. The bot may have left it",
+      "needsNotify": "First choose where alerts should go",
+      "ownFlow": "Your flow “{name}” also deletes messages or punishes people. Turn it off first"
+    }
   },
   "Common": {
     "home": "Home",
@@ -1765,6 +1771,7 @@
     "tab": {
       "reply": "Replies",
       "chat": "Chats",
+      "groups": "Groups",
       "log": "Activity",
       "settings": "Settings",
       "window": "Window"
@@ -1808,6 +1815,7 @@
     },
     "sent": "Sent",
     "optOutName": "Broadcast opt-out",
+    "groupName": "Group management",
     "needs": {
       "filled": "Details collected. Added to Waiting for you",
       "left": "Told them you’ll reply later. Added to Waiting for you",
@@ -4031,5 +4039,148 @@
     "privacy": "Privacy",
     "refunds": "Refunds",
     "defaultContact": "message us on Afdian"
+  },
+  "Groups": {
+    "title": "Groups",
+    "loading": "Loading",
+    "loadFailed": "Couldn’t load. Please try again",
+    "saveFailed": "Not saved. Please try again",
+    "checkFailed": "Couldn’t check. Please try again later",
+    "scope": "Settings for",
+    "all": "All groups",
+    "namedChanged": "{name} (customized)",
+    "changed": "Customized",
+    "reset": "Use the same settings as other groups",
+    "onlyHere": "Changes here only apply to “{name}”. Everything else follows the settings for all groups.",
+    "stillCleaning": "Auto reply is off, but cleanup is still running. To stop it, turn off the Cleanup card.",
+    "unnamed": "Group (ID ends in {tail})",
+    "unnamedServer": "Server (ID ends in {tail})",
+    "where": "Groups this bot is in ({count})",
+    "alsoCleaning": "Your own flow “{name}” also deletes messages or punishes people, and acts for real even during the trial. Turn it off under Replies, or turn off Cleanup.",
+    "yielding": "Your own flow “{name}” also handles new members. It takes care of that, so nothing is done twice.",
+    "noQqSummary": "Chat summaries aren’t available for QQ groups yet. QQ asks for members’ consent first and a registered AI model.",
+    "empty": {
+      "title": "No groups seen yet",
+      "refresh": "Refresh",
+      "qq": "Add the bot to a group, mention it there once, then refresh.",
+      "telegram": "Add the bot to a group, say something there, then refresh.",
+      "discord": "Use “Add to a server” at the top of the page, turn on “Listen to channel messages” in Settings, say something in a channel, then refresh."
+    },
+    "links": {
+      "answer": "Choose how it answers mentions in groups",
+      "schedule": "Set up timed messages"
+    },
+    "uses": {
+      "title": "Manage groups",
+      "hint": "Cleanup, welcoming new members and chat summaries.",
+      "label": "Use this bot to manage groups",
+      "about": "Adds a Groups tab to this page.",
+      "anyOn": "Some cards under Groups are on. Turn them all off first.",
+      "failed": "Not saved. Please try again"
+    },
+    "ability": {
+      "hear": "read all group messages",
+      "speak": "send messages",
+      "delete": "delete messages",
+      "mute": "mute members",
+      "remove": "remove members",
+      "approve": "approve join requests",
+      "join": "see who joins"
+    },
+    "access": {
+      "comma": ", ",
+      "ready": "It has all the permissions it needs.",
+      "unknown": "Permissions haven’t been checked yet.",
+      "unknownQq": "QQ doesn’t tell us which permissions are on. We’ll let you know if something can’t be done.",
+      "recheck": "Check again",
+      "partly": "Working, but a few permissions are missing.",
+      "lacks": "{name}: can’t {rights}",
+      "showAll": "Show all ({count})",
+      "qq": {
+        "hear": "In mobile QQ, the group owner opens the bot’s profile and sets it to receive all messages (接收全部消息).",
+        "speak": "In mobile QQ, the group owner opens the bot’s profile and allows it to speak on its own.",
+        "admin": "The group owner makes the bot an admin.",
+        "adminRecall": "The group owner makes the bot an admin and allows it to recall others’ messages (撤回他人消息). QQ only lets it delete messages from the last 2 minutes.",
+        "remove": "Turn on removing members (移除群成员) in the bot’s QQ developer console, then have the group owner allow it."
+      },
+      "telegram": {
+        "admin": "In the group, tap its name › Administrators, make the bot an admin and turn on: {rights}.",
+        "hear": "In the group, tap its name › Administrators and make the bot an admin.",
+        "speak": "Allow the bot to send messages in the group’s permissions.",
+        "supergroup": "Basic groups can’t mute people. Make chat history visible to new members in the group settings, and it becomes a supergroup."
+      },
+      "discord": {
+        "live": "Turn on “Listen to channel messages” and follow the hints there.",
+        "openSettings": "Open Settings",
+        "rights": "Let the bot: {rights}.",
+        "again": "Authorize again"
+      }
+    },
+    "notify": {
+      "now": "Alerts go to: {to}",
+      "none": "No place for alerts yet",
+      "hook": "your Feishu, WeCom or DingTalk group",
+      "change": "Change",
+      "set": "Set up",
+      "title": "Where to send alerts",
+      "firstTitle": "First, choose where alerts go",
+      "why": "We’ll tell you when a permission is taken away or someone keeps breaking the rules. Send a test first; it only counts once it arrives.",
+      "way": "How to alert you",
+      "ways": {
+        "chat": "This bot",
+        "url": "Feishu, WeCom, DingTalk"
+      },
+      "to": "Send to",
+      "qqFriend": "On QQ, a bot can only message people who added it as a friend. Add it in mobile QQ first, or choose an admin group.",
+      "seenByGroup": "Everyone in that group will see them.",
+      "sent": "Test sent. Did it arrive?",
+      "got": "Got it",
+      "notGot": "Nothing came",
+      "tryChat": "Message the bot from your own account first, then try again. You can also choose a group, or Feishu, WeCom or DingTalk.",
+      "tryQq": "Add the bot as a friend in mobile QQ, then try again. You can also choose an admin group, or Feishu, WeCom or DingTalk.",
+      "tryUrl": "Check the URL and that the group bot is still active, then try again.",
+      "test": "Send a test",
+      "cancel": "Cancel",
+      "failed": "Not saved. Please try again"
+    },
+    "flow": {
+      "title": "You already have a flow for this",
+      "text": "Your flow “{name}” also deletes messages or punishes people. With both on, it would act for real even during the trial. Turn it off and use Cleanup instead?",
+      "stop": "Turn it off, use Cleanup",
+      "keep": "Keep my flow"
+    },
+    "data": {
+      "open": "Delete data",
+      "openNamed": "Delete data from “{name}”",
+      "title": "Delete data from “{name}”",
+      "what": "What to delete",
+      "member": "One person’s",
+      "all": "The whole group’s",
+      "memberHint": "For when a member asks. Deletes what they said in this group, their cleanup records and strikes, and this group’s current summaries. If they opted out of summaries, that is remembered. Messages stored before this feature existed don’t say who wrote them. To delete those, choose the whole group.",
+      "allHint": "Deletes this group’s chats, cleanup records, strikes and summaries. Settings and trusted people are kept.",
+      "search": "Name or ID",
+      "find": "Find",
+      "nobody": "Nobody found. Only people the bot has seen can be found.",
+      "remove": "Delete for good",
+      "removeNamed": "Delete {name}’s data for good",
+      "cancel": "Cancel",
+      "done": "Deleted",
+      "failed": "That didn’t work. Please try again"
+    },
+    "cleanup": {
+      "title": "Cleanup",
+      "hint": "Deletes ad links, banned words and spam.",
+      "blocked": "In {count} group(s) it can’t delete messages yet."
+    },
+    "welcome": {
+      "title": "Welcome new members",
+      "hint": "Greets people who join and handles join requests for you.",
+      "blocked": "In {count} group(s) it can’t send a welcome yet."
+    },
+    "summary": {
+      "title": "Chat summary",
+      "hint": "Tells you every day what the group talked about.",
+      "blocked": "In {count} group(s) it can’t read what people say, so it can’t write a summary."
+    }
   }
 }

@@ -42,6 +42,7 @@ export function ReplyEditor({
   options,
   canEdit,
   copy,
+  managesGroups = false,
 }: {
   bot: { id: string; platform: string; live?: boolean };
   flows: BotFlow[];
@@ -50,6 +51,8 @@ export function ReplyEditor({
   canEdit: boolean;
   /** 从别的机器人带设置过来的按钮，什么都还没设时显示 */
   copy?: ReactNode;
+  /** 有“群管理”标签，欢迎新人这些在那边做 */
+  managesGroups?: boolean;
 }) {
   const t = useTranslations('ReplyEditor');
   const f = useTranslations('ReplyFields');
@@ -286,6 +289,7 @@ export function ReplyEditor({
           schedules={schedules}
           options={options}
           canEdit={canEdit}
+          managesGroups={managesGroups}
           onChanged={async () => {
             await fetchReplies();
             refresh();

@@ -1,10 +1,12 @@
 import { DiscordBot, type DiscordApp } from '@/adapters/discord/bot';
-import { GATEWAY_SIGNATURE, GATEWAY_TIMESTAMP, isWorthHandling, signGateway } from '@/adapters/discord/gateway';
+import { GATEWAY_SIGNATURE, GATEWAY_TIMESTAMP, isWorthHandling, parseGatewayEvent, signGateway, type GatewayEvent } from '@/adapters/discord/gateway';
 import { getKvRedis } from '@/lib/data-layer';
 import { getBotsByPlatform, storage } from '@/lib/persistence';
 import type { BotConfig } from '@/types';
 import { updateBotSettings } from './bot-settings';
 import { canHoldSockets, GatewaySocket, holdSockets, type AfterClose, type Payload, type Session } from './gateway-socket';
+import { QuickCheck } from '@/lib/groups/quick-check';
+import { SocketQueue } from './socket-queue';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
 /**
@@ -68,11 +70,18 @@ class DiscordSocket extends GatewaySocket {
   /** 什么时候因为权限不够被拒绝过；之后只要不用申请的权限 */
   private plain = 0;
   private me = '';
-  private queue: Payload[] = [];
-  /** 还没处理完的，以及是哪次会话收到的 */
-  private pending = new Map<Payload, string | undefined>();
-  private busy = new Set<string>();
-  private aside = 0;
+  private readonly quick = new QuickCheck(this.botId);
+  /** 同一个频道里的一条条来，回答不会前后颠倒 */
+  private readonly queue = new SocketQueue({
+    atOnce: AT_ONCE,
+    max: MAX_QUEUE,
+    maxAside: MAX_ASIDE,
+    placeOf,
+    canDrop: ({ t }) => t === 'MESSAGE_CREATE' || t === 'MESSAGE_UPDATE',
+    isChat: (x) => this.isChat(x),
+    run: (x, stepAside) => this.send(x, stepAside),
+    onDrop: () => console.warn('[Discord] too many messages, dropped one', { botId: this.botId }),
+  });
   /** 连上以后试着接回会话的次数 */
   private resumes = 0;
 
@@ -137,8 +146,7 @@ class DiscordSocket extends GatewaySocket {
   }
 
   protected handledUpTo(session: Session) {
-    const waiting = [...this.pending].filter(([x, id]) => id === session.id && x.s).map(([x]) => x.s! - 1);
-    return Math.min(session.seq, ...waiting);
+    return this.queue.handledUpTo(session);
   }
 
   protected onReady({ t, d }: Payload) {
@@ -152,8 +160,7 @@ class DiscordSocket extends GatewaySocket {
   /** 主人关掉、删除或换了 Token：按 1000 断开后会话就作废了，不用留 */
   stop() {
     this.session = null;
-    this.queue = [];
-    this.pending.clear();
+    this.queue.clear();
     super.stop();
     void getKvRedis().del(this.sessionKey).catch(() => {});
   }
@@ -173,44 +180,22 @@ class DiscordSocket extends GatewaySocket {
 
   protected receive(payload: Payload) {
     if (!isWorthHandling(payload)) return;
-    this.queue.push(payload);
-    this.pending.set(payload, this.session?.id);
-    if (this.queue.length > MAX_QUEUE) {
-      const chat = this.queue.findIndex((x) => x.t === 'MESSAGE_CREATE' && x.d.guild_id && !x.d.mentions?.some((u: { id: string }) => u.id === this.me));
-      for (const dropped of this.queue.splice(Math.max(chat, 0), 1)) this.pending.delete(dropped);
-      console.warn('[Discord] too many messages, dropped one', { botId: this.botId });
-    }
-    this.pump();
+    if (payload.d.guild_id) this.quick.prepare(String(payload.d.guild_id));
+    this.queue.add(payload, this.session?.id);
   }
 
-  /** 同一个频道里的一条条来，回答不会前后颠倒 */
-  private pump() {
-    while (this.busy.size < AT_ONCE) {
-      const i = this.queue.findIndex((x) => !this.busy.has(placeOf(x)));
-      if (i < 0) return;
-      const [payload] = this.queue.splice(i, 1);
-      const place = placeOf(payload);
-      this.busy.add(place);
-      // 链接的预览又长又用不上
-      const { embeds: _, components: __, ...d } = payload.d;
-      const body = JSON.stringify({ op: 0, t: payload.t, s: payload.s, me: this.me, d });
-      let waiting = false;
-      const headers = (timestamp: string) => ({ [GATEWAY_TIMESTAMP]: timestamp, [GATEWAY_SIGNATURE]: signGateway(this.token, timestamp, body) });
-      // 要等一会儿再试的先让开，不挡住后面的
-      const stepAside = () => {
-        if (waiting || this.aside >= MAX_ASIDE) return;
-        waiting = true;
-        this.aside += 1;
-        this.busy.delete(place);
-        this.pump();
-      };
-      void this.deliver('discord', body, headers, stepAside).finally(() => {
-        if (waiting) this.aside -= 1;
-        else this.busy.delete(place);
-        this.pending.delete(payload);
-        this.pump();
-      });
-    }
+  private isChat(x: Payload): boolean {
+    if ((x.t !== 'MESSAGE_CREATE' && x.t !== 'MESSAGE_UPDATE') || !x.d.guild_id || x.d.mentions?.some((u: { id: string }) => u.id === this.me)) return false;
+    const event = parseGatewayEvent(this.botId, { ...x, me: this.me } as GatewayEvent);
+    return !(event?.type === 'message' && this.quick.hits(event));
+  }
+
+  private send(payload: Payload, stepAside: () => void): Promise<void> {
+    // 链接的预览又长又用不上
+    const { embeds: _, components: __, ...d } = payload.d;
+    const body = JSON.stringify({ op: 0, t: payload.t, s: payload.s, me: this.me, d });
+    const headers = (timestamp: string) => ({ [GATEWAY_TIMESTAMP]: timestamp, [GATEWAY_SIGNATURE]: signGateway(this.token, timestamp, body) });
+    return this.deliver('discord', body, headers, stepAside);
   }
 }
 const placeOf = ({ d }: Payload) => String(d.channel_id ?? d.guild_id);

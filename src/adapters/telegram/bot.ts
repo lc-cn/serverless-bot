@@ -6,7 +6,7 @@ import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { entitiesOf, formatText, type TelegramEntity } from './format';
 import { personalAccounts, splitPeer, type BusinessConnection } from './personal-accounts';
 import { splitText } from '@/lib/shared/split-text';
-import type { BotEvent, MessageEvent } from '@/types';
+import type { ActionFailure, ActionResult, BotEvent, GroupAccess, MemberRole, MessageEvent } from '@/types';
 import {
   Message,
   SendResult,
@@ -24,7 +24,11 @@ type TelegramRaw = {
   entities?: TelegramEntity[];
   caption_entities?: TelegramEntity[];
   message_id?: number;
-  chat?: { type?: string };
+  chat?: { id?: number; type?: string };
+  /** 匿名管理员、频道以自己的名义发言时才有 */
+  sender_chat?: { id: number };
+  /** 关联的频道发了新内容，自动转到群里 */
+  is_automatic_forward?: boolean;
   message_thread_id?: number;
   is_topic_message?: boolean;
   reply_to_message?: { from?: { id: number }; forum_topic_created?: unknown };
@@ -40,7 +44,23 @@ const TYPING_MAX_MS = 2 * 60_000;
 
 const MAX_CAPTION = 1024;
 /** 申请进群、被拉进群、被停用、接到个人账号这些，Telegram 默认不全发，要写明 */
-const ALLOWED_UPDATES = ['message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member', 'business_message', 'business_connection'];
+const ALLOWED_UPDATES = ['message', 'edited_message', 'channel_post', 'callback_query', 'chat_join_request', 'my_chat_member', 'business_message', 'business_connection'];
+/** 管理员名单记这么久；没查到的只记几秒 */
+const ADMINS_MS = 5 * 60_000;
+const ADMINS_RETRY_MS = 5_000;
+const MAX_ADMINS = 500;
+type ChatMember = { status: string; user: { id: number }; can_send_messages?: boolean; can_delete_messages?: boolean; can_restrict_members?: boolean; can_invite_users?: boolean };
+
+/** Telegram 只给一句英文说明，没有编号 */
+function whyNot(error: unknown): ActionFailure {
+  const text = String(error);
+  if (/only for supergroups/i.test(text)) return 'needs_supergroup';
+  if (/too many requests/i.test(text)) return 'too_fast';
+  if (/administrator of the chat|chat owner|can't (restrict|remove) (self|chat)/i.test(text)) return 'is_admin';
+  if (/message can't be deleted for everyone/i.test(text)) return 'too_late';
+  if (/not enough rights|admin_required|message can't be deleted|need administrator|bot is not a member|kicked|forbidden/i.test(text)) return 'no_permission';
+  return /user not found|participant_id_invalid|user_not_participant/i.test(text) ? 'gone' : 'failed';
+}
 type TelegramCommand = { command: string; description: string };
 const MENU_COMMAND = /^menu\d+$/;
 /** 不到 30 秒或超过 366 天，Telegram 都当成永久 */
@@ -515,6 +535,12 @@ export class TelegramBot extends Bot {
 
   // ==================== 其他操作 ====================
 
+  async tryRecall(groupId: string, messageId: string): Promise<ActionResult> {
+    if (!/^\d+$/.test(messageId)) return { ok: false, reason: 'unsupported' };
+    // 已经有人删掉了也算删好了
+    return this.attempt('deleteMessage', { chat_id: groupId, message_id: Number(messageId) }, /message to delete not found/i);
+  }
+
   async recallMessage(messageId: string, event?: BotEvent): Promise<boolean> {
     if (event?.type !== 'message' || !/^\d+$/.test(messageId)) return false;
     const link = businessOf(event);
@@ -524,10 +550,14 @@ export class TelegramBot extends Bot {
 
   /** 禁言一段时间，0 秒是解除。机器人要是超级群的管理员并有“封禁用户”的权限，管不了群主和别的管理员 */
   async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    return (await this.tryMute(groupId, userId, seconds)).ok;
+  }
+
+  async tryMute(groupId: string, userId: string, seconds: number): Promise<ActionResult> {
     // 变量没取到值时是空的，不能当成 0 去解除
     const time = String(seconds).trim() ? Number(seconds) : Number.NaN;
-    if (!Number.isFinite(time) || time < 0) return false;
-    return this.succeeds('restrictChatMember', {
+    if (!Number.isFinite(time) || time < 0) return { ok: false, reason: 'failed' };
+    return this.attempt('restrictChatMember', {
       chat_id: groupId,
       user_id: Number(userId),
       permissions: time ? { can_send_messages: false } : ALL_PERMISSIONS,
@@ -537,7 +567,79 @@ export class TelegramBot extends Bot {
 
   /** 移出群。Telegram 只有封禁，封一分钟自动解除，以后还能再进来 */
   async removeMember(groupId: string, userId: string): Promise<boolean> {
-    return this.succeeds('banChatMember', { chat_id: groupId, user_id: Number(userId), until_date: inSeconds(MIN_BAN_SEC) });
+    return (await this.tryRemove(groupId, userId)).ok;
+  }
+
+  async tryRemove(groupId: string, userId: string): Promise<ActionResult> {
+    return this.attempt('banChatMember', { chat_id: groupId, user_id: Number(userId), until_date: inSeconds(MIN_BAN_SEC) });
+  }
+
+  /** done：平台这样说也算办成了 */
+  private attempt(method: string, params: Record<string, unknown>, done?: RegExp): Promise<ActionResult> {
+    return this.callApi(method, params).then(
+      () => ({ ok: true }),
+      (error) => (done?.test(String(error)) ? { ok: true } : { ok: false, reason: whyNot(error) }),
+    );
+  }
+
+  /** 点按钮、频道里发的、频道自动转来的、以别的频道名义说的都不算 */
+  isMemberSpeech(event: BotEvent): boolean {
+    const raw = event.raw as TelegramRaw | undefined;
+    if (event.type !== 'message' || event.subType !== 'group' || !raw || raw.callback_query) return false;
+    return raw.chat?.type !== 'channel' && !raw.is_automatic_forward && (!raw.sender_chat || raw.sender_chat.id === raw.chat?.id);
+  }
+
+  private admins = new Map<string, { until: number; found: Promise<Map<string, MemberRole> | null> }>();
+
+  private adminsOf(groupId: string): Promise<Map<string, MemberRole> | null> {
+    const known = this.admins.get(groupId);
+    if (known && Date.now() < known.until) return known.found;
+    const found = this.callApi<ChatMember[]>('getChatAdministrators', { chat_id: groupId }).then(
+      (list) => new Map(list.map((m): [string, MemberRole] => [String(m.user.id), m.status === 'creator' ? 'owner' : 'admin'])),
+      () => null,
+    );
+    const entry = { until: Date.now() + ADMINS_MS, found };
+    void found.then((x) => x || (entry.until = Date.now() + ADMINS_RETRY_MS));
+    this.admins.delete(groupId);
+    this.admins.set(groupId, entry);
+    if (this.admins.size > MAX_ADMINS) this.admins.delete(this.admins.keys().next().value!);
+    return found;
+  }
+
+  async memberRole(event: BotEvent): Promise<MemberRole> {
+    if (!this.isMemberSpeech(event) || event.type !== 'message' || !event.groupId) return 'unknown';
+    // 匿名管理员以群的名义发言
+    if ((event.raw as TelegramRaw).sender_chat) return 'admin';
+    const admins = await this.adminsOf(event.groupId);
+    return admins ? (admins.get(event.sender.userId) ?? 'normal') : 'unknown';
+  }
+
+  async checkAccess(communityId: string): Promise<GroupAccess> {
+    try {
+      const [chat, me] = await Promise.all([
+        this.callApi<{ type: string }>('getChat', { chat_id: communityId }),
+        this.callApi<ChatMember>('getChatMember', { chat_id: communityId, user_id: Number(this.accessToken.split(':')[0]) }),
+      ]);
+      this.admins.delete(communityId);
+      if (me.status === 'left' || me.status === 'kicked') return { state: 'out', can: {} };
+      const admin = me.status === 'administrator';
+      const needsSupergroup = chat.type !== 'supergroup';
+      return {
+        state: 'in',
+        can: {
+          // 不是管理员时，要在 BotFather 里关掉隐私模式才收得到全部消息
+          hear: admin || (await this.callApi<{ can_read_all_group_messages?: boolean }>('getMe').then((x) => Boolean(x.can_read_all_group_messages), () => undefined)),
+          speak: me.status !== 'restricted' || Boolean(me.can_send_messages),
+          delete: admin && Boolean(me.can_delete_messages),
+          mute: admin && Boolean(me.can_restrict_members) && !needsSupergroup,
+          remove: admin && Boolean(me.can_restrict_members),
+          approve: admin && Boolean(me.can_invite_users),
+        },
+        ...(needsSupergroup ? { needsSupergroup } : {}),
+      };
+    } catch (error) {
+      return { state: /forbidden|kicked|chat not found|not a member/i.test(String(error)) ? 'out' : 'unknown', can: {} };
+    }
   }
 
   // ==================== 聊天菜单 ====================

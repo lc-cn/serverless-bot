@@ -6,6 +6,7 @@ import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { SendTarget } from '@/types';
 import { type BotSettings, type ChatPeer } from './bot-settings';
+import { withoutCheck } from '@/lib/groups/outgoing';
 import { hookBody, hookError, hookKind } from './hook-notice';
 import { canPush } from './platform-abilities';
 
@@ -54,7 +55,8 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
     jobs.push(
       (async () => {
         const target = targetOf(to);
-        const sent = await bot.sendMessage(target, [{ type: 'text', data: { text: text + (await howToAnswer(bot, to.type, about, about.said)) } }]);
+        const notice = text + (await howToAnswer(bot, to.type, about, about.said));
+        const sent = await withoutCheck(() => bot.sendMessage(target, [{ type: 'text', data: { text: notice } }]));
         if (!sent.success) throw new Error(sent.error || 'send failed');
         await rememberNotice(bot, target, sent, about);
       })(),
@@ -69,7 +71,7 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
 export async function tellOwner(bot: Bot, settings: Where, text: string): Promise<boolean> {
   let told = false;
   const to = settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
-  const jobs = [to ? bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }]) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text).then(() => ({ success: true, error: undefined })) : null];
+  const jobs = [to ? withoutCheck(() => bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }])) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text).then(() => ({ success: true, error: undefined })) : null];
   for (const x of await Promise.allSettled(jobs)) {
     const error = x.status === 'rejected' ? x.reason : x.value && !x.value.success ? x.value.error : null;
     if (error) console.warn('[notice] tell owner failed', { botId: bot.id }, String(error).slice(0, 120));

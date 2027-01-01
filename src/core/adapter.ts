@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Bot } from './bot';
 import { BotEvent, BotConfig } from '@/types';
 import type { AdapterSetupGuideDefinition } from './adapter-setup-guide';
+import { withOutgoingCheck } from '@/lib/groups/outgoing';
 
 /**
  * Adapter 抽象基类
@@ -92,7 +93,8 @@ export abstract class Adapter {
       return cached.bot;
     }
 
-    const bot = this.createBot(config);
+    // 机器人自己在群里说的话都从这里出去，发之前先检查
+    const bot = withOutgoingCheck(this.createBot(config));
     this.bots.set(config.id, { bot, fingerprint });
     return bot;
   }

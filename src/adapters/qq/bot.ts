@@ -7,8 +7,9 @@ import { getKvRedis } from '@/lib/data-layer';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
-import type { BotEvent } from '@/types';
+import type { ActionFailure, ActionResult, BotEvent, GroupAccess, MemberRole } from '@/types';
 import { asMarkdown, keyboardOf } from './keyboard';
+import { ProactivePace } from './proactive-pace';
 import {
   Message,
   MessageSegment,
@@ -111,6 +112,29 @@ const HOPELESS = /QQ API error: 429|\b(?:40034100|40054004|40054013)\b/;
 /** QQ 不收这种写法，没有发出去；超时的可能已经发出去了，不能再发 */
 const refused = (error: unknown) => /QQ API error: 4/.test(String(error)) && !HOPELESS.test(String(error));
 
+/** 消息里的网址没登记过，QQ 不收 */
+const URL_REFUSED = /\b40054010\b/;
+const WEB_ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"'，。！？、；：（）【】《》「」]+/gi;
+/** 去掉消息里的网址；没有网址、或去掉后什么都不剩时返回 null */
+function withoutUrls(body: Record<string, unknown>): Record<string, unknown> | null {
+  const { markdown, content } = body as { markdown?: { content: string }; content?: string };
+  const before = markdown?.content ?? content ?? '';
+  const after = before.replace(WEB_ADDRESS, '').trim();
+  if (!after || after === before.trim()) return null;
+  return { ...body, ...(markdown ? { markdown: { content: after } } : { content: after }) };
+}
+
+/** 管理群时 QQ 给的编号 */
+function whyNot(error: unknown): ActionFailure {
+  const text = String(error);
+  if (/\b40064004\b/.test(text)) return 'too_late';
+  if (/QQ API error: 429/.test(text)) return 'too_fast';
+  if (/\b(?:40062003|40103011|40103012|11253)\b|QQ API error: 403/.test(text)) return 'no_permission';
+  return 'failed';
+}
+/** 机器人已经不在这个群里 */
+const NOT_IN_GROUP = /\b(?:40011028|40034101|40054003)\b/;
+
 /** 发布菜单时常见的拒绝原因 */
 const MENU_REFUSED: Record<string, string> = {
   40030008: 'QQ 不接受其中的网址',
@@ -145,6 +169,7 @@ export class QQBot extends Bot {
   // Access Token 缓存
   private accessToken: string = '';
   private tokenExpiresAt: number = 0;
+  private pace = new ProactivePace();
 
   constructor(config: BotConfig) {
     super(config.id, 'qq', config.name, config.config, config.ownerId);
@@ -275,8 +300,11 @@ export class QQBot extends Bot {
     const says = buttons.filter((b) => !b.url);
     const words = says.length ? `可以回复：${says.map((b) => `「${b.text}」`).join('、')}` : '';
     const plain = [last, words].filter(Boolean).join('\n\n');
+    // 普通文字里 @ 不了人，要用 Markdown
+    const mentions = v2 && !buttons.length && last === this.toContent(message) && message.some((x) => x.type === 'at');
     const ways = v2 ? [buttons, ...(says.length < buttons.length ? [says] : [])].filter((x) => x.length) : [];
     return [
+      ...(mentions ? [{ msg_type: 2, markdown: { content: this.toContent(message, true) } }] : []),
       ...ways.map((list) => ({
         msg_type: 2,
         // 按钮上面一定要有内容
@@ -296,7 +324,17 @@ export class QQBot extends Bot {
     let source: Record<string, unknown> = { msg_id: id, event_id: eventId };
     const post = async (body: Record<string, unknown>): Promise<string | undefined> => {
       // 同一条消息回复多次时序号不能重复
-      const send = () => this.callApi<{ id?: string }>('POST', path, { ...body, ...source, ...(v2 ? { msg_seq: nextMsgSeq() } : {}) });
+      const submit = async (x: Record<string, unknown>) => {
+        // 不是回复的算主动消息，次数少得多，超出的排队
+        if (path.startsWith('/v2/groups/') && !source.msg_id && !source.event_id) await this.pace.turn(path);
+        return this.callApi<{ id?: string }>('POST', path, { ...x, ...source, ...(v2 ? { msg_seq: nextMsgSeq() } : {}) });
+      };
+      const send = () =>
+        submit(body).catch((error) => {
+          const plain = URL_REFUSED.test(String(error)) ? withoutUrls(body) : null;
+          if (!plain) throw error;
+          return submit(plain);
+        });
       const sent = await send().catch((error) => {
         if (!v2 || !(source.msg_id || source.event_id) || !REPLY_USED_UP.test(String(error))) throw error;
         // 不能再当回复发的，改成主动消息
@@ -497,6 +535,45 @@ export class QQBot extends Bot {
     return to ? this.succeeds('DELETE', `${to.path}/${encodeURIComponent(messageId)}`) : false;
   }
 
+  async tryRecall(groupId: string, messageId: string): Promise<ActionResult> {
+    // 已经有人撤回了也算办好
+    return this.attempt('DELETE', `/v2/groups/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}`, undefined, /\b(?:40064009|40064010)\b/);
+  }
+
+  /** 群成员发的消息；频道和点按钮不算 */
+  isMemberSpeech(event: BotEvent): boolean {
+    const { t, d } = (event.raw ?? {}) as { t?: string; d?: QQMessageData };
+    return event.type === 'message' && (t === 'GROUP_MESSAGE_CREATE' || t === 'GROUP_AT_MESSAGE_CREATE') && Boolean(d?.group_openid);
+  }
+
+  async memberRole(event: BotEvent): Promise<MemberRole> {
+    const role = this.isMemberSpeech(event) ? (event.raw as { d: { author?: { member_role?: string } } }).d.author?.member_role : undefined;
+    return role === 'owner' || role === 'admin' ? role : role === 'member' ? 'normal' : 'unknown';
+  }
+
+  /** https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_bot_state.get.html */
+  async checkAccess(communityId: string): Promise<GroupAccess> {
+    type State = { member_role?: string; recv_msg_setting?: string; allow_proactive_msg?: boolean; admin_permissions?: { permission: string; group_authorized: boolean }[] };
+    try {
+      const state = await this.callApi<State>('GET', `/v2/groups/${encodeURIComponent(communityId)}/bot_state`);
+      const admin = state.member_role === 'admin' || state.member_role === 'owner';
+      const allowed = (name: string) => admin && Boolean(state.admin_permissions?.some((x) => x.permission === name && x.group_authorized));
+      return {
+        state: 'in',
+        can: {
+          ...(state.recv_msg_setting ? { hear: state.recv_msg_setting === 'all' } : {}),
+          ...(state.allow_proactive_msg === undefined ? {} : { speak: state.allow_proactive_msg }),
+          ...(state.member_role ? { mute: admin, approve: admin } : {}),
+          // 没给出授权列表时不能说没有权限
+          ...(state.admin_permissions || (state.member_role && !admin) ? { delete: allowed('recall_others_message'), remove: allowed('remove_member') } : {}),
+        },
+      };
+    } catch (error) {
+      // 没给这个机器人开放查询时，只能等真的做不成才知道
+      return { state: NOT_IN_GROUP.test(String(error)) ? 'out' : 'unknown', can: {} };
+    }
+  }
+
   /** 冲着机器人来的：@ 它的消息，或者群里全部消息中 @ 了它的 */
   async isAddressed(event: BotEvent): Promise<boolean> {
     const { t, d } = (event.raw ?? {}) as { t?: string; d?: { mentions?: { is_you?: boolean }[] } };
@@ -505,16 +582,32 @@ export class QQBot extends Bot {
 
   /** 禁言一段时间，0 秒是解除。机器人要是群管理员，管不了群主和别的管理员 */
   async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
-    if (!Number.isFinite(seconds)) return false;
+    return (await this.tryMute(groupId, userId, seconds)).ok;
+  }
+
+  async tryMute(groupId: string, userId: string, seconds: number): Promise<ActionResult> {
+    if (!Number.isFinite(seconds)) return { ok: false, reason: 'failed' };
     const until = new Date(Date.now() + Math.min(seconds, MAX_MUTE_SEC) * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
-    return this.succeeds('POST', `/v2/groups/${groupId}/restrict_chat_setting`, {
+    return this.attempt('POST', `/v2/groups/${encodeURIComponent(groupId)}/restrict_chat_setting`, {
       members: [{ op: seconds > 0 ? 'add' : 'del', member_openid: userId, mute_expire_at: seconds > 0 ? until : '' }],
     });
   }
 
   /** 移出群。群主要给机器人打开“移除群成员” */
   async removeMember(groupId: string, userId: string): Promise<boolean> {
-    return this.succeeds('POST', `/v2/groups/${groupId}/batch_remove_members`, { member_openids: [userId] });
+    return (await this.tryRemove(groupId, userId)).ok;
+  }
+
+  async tryRemove(groupId: string, userId: string): Promise<ActionResult> {
+    return this.attempt('POST', `/v2/groups/${encodeURIComponent(groupId)}/batch_remove_members`, { member_openids: [userId] });
+  }
+
+  /** done：QQ 这样说也算办成了 */
+  private attempt(method: string, path: string, body?: unknown, done?: RegExp): Promise<ActionResult> {
+    return this.callApi(method, path, body).then(
+      () => ({ ok: true }),
+      (error) => (done?.test(String(error)) ? { ok: true } : { ok: false, reason: whyNot(error) }),
+    );
   }
 
   private succeeds(method: string, path: string, body?: unknown): Promise<boolean> {

@@ -16,6 +16,7 @@ type Posted = Content & {
   channel_id: string;
   guild_id?: string;
   timestamp?: string;
+  edited_timestamp?: string | null;
   webhook_id?: string;
   author?: GatewayUser;
   /** 发消息的人在这个服务器里的昵称和身份组 */
@@ -29,13 +30,13 @@ type Posted = Content & {
 type Member = { guild_id: string; user?: GatewayUser; nick?: string | null; joined_at?: string };
 
 /** me：机器人自己的编号 */
-export type GatewayEvent = { op: 0; s?: number | null; me: string } & ({ t: 'MESSAGE_CREATE'; d: Posted } | { t: 'GUILD_MEMBER_ADD' | 'GUILD_MEMBER_REMOVE'; d: Member });
+export type GatewayEvent = { op: 0; s?: number | null; me: string } & ({ t: 'MESSAGE_CREATE' | 'MESSAGE_UPDATE'; d: Posted } | { t: 'GUILD_MEMBER_ADD' | 'GUILD_MEMBER_REMOVE'; d: Member });
 
 export const isGatewayEvent = (raw: unknown): raw is GatewayEvent => {
   const x = raw as { op?: unknown; t?: unknown; d?: unknown } | null;
   return x?.op === 0 && typeof x.t === 'string' && Boolean(x.d);
 };
-export const isGatewayMessage = (raw: unknown): raw is Extract<GatewayEvent, { t: 'MESSAGE_CREATE' }> => isGatewayEvent(raw) && raw.t === 'MESSAGE_CREATE';
+export const isGatewayMessage = (raw: unknown): raw is Extract<GatewayEvent, { d: Posted }> => isGatewayEvent(raw) && (raw.t === 'MESSAGE_CREATE' || raw.t === 'MESSAGE_UPDATE');
 
 /** 普通消息和回复；别的是“某某加入了”“置顶了消息”这类提示 */
 const SAID = [0, 19];
@@ -43,7 +44,9 @@ const SAID = [0, 19];
 /** 值得处理的才交给流程：不理会机器人和 Webhook 发的，也不理会没有权限看内容的 */
 export function isWorthHandling({ t, d }: { t?: string | null; d?: any }): boolean {
   if (t === 'GUILD_MEMBER_ADD' || t === 'GUILD_MEMBER_REMOVE') return Boolean(d?.user && !d.user.bot);
-  if (t !== 'MESSAGE_CREATE' || !d?.author || d.author.bot || d.webhook_id || !SAID.includes(d.type ?? 0)) return false;
+  // 没写修改时间的只是链接的预览加载好了；私聊里没有违规可查
+  if (t === 'MESSAGE_UPDATE' && !(d?.edited_timestamp && d.guild_id)) return false;
+  if ((t !== 'MESSAGE_CREATE' && t !== 'MESSAGE_UPDATE') || !d?.author || d.author.bot || d.webhook_id || !SAID.includes(d.type ?? 0)) return false;
   return Boolean(d.content || d.attachments?.length || d.sticker_items?.length || d.message_snapshots?.length);
 }
 
@@ -90,8 +93,10 @@ function parseMessage(botId: string, d: Posted, raw: GatewayEvent): MessageEvent
   }
   const isGroup = Boolean(d.guild_id);
   const sender = senderOf(d.author);
+  const edited = raw.t === 'MESSAGE_UPDATE';
   return {
-    id: d.id,
+    // 同一条消息每改一次算一件新的事
+    id: edited ? `${d.id}:${d.edited_timestamp}` : d.id,
     type: 'message',
     subType: isGroup ? 'group' : 'private',
     platform: 'discord',
@@ -105,6 +110,7 @@ function parseMessage(botId: string, d: Posted, raw: GatewayEvent): MessageEvent
     guildId: d.guild_id,
     targetId: d.mentions?.find((u) => u.id !== me && !u.bot)?.id,
     messageId: d.id,
+    ...(edited ? { edited } : {}),
     raw,
   };
 }
@@ -122,6 +128,7 @@ function parseMember(botId: string, d: Member, raw: GatewayEvent): NoticeEvent {
     botId,
     timestamp: Date.now(),
     sender,
+    guildId: d.guild_id,
     targetId: sender.userId,
     raw,
   };
@@ -129,5 +136,5 @@ function parseMember(botId: string, d: Member, raw: GatewayEvent): NoticeEvent {
 
 export function parseGatewayEvent(botId: string, raw: GatewayEvent): MessageEvent | NoticeEvent | null {
   if (!isWorthHandling(raw)) return null;
-  return raw.t === 'MESSAGE_CREATE' ? parseMessage(botId, raw.d, raw) : parseMember(botId, raw.d, raw);
+  return isGatewayMessage(raw) ? parseMessage(botId, raw.d, raw) : parseMember(botId, raw.d as Member, raw);
 }
