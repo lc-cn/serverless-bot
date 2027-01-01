@@ -702,6 +702,27 @@ it('说不准有没有送到的，过一分钟再叫，最多再叫两次；已�
     sent = [];
   }
 
+  // 说不准以后机器人停了又开：可能已经收到了，不从头再来
+  const paused = NINE + 3 * HOUR;
+  await todo(person.id, '停过', paused);
+  tries = 0;
+  respond = () => (tries++, unsure[0]);
+  await minute(paused);
+  await settings.updateBotSettings('tg', (old) => ({ ...old, paused: true }));
+  await minute(paused + MINUTE);
+  await settings.updateBotSettings('tg', (old) => ({ ...old, paused: false }));
+  for (const i of [2, 3, 4]) await minute(paused + i * MINUTE);
+  expect(tries).toBe(1);
+
+  // 前面被限流过，不占说不准的次数；说不准以后又明确失败，仍写说不准
+  const slow = NINE + 4 * HOUR;
+  await todo(person.id, '限流', slow);
+  tries = 0;
+  respond = () => (++tries <= 2 ? { ok: false, error_code: 429, description: 'Too Many Requests: retry after 1' } : tries === 3 ? unsure[0] : { ok: false, error_code: 400, description: 'Bad Request: nope' });
+  for (let i = 0; i < 12; i++) await minute(slow + i * MINUTE);
+  expect(tries).toBe(4);
+  expect((await state()).trouble).toMatchObject({ unsure: true });
+
   // 一直说不准：三次就停
   const late = NINE + 5 * HOUR;
   await todo(person.id, '一直断', late);
