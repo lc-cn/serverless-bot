@@ -171,14 +171,20 @@ export class DiscordBot extends Bot {
 
   private async sendToChannel(channelId: string, bodies: Record<string, unknown>[]): Promise<SendResult> {
     let messageId: string | undefined;
-    for (const body of bodies) {
+    for (const [i, body] of bodies.entries()) {
       const send = (x: Record<string, unknown>) => this.withoutBadImage(x, (b) => this.callApi<{ id: string }>('POST', `/channels/${channelId}/messages`, b));
       const result = await send(body).catch((error) => {
         // 频道里不让它看以前的消息时不能引用，直接发
         const { message_reference, ...rest } = body;
         if (!message_reference || !String(error).includes('Discord API error: 400')) throw error;
         return send(rest);
+      }).catch((error) => {
+        if (!i) throw error;
+        // 前面几段已经发出去了
+        const text = (some: Record<string, unknown>[]) => some.map((x) => x.content ?? '').join('\n');
+        return { error: String(error), partial: { sent: text(bodies.slice(0, i)), unsent: text(bodies.slice(i)) } };
       });
+      if ('error' in result) return { success: false, ...result };
       messageId = result.id;
       this.remember(messageId, channelId);
     }

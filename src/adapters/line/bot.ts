@@ -130,15 +130,19 @@ export class LineBot extends Bot {
       }
       return this.callApi<{ sentMessages?: { id: string }[] }>('POST', '/message/push', { to, messages: batch }, { 'X-Line-Retry-Key': randomUUID() });
     };
+    let done = 0;
     try {
       for (let i = 0; i < messages.length; i += MAX_MESSAGES) {
         const ids = ((await post(messages.slice(i, i + MAX_MESSAGES))).sentMessages ?? []).map((m) => m.id);
         messageId = ids.at(-1) ?? messageId;
+        done = i + MAX_MESSAGES;
         await this.rememberSent(to, ids);
       }
       return { success: true, messageId };
     } catch (error) {
-      return { success: false, error: String(error) };
+      // 一次最多发 5 条，前面几批已经发出去了
+      const text = (some: OutMessage[]) => some.map((m) => m.text ?? '').filter(Boolean).join('\n');
+      return { success: false, error: String(error), ...(done ? { partial: { sent: text(messages.slice(0, done)), unsent: text(messages.slice(done)) } } : {}) };
     }
   }
 

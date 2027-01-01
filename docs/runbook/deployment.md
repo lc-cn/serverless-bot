@@ -168,8 +168,8 @@ Flow、LLM、外向 HTTP 等在 **Vercel Functions** 上受单次请求**最大�
 
 - **环境变量**：**`CRON_TICK_SECRET`**（生产必填）；请求头 **`x-cron-tick-secret`**。  
 - **`maxDuration`**：tick 路由与 flow worker 类似建议使用较长上限（仓库内已设 `300`）。  
-- **幂等与重试**：执行前先更新 `last_run_at` 占用本次触发，多个 tick 同时到达也只执行一次；失败不会在同一次触发内重试，等下一个 Cron 时间。  
-- **执行记录**：完整初始化脚本已包含表 **`scheduled_task_runs`**；每次 tick 会写入开始/结束时间与 **`ok` / `error`** 及错误摘要，详情页可拉取 **`GET /api/scheduled-tasks/:id/runs`**。若库里 **缺少该表**（极旧库），接口会返回 **`200`**、**`runs: []`**、**`degraded: true`**（**`reason: scheduled_task_runs_missing`**），便于与真实 500 区分。  
+- **幂等与重试**：直接发一段文字的定时消息，到点先写进 **`outgoing`** / **`outgoing_targets`**（迁移 `021`），响应之后再发；多个 tick 同时到达也只发一次，中途断了下一分钟接着做。确定没发出去的会再试几次，可能已经送到的不再发。晚了 30 分钟以上的不发，并提醒主人。自己编排的步骤流水线在响应之后运行，出错不自动重试。  
+- **执行记录**：完整初始化脚本已包含表 **`scheduled_task_runs`**；每次 tick 会写入开始/结束时间与 结果（`ok`、`partial`、`error`、`unsure`、`late`、`skipped`） 及错误摘要，详情页可拉取 **`GET /api/scheduled-tasks/:id/runs`**。若库里 **缺少该表**（极旧库），接口会返回 **`200`**、**`runs: []`**、**`degraded: true`**（**`reason: scheduled_task_runs_missing`**），便于与真实 500 区分。  
 - **Vercel Cron 示例**：在 `vercel.json` 增加对 `https://<部署域名>/api/internal/cron/tick` 的定时 `POST`，并在 **Environment Variables** 中配置 `CRON_TICK_SECRET`，Cron 请求的 Headers 需附带 `x-cron-tick-secret`（若平台不支持自定义 Header，需改用 **QStash** 等可带头部的调度）。
 
 ---

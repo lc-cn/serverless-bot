@@ -67,11 +67,12 @@ describe('定时消息', () => {
   it('直接给内容就能建，改内容、删除时一起处理背后的流水线', async () => {
     const { status, body } = await create({});
     expect(status).toBe(200);
-    expect(await list()).toMatchObject([{ name: '早上好 记得交日报', message }]);
+    const shown = ({ text, ...to }: typeof message) => ({ text, targets: [to] });
+    expect(await list()).toMatchObject([{ name: '早上好 记得交日报', message: shown(message) }]);
 
     const next = { ...message, type: 'private', id: '7', name: '小明', text: '晚安' };
     expect((await patch(body.task.id, { message: next, cronExpr: '0 22 * * *' })).status).toBe(200);
-    expect(await list()).toMatchObject([{ name: '晚安', cronExpr: '0 22 * * *', message: next }]);
+    expect(await list()).toMatchObject([{ name: '晚安', cronExpr: '0 22 * * *', message: shown(next) }]);
     expect(await ownJobs('alice')).toHaveLength(1);
 
     as('bob');

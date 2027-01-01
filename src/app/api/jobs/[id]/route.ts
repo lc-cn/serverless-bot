@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanEditOwned } from '@/lib/auth/permissions';
+import { isMissingTable } from '@/lib/groups/missing-tables';
+import { cancelForJob } from '@/lib/notices/outbox';
 import { writeAuditLog } from '@/lib/audit';
 import { isPresetLibraryOwner } from '@/lib/preset-library';
 
@@ -68,6 +70,10 @@ export async function PUT(
     if (!(await storage.updateJob(job))) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     }
+    await cancelForJob(id).catch((e) => {
+      // 还没执行数据库迁移
+      if (!isMissingTable(e)) throw e;
+    });
     await writeAuditLog({
       actorUserId: session!.user.id,
       action: 'job.update',

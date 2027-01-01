@@ -79,6 +79,10 @@ Under “Scheduled messages”, choose “New scheduled message”, then pick th
 
 “Send to” lists the people and groups that have talked to the bot. If you don’t see yourself, send the bot a message from your account. Times use your local time zone, and you can change it.
 
+One message can go to up to 10 chats, including groups in Feishu, WeCom and DingTalk: add a custom bot in that group and paste its URL. Choose “Test” next to a name to see how it looks first.
+
+If a message can’t be delivered we try a few more times, then tell you who missed it and why. Fix the cause and choose “Send now”. If the service was down for over 30 minutes, that message isn’t sent and you’re told. Nothing is sent while the bot is off, and it isn’t sent later either.
+
 WeChat only delivers to people who contacted you in the last 48 hours. QQ allows up to 1,000 a day for each person or group, and people and group owners can turn them off.
 
 ## Export and delete chats

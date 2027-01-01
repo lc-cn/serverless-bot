@@ -5,9 +5,12 @@ let until = 0;
 
 export const tablesMissing = () => Date.now() < until;
 
+/** 是因为没有表才出错的 */
+export const isMissingTable = (error: unknown) => /no such table|doesn't exist|ER_NO_SUCH_TABLE/i.test(String(error));
+
 /** 是因为没有表才出错的，返回 true */
 export function noteMissing(error: unknown): boolean {
-  if (!/no such table|doesn't exist|ER_NO_SUCH_TABLE/i.test(String(error))) return false;
+  if (!isMissingTable(error)) return false;
   if (!until) console.warn('[groups] tables are missing, run the database upgrade');
   until = Date.now() + RETRY_MS;
   return true;

@@ -6,6 +6,7 @@ import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { entitiesOf, formatText, type TelegramEntity } from './format';
 import { personalAccounts, splitPeer, type BusinessConnection } from './personal-accounts';
 import { splitText } from '@/lib/shared/split-text';
+import { messageText } from '@/lib/chat/message-text';
 import type { ActionFailure, ActionResult, BotEvent, GroupAccess, MemberRole, MessageEvent } from '@/types';
 import {
   Message,
@@ -212,6 +213,9 @@ export class TelegramBot extends Bot {
   // ==================== 消息发送 ====================
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
+    /** 已经发出去的文字；只发出去了图片时是空的 */
+    let sentText: string[] | undefined;
+    let unsent = messageText(message);
     try {
       const { chatId, accountId } = target.type === 'private' ? splitPeer(target.userId ?? '') : { chatId: target.groupId };
       if (!this.accessToken) {
@@ -237,6 +241,7 @@ export class TelegramBot extends Bot {
         });
         replyTo = undefined;
         messageId = String((Array.isArray(result) ? result[0] : result).message_id);
+        sentText ??= [];
       };
 
       const keyboard = this.keyboard(extrasOf(message).buttons);
@@ -290,6 +295,8 @@ export class TelegramBot extends Bot {
           entities: inPart.length ? inPart : undefined,
           reply_markup: i === parts.length - 1 ? keyboard : undefined,
         });
+        sentText?.push(part);
+        unsent = whole.slice(from).trim();
       }
 
       return { success: true, messageId };
@@ -298,6 +305,7 @@ export class TelegramBot extends Bot {
       return {
         success: false,
         error: error instanceof Error ? error.message : String(error),
+        ...(sentText ? { partial: { sent: sentText.join('\n'), unsent } } : {}),
       };
     }
   }

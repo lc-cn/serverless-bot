@@ -2,6 +2,7 @@ import { getBotSettings } from '@/lib/bots/bot-settings';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { forgetOldTalk } from '@/lib/customers/profile';
 import { purgeGroups } from '@/lib/groups/purge';
+import { purgeOutgoing } from '@/lib/notices/outbox';
 import { trimEventLog } from '@/lib/kv/kv-logs';
 import { chatCacheKey, type PeerType } from '@/lib/persistence/chat-store';
 
@@ -41,6 +42,8 @@ export async function purgeOldChatsIfDue(): Promise<void> {
       await purgeOldChats(bot).catch((e) => console.error('[retention] failed', { botId: bot.id }, e));
     }
     await purgeGroups();
+    // 还没执行数据库迁移时没有这张表
+    await purgeOutgoing().catch((e) => console.warn('[retention] outgoing failed', e));
   } catch (e) {
     console.error('[retention] failed', e);
   }

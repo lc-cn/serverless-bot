@@ -322,6 +322,8 @@ export class QQBot extends Bot {
     if (!content && !media.length && !buttons.length) return { success: false, error: '没有可发送的文字内容' };
 
     let source: Record<string, unknown> = { msg_id: id, event_id: eventId };
+    /** 已经发出去的文字；只发出去了图片或文件时是空的 */
+    let done: string[] | undefined;
     const post = async (body: Record<string, unknown>): Promise<string | undefined> => {
       // 同一条消息回复多次时序号不能重复
       const submit = async (x: Record<string, unknown>) => {
@@ -341,6 +343,7 @@ export class QQBot extends Bot {
         source = {};
         return send();
       });
+      done ??= [];
       return sent?.id;
     };
     /** 换着发法试，直到有一种 QQ 肯收 */
@@ -386,12 +389,16 @@ export class QQBot extends Bot {
         }
       }
       // 收的人要知道少了东西
-      if (lost.length) parts.push(`（有 ${lost.length} 个文件没能发过来）`);
-      for (const part of parts) await post({ content: part, ...(v2 ? { msg_type: 0 } : {}) });
+      const note = lost.length ? `（有 ${lost.length} 个文件没能发过来）` : '';
+      if (note) parts.push(note);
+      for (const part of parts) {
+        await post({ content: part, ...(v2 ? { msg_type: 0 } : {}) });
+        if (part !== note) done?.push(part);
+      }
       if (ways.length) messageId = await firstAccepted(ways);
       return { success: true, messageId };
     } catch (error) {
-      return { success: false, error: String(error) };
+      return { success: false, error: String(error), ...(done ? { partial: { sent: done.join('\n'), unsent: splitContent(content).slice(done.length).join('\n') } } : {}) };
     }
   }
 

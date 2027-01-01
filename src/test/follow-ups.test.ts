@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { findProblems, onlyPlans, passesOn, takesAll, type CanvasLink, type Graph, type NodeData, type StartData } from '@/lib/canvas/graph';
 import { dueAfter } from '@/lib/follow-ups/due';
-import { isScheduledTaskDue, nextRunAt, validateCronExpression } from '@/lib/runtime/cron-due';
+import { latestDueAt, nextRunAt, validateCronExpression } from '@/lib/runtime/cron-due';
 import { fromCron, isPast, toCron, zonedTime } from '@/lib/shared/schedule-time';
 import { SYSTEM_ROLES } from '@/types/auth';
 
@@ -316,8 +316,8 @@ it('只发一次的定时：按时区算，发过就不再发', () => {
   expect(validateCronExpression('once 2026-02-30 09:30', 'UTC').ok).toBe(false);
   expect(validateCronExpression(cron, 'UTC').ok).toBe(true);
   const past = 'once 2020-01-01 09:00';
-  expect(isScheduledTaskDue(past, 'UTC', null, Date.parse('2019-12-31'))).toBe(true);
-  expect(isScheduledTaskDue(past, 'UTC', Date.parse('2020-01-01T09:00:30Z'), Date.parse('2019-12-31'))).toBe(false);
+  expect(latestDueAt(past, 'UTC', Date.parse('2019-12-31'))).toBe(Date.parse('2020-01-01T09:00:00Z'));
+  expect(latestDueAt(past, 'UTC', Date.parse('2020-01-01T09:00:30Z'))).toBeNull();
   expect(isPast({ ...at, date: undefined }, 'UTC')).toBe(true);
   const g = graph([start({ event: 'time', where: 'all', to: { type: 'private', id: '1', name: '' }, at: { ...at, date: '2020-01-01' } }), say1('x')]);
   expect(findProblems(g, 'telegram')).toEqual([{ id: 'n0', code: 'past' }]);

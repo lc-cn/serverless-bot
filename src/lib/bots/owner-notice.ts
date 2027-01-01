@@ -4,29 +4,63 @@ import type { WaitingReason } from '@/lib/chat/waiting';
 import { getKvRedis } from '@/lib/data-layer';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { allowBotAction } from '@/lib/security/rate-limit';
-import type { SendTarget } from '@/types';
+import type { SendResult, SendTarget } from '@/types';
 import { type BotSettings, type ChatPeer } from './bot-settings';
 import { withoutCheck } from '@/lib/groups/outgoing';
-import { hookBody, hookError, hookKind } from './hook-notice';
+import { splitText, utf8Bytes } from '@/lib/shared/split-text';
+import { hookBody, hookError, hookKind, type HookKind } from './hook-notice';
 import { canPush } from './platform-abilities';
 
 type Where = Pick<BotSettings, 'notifyTo' | 'notifyUrl'>;
 export const targetOf = ({ type, id }: NonNullable<Where['notifyTo']>): SendTarget => (type === 'group' ? { type, groupId: id } : { type, userId: id });
 
-/** 发到飞书、企业微信或钉钉的群；没成时抛出那边说的原因 */
+/**
+ * 太长的分成几条。企业微信一条最多 2048 个字节，飞书和钉钉按整个请求约 20 KB 算。
+ * 钉钉的每一条后面可能还要加上机器人的名字，留出余地
+ */
+export const hookParts = (kind: HookKind, text: string): string[] => (kind === 'wecom' ? splitText(text, 2000, utf8Bytes) : splitText(text, 4000));
+
+/** 发到飞书、企业微信或钉钉的群，太长时只发前面一条；没成时抛出那边说的原因 */
 export async function sendHook(address: string, text: string): Promise<void> {
   const kind = hookKind(address);
   if (!kind) throw new Error('unknown address');
+  await post(address, kind, hookParts(kind, text)[0]);
+}
+
+async function post(address: string, kind: HookKind, text: string): Promise<void> {
   const res = await outboundFetch(address.trim(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(hookBody(kind, text.slice(0, 1800))),
+    body: JSON.stringify(hookBody(kind, text)),
     // Workers 不支持 error；跳转的状态码不是 2xx，下面会当成出错
     redirect: 'manual',
     signal: AbortSignal.timeout(8000),
   });
-  const error = res.ok ? hookError(kind, await res.json().catch(() => null)) : `HTTP ${res.status}`;
+  // 说成功了但没收完回应：可能已经发到，不能当成没发出去再发一遍
+  const reply = res.ok
+    ? await res.json().catch(() => {
+        throw new Error('the reply was terminated');
+      })
+    : null;
+  const error = res.ok ? hookError(kind, reply) : `HTTP ${res.status}`;
   if (error) throw new Error(error);
+}
+
+/** 发到飞书、企业微信、钉钉的群，太长的分成几条 */
+export async function sendToHook(bot: Pick<Bot, 'name'>, address: string, text: string): Promise<SendResult> {
+  const kind = hookKind(address);
+  if (!kind) return { success: false, error: 'unknown address' };
+  const parts = hookParts(kind, text);
+  for (const [i, part] of parts.entries()) {
+    // 钉钉要求内容里有设好的关键词，我们让主人填的是“机器人”
+    const signed = kind === 'dingtalk' && !part.includes('机器人') ? `\n（来自机器人「${bot.name}」）` : '';
+    try {
+      await post(address, kind, part + signed);
+    } catch (e) {
+      return { success: false, error: String(e), ...(i ? { partial: { sent: parts.slice(0, i).join('\n'), unsent: parts.slice(i).join('\n') } } : {}) };
+    }
+  }
+  return { success: true };
 }
 
 const WHY: Record<WaitingReason, { zh: string; en: string }> = {

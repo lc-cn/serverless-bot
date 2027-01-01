@@ -52,7 +52,9 @@
       "jobMissing": "要执行的流程不存在",
       "botMissing": "所选机器人不存在或已停用",
       "incomplete": "请选择机器人和发给谁，并填好内容和时间",
-      "past": "这个时间已经过了，选一个还没到的"
+      "past": "这个时间已经过了，选一个还没到的",
+      "nothingToResend": "没有可以补发的，可能已经补发过了",
+      "testPrefix": "【试发】"
     },
     "botSettingsChanged": "保留多久在别的页面改过了，请刷新页面再改",
     "botSettingsInvalid": "设置没有保存：内容过长或格式不对",
@@ -1502,10 +1504,6 @@
       "editTask": "修改定时消息",
       "needBot": "先添加一个机器人，再来设置定时消息",
       "bot": "用哪个机器人",
-      "limit": {
-        "wechat_mp": "公众号只能发给 48 小时内联系过你的人，并且需要「客服消息」权限。",
-        "other": "这个平台可能限制机器人主动发消息。"
-      },
       "text": "发什么",
       "textPlaceholder": "例如：早上好，今天别忘了交日报。",
       "when": "什么时候发",
@@ -1544,9 +1542,6 @@
       "runs": "最近发送",
       "refresh": "刷新",
       "noRuns": "还没有发送过。",
-      "outcomeOk": "成功",
-      "outcomeError": "失败",
-      "outcomeOther": "进行中",
       "weekday": {
         "0": "周日",
         "1": "周一",
@@ -1590,7 +1585,63 @@
       "date": "哪一天",
       "past": "这个时间已经过了，选一个还没到的。",
       "onceDone": "只发一次，时间已过",
-      "onceRan": "已在 <datetime></datetime> 执行"
+      "onceRan": "已在 <datetime></datetime> 执行",
+      "hookOnly": "这个平台不能主动发消息。可以发到飞书、企业微信或钉钉的群。",
+      "toMany": "{names} 等 {count} 个",
+      "comma": "、",
+      "colon": "：",
+      "botOff": "机器人停着，到点不会发，恢复后从下一次开始。",
+      "resend": "现在补发",
+      "resendFailed": "没有补发成",
+      "resending": "正在补发，过一会儿刷新看结果",
+      "last": {
+        "ok": "上次 <datetime></datetime> 已发出",
+        "error": "上次 <datetime></datetime> 没发出去",
+        "partial": "上次 <datetime></datetime> 只发出了一部分",
+        "unsure": "上次 <datetime></datetime> 不确定有没有送到",
+        "late": "<datetime></datetime> 时已经太晚，这次没有发",
+        "skipped": "上次 <datetime></datetime> 没有发",
+        "running": "<datetime></datetime> 开始发，还没结束"
+      },
+      "outcome": {
+        "ok": "成功",
+        "error": "没发出去",
+        "partial": "只发出一部分",
+        "unsure": "不确定",
+        "late": "晚了没发",
+        "skipped": "没有发",
+        "running": "进行中"
+      },
+      "target": {
+        "todo": "等着再试",
+        "sending": "正在发",
+        "sent": "已发出",
+        "failed": "没发出去",
+        "blocked": "没发出去，机器人不在群里、被拉黑，或没有发言权限",
+        "partial": "内容长，只发出了前面一部分",
+        "unknown": "不确定有没有送到，没有再发",
+        "late": "晚了没发",
+        "skipped": "没有发"
+      },
+      "reason": {
+        "interrupted": "运行到一半，服务器重启了",
+        "edited": "还没发就改了或停用了",
+        "gone": "还没发就删了",
+        "disabled": "还没发就停用了",
+        "changed": "还没发就换了机器人",
+        "botOff": "机器人停着",
+        "owner": "没有这个机器人的权限了",
+        "platform": "不支持这个平台",
+        "unreadable": "存下的内容读不出来了",
+        "usedUp": "这个月能发的条数用完了",
+        "limited": "平台说发得太快，一直没轮到",
+        "blocked": "机器人不在群里、被拉黑，或没有发言权限",
+        "unknown": "没等到平台的回应",
+        "job_missing_or_disabled": "要执行的流程停用了或不存在",
+        "bot_missing_or_disabled": "机器人停着",
+        "bot_owner_mismatch": "没有这个机器人的权限了",
+        "keyword": "这个群机器人设了关键词或签名校验，没有收下。在群里改掉它的安全设置再试"
+      }
     }
   },
   "FlowTemplateHint": {
@@ -2604,6 +2655,39 @@
     "none": "不用发，在「会话」里看就行",
     "missing": "列表里没有你？用你自己的账号给机器人发一句话，再点刷新。要发到群，先在群里 @ 它一下。",
     "nobodyHint": "不选人，手机上就不会收到提醒。"
+  },
+  "TargetsPicker": {
+    "label": "发给谁",
+    "count": "已选 {count} 个，最多 {max} 个",
+    "add": "添加群或人",
+    "addMore": "再添加一个",
+    "loading": "正在加载",
+    "full": "最多选 {max} 个。要发给更多人，用群发。",
+    "group": "群",
+    "private": "私聊",
+    "hook": "群机器人",
+    "groupName": "{name}（群）",
+    "manual": "直接填平台的编号",
+    "hookAdd": "飞书、企业微信或钉钉群",
+    "remove": "去掉 {name}",
+    "missing": "列表里没有？先在群里 @ 机器人说一句，或者用自己的账号给它发一句话，再",
+    "refresh": "刷新",
+    "id": "编号",
+    "type": "类型",
+    "confirm": "加上",
+    "cancel": "不加了",
+    "hookName": "怎么称呼，例如：值班群",
+    "hookUrl": "粘贴群机器人的地址",
+    "hookHint": "在群设置里添加群机器人（飞书、钉钉叫“自定义机器人”），把它给的地址贴到这里。安全设置里不要选“签名校验”或“加签”；钉钉选“自定义关键词”，填“机器人”。只能发文字。地址保存后不再显示，别发给别人。",
+    "hookBad": "地址不对，要粘贴群机器人给的完整地址",
+    "dingtalk": "钉钉的安全设置选“自定义关键词”，填“机器人”。",
+    "test": "试发",
+    "testTo": "发一条试试，发给 {name}",
+    "tested": "已经发给 {name}，去看看",
+    "testFailed": "没有发出去",
+    "needText": "先写好要发什么",
+    "defaultHook": "群机器人",
+    "discord": "Discord 只能发到频道。"
   },
   "Canvas": {
     "tag": {
