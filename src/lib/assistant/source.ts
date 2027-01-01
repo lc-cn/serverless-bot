@@ -37,5 +37,6 @@ export const assistant: SourceDef = {
   },
   ownBot: true,
   keepsLate: true,
+  repeatsUnsure: true,
   tell: { what: { zh: '提醒', en: 'Reminder' }, subject: 'Serverless Bot：有提醒没能发出 / A reminder was not sent', path: '/dashboard', by: 'email' },
 };

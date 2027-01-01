@@ -535,7 +535,7 @@ it('提醒没送到，网页上看得到；删机器人、断开时一行都不�
   expect((await state()).trouble).toMatchObject({ unsure: false });
   respond = () => new Error('fetch failed');
   await todo(person.id, '乙', NINE + HOUR);
-  await minute(NINE + HOUR);
+  for (const i of [0, 1, 2]) await minute(NINE + HOUR + i * MINUTE);
   expect((await state()).trouble).toMatchObject({ unsure: true });
   respond = () => ok;
   await say('记 甲');
@@ -681,4 +681,86 @@ it('Discord 里点“继续说”写的是自己的话，不算转来的', async
   await handleMine(bot, { who: 'person', person, settings: await settings.getBotSettings('tg'), event });
   expect(said).toEqual(['记好了：买牛奶']);
   expect(await items.listItems(person.id, 'note')).toHaveLength(1);
+});
+
+it('说不准有没有送到的，过一分钟再叫，最多再叫两次；已经做完的不再叫；拉黑的不重发', async () => {
+  const person = await ready();
+  let tries = 0;
+  const unsure = [new Error('fetch failed'), { ok: false, error_code: 500, description: 'Internal Server Error' }];
+  for (const [i, answer] of unsure.entries()) {
+    const time = NINE + i * HOUR;
+    await todo(person.id, `事${i}`, time);
+    tries = 0;
+    respond = () => (++tries < 3 ? answer : ok);
+    await minute(time);
+    await minute(time + 1000);
+    expect(tries).toBe(1);
+    await minute(time + MINUTE);
+    await minute(time + 2 * MINUTE);
+    await minute(time + 3 * MINUTE);
+    expect([tries, texts()]).toEqual([3, [`⏰ 事${i}`]]);
+    sent = [];
+  }
+
+  // 说不准以后机器人停了又开：可能已经收到了，不从头再来
+  const paused = NINE + 3 * HOUR;
+  await todo(person.id, '停过', paused);
+  tries = 0;
+  respond = () => (tries++, unsure[0]);
+  await minute(paused);
+  await settings.updateBotSettings('tg', (old) => ({ ...old, paused: true }));
+  await minute(paused + MINUTE);
+  await settings.updateBotSettings('tg', (old) => ({ ...old, paused: false }));
+  for (const i of [2, 3, 4]) await minute(paused + i * MINUTE);
+  expect(tries).toBe(1);
+  expect((await state()).trouble).toMatchObject({ at: paused, unsure: true });
+
+  // 前面被限流过，不占说不准的次数；说不准以后又明确失败，仍写说不准
+  const slow = NINE + 4 * HOUR;
+  await todo(person.id, '限流', slow);
+  tries = 0;
+  respond = () => (++tries <= 2 ? { ok: false, error_code: 429, description: 'Too Many Requests: retry after 1' } : tries === 3 ? unsure[0] : { ok: false, error_code: 400, description: 'Bad Request: nope' });
+  for (let i = 0; i < 12; i++) await minute(slow + i * MINUTE);
+  expect(tries).toBe(4);
+  expect((await state()).trouble).toMatchObject({ unsure: true });
+
+  // 一直说不准：三次就停
+  const late = NINE + 5 * HOUR;
+  await todo(person.id, '一直断', late);
+  tries = 0;
+  respond = () => (tries++, unsure[0]);
+  for (let i = 0; i < 6; i++) await minute(late + i * MINUTE);
+  expect(tries).toBe(3);
+
+  // 其实收到了，点了做完
+  const done = (await todo(person.id, '收到了', late + HOUR))!;
+  tries = 0;
+  await minute(late + HOUR);
+  const { seq } = (await items.getItem(person.id, done.id))!;
+  await items.changeItem(person.id, done.id, { seq, op: 'ok' }, { state: 'done', remindAt: null });
+  await minute(late + HOUR + MINUTE);
+  expect(tries).toBe(1);
+
+  await todo(person.id, '拉黑', late + 2 * HOUR);
+  tries = 0;
+  respond = () => (tries++, { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' });
+  for (let i = 0; i < 3; i++) await minute(late + 2 * HOUR + i * MINUTE);
+  expect(tries).toBe(1);
+});
+
+it('正在发的时候进程没了：占用过期后再叫一次，别的来源不重发', async () => {
+  const person = await ready();
+  const { queueDueItems } = await import('@/lib/assistant/due');
+  const { enqueue } = await import('@/lib/notices/outbox');
+  await todo(person.id, '开会', NINE);
+  at(NINE);
+  await queueDueItems(NINE);
+  await enqueue({ botId: 'tg', source: { kind: 'notice', id: 'n1' }, key: 'k', body: { message: [{ type: 'text', data: { text: '通知' } }], targets: [{ type: 'private', id: '8', name: '' }] }, expiresAt: NINE + 12 * HOUR });
+  await db.execute("UPDATE outgoing_targets SET state = 'sending', attempts = 1, lease_token = 'gone', lease_until = ?", [NINE + 2 * MINUTE]);
+  await minute(NINE + MINUTE);
+  expect(sent).toEqual([]);
+  await minute(NINE + 3 * MINUTE);
+  await minute(NINE + 4 * MINUTE);
+  expect(texts()).toEqual(['⏰ 开会']);
+  expect(await db.queryOne("SELECT t.state FROM outgoing_targets t JOIN outgoing o ON o.id = t.outgoing_id WHERE o.source_kind = 'notice'")).toMatchObject({ state: 'unknown' });
 });
