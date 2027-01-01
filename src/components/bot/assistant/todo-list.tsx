@@ -158,7 +158,10 @@ function toWhen({ repeat, time, date, weekday, day }: ScheduleTime): object {
 function Edit({ item, zone, zh, busy, onSave, onCancel }: { item: Todo; zone: string; zh: boolean; busy: boolean; onSave: (body: object) => Promise<void>; onCancel: () => void }) {
   const t = useTranslations('Assistant.todo');
   const c = useTranslations('Assistant');
+  /** 打开时的样子：只交他改过的，不盖掉刚在聊天里改的 */
+  const [was] = useState(item);
   const r = repeatOf(item);
+  const oldTime = repeatOf(was)?.repeat.time;
   const [first] = useState(() => toFields(r, item.at ?? item.occurrenceAt, zone));
   const [text, setText] = useState(item.text ?? '');
   const [at, setAt] = useState(first);
@@ -166,8 +169,8 @@ function Edit({ item, zone, zh, busy, onSave, onCancel }: { item: Todo; zone: st
   const [nag, setNag] = useState(item.nag);
   /** 到点叫过的，框里的时间是新填的，保存就照它再叫 */
   const [called] = useState(() => !r && (item.at === null || item.at <= Date.now()) && item.occurrenceAt !== null);
-  const when = at ? (!called && JSON.stringify(at) === JSON.stringify(first) ? null : toWhen(at)) : r && time !== r.repeat.time ? { date: r.repeat.from, time, repeat: { unit: r.repeat.unit, every: r.repeat.every, weekdays: r.repeat.weekdays, monthDay: r.anchorDay ?? undefined, until: r.repeat.until } } : null;
-  const body = { ...(text.trim() !== item.text ? { text: text.trim() } : {}), ...(nag !== item.nag ? { nag } : {}), ...(when ? { when } : {}) };
+  const when = at ? (!called && JSON.stringify(at) === JSON.stringify(first) ? null : toWhen(at)) : r && time !== oldTime ? { date: r.repeat.from, time, repeat: { unit: r.repeat.unit, every: r.repeat.every, weekdays: r.repeat.weekdays, monthDay: r.anchorDay ?? undefined, until: r.repeat.until } } : null;
+  const body = { ...(text.trim() !== was.text ? { text: text.trim() } : {}), ...(nag !== was.nag ? { nag } : {}), ...(when ? { when } : {}) };
   return (
     <form
       className="space-y-4"

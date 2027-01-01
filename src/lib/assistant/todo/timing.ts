@@ -120,7 +120,7 @@ export const laterChange = (item: Item, at: number): Change => ({ remindAt: soon
 export function putOff(item: Item, zone: string, now: number, by: number): Change {
   if (isPending(item, now)) return laterChange(item, now + by);
   const at = (item.remindAt ?? now) + by;
-  return repeatOf(item) ? onceChange(item, at) : single(at);
+  return repeatOf(item) ? onceChange(item, at, zone) : single(at);
 }
 
 /** 明天的这个时候：按原定的几点，不按点按钮的时间 */
@@ -130,7 +130,11 @@ export function tomorrowOf(item: Item, zone: string, now: number): number {
 }
 
 /** 重复的只挪这一次 */
-export const onceChange = (item: Item, at: number): Change => (item.nextAt !== null && at >= item.nextAt ? { remindAt: item.nextAt, nagCount: 0 } : { occurrenceAt: at, remindAt: at, nagCount: 0 });
+export function onceChange(item: Item, at: number, zone: string): Change {
+  const r = repeatOf(item);
+  // 挪到下一次或更后面：这一次就算了，等下一次
+  return r && item.nextAt !== null && at >= item.nextAt ? { occurrenceAt: item.nextAt, remindAt: item.nextAt, nextAt: nextOf(r, zone, item.nextAt), nagCount: 0 } : { occurrenceAt: at, remindAt: at, nagCount: 0 };
+}
 
 /** 还没做完，又要叫 */
 export function reopenChange(item: Item, zone: string, now: number, at = now + NAG_ONCE): Change {
@@ -145,7 +149,8 @@ export function nagChange(item: Item, nag: Item['nag'], zone: string, now: numbe
   const waiting = item.remindAt === null || item.remindAt === item.nextAt || item.nagCount > 0;
   if (!isPending(item, now) || !waiting) return { nag };
   const next = nag === 'off' ? null : nagAfter(nag, 0, zone, now);
-  return { nag, remindAt: sooner(next?.at ?? null, item.nextAt), nagCount: next?.count ?? 0 };
+  // 刚排上、还没发出去的那次照发
+  return { keep: true, nag, remindAt: sooner(next?.at ?? null, item.nextAt), nagCount: next?.count ?? 0 };
 }
 
 /** 换了时区：重复的照新时区重算，只叫一次的那个时刻不变。没有要改的返回 null */
@@ -154,11 +159,14 @@ export function rezoneChange(item: Item, zone: string, now: number, before: stri
   if (!r || item.state !== 'open') return null;
   if (!isPending(item, now)) {
     // 单独挪过这一次的，那个时刻不变
-    if (item.remindAt !== item.occurrenceAt || (item.remindAt !== null && localOf(item.remindAt, before).time !== r.repeat.time)) return { nextAt: nextOf(r, zone, Math.max(now, item.remindAt ?? now)) };
-    const at = nextOf(r, zone, now);
+    const at0 = item.occurrenceAt;
+    if (at0 === null || item.remindAt !== at0 || nextOf(r, before, at0 - 1) !== at0) return { nextAt: nextOf(r, zone, Math.max(now, item.remindAt ?? now)) };
+    // 还是那一天：提前做完的，不能又回到今天
+    const same = atLocal(localOf(at0, before).date, r.repeat.time, zone);
+    const at = same !== null && same > now ? same : nextOf(r, zone, now);
     return at === null || at === item.remindAt ? null : { occurrenceAt: at, remindAt: at, nextAt: nextOf(r, zone, at) };
   }
   const nextAt = nextOf(r, zone, now);
   if (nextAt === item.nextAt) return null;
-  return { nextAt, remindAt: item.remindAt === item.nextAt ? nextAt : sooner(item.remindAt, nextAt) };
+  return { keep: true, nextAt, remindAt: item.remindAt === item.nextAt ? nextAt : sooner(item.remindAt, nextAt) };
 }

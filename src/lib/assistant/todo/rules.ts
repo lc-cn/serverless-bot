@@ -2,7 +2,7 @@ import { latestAsk } from '../asks';
 import type { Item } from '../items';
 import type { Ctx } from '../registry';
 import { eventKey, type Action, type Plan } from '../turns';
-import { allFresh, freshCalled, lastOf, openTodos, quotedIn, searchItems, type Todo } from './find';
+import { allFresh, calledOf, freshCalled, lastOf, lastTurnAt, openTodos, quotedIn, searchItems, type Todo } from './find';
 import { BUTTON, clip, MARK, nameButtons, setOf, type Known, type TodoAction } from './actions';
 import { readWhenEn, splitEn } from './en';
 import { repeatOf } from './repeat';
@@ -17,24 +17,31 @@ export const addOf = (text: string, { timing, guessed }: Scheduled, more: { ask?
 
 const LEAD = /^(?:(?:你|请|麻烦你?|帮我|帮忙|给我|到时候?|记得|别忘了|不要忘了|嗯+|那|好的|好)[\s,，]*)*/;
 /** “帮我设个闹钟，明天早上六点”“明早七点的闹钟” */
-const SET = /^(?:设置?|定|订|加|上)(?:个|一个|一下)?(?:闹钟|闹铃|提醒)?[\s,，:：]*|^(?:提醒|闹钟)[:：]\s*/;
-const SET_END = /[\s,，]*的?(?:闹钟|闹铃|提醒)$/;
+const SET = /^(?:设置?|定|订|加|上)(?:个|一个|一下)?(?:闹钟|闹铃|提醒)[\s,，:：]*|^(?:提醒|闹钟)[:：]\s*/;
+const SET_ONE = /^(?:设|定|订|加|上)(?:个|一个)(?=.*(?:闹钟|闹铃|提醒)$)/;
+const SET_END = /[\s,，]*的?(?:闹钟|闹铃)$/;
+const SET_ONE_END = /[\s,，]*的?(?:闹钟|闹铃|提醒)$/;
 /** 客气话 */
-const POLITE = /[\s,，。.!！~～]*(?:谢谢(?:你|您|啦|了)?|麻烦(?:你|您)?了|拜托了?|好吗|好不好|好不|可以吗|可以不|行吗|行不行|行不|能行吗|呗|哈|啦|thanks|thank you|please)[\s。.!！?？~～]*$/i;
+const POLITE = /(?:[\s,，。.!！~～]+(?:谢谢(?:你|您|啦|了)?|麻烦(?:你|您)?了|拜托了?|thanks|thank you|please)|[\s,，。.!！~～]*(?:好吗|好不好|可以吗|可以不|行吗|行不行|行不))[\s。.!！?？~～]*$/i;
 const CALL = /^(?:再)?(?:(?:提醒|叫|喊|通知|催)(?:一下|一声)?我(?:一下|一声)?|提醒我?一下|叫醒我)/;
 const CALL_END = /[\s,，]*(?:记得|要|再)?(?:提醒|叫|喊|通知)(?:一下|一声)?我(?:一下|一声)?$/;
 /** 要做的事里有这些字，就可能还有别的意思：时间、条件、第二件事。替别人设的也不认 */
 const UNSURE =
-  /[\n,，。；;.!！?？]|提前|之前|以前|为止|直到|截止|\d\s*[点:：]\s*\d?|[一二两三四五六七八九十]点|每|别|甭|勿|早上|上午|中午|下午|傍晚|晚上|夜里|半夜|凌晨|(?:[一二两三四五六七八九十几\d]|半)个?[次遍回顿天周]|再(?:叫|提醒|催|过)|别催|催|今天|明天|后天|今晚|明早|明晚|昨天|[周期][一二三四五六日天末]|星期|礼拜|\d\s*[号日月]|[一二三四五六七八九十][号月]|分钟|小时|钟头|天[后前]|如果|要是|的时候|然后|还有|同时|不用|不要|不是|取消|改成|改到|算了|提醒我|叫我|(?:吗|呢|么|没有|什么)$/;
+  /[\n,，。；;.!！?？前后]|早起|早睡|早点|晚点|(?:这个?|同一?个?)时[候间]|提前|之前|以前|为止|直到|截止|\d\s*[点:：]\s*\d?|[一二两三四五六七八九十]点|每|别|甭|勿|早上|上午|中午|下午|傍晚|晚上|夜里|半夜|凌晨|(?:[一二两三四五六七八九十几\d]|半)个?[次遍回顿天周]|再(?:叫|提醒|催|过)|别催|催|今天|明天|后天|今晚|明早|明晚|昨天|[周期][一二三四五六日天末]|星期|礼拜|\d\s*[号日月]|[一二三四五六七八九十][号月]|分钟|小时|钟头|天[后前]|如果|要是|的时候|然后|还有|同时|不用|不要|不是|取消|改成|改到|算了|提醒我|叫我|(?:吗|呢|么|没有|什么)$/;
 const OTHERS = /^(?:们|[男女](?:朋友|友)|[室舍]友|同学|婆婆|公公|岳[父母]|对象|[叔舅姑姨伯]|(?:老?[爸妈]|爷|奶|姥|外[公婆]|老[婆公板师]|[儿孙][子女]|女儿|[弟哥姐妹]|家人|家里|朋友|同事|孩子|宝宝|的))/;
 const QUESTION = /(?:吗|呢|么|没有|什么|多少|几)[?？]?$|[?？]$/;
 
-const tidy = (text: string) => text.replace(/^[\s,，:：]+/, '').replace(/^(?:记得|别忘了|该|要)(?=.)/, '').replace(/[\s。.!！~～]+$/, '').replace(/(?<=.)[吧哦啊哈]$/, '');
+/** “每晚都睡不好”“每早六点就醒了”是在聊天，不是要提醒 */
+const CHAT = /^(?:都|就|也|很|太|才|在|是|有)|[不没]|了$/;
+
+const tidy = (text: string) => text.replace(/^[\s,，:：]+/, '').replace(/^(?:记得|别忘了|该|要)(?=.)/, '').replace(/[\s。.!！~～]+$/, '').replace(/(?<=[^酒网贴水清茶冰])[吧哦啊哈]$/, '');
 const clear = (text: string) => !UNSURE.test(text) && !OTHERS.test(text);
 
 const DONE = /^我?(?:已经)?都?(?:好了|完成了|(?:做|弄|办|搞|处理|吃|喝|打|交|写|买)(?:完|好|定)(?:成)?了|(?:做|吃|喝|打|交|买|办|拿|取|还|付|发|寄|写|关|收|签)(?:过)?了)(?:啦)?$|^(?:搞定|完成|已完成|做完|done|finished|did it)$/i;
 const ALL_DONE = /^(?:全|全部|都)(?:好了|(?:做|弄|办|搞)(?:完|好|定)(?:成)?了)$|^all done$/i;
-const HOUR_LATER = /^(?:晚|过|再过|晚个|推迟)一?个?(?:小时|钟头)(?:再(?:说|叫我|提醒我))?$|^晚点(?:儿)?(?:再)?(?:说|叫我|提醒我)?$|^(?:等会儿?|待会儿?|过会儿?)(?:再)?(?:说|叫我|提醒我)$|^(?:in 1 hour|later|snooze)$/i;
+const HOUR_LATER = /^(?:晚|过|再过|晚个|推迟)一?个?(?:小时|钟头)(?:再(?:说|叫我|提醒我))?$|^晚点(?:儿)?(?:再)?(?:说|叫我|提醒我)?$|^(?:等会儿?|待会儿?|过会儿?|等一下)(?:再)?(?:说|叫我|提醒我)?$|^(?:in 1 hour|later|snooze)$/i;
+/** 按现在的几点 */
+const SAME_TIME = /^明天的?(?:这个?时候|这个?时间|同一时间)(?:再)?(?:说|叫我|提醒我)$/;
 const TOMORROW = /^明天(?:再说|再叫我|再提醒我)$|^tomorrow$/i;
 const STOP = /^(?:这条|这个|那条|那个|刚才那[条个])?(?:别|不要|不用)(?:再|老)?催(?:了|我|我了)?$|^stop nudging$/i;
 const KEEP_ON = /^(?:这条|这个|那条|那个|刚才那[条个])?(?:要)?一直催(?:我)?(?:到(?:我)?(?:做完|完成|做好)(?:为止)?)?$|^keep nudging(?: me)?(?: until (?:it.?s )?done)?$/i;
@@ -42,15 +49,18 @@ const DROP = /^(?:把)?(?:刚才|刚刚|刚|上面)?(?:设)?(?:的)?(?:这|那|�
 /** 没在问他什么的时候，这些说的不是提醒 */
 const NEVER_MIND = /^(?:算了|不设了|不用设了|never ?mind)$/i;
 const DROP_NAMED = /^(?:取消|删掉|删除|去掉)(?:掉)?(.{2,20})$|^(?:把)?(.{2,20}?)(?:的提醒|那个|那条)?(?:不要了|不用提醒(?:我)?了|不用叫(?:我)?了|取消(?:掉|了)?|删掉|删了|去掉)吧?$/;
-const DONE_NAMED = /^(.{2,20}?)(?:我)?(?:已经)?(?:做完|搞定|完成|弄好|办好|办完)了?$/;
+const DONE_NAMED = /^(.{2,20}?)(?:我)?(?:已经)?(?:做完|搞定|完成|弄好|办好|办完)了$/;
+/** “开会还没做完了”“先别删了”说的是反话 */
+const NEGATED = /没|别|不|未|还|先|快|今天|明天|后天/;
 /** “好的”不等于做完了 */
 const GOT_IT = /^(?:好的|好|知道了|收到|嗯+|ok|okay|got it)$/i;
-const SHIFT = /^(?:把)?(?:它|这个|那个|这条|那条)?(推迟|延后|往后推|往后挪|晚|提前|早)(.{2,8}?)(?:再(?:叫|提醒)我|叫我|提醒我)?$/;
+const SHIFT = /^(?:把)?(?:它|这个|那个|这条|那条)?()(推迟|延后|往后推|往后挪|晚|提前|早)(.{2,8}?)(?:再(?:叫|提醒)我|叫我|提醒我)?吧?$/;
+const SHIFT_NAMED = /^(?:把)?(.{2,20}?)(推迟|延后|提前)(.{2,8}?)吧?$/;
 const LIST = /^(?:我|看看|看一?下|查一?下|列一?下|都)*(今天|明天|后天|这周|本周|下周)?(?:我)?(?:还)?(?:都)?(?:有|要做)?(?:什么|哪些|啥)?(?:的)?(?:事(?:情|儿)?|提醒|安排|要做的(?:事)?|待办|没做完的|没做的)(?:要做|没做|没做完)?(?:吗|呢|啊|没有?)?$|^(今天|明天|后天|这周|本周|下周)(?:我)?(?:还)?(?:要|得)?(?:做|干)(?:什么|啥|哪些)(?:事)?$|^(?:都)?列(?:一下|出来)(?:看看)?$|^(?:what(?:'|’)?s left|my reminders|list reminders|what do i have to do)$/i;
 const ASKS = /吗$|没有?$|什么|哪些|啥|看|查|列|提醒$|待办$|要做的|没做/;
 const CHANGE = /^(?:把)?(?:刚才|刚刚)?(?:这|那)?[个条件]?(?:提醒)?(?:时间)?(?:改成|改到|换成|换到|挪到|推迟到|提前到)/;
 const CHANGE_NAMED = /^把?(.{2,20}?)(?:的时间|的提醒)?(?:改成|改到|换到|挪到|推迟到|提前到)/;
-const FIX = /^(?:不对|错了|说错了|不是)[,，\s]*(?:是|应该是|要)?(?=.)/;
+const FIX = /^(?:不对|错了|说错了)[,，\s]*(?:是|应该是|要)?(?=.)/;
 /** 记东西，由 notes 管 */
 const NOTE = /^(?:请)?(?:帮我)?(?:记一?下|记住|记着|记录)/;
 
@@ -83,8 +93,16 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   if (!asked && (ALL_DONE.test(text) || DONE.test(text))) {
     const all = ALL_DONE.test(text);
     const mine = all && ours === null ? allFresh(items, now) : called();
+    // 刚叫的是“开会”，他说“吃了”，说的多半是别的那件
+    const verb = /^我?(?:已经)?都?([吃喝打交写买拿取还付发寄关收签])/.exec(text)?.[1];
+    const others = verb && ours === null && !mine.some((x) => x.text?.includes(verb)) ? items.filter((x) => x.text?.includes(verb)) : [];
+    if (others.length) return pick(zh ? '哪件做完了？' : 'Which one is done?', [...mine, ...others], zh, done);
     if (!mine.length) return isButton(text) ? say(zh ? '现在没有在等你做完的。提前做完的，说一下是哪件，比如“开会做完了”。' : 'Nothing is waiting right now. If you finished something early, mark it done on the website.') : null;
     return mine.length === 1 || all ? plan(...mine.map(done)) : pick(zh ? '哪件做完了？' : 'Which one is done?', mine, zh, done);
+  }
+  if (!asked && SAME_TIME.test(text)) {
+    const mine = called();
+    return mine.length ? plan(...mine.map((x) => setOf(x, 'later', putOff(x, zone, now, 24 * HOUR)))) : null;
   }
   if (!asked && (HOUR_LATER.test(text) || TOMORROW.test(text))) {
     const mine = called();
@@ -97,7 +115,7 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   }
 
   // 正在问他什么时候叫：说的是还没设的这件，不是以前的哪条
-  const open = ours === null ? await openAsk(ctx, now) : null;
+  const open = ours === null ? await openAsk(ctx, items, now) : null;
   if (!asked && (DROP.test(text) || NEVER_MIND.test(text))) {
     if (open) return plan({ do: 't.keep', ask: open.id });
     const mine = NEVER_MIND.test(text) ? [] : await last();
@@ -117,14 +135,18 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
     }
     if (!FIX.test(text)) return null;
   }
-  const shift = asked ? null : SHIFT.exec(text);
-  const span = shift && readSpan(shift[2]);
+  const shift = asked ? null : [SHIFT, SHIFT_NAMED].map((re) => re.exec(text)).find((m) => m && readSpan(m[3]));
+  const span = shift && readSpan(shift[3]);
   if (shift && span) {
-    const early = /提前|早/.test(shift[1]);
-    const mine = ours === null && !early && called().length ? called() : await last();
+    const early = /提前|早/.test(shift[2]);
+    const mine = shift[1] ? searchItems(items, shift[1], true) : ours === null && !early && called().length ? called() : await last();
     // 提前叫过的没有意义；重复的说不准是只挪一次还是以后都挪
     if (mine.length !== 1 || (early && isPending(mine[0], now)) || (repeatOf(mine[0]) && !isPending(mine[0], now))) return null;
-    const change = putOff(mine[0], zone, now, (early ? -1 : 1) * span * MINUTE);
+    const by = (early ? -1 : 1) * span * MINUTE;
+    // 已经推迟过、还没到的，从推迟到的那个时间算
+    const [x] = mine;
+    const put = isPending(x, now) && x.nagCount === 0 && x.remindAt !== null && x.remindAt > now && x.remindAt !== x.nextAt;
+    const change = put ? laterChange(x, x.remindAt! + by) : putOff(x, zone, now, by);
     return (change.remindAt ?? 0) <= now ? say(tooLate(zh)) : plan(setOf(mine[0], isPending(mine[0], now) ? 'later' : 'time', change));
   }
   if (asked) return null;
@@ -134,7 +156,7 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   const named = (re: RegExp) => {
     const m = re.exec(text);
     const words = m && (m[1] ?? m[2]);
-    return words ? searchItems(items, words, true) : [];
+    return words && !NEGATED.test(words) ? searchItems(items, words, true) : [];
   };
   const finished = named(DONE_NAMED);
   if (finished.length) return finished.length === 1 ? plan(done(finished[0])) : pick(zh ? '哪件做完了？' : 'Which one is done?', finished, zh, done);
@@ -206,13 +228,14 @@ function sayWhenShort(at: number, all: number[], zone: string, now: number, zh: 
 async function addZh(ctx: Ctx, text: string, now: number, items: Todo[], open: Open | null): Promise<Plan | null> {
   const zone = ctx.person.timezone;
   const plain = text.slice(LEAD.exec(text)![0].length);
-  const set = SET.exec(plain)?.[0].length ?? 0;
+  const one = SET_ONE.test(plain);
+  const set = (SET.exec(plain) ?? SET_ONE.exec(plain))?.[0].length ?? 0;
   const alarm = set > 0 || (SET_END.test(plain) && !/什么|哪些/.test(plain));
-  const body = hintPart(alarm ? plain.slice(set).replace(SET_END, '') : plain);
+  const body = hintPart(alarm ? plain.slice(set).replace(one ? SET_ONE_END : SET_END, '') : plain);
   const first = readWhen(body, zone, now);
   if (first) {
     const rest = body.slice(first.length).replace(/^[\s,，]+/, '');
-    if (!rest && !alarm) {
+    if (!leftover(rest.replace(/^的$/, '')) && !CALL.test(rest) && !alarm) {
       if (open) return answerAsk(ctx, open, first, now);
       // 刚叫过，他说“半小时后”
       return first.relative ? settleLater(ctx, freshCalled(items, now), first, now) : null;
@@ -236,7 +259,7 @@ async function addZh(ctx: Ctx, text: string, now: number, items: Todo[], open: O
     }
     // “每月 10 号还信用卡”：没说提醒也听得懂；只说一次的说不准是不是要提醒
     const what = tidy(rest);
-    return first.options[0].repeat && what.length >= 2 && clear(what) && !QUESTION.test(what) ? make(ctx, what, first, now) : null;
+    return first.options[0].repeat && what.length >= 2 && clear(what) && !QUESTION.test(what) && !CHAT.test(what) ? make(ctx, what, first, now) : null;
   }
   const call = CALL.exec(body);
   if (!call || /^再/.test(call[0])) return null;
@@ -286,9 +309,12 @@ function askTime({ zh, person: { timezone: zone } }: Ctx, what: string, now: num
 
 /** 我们刚问了什么时候叫，还没答 */
 type Open = { id: string; adds: Extract<TodoAction, { do: 't.add' }>[] };
-async function openAsk(ctx: Ctx, now: number): Promise<Open | null> {
+async function openAsk(ctx: Ctx, items: Todo[], now: number): Promise<Open | null> {
   const ask = await latestAsk(ctx.person.id);
   if (!ask || ask.used || now - ask.createdAt > HOUR) return null;
+  // 问完以后他又说过别的，或者又叫过他，现在说的就不是这一问
+  const [turn, call] = await Promise.all([lastTurnAt(ctx.person.id, eventKey(ctx.event.id)), calledOf(items, now)]);
+  if (turn > ask.createdAt || call.some((x) => (x.calledAt ?? 0) > ask.createdAt)) return null;
   const adds = ask.choices.flatMap((c) => c.actions as unknown as TodoAction[]).filter((a): a is Open['adds'][number] => a.do === 't.add' && a.known !== undefined);
   return adds.length === ask.choices.length && adds.length ? { id: ask.id, adds } : null;
 }
@@ -300,7 +326,11 @@ function answerAsk(ctx: Ctx, { id, adds }: Open, said: Said, now: number): Plan 
   if (said.relative && said.timed) return make(ctx, text, said, now, id);
   if (said.part && !said.timed && !said.dated && known.times.length) {
     // 问“上午还是下午”，他说“下午”
-    const fits = adds.filter((a) => localOf(a.remindAt!, zone).time < '12:00' === (said.part === 'am'));
+    const [from, to] = { am: [5, 11], noon: [11, 13], pm: [12, 18], night: [18, 28] }[said.part];
+    const fits = adds.filter((a) => {
+      const hour = Number(localOf(a.remindAt!, zone).time.slice(0, 2));
+      return [hour, hour + 24].some((h) => h >= from && h <= to);
+    });
     if (fits.length === 1) return plan({ ...fits[0], ask: id });
     return plan({ do: 't.ask', say: ctx.zh ? '还差一点，是哪个时间？' : 'Which one exactly?', choices: adds.map((a) => ({ text: sayWhenShort(a.remindAt!, adds.map((x) => x.remindAt!), zone, now, ctx.zh), actions: [a] as unknown as Action[] })) });
   }
@@ -338,7 +368,7 @@ function changeTime(ctx: Ctx, item: Item, said: Said, now: number): Plan | null 
   }
   if (old === null || only.inMinutes) return settle(ctx, said.options, now, set);
   if (!said.timed && !said.part) return settle(ctx, said.options.map((o) => ({ ...o, time: before.time })), now, set);
-  const dates = said.dated ? distinct(said.options.map((o) => o.date)) : old > now ? [only.date ?? before.date] : [];
+  const dates = said.dated ? distinct(said.options.map((o) => o.date)) : old > now ? [only.date ? addDays(before.date, 1) : before.date] : [];
   if (!dates.length) return settle(ctx, said.options, now, set);
   return settle(ctx, dates.flatMap((date) => distinct(like ?? [only.time]).map((time) => ({ date, time }))), now, set);
 }

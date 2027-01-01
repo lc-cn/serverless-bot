@@ -8,7 +8,7 @@ import { listItems } from '../items';
 import { repeatOf } from './repeat';
 import { addOf, askDrop, dropOf, pick } from './rules';
 import { doneChange, isPending, laterChange, nagChange, onceChange, putOff, reopenChange, schedule, type Problem, type Scheduled, type When } from './timing';
-import { HOUR, isDate, localOf } from './time';
+import { HOUR, isDate, localOf, MINUTE } from './time';
 
 /** 给 AI 用的。它只填他当地的日期和时间，换算、核对、找是哪一条都由程序做；提醒的内容不交给它 */
 
@@ -81,7 +81,7 @@ function retime(item: Item, when: When, onlyThis: boolean, zone: string, now: nu
   const wanted: When = known && when.inMinutes === undefined && when.deadline === undefined ? { date: when.date ?? (old.date >= localOf(now, zone).date ? old.date : undefined), time: when.time ?? old.time } : when;
   const made = schedule(wanted, zone, now);
   if (typeof made === 'string') return made;
-  return { change: r ? onceChange(item, made.timing.remindAt) : made.timing, guessed: made.guessed };
+  return { change: r ? onceChange(item, made.timing.remindAt, zone) : made.timing, guessed: made.guessed };
 }
 
 export const todoPrompt = (ctx: Ctx): string =>
@@ -155,7 +155,7 @@ export function todoTools(ctx: Ctx): Tool[] {
 {
               const at = when && laterAt(when, zone, now);
               if (when && !at) return problems.push(WHY.past), null;
-              const put = !at ? putOff(item, zone, now, HOUR) : isPending(item, now) ? laterChange(item, at) : retime(item, when!, true, zone, now);
+              const put = !at || (when.inMinutes && !isPending(item, now)) ? putOff(item, zone, now, (when?.inMinutes ?? 60) * MINUTE) : isPending(item, now) ? laterChange(item, at) : retime(item, when!, true, zone, now);
               return typeof put === 'string' ? (problems.push(WHY[put]), null) : setOf(item, 'later', 'guessed' in put ? put.change : put);
             }
             case 'undone':
@@ -215,7 +215,7 @@ export function todoTools(ctx: Ctx): Tool[] {
       async run(_ctx, args) {
         const wanted = String(args.timezone ?? '');
         if (!isTimeZone(wanted)) return { say: '没有这个时区，写 IANA 的名字。' };
-        if (acted) return { say: '刚才那几件已经按原来的时区算了，这次不换。告诉他时区要单独说一次。' };
+        if (acted) return acts({ do: 't.say', text: zh ? '时区没有换，上面的时间还是按原来的时区。要换的话单独说一句，比如“时区改成东京”，再改时间。' : 'I did not change your time zone, so the times above use the old one. Ask for the time zone change on its own, then adjust the times.' });
         const from = zone;
         // 这句话里后面设的都按新时区
         zone = wanted;

@@ -10,7 +10,7 @@ Choose “For myself” when you connect a bot. For a bot you already have, turn
 
 1. **Connect your account.** On Telegram, scan the code or choose “Open Telegram”, then tap Start. On other platforms, send the 8 digits on the page to the bot in a private chat. On QQ and LINE, add it as a friend first. On Discord, first turn on “Listen to channel messages” in Settings. The bot then also records what people say, under Chats, in every channel it can see. If Settings has no such option, this site does not support the assistant on Discord yet.
 2. **Choose “That’s me”.** The page shows which account sent the code, so check it first. QQ may not show a name: confirm only if you have just sent the code. What is stored and which AI is used is written above the button, and choosing it means you agree.
-3. **Make it ring once.** Send it the sentence on the page, lock your phone, and see whether it rings a minute later. Phones stay quiet while the chat is open.
+3. **Make it ring once.** Send it the sentence on the page, lock your phone, and wait up to two minutes to see whether it rings. Phones stay quiet while the chat is open.
 
 A bot has one owner account. To use another, choose “Change account” in the Assistant tab. Your reminders and notes stay.
 

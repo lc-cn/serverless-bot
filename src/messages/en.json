@@ -4979,7 +4979,7 @@
       "hint": "In {platform}, tell it:",
       "say": "remind me to drink water in 1 minute",
       "open": "Open {platform}",
-      "ask": "Lock your phone after sending it and wait a minute. Did it ring?",
+      "ask": "Lock your phone after sending it and wait up to two minutes. Did it ring?",
       "rang": "It rang",
       "silent": "It did not",
       "skip": "Skip",

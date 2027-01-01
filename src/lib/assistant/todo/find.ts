@@ -51,6 +51,12 @@ export async function lastOf(personId: string, items: Todo[], event: string, now
   return called;
 }
 
+/** 他上一句是什么时候说的 */
+export async function lastTurnAt(personId: string, event: string): Promise<number> {
+  const row = await db.queryOne<{ at: number | null }>("SELECT MAX(created_at) AS at FROM assistant_turns WHERE person_id = ? AND role = 'user' AND event_id <> ?", [personId, event]);
+  return Number(row?.at ?? 0);
+}
+
 /** 用他话里的几个字找。完全包含的优先，其次是大半对得上的；分不出来时都返回，由他选 */
 export function searchItems<T extends Item>(items: T[], words: string, /** 只要完全包含的 */ sure = false): T[] {
   const wanted = plain(words);

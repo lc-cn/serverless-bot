@@ -38,9 +38,9 @@ const RE = {
   daily: new RegExp(`^(?:每(?:隔)?(${N})天|每天|每日|天天|每(?=[早晚](?![点饭餐])))`),
   workdays: /^(?:(?:每个?)?工作日|每?(?:周|星期|礼拜)一(?:到|至|[-—~])(?:周|星期|礼拜)?五)/,
   weekly: new RegExp(`^每(?:隔)?(${N})?个?${WEEK}的?${WEEK}?([一二三四五六日天](?:[、和跟,，]?${WEEK}?[一二三四五六日天])*)(?![次个遍回])`),
-  monthly: new RegExp(`^每(?:隔)?(${N})?个?月的?(?:(${N})\\s*[号日]|(最后一天|月底))(?![楼线门院店机])`),
+  monthly: new RegExp(`^每(?:隔)?(${N})?个?月的?(?:(${N})\\s*[号日]|(最后一天|月底))(?![楼线门院店机])|^每月底`),
   yearly: new RegExp(`^每年的?(${N})\\s*月\\s*(${N})\\s*[号日]`),
-  part: /^(凌晨|清晨|早上|早晨|上午|早(?![点饭餐])|中午|下午|午后|傍晚|晚上|晚(?![点饭餐]))/,
+  part: /^(凌晨|清晨|早上|早晨|上午|早(?![点饭餐起睡退到])|中午|下午|午后|傍晚|晚上|晚(?![点饭餐起睡退到会自]))/,
   clock: new RegExp(`^(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${N})\\s*[点时](?:钟|整|(半)|(一刻|三刻)|过?(${N})分|((?:[零〇][一二三四五六七八九]|[二三四五]?十[一二三四五六七八九]?|[二三四五]十|\\d{2})(?![\\d个人块元件本号天年月点])))?)`),
 };
 
@@ -153,7 +153,7 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
       repeat = { unit: 'week', every: m[1] ? (toNumber(m[1]) ?? 0) : 1, weekdays: [...m[2].replace(/[周星期礼拜、和跟,，]/g, '')].map(weekdayAt) };
     } else if ((m = take(RE.monthly))) {
       if (m[0].includes('隔')) return null;
-      repeat = { unit: 'month', every: m[1] ? (toNumber(m[1]) ?? 0) : 1, monthDay: m[3] ? 31 : (toNumber(m[2]) ?? 0) };
+      repeat = { unit: 'month', every: m[1] ? (toNumber(m[1]) ?? 0) : 1, monthDay: m[3] || !m[2] ? 31 : (toNumber(m[2]) ?? 0) };
     } else if ((m = take(RE.yearly))) {
       const [month, day] = [toNumber(m[1]), toNumber(m[2])];
       const year = Number(today.slice(0, 4));
@@ -231,6 +231,8 @@ const monthAhead = (year: number, month: number, day: number) => {
 
 /** 半小时、十分钟、一天：多长时间，整段都是才认 */
 export function readSpan(text: string): number | null {
+  const weeks = new RegExp(`^(${N})(?:个?星期|个?礼拜|周)$`).exec(text);
+  if (weeks) return (toNumber(weeks[1]) ?? 0) * 7 * 1440 || null;
   const m = RE.relative.exec(text);
   if (!m || m[0].length !== text.length || m[1] || m[9]) return null;
   const [, , half, andHalf, hours, more, minutes, quarter, days] = m;
@@ -243,7 +245,7 @@ export function readSpan(text: string): number | null {
 export const hintPart = (text: string): string =>
   /(?:起床|早饭|早餐|晨跑|早读)/.test(text)
     ? text.replace(/(?<![上午晚夜早晨二十\d])(?=(?:十一?|[四五六七八九4-9]|1[01])\s*[点:])/, '早上')
-    : /(?<!午)(?:睡觉|休息|上床|睡了)/.test(text)
+    : /(?<!午)(?:睡觉|上床|睡了)/.test(text)
       ? text.replace(/(?<![上午晚夜早晨二十\d])(?=(?:十[一二]?|[八九89]|1[0-2])\s*[点:])/, '晚上')
       : text;
 

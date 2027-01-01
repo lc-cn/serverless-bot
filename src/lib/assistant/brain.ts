@@ -107,7 +107,11 @@ async function converse(ctx: Ctx, modelRef: string, config: Parameters<typeof ch
     if (!calls.length) {
       if (external) ctx.external = true;
       const say = withoutNewLinks(result.content.trim(), known);
-      if (actions.length) return refused && say && !CLAIMS.test(say) ? { actions, say } : { actions };
+      if (actions.length) {
+        // 说做好了的那几句去掉，回执由程序写
+        const left = refused ? say.split(/(?<=[。！？!?\n])/).filter((x) => !CLAIMS.test(x)).join('').trim() : '';
+        return left ? { actions, say: left } : { actions };
+      }
       if (!say) break;
       // 查过他自己的东西以后，“你记下的是…”是实话
       return !looked && CLAIMS.test(say) ? words(zh, '这件事还没做成，请换个说法再说一次。', 'Nothing has been done yet. Please say it another way.') : { actions, say };

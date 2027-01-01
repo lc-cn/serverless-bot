@@ -20,6 +20,7 @@ export type TodoAction =
   | { do: 't.set'; id: string; seq: number; /** 定下来时是哪一次的，中间换了就不改 */ occ: number | null; what: What; change: Change; guessed?: boolean }
   | { do: 't.drop'; id: string; text: string }
   | { do: 't.keep'; ask?: string }
+  | { do: 't.say'; text: string }
   | { do: 't.list'; /** YYYY-MM-DD */ from?: string; to?: string }
   | { do: 't.zone'; zone: string; /** 原来的时区 */ from: string }
   | { do: 't.ask'; say: string; choices: Choice[] };
@@ -77,6 +78,8 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
         return { text: zh ? '好，不设了。' : 'OK, I won’t set it.' };
       }
       return { text: zh ? '好，没有动。' : 'OK, nothing changed.' };
+    case 't.say':
+      return { text: a.text };
     case 't.list':
       return { text: await list(person, a, now, zh) };
     case 't.zone': {
@@ -99,7 +102,11 @@ async function change({ person, op, zh }: Doing, a: Extract<TodoAction, { do: 't
   if (isOver(a.change.remindAt, now)) return { text: zh ? '这个时间已经过了，没有改。请再说一次改到什么时候。' : 'That time has passed, so nothing changed. Please tell me a new time.' };
   let done = await changeItem(person.id, a.id, { seq: a.seq, op }, a.change);
   // 正好又叫了一次、改了文字：还是同一次的，照样改
-  for (let n = 0; n < 3 && done.result === 'changed' && done.item!.state !== 'done' && done.item!.occurrenceAt === a.occ; n++) done = await changeItem(person.id, a.id, { seq: done.item!.seq, op }, a.change);
+  for (let n = 0; n < 3 && done.result === 'changed' && done.item!.state !== 'done' && done.item!.occurrenceAt === a.occ; n++) {
+    // 正在排的那一下很快就好
+    if (done.item!.state === 'queued') await new Promise((resolve) => setTimeout(resolve, 200));
+    done = await changeItem(person.id, a.id, { seq: done.item!.seq, op }, a.change);
+  }
   const { item, result } = done;
   if (!item) return { text: zh ? '这条已经删掉了。' : 'This one was already deleted.' };
   const name = named(item, zh);
