@@ -587,11 +587,11 @@
     "features": {
       "answer": {
         "title": "Answer customers",
-        "desc": "Write down prices, your address and common questions, and it answers from them. When something isn’t covered, it comes to you instead of guessing."
+        "desc": "Write down prices, your address and common questions, and it answers from them. When something isn’t covered, it says it isn’t sure and lets you know."
       },
       "groups": {
         "title": "Look after groups",
-        "desc": "Deletes ads, welcomes new members and sums up each day. It shows you what it would do first, and acts once you’re happy."
+        "desc": "Deletes ads and welcomes new members, and sums up each day on Telegram and Discord. For ads, it first shows you what it would delete, and starts once you’re happy."
       },
       "auto": {
         "title": "Send things on time",
@@ -1026,6 +1026,7 @@
     "noProfilehub": "ProfileHub isn’t connected yet, so only the administrator can sign in.",
     "profilehubBoth": "Sign in / Sign up",
     "profilehubNote": "You’ll sign in or sign up at ProfileHub, our account centre, and then come back here.",
+    "profilehubNoteSignIn": "You’ll sign in at ProfileHub, our account centre, and then come back here.",
     "signInOrUpTitle": "Sign in / Sign up"
   },
   "LogoutPage": {
@@ -2608,7 +2609,8 @@
       },
       "groups": {
         "title": "Manage groups",
-        "hint": "Delete ads, welcome new members and sum up each day’s chat."
+        "hint": "Delete ads, welcome new members and sum up each day’s chat.",
+        "hintQQ": "Delete ads, welcome new members and review requests to join."
       },
       "next": "Continue",
       "skip": "Decide later",
@@ -2622,7 +2624,8 @@
         "hint": "Messages you when something is due and keeps notes. Nobody else sees them. If you pick only this, other people cannot use the bot."
       }
     },
-    "existed": "“{name}” was already connected, so we opened it. It now uses the key you just entered, and your settings are unchanged."
+    "existed": "“{name}” was already connected, so we opened it. It now uses the key you just entered, and your settings are unchanged.",
+    "existedOff": "“{name}” was already connected, so we opened it with the key you just entered. It is turned off right now. Turn it on to use it."
   },
   "DeleteBot": {
     "title": "Delete bot",

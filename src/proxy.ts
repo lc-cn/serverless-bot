@@ -39,6 +39,8 @@ function isPublicPath(pathWithoutLocale: string): boolean {
   const publicPrefixes = [
     '/sign-in',
     '/sign-up',
+    // 受邀的人先看清是哪个机器人，再去登录
+    '/join',
     '/install',
     '/upgrade',
     '/terms',

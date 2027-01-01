@@ -2,11 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
-import { BOT_USES, updateBotSettings, type BotUse } from '@/lib/bots/bot-settings';
+import { BOT_USES, getBotSettings, updateBotSettings, type BotUse } from '@/lib/bots/bot-settings';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 const Body = z.object({ uses: z.array(z.enum(BOT_USES)).max(BOT_USES.length) });
+
+/** 以前选过什么 */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ bot_id: string }> }) {
+  const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'read');
+  if (error) return error;
+  return NextResponse.json({ uses: (await getBotSettings(bot!.id)).uses, name: bot!.name, on: isBotOn(bot) });
+}
 
 /** 机器人拿来做什么 */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ bot_id: string }> }) {

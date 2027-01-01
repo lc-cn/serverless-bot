@@ -267,7 +267,7 @@ export function SignInForm({ autoSso = false, signedOut = false }: { autoSso?: b
             {loading === 'profilehub' ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {tForm(cfg.registrationEnabled ? 'profilehubBoth' : 'profilehub')}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">{tForm('profilehubNote')}</p>
+          <p className="text-center text-xs text-muted-foreground">{tForm(cfg.registrationEnabled ? 'profilehubNote' : 'profilehubNoteSignIn')}</p>
           {passwordForm ? (
             <details open={changed} className="group text-sm">
               <summary className="mx-auto flex min-h-11 w-fit cursor-pointer items-center gap-1 text-xs text-muted-foreground">

@@ -126,6 +126,30 @@ it('同一个 Telegram 机器人再添加一次，打开原来那个，不多出
   await data.deleteBot(first.bot.id);
 });
 
+it('公众号、QQ 再添加一次也是原来那个；没填的密钥不动，停着的还停着', async () => {
+  state.user = { id: 'bob', permissions: member };
+  const { POST } = await import('@/app/api/adapters/[platform]/bots/route');
+  const add = async (platform: string, config: object) => (await POST(new NextRequest('http://x/', { method: 'POST', body: JSON.stringify({ name: '号', config }) }), { params: Promise.resolve({ platform }) })).json();
+  const stored = async (id: string) => (await data.getBot(id))!;
+
+  const wx = (await add('wechat_mp', { appId: 'wx1', appSecret: 's1' })).bot.id;
+  const { token } = (await stored(wx)).config;
+  expect(token).toMatch(/^[0-9a-f]{32}$/);
+  await data.updateBot({ ...(await stored(wx)), enabled: false });
+  expect(await add('wechat_mp', { appId: ' wx1 ', appSecret: 's2' })).toMatchObject({ existed: true, bot: { id: wx } });
+  expect(await stored(wx)).toMatchObject({ enabled: false, config: { appSecret: 's2', token } });
+  await add('wechat_mp', { appId: 'wx1', appSecret: 's2', token: 'mine', encodingAESKey: 'k' });
+  expect((await stored(wx)).config).toMatchObject({ token: 'mine', encodingAESKey: 'k' });
+  await data.deleteBot(wx);
+
+  // 换个人，免得碰到每分钟几次的限制
+  state.user = { id: 'carol', permissions: member };
+  const qq = (await add('qq', { appId: '102', appSecret: 'a' })).bot.id;
+  expect(await add('qq', { appId: '102', appSecret: 'b' })).toMatchObject({ existed: true, bot: { id: qq } });
+  expect((await stored(qq)).config.appSecret).toBe('b');
+  await data.deleteBot(qq);
+});
+
 it('定时任务到上限后不能再创建', async () => {
   const [bot] = await data.getBots('alice');
   const [job] = await data.listJobsForUser('alice');

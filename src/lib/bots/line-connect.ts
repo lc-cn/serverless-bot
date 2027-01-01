@@ -11,7 +11,9 @@ export async function prepareLine(bot: BotConfig, checkToken = true): Promise<'t
   if (!/^[\x21-\x7e]+$/.test(String(bot.config.accessToken))) return 'lineTokenInvalid';
   if (!(await allowBotAction(bot.ownerId || 'global'))) return 'tooManyRequests';
   try {
-    bot.name ||= (await new LineBot(bot).getInfo()).displayName;
+    const { userId, displayName } = await new LineBot(bot).getInfo();
+    bot.config.lineUserId = userId;
+    bot.name ||= displayName;
     return null;
   } catch (e) {
     // 只有 LINE 明确拒绝时才算填错；网络不通时照常保存
