@@ -150,6 +150,8 @@ export interface MessageEvent extends BaseEvent {
   inPersonalAccount?: { canReply: boolean };
   /** Discord 服务器的名称；groupName 是频道名 */
   guildName?: string;
+  /** 在表单里填的，同一个群的人看不到他填了什么 */
+  inForm?: boolean;
   /** 改了以前发的消息：只查违规，不记下也不回答 */
   edited?: boolean;
 }

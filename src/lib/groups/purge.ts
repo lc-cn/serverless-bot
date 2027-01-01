@@ -9,6 +9,7 @@ import { chatCacheKey } from '@/lib/persistence/chat-store';
 import { noteLeft, peersOf } from './communities';
 import { deleteContactsOf } from './members';
 import { getGroupSettings } from './settings';
+import { dropPromise, forgetWritten, listPromises, listStates } from './summary-store';
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -24,14 +25,16 @@ const STUCK_MS = 10 * 60_000;
 type BotRef = { id: string; platform: string };
 
 /** 一个群里早于某个时间的聊天记录，连同缓存 */
-async function deleteMessages(bot: BotRef, communityId: string, before: number): Promise<void> {
-  for (const peerId of await peersOf(bot, communityId)) {
+const deleteMessages = async (bot: BotRef, communityId: string, before: number) => deleteFrom(bot, await peersOf(bot, communityId), before);
+
+async function deleteFrom(bot: BotRef, peerIds: string[], before: number): Promise<void> {
+  for (const peerId of peerIds) {
     const { changes } = await db.execute("DELETE FROM messages WHERE bot_id = ? AND peer_type = 'group' AND peer_id = ? AND created_at < ?", [bot.id, peerId, new Date(before).toISOString()]);
     // 缓存里的那份只在数据库读不到时用，整个删掉就行
     if (changes > 0) await getKvRedis().del(chatCacheKey(bot.platform, bot.id, 'group', peerId));
   }
   // 运行记录里也有群里说的话
-  const peers = new Set(await peersOf(bot, communityId));
+  const peers = new Set(peerIds);
   await dropEventLogs(bot.platform, bot.id, (x) => x.timestamp < before && Boolean(x.groupId && peers.has(String(x.groupId))));
 }
 
@@ -58,12 +61,11 @@ export async function deleteCommunityData(bot: BotRef, communityId: string): Pro
 
 /** 主人要删掉一个群的记录。机器人还在群里，所以设置、信任的人和说过“不总结我”的人留着 */
 export async function deleteCommunityRecords(bot: BotRef, communityId: string): Promise<void> {
-  const where = [bot.id, communityId];
+  const where: [string, string] = [bot.id, communityId];
   await deleteContactsOf(bot, communityId);
   await deleteMessages(bot, communityId, Date.now() + DAY_MS);
   await db.execute('DELETE FROM community_actions WHERE bot_id = ? AND community_id = ?', where);
-  // state 只记总结到了哪里，删了会在群里把说明再发一遍
-  await db.execute("DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ? AND day <> 'state'", where);
+  await forgetWritten(...where);
   await db.execute('DELETE FROM community_members WHERE bot_id = ? AND community_id = ? AND trusted = 0 AND no_summary <= 0', where);
   await db.execute('UPDATE community_members SET joined_at = NULL, strikes = 0, last_strike_at = NULL WHERE bot_id = ? AND community_id = ?', where);
   await db.execute('UPDATE community_members SET name = NULL WHERE bot_id = ? AND community_id = ? AND trusted = 0', where);
@@ -85,7 +87,23 @@ async function purgeSummarized(now: number): Promise<void> {
   );
   for (const { community_id, ...bot } of rows) {
     const { enabled, keepDays } = (await getGroupSettings(bot.id, community_id)).summary;
-    if (enabled) await deleteMessages(bot, community_id, now - keepDays * DAY_MS).catch((e) => console.error('[groups] trim messages failed', { botId: bot.id }, e));
+    if (!enabled) continue;
+    // 改成留得更久、还没在群里重新说明的，先按说过的天数
+    const told = [...(await listStates(bot.id)).values()].flatMap((s) => (s.communityId === community_id && s.told ? [s.told.keepDays] : []));
+    await deleteMessages(bot, community_id, now - Math.min(keepDays, ...told) * DAY_MS).catch((e) => console.error('[groups] trim messages failed', { botId: bot.id }, e));
+  }
+}
+
+/** 关掉了总结、后来改成留得更久的，以前答应过的天数照样做到 */
+async function keepPromises(now: number): Promise<void> {
+  for (const x of await listPromises()) {
+    const before = now - x.keepDays * DAY_MS;
+    try {
+      await deleteFrom({ id: x.botId, platform: x.platform }, [x.id], Math.min(before, x.until));
+      if (before >= x.until) await dropPromise(x);
+    } catch (e) {
+      console.error('[groups] trim messages failed', { botId: x.botId }, e);
+    }
   }
 }
 
@@ -155,6 +173,7 @@ export async function purgeGroups(now = Date.now()): Promise<void> {
     ['excerpts', () => purgeExcerpts(now)],
     ['summaries', () => db.execute('DELETE FROM community_summaries WHERE created_at < ?', [now - SUMMARY_DAYS * DAY_MS])],
     ['summarized', () => purgeSummarized(now)],
+    ['promises', () => keepPromises(now)],
     ['stuck', () => closeStuckActions(now)],
     ...(Math.floor(now / HOUR_MS) % CHECK_LEFT_HOURS === 0 ? [['find left', findLeft] as [string, () => Promise<unknown>]] : []),
     ['look', () => findLeftOneByOne(now)],

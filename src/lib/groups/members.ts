@@ -3,6 +3,7 @@ import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { chatCacheKey, senderOf } from '@/lib/persistence/chat-store';
 import { dropEventLogs } from '@/lib/kv/kv-logs';
 import { peersOf } from './communities';
+import { forgetWritten } from './summary-store';
 
 /** 群成员的违规次数和主人给他的设置。只在进群、违规、设为信任、退出总结时才写，不是每条消息都写 */
 
@@ -149,8 +150,6 @@ export async function deleteMemberData(bot: { id: string; platform: string }, co
     `DELETE FROM contacts WHERE bot_id = ? AND peer_id = ? AND ${NOT_CUSTOMER}`,
     [bot.id, userId, bot.id, bot.id, bot.id],
   );
-  // 小结里分不出哪句是谁说的，整个删掉。state 只记总结到了哪里，没有聊天内容，删了会在群里把说明再发一遍
-  await db.execute("DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ? AND day <> 'state'", [bot.id, communityId]);
   for (const peerId of await peersOf(bot, communityId)) {
     // 编号里的 _ 在 LIKE 里能代表任何字，所以查出来再核对一遍
     const rows = await db.query<{ id: string; raw_data: string }>("SELECT id, raw_data FROM messages WHERE bot_id = ? AND peer_type = 'group' AND peer_id = ? AND role = 'user' AND raw_data LIKE ?", [bot.id, peerId, `%"uid":${JSON.stringify(userId)}%`]);
@@ -161,6 +160,8 @@ export async function deleteMemberData(bot: { id: string; platform: string }, co
     }
     await getKvRedis().del(chatCacheKey(bot.platform, bot.id, 'group', peerId));
   }
+  // 小结里分不出哪句是谁说的，整个删掉
+  await forgetWritten(bot.id, communityId);
   // 运行记录里也有他说的话
   const peers = new Set(await peersOf(bot, communityId));
   await dropEventLogs(bot.platform, bot.id, (x) => x.sender?.userId === userId && Boolean(x.groupId && peers.has(String(x.groupId))));

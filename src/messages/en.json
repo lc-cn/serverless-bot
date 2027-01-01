@@ -4383,6 +4383,8 @@
       "noChannels": "No channels seen yet. Say something in a channel, then refresh.",
       "pick": "No channel chosen, so nothing is summarized yet.",
       "time": "Write it every day at",
+      "saveTime": "Save",
+      "timeUnsaved": "Not saved yet",
       "zone": "{zone} time",
       "to": "Send it to",
       "ways": {
@@ -4403,7 +4405,7 @@
         "next": "Messages from now on go into the next summary. Quiet days are skipped.",
         "sent": "Last summary sent, covering up to <time></time>.",
         "quiet": "Up to <time></time> there was too little to summarize.",
-        "unsent": "The last summary was written but could not be sent. You can read it below.",
+        "unsent": "The last summary was written but may not have been sent. You can read it below.",
         "failed": "The AI did not answer last time. The next summary will cover it.",
         "quota": "The AI quota has run out, so summaries are paused. They resume once there is quota again.",
         "noAi": "There was no AI to write it. Add one within three hours and it is still written. Otherwise the next summary covers it.",
