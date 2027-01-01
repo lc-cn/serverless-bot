@@ -29,6 +29,7 @@ import { startOf, type Graph, type Recipient } from './graph';
 import { claimTimedRun, listTimedCanvases, type Canvas } from './store';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+import { isOptedOut } from '@/lib/broadcast/store';
 
 const targetOf = ({ type, id }: Recipient): SendTarget =>
   type === 'group' ? { type, groupId: id.trim() } : { type, userId: id.trim() };
@@ -76,6 +77,8 @@ export async function runTimed(canvas: Canvas): Promise<string | undefined> {
   if (!config || typeof bot === 'string') return String(bot);
 
   const { to } = startOf(canvas.graph).data;
+  // 回复过“退订”的人不发，和自动消息一样
+  if (to.type === 'private' && (await isOptedOut(config.id, to.id.trim()).catch(() => false))) return;
   const budget = (await getPlatformSettings()).flowProcessBudgetMs;
   const name = to.type === 'group' ? '' : await platformName(config, to.id.trim());
   const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform), replyingTo(bot, to), timedEvent(config.platform, config.id, to, name), {

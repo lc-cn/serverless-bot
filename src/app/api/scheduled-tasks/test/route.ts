@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
+import { isOptedOut } from '@/lib/broadcast/store';
 import { isBotOn, whyOff } from '@/lib/bots/is-bot-on';
 import { ReplyExtrasSchema } from '@/lib/bots/reply-extras';
 import { readMessageJob, renderScheduled } from '@/lib/bots/scheduled-message';
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
   const saved = task ? readMessageJob(await storage.getJobForUser(task.jobId, userId)) : null;
   const target = sealTargets([to], saved?.targets)?.[0];
   if (!target) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
+  if (target.type === 'private' && (await isOptedOut(botId, target.id))) return NextResponse.json({ error: await apiMessage('notices.optedOut') }, { status: 409 });
   if (!(await allowTestSend(userId)) || !(await allowBotAction(config.ownerId || userId))) return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
 
   const bot = adapterRegistry.get(config.platform)?.getOrCreateBot(config);

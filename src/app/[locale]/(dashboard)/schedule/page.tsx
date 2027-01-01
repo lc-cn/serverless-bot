@@ -14,15 +14,13 @@ import { storage } from '@/lib/persistence';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { resendable } from '@/lib/notices/outbox';
-import { listResults } from '@/lib/notices/results';
+import { listOptedOut } from '@/lib/notices/opt-outs';
+import { describeRuns, listResults } from '@/lib/notices/results';
 import { isNoticeReady } from '@/lib/notices/settings';
 import { listNotices, listStates, publicNotice } from '@/lib/notices/store';
-import type { ScheduledTaskRun } from '@/types';
 import { nextRunAt } from '@/lib/runtime/cron-due';
 import { toCron } from '@/lib/shared/schedule-time';
 import { NOTICE_EXAMPLES, SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
-
-const lastOf = (run?: ScheduledTaskRun) => run && { at: run.startedAt, outcome: run.outcome, error: run.errorMessage };
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ bot?: string }> }) {
   const { user } = await requireAuth();
@@ -34,7 +32,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     storage.listJobsForUser(user.id),
     storage.getBots(user.id),
     listOwnerCanvases(user.id),
-    storage.listLatestTaskRuns(user.id),
+    storage.listLatestTaskRuns(user.id).then(describeRuns),
   ]);
   const botIds = bots.map((b) => b.id);
   // 刚升级、还没执行数据库迁移时没有这张表
@@ -60,7 +58,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     botName: botOf.get(task.botId)?.name ?? task.botId,
     platform: botOf.get(task.botId)?.platform ?? '',
     nextRunAt: nextRunAt(task.cronExpr, task.timezone, now),
-    last: lastOf(runs.get(task.id)),
+    last: runs.get(task.id),
     canResend: resend?.has(task.id),
     botOff: paused.has(task.botId),
   }));
@@ -91,7 +89,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       botOff: paused.has(botId),
     });
   }
-  const noticeRows: NoticeRow[] = notices.filter(ofBot).map((x) => ({ ...publicNotice(x), botName: botOf.get(x.botId)?.name ?? x.botId, botOff: paused.has(x.botId), last: results?.get(x.id), state: states?.get(x.id) }));
+  const optedOut = await listOptedOut([...notices, ...rows.map((r) => ({ id: r.id, botId: r.botId, targets: r.message?.targets ?? [] }))]).catch(() => null);
+  for (const row of rows) row.optedOut = optedOut?.get(row.id);
+  const noticeRows: NoticeRow[] = notices.filter(ofBot).map((x) => ({ ...publicNotice(x), botName: botOf.get(x.botId)?.name ?? x.botId, botOff: paused.has(x.botId), last: results?.get(x.id), state: states?.get(x.id), optedOut: optedOut?.get(x.id) }));
   const examples = [
     ...NOTICE_EXAMPLES.filter((x) => isNoticeReady(x.kind)).map(({ key }) => ({ key, title: n(`${key}.title`), hint: n(`${key}.hint`) })),
     { key: 'morning', title: n('daily.title'), hint: n('daily.hint') },

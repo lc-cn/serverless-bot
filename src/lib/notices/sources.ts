@@ -26,7 +26,7 @@ export type SourceDef = {
   compose?(row: Outgoing, target: Target): Promise<Pick<Body, 'message' | 'full'> | null>;
   /** 只能用主人自己的机器人 */
   ownBot?: boolean;
-  /** 退订了群发的人不发 */
+  /** 回复过“退订”的人不发 */
   respectsOptOut?: boolean;
   /** 每一条说的都是不同的事，晚了没发的不能只留最近一次 */
   keepsLate?: boolean;
@@ -48,6 +48,7 @@ const schedule: SourceDef = {
     const row = await db.queryOne<Record<string, unknown>>('SELECT owner_id, bot_id, enabled, name FROM scheduled_tasks WHERE id = ?', [id]);
     return row && { ownerId: String(row.owner_id), botId: String(row.bot_id), enabled: Number(row.enabled) === 1, name: String(row.name) };
   },
+  respectsOptOut: true,
   tell: TELL,
 };
 

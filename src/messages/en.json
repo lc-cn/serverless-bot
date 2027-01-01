@@ -259,7 +259,7 @@
       "cannotReach": "This platform can’t send to the selected chat first",
       "stopped": "An administrator stopped this. Contact them if you have questions",
       "needUpgrade": "The database needs an upgrade. Ask the administrator to run it",
-      "optedOut": "This person opted out of automatic messages",
+      "optedOut": "This person opted out of automatic messages. They can reply SUBSCRIBE to get them again",
       "tooManyStopped": "Too many stopped users. Allow a few first"
     },
     "telegramManaged": {
@@ -1670,6 +1670,9 @@
       "colon": ": ",
       "botOff": "The bot is off. Nothing is sent until it is back on, starting from the next time.",
       "resend": "Send now",
+      "resendMissed": "Send to those who missed it",
+      "missed": "Not received: {names}",
+      "optedOut": "{names} opted out, so nothing is sent there. They can reply SUBSCRIBE to get messages again.",
       "resendFailed": "Could not send it",
       "resending": "Sending. Refresh in a moment to see the result",
       "last": {
@@ -1721,6 +1724,7 @@
         "keyword": "This group bot requires a keyword or signature and refused the message. Change its security settings and try again",
         "stopped": "An administrator stopped it",
         "rotated": "The receiving address was changed",
+        "optedOut": "The recipient opted out",
         "erased": "What was received has been deleted"
       },
       "onlyBot": "Only “{name}”",

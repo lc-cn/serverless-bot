@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Globe, Pencil, Trash2, Webhook } from 'lucide-react';
 import { toast } from 'sonner';
-import { RunError } from '@/components/schedule/run-error';
+import { Missed, OptedOut, RunError } from '@/components/schedule/run-error';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -13,11 +13,11 @@ import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import { sendJson } from '@/lib/http/send-json';
 import { needsFields, type HookConfig } from '@/lib/notices/hook/config';
-import type { LastResult } from '@/lib/notices/results';
+import type { LastResult, NoticeResult } from '@/lib/notices/results';
 import type { NoticeState, PublicNotice } from '@/lib/notices/store';
 import { cn } from '@/lib/shared/utils';
 
-export type NoticeRow = PublicNotice & { botName: string; botOff: boolean; last?: LastResult; state?: NoticeState };
+export type NoticeRow = PublicNotice & { botName: string; botOff: boolean; last?: NoticeResult; state?: NoticeState; /** 退订了的收件人 */ optedOut?: string[] };
 const ICON = { feed: Globe, hook: Webhook } as const;
 const BAD: LastResult['outcome'][] = ['error', 'partial', 'unsure', 'late'];
 
@@ -68,18 +68,20 @@ export function NoticeList({ notices }: { notices: NoticeRow[] }) {
                 {notice.enabled && state?.problem ? <p className="break-words text-xs font-medium text-destructive">{t('problem', { reason: state.problem })}</p> : null}
                 {notice.kind === 'hook' && needsFields(notice.config as HookConfig) ? <p className="text-xs text-warning">{t('needsFields')}</p> : null}
                 {state?.dropped ? <p className="text-xs text-warning">{t('dropped', { count: state.dropped })}</p> : null}
+                <OptedOut names={notice.optedOut} />
                 <p className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 break-words text-xs', bad ? 'font-medium text-destructive' : 'text-muted-foreground')}>
                   {last ? (
                     <span>
                       {s.rich(`last.${last.outcome}`, { datetime: () => <LocalTime value={last.at} /> })}
                       {last.outcome !== 'ok' && last.error ? <RunError error={last.error} prefix={s('colon')} /> : null}
+                      <Missed names={last.missed} />
                     </span>
                   ) : (
                     t('waiting')
                   )}
                   {last?.canResend && !notice.stopped ? (
                     <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(`/api/notices/${id}/retry`, 'POST', {}, s('resendFailed'), s('resending'))}>
-                      {s('resend')}
+                      {s(last.missed ? 'resendMissed' : 'resend')}
                     </Button>
                   ) : null}
                 </p>

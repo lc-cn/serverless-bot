@@ -572,3 +572,40 @@ it('各平台的说法归到同一种原因', async () => {
   for (const [error, trouble] of cases) expect(troubleOf(error), error).toBe(trouble);
   expect(waitOf(cases[1][0])).toBe(64_570);
 });
+
+it('定时消息：退订的人不发，列表不说能补；补发又没成时照实写谁没收到', async () => {
+  const { describeRuns } = await import('@/lib/notices/results');
+  const { getsAutomatic } = await import('@/lib/notices/opt-outs');
+  const { resendable } = await import('@/lib/notices/outbox');
+  const last = async (id: string) => (await describeRuns(await data.listLatestTaskRuns('alice'))).get(id);
+  const person = { type: 'private', id: '3', name: '小明' };
+  const id = await create({ message: { targets: [group('1'), group('2'), person], text: '早上好' } });
+  // 还没发过，也认得出他在收件人里
+  expect([await getsAutomatic('tg', '3'), await getsAutomatic('tg', '1'), await getsAutomatic('tg', '4')]).toEqual([true, false, false]);
+  await db.execute('INSERT INTO broadcast_optouts (bot_id, peer_id, created_at) VALUES (?, ?, ?)', ['tg', '3', 1]);
+  try {
+    expect((await tryOut(req({ botId: 'tg', text: 'x', to: person }))).status).toBe(409);
+    respond = (to) => (to === '2' ? refuse('Forbidden: bot was kicked from the group chat') : ok);
+    await minute(NINE);
+    expect(toOthers().map((x) => x.to)).toEqual(['1']);
+    expect(await last(id)).toMatchObject({ outcome: 'partial', missed: ['群2'] });
+    at(NINE + 5 * MINUTE);
+    await retry(req(), on(id));
+    await flush();
+    expect(await last(id)).toMatchObject({ outcome: 'partial', missed: ['群2'] });
+    respond = () => ok;
+    at(NINE + 10 * MINUTE);
+    await retry(req(), on(id));
+    await flush();
+    expect(await last(id)).toMatchObject({ outcome: 'ok' });
+
+    const alone = await create({ message: { targets: [person], text: '晚上好' } }, NINE + 11 * MINUTE);
+    sent = [];
+    await minute(NINE + 24 * 60 * MINUTE);
+    expect(sent.map((x) => x.to)).toEqual(['1', '2']);
+    expect(await last(alone)).toMatchObject({ outcome: 'skipped', error: 'optedOut' });
+    expect((await resendable('schedule', ['tg'])).has(alone)).toBe(false);
+  } finally {
+    await db.execute('DELETE FROM broadcast_optouts');
+  }
+});

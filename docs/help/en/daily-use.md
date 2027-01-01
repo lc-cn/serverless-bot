@@ -65,7 +65,7 @@ In the bot’s “Settings”, find “People who help you answer”, choose “
 
 Under “Chats”, choose “Broadcast”, write the message, choose who gets it, then check the preview and confirm. Send it now or set a time, for example for a holiday notice. You can cancel until then. You can send to everyone who has messaged the bot privately, or to only some of them. If you’ve tagged customers, you can choose people by tag. Groups are never chosen for you.
 
-- Messages to people end with a line saying they can reply STOP. After that, broadcasts skip them, and normal replies still work. They can reply SUBSCRIBE to get broadcasts again.
+- Messages to people end with a line saying they can reply STOP. After that, broadcasts and automatic messages skip them, and normal replies still work. They can reply SUBSCRIBE to get them again.
 - Pausing auto replies doesn’t stop a broadcast in progress. Choose “Stop” for that.
 - Sending follows each platform’s speed limits. On QQ that is just under 30 a minute. You can close the page and it keeps going, or stop it and send the rest later.
 - Choose “See who” under “Recent broadcasts” to see who got it, who didn’t and why. If several in a row fail, sending stops by itself.
@@ -113,7 +113,9 @@ What we receive is kept for up to 7 days. You can read all of it on the page of 
 
 Choose “Test” next to a name to see how it looks first.
 
-If a message can’t be sent, we try a few more times, then tell you who missed it and why. Fix the cause and choose “Send now”. If the service was down for more than half an hour, a message due at a set time is not sent late, and we tell you. Nothing is sent while the bot is off, and nothing is made up for afterwards.
+If a recipient replies STOP, nothing more is sent to them, and the list shows who it is.
+
+If a message can’t be sent, we try a few more times, then tell you who missed it and why. Fix the cause and choose “Send now”. People who already got it won’t get it twice. If the service was down for more than half an hour, a message due at a set time is not sent late, and we tell you. Nothing is sent while the bot is off, and nothing is made up for afterwards.
 
 ## Export and delete chats
 

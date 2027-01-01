@@ -10,6 +10,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
+import type { LastResult } from '@/lib/notices/results';
 import { sendJson } from '@/lib/http/send-json';
 import { readOnce } from '@/lib/shared/schedule-time';
 import { useZoneName } from './time-zone';
@@ -18,7 +19,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/shared/utils';
 import type { ScheduledTaskRun } from '@/types';
 import { useExtrasText } from '@/components/bot/reply-extras-fields';
-import { RunError } from './run-error';
+import { Missed, OptedOut, RunError } from './run-error';
 import { useWhenText } from './use-when-text';
 
 export type ScheduleRow = Pick<ScheduledItem, 'id' | 'cronExpr' | 'timezone' | 'enabled' | 'botId' | 'message'> & {
@@ -28,7 +29,9 @@ export type ScheduleRow = Pick<ScheduledItem, 'id' | 'cronExpr' | 'timezone' | '
   nextRunAt: number | null;
   lastRunAt: number | null;
   /** 最近一次的结果 */
-  last?: { at: number; outcome: ScheduledTaskRun['outcome']; error?: string };
+  last?: LastResult;
+  /** 退订了的收件人 */
+  optedOut?: string[];
   canResend?: boolean;
   /** 机器人停着，到点不会发 */
   botOff?: boolean;
@@ -100,15 +103,17 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
                     : !task.enabled || !readOnce(task.cronExpr) ? t('off') : task.lastRunAt ? t.rich('onceRan', { datetime: () => <LocalTime value={task.lastRunAt!} zone={task.timezone} /> }) : t('onceDone')}
                 </p>
                 {task.enabled && task.botOff ? <p className="text-xs text-warning">{t('botOff')}</p> : null}
+                <OptedOut names={task.optedOut} />
                 {task.last ? (
                   <p className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 break-words text-xs', bad ? 'font-medium text-destructive' : 'text-muted-foreground')}>
                     <span>
                       {t.rich(`last.${task.last.outcome}`, { datetime: () => <LocalTime value={task.last!.at} zone={task.timezone} /> })}
                       {bad && task.last.error ? <RunError error={task.last.error} prefix={t('colon')} /> : null}
+                      <Missed names={task.last.missed} />
                     </span>
                     {task.canResend ? (
                       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void resend(task)}>
-                        {t('resend')}
+                        {t(task.last.missed ? 'resendMissed' : 'resend')}
                       </Button>
                     ) : null}
                   </p>
