@@ -4,7 +4,7 @@ import { adapterRegistry } from '@/core';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { recheckAccess } from '@/lib/groups/access';
-import { getAction } from '@/lib/groups/actions';
+import { getAction, noteRemoved } from '@/lib/groups/actions';
 import { undo } from '@/lib/groups/cleanup-log';
 import { toSite } from '@/lib/groups/text';
 import { apiMessage } from '@/lib/i18n/api-message';
@@ -12,7 +12,7 @@ import { allowBotAction } from '@/lib/security/rate-limit';
 import '@/adapters';
 
 const Body = z.discriminatedUnion('do', [
-  z.object({ do: z.literal('undo'), trust: z.boolean().default(false), /** 顺手放行的网站 */ site: z.string().max(253).refine((x) => toSite(x) === x).optional() }),
+  z.object({ do: z.literal('undo'), trust: z.boolean().default(false), /** 顺手放行的网站 */ site: z.string().max(253).refine((x) => toSite(x) === x).optional(), /** 只在这个群放行 */ here: z.boolean().default(false) }),
   z.object({ do: z.literal('remove') }),
 ]);
 
@@ -36,6 +36,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   const removed = await live.tryRemove(action.communityId, action.userId);
   await audit();
+  if (removed.ok) await noteRemoved(bot!.id, action);
   if (removed.ok) return NextResponse.json({ ok: true });
   if (removed.reason === 'no_permission') after(() => recheckAccess(live, action.communityId, 'remove').catch(() => undefined));
   const why = ['no_permission', 'is_admin', 'gone'].includes(removed.reason) ? removed.reason : 'failed';

@@ -46,19 +46,21 @@ const mutedLater = async (botId: string, x: GroupAction) =>
  * “弄错了”：扣回次数、解除禁言，可以顺手信任他、放行那个网站。
  * 返回 unmute：没禁言过、或后来又因为别的禁言了的，是 null
  */
-export async function undo(bot: Bot, id: string, { trust, site }: { trust: boolean; site?: string }): Promise<{ unmute: ActionResult | null } | null> {
+export async function undo(bot: Bot, id: string, { trust, site, here = false }: { trust: boolean; site?: string; /** 网站只在这个群放行 */ here?: boolean }): Promise<{ unmute: ActionResult | null } | null> {
   const action = await getAction(bot.id, id);
   if (!action) return null;
-  const mine = !action.undoneAt && action.muteResult === 'ok' && !(await mutedLater(bot.id, action));
+  const mine = !action.undoneAt && (action.muteResult === 'ok' || action.muteResult === 'removed') && !(await mutedLater(bot.id, action));
   await undoAction(bot.id, action, trust);
-  if (site) await allowSite(bot.id, action.communityId, site);
-  return { unmute: mine ? await bot.tryMute(action.communityId, action.userId, 0) : null };
+  if (site) await allowSite(bot.id, action.communityId, site, here);
+  const unmute = mine ? await bot.tryMute(action.communityId, action.userId, 0) : null;
+  // 已经移出群的，不用解除
+  return { unmute: action.muteResult === 'removed' && !unmute?.ok ? null : unmute };
 }
 
-/** 这个群单独改过放行的网站，就加在它那里；不然加在共用的里 */
-async function allowSite(botId: string, communityId: string, site: string): Promise<void> {
+/** 主人在看单独这个群，或者这个群单独改过放行的网站，就加在它那里；不然加在共用的里 */
+async function allowSite(botId: string, communityId: string, site: string, here: boolean): Promise<void> {
   const { own } = await listGroupSettings(botId);
-  const where = own.find((x) => x.communityId === communityId)?.changed.cleanup?.includes('sites') ? communityId : SHARED;
+  const where = here || own.find((x) => x.communityId === communityId)?.changed.cleanup?.includes('sites') ? communityId : SHARED;
   const { sites } = (await getGroupSettings(botId, where)).cleanup;
   if (!sites.includes(site)) await saveGroupSettings(botId, where, 'cleanup', { sites: [...sites, site].slice(-200) });
 }
