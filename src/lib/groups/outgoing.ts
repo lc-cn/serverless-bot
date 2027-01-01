@@ -61,7 +61,7 @@ function dropLinks(text: string, sites: readonly string[]): string {
 }
 
 type Rules = { links: boolean; sites: readonly string[]; words: readonly string[] };
-const cleaned = (message: Message, rules: Rules | null): Message =>
+export const cleaned = (message: Message, rules: Rules | null): Message =>
   message.map((seg) => {
     if (seg.type !== 'text') return seg;
     const said = String(seg.data.text ?? '');

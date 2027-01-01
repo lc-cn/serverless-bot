@@ -141,8 +141,8 @@ export async function deleteMemberData(bot: { id: string; platform: string }, co
     `DELETE FROM contacts WHERE bot_id = ? AND peer_id = ? AND ${NOT_CUSTOMER}`,
     [bot.id, userId, bot.id, bot.id, bot.id],
   );
-  // 小结里分不出哪句是谁说的，整个删掉
-  await db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ?', [bot.id, communityId]);
+  // 小结里分不出哪句是谁说的，整个删掉。state 只记总结到了哪里，没有聊天内容，删了会在群里把说明再发一遍
+  await db.execute("DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ? AND day <> 'state'", [bot.id, communityId]);
   for (const peerId of await peersOf(bot, communityId)) {
     // 编号里的 _ 在 LIKE 里能代表任何字，所以查出来再核对一遍
     const rows = await db.query<{ id: string; raw_data: string }>("SELECT id, raw_data FROM messages WHERE bot_id = ? AND peer_type = 'group' AND peer_id = ? AND role = 'user' AND raw_data LIKE ?", [bot.id, peerId, `%"uid":${JSON.stringify(userId)}%`]);
