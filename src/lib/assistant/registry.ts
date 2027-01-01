@@ -60,6 +60,8 @@ export type Feature = {
   key: string;
   /** 不经过 AI，整句都认得才返回；有一个字认不得就返回 null，交给 AI */
   read?(ctx: Ctx): Promise<Plan | null>;
+  /** 前面都没认出来，又没有 AI 可以问：能确定一半的问一句，认不全的说清差在哪、该怎么说。不能直接设 */
+  guess?(ctx: Ctx): Promise<Plan | null>;
   /** 有别人写的内容时先问这里，返回 null 再交给 AI */
   readExternal?(ctx: Ctx): Promise<Plan | null>;
   /** 点了自己的按钮，data 已经去掉前缀。一定要核对是不是他的、seq 还对不对 */

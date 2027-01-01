@@ -5009,6 +5009,13 @@
       "what": "做什么",
       "when": "什么时候叫你",
       "rule": "{rule}。这里只能改几点，要改重复的方式，在聊天里跟它说。",
+      "again": "，{when} 再叫",
+      "skip": "跳过这一次",
+      "askSkip": "{when} 的还没到。跳过这一次？以后照样叫你。",
+      "askDone": "{when} 的还没到。已经做完了？到时不再叫你。",
+      "askDoneNoTime": "已经做完了？",
+      "askDelete": "删掉这一件？删了找不回来。",
+      "askDeleteRepeat": "删掉这一件？以后都不再叫，删了找不回来。",
       "nagTitle": "叫了没理会",
       "nag": {
         "once": "再叫一次",
