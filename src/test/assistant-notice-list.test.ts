@@ -1,3 +1,4 @@
+import { zonedTime } from '@/lib/shared/schedule-time';
 import { expect, it } from 'vitest';
 import { datesIn, plain, timesIn } from '@/lib/assistant/notes/dates';
 import { present, readAnswer, remindAt, type Entry } from '@/lib/assistant/notes/list';
@@ -197,4 +198,12 @@ it('英文的一段时间、the 18th 也认得', () => {
   expect(on('Friday the 30th')).toEqual([['2027-10-30', '2027-10-29']]);
   expect(on('Sunday the 17th')).toEqual([['2027-10-17']]);
   expect(on('November the 25th')).toEqual([['2027-11-25']]);
+});
+
+it('任选一天的问哪天；金额不当日期；日月年的认得', () => {
+  const words = '7月3日、4日,两天里任选一天来';
+  expect(first('现场审核安排在7月3日、4日，两天里任选一天来', { what: '现场审核，带户口本', kind: 'by', day: '2027-07-03', words }, { now: zonedTime('2027-06-18', '12:00', 'Asia/Shanghai')! })?.ask?.days).toEqual(['2027-07-03', '2027-07-04']);
+  expect(datesIn('一共127.5\n周二前转给学委', '2027-02-28').map((f) => f.days)).toEqual([['2027-03-02']]);
+  expect(datesIn('hold it until 21/04/2027', '2027-04-14', true).map((f) => f.days)).toEqual([['2027-04-21']]);
+  expect(datesIn('back by 05/06/2027.', '2027-05-04', true).map((f) => f.days)).toEqual([['2027-05-06', '2027-06-05']]);
 });

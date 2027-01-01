@@ -59,6 +59,7 @@ export type Basis = {
 
 /** 多半是几天里挑一天去办的事 */
 const PICK_A_DAY = /报到|注册|领取|办理|补办|体检|报名|缴费|check.?in|register|pick up|collect/i;
+const ANY_DAY = /任选|任意一天|任一天|选一天|挑一天|哪天都|any day|either day/i;
 const WHOLE_EVENT = /参加|培训|会议|开会|考试|活动|attend|conference|training|exam/i;
 
 /** AI 交来的一条，对着原文核对 */
@@ -100,7 +101,7 @@ export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry:
   } else if (said || words) ask = { words, days: said && said >= today ? [said] : [] };
   // “27日、28日两天报到”：可以哪天去，还是各班各有一天，原文说不准，问他
   const last = all.some((f) => f.joined || f.ends) ? all.at(-1)?.days.at(-1) : undefined;
-  if (day && last && last > day && last >= today && PICK_A_DAY.test(what) && !WHOLE_EVENT.test(what)) {
+  if (day && last && last > day && last >= today && ((PICK_A_DAY.test(what) && !WHOLE_EVENT.test(what)) || ANY_DAY.test(`${words} ${what}`))) {
     ask = { words: unique(all.map((f) => f.text)).join('、').slice(0, 60), days: unique([day, last]).filter((d) => d >= today) };
     day = null;
     kind = 'by';
