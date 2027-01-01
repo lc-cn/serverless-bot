@@ -169,6 +169,34 @@ describe('群', () => {
     expect(await sql('SELECT DISTINCT peer_id FROM messages')).toEqual([{ peer_id: '-200' }]);
   });
 
+  it('迎接新人只要求打开了的那一半的权限', async () => {
+    const { needsOf, CARD_DEFAULTS } = await import('@/lib/groups/cards');
+    const needs = (platform: string, greet: boolean, review: boolean) => needsOf(platform, 'welcome', { ...CARD_DEFAULTS, welcome: { ...CARD_DEFAULTS.welcome, greet, review } });
+    for (const platform of ['qq', 'telegram']) {
+      expect(needs(platform, true, false)).toEqual({ must: ['speak'], nice: [] });
+      expect(needs(platform, true, true)).toEqual({ must: ['speak'], nice: ['approve'] });
+      expect(needs(platform, false, true)).toEqual({ must: ['approve'], nice: [] });
+    }
+    expect(needs('discord', true, true)).toEqual({ must: ['join', 'speak'], nice: [] });
+  });
+
+  it('少了审批的权限，开了审批才告诉主人', async () => {
+    const { recheckAccess } = await import('@/lib/groups/access');
+    await addCommunity();
+    await (await settings()).saveGroupSettings(BOT, '', 'welcome', { enabled: true });
+    await (await import('@/lib/bots/bot-settings')).updateBotSettings(BOT, (old) => ({ ...old, notifyTo: { type: 'private', id: '1', name: '老板' } }));
+    let rights = true;
+    answer = (method) => (method === 'getChat' ? { type: 'supergroup' } : method === 'getChatMember' ? { status: 'administrator', can_invite_users: rights } : { message_id: 9 });
+    const told = async () => {
+      calls = [];
+      for (rights of [true, false]) await recheckAccess(await liveBot(), GROUP);
+      return calls.filter((c) => c.method === 'sendMessage').map((c) => c.body.text);
+    };
+    expect(await told()).toEqual([]);
+    await (await settings()).saveGroupSettings(BOT, '', 'welcome', { review: true });
+    expect(await told()).toEqual([expect.stringContaining('审批入群申请')]);
+  });
+
   it('权限少了才告诉主人，查不到身份不算', async () => {
     const { recheckAccess } = await import('@/lib/groups/access');
     const { getCommunity } = await communities();

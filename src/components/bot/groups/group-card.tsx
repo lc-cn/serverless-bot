@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import type { Card as CardName, GroupSettings } from '@/lib/groups/cards';
+import type { Card as CardName, GroupSettings, Needs } from '@/lib/groups/cards';
 import type { GroupsOverview } from '@/lib/groups/overview';
 import { AccessPart } from './access-part';
 
@@ -19,8 +19,8 @@ export type GroupCardProps<C extends CardName = CardName> = {
   settings: GroupSettings[C];
   /** 这个群单独改过哪些项 */
   changed: string[];
-  /** 这个范围里的群，带权限、试运行状态和频道 */
-  communities: GroupsOverview['communities'];
+  /** 这个范围里的群，带权限、试运行状态和频道，还有照那个群的设置要哪些权限 */
+  communities: (GroupsOverview['communities'][number] & { needs: Needs })[];
   /** 有事通知哪里 */
   notify: GroupsOverview['notify'];
   canEdit: boolean;

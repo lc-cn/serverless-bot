@@ -1,7 +1,7 @@
 import type { GroupAbility } from '@/types';
 import { CLEANUP_DEFAULTS, CLEANUP_READY, CleanupFields, type CleanupSettings } from './cleanup-settings';
 import { SUMMARY_DEFAULTS, SUMMARY_READY, SummaryFields, type SummarySettings } from './summary-settings';
-import { WELCOME_DEFAULTS, WELCOME_READY, WelcomeFields, type WelcomeSettings } from './welcome-settings';
+import { canReview, WELCOME_DEFAULTS, WELCOME_READY, WelcomeFields, type WelcomeSettings } from './welcome-settings';
 
 /** 群管理的三张卡片。页面和服务器都用，不能引用数据库 */
 export const CARDS = ['cleanup', 'welcome', 'summary'] as const;
@@ -10,13 +10,6 @@ export type GroupSettings = { cleanup: CleanupSettings; welcome: WelcomeSettings
 
 export const CARD_FIELDS = { cleanup: CleanupFields, welcome: WelcomeFields, summary: SummaryFields } as const;
 export const CARD_DEFAULTS: GroupSettings = { cleanup: CLEANUP_DEFAULTS, welcome: WELCOME_DEFAULTS, summary: SUMMARY_DEFAULTS };
-
-/** 每张卡片要机器人有哪些权限。少了 must 里的就做不了；少了 nice 里的只是少做一点 */
-export const CARD_NEEDS: Record<Card, { must: GroupAbility[]; nice: GroupAbility[] }> = {
-  cleanup: { must: ['hear', 'delete'], nice: ['mute', 'speak', 'remove'] },
-  welcome: { must: ['join', 'speak'], nice: ['approve'] },
-  summary: { must: ['hear'], nice: [] },
-};
 
 const READY: Record<Card, boolean> = { cleanup: CLEANUP_READY, welcome: WELCOME_READY, summary: SUMMARY_READY };
 /** 这个平台上有没有这张卡片。QQ 群的总结第一版不开放 */
@@ -29,9 +22,16 @@ export const cardOfTemplate = (platform: string, template: string): Card | undef
   return card && hasCard(platform, card) ? card : undefined;
 };
 
-/** 平台没有这项权限的不检查：Discord 没有入群申请，进群通知只有 Discord 要另外开 */
-export const needsOf = (platform: string, card: Card): { must: GroupAbility[]; nice: GroupAbility[] } => {
-  const { must, nice } = CARD_NEEDS[card];
-  const has = (x: GroupAbility) => (x === 'approve' ? platform !== 'discord' : x === 'join' ? platform === 'discord' : true);
-  return { must: must.filter(has), nice: nice.filter(has) };
+/** 少了 must 里的就做不了；少了 nice 里的只是少做一点 */
+export type Needs = { must: GroupAbility[]; nice: GroupAbility[] };
+
+/** 欢迎语要发在群里；审批在申请里或私聊里做，不用在群里发言。没打开的那一半不要求 */
+const welcomeNeeds = (platform: string, { greet, review }: WelcomeSettings): Needs => {
+  const approve: GroupAbility[] = review && canReview(platform) ? ['approve'] : [];
+  // 进群通知只有 Discord 要另外开
+  return greet ? { must: platform === 'discord' ? ['join', 'speak'] : ['speak'], nice: approve } : { must: approve, nice: [] };
 };
+
+/** 一张卡片照现在的设置，要机器人有哪些权限 */
+export const needsOf = (platform: string, card: Card, settings: GroupSettings): Needs =>
+  card === 'welcome' ? welcomeNeeds(platform, settings.welcome) : card === 'cleanup' ? { must: ['hear', 'delete'], nice: ['mute', 'speak', 'remove'] } : { must: ['hear'], nice: [] };

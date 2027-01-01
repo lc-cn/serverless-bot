@@ -60,7 +60,7 @@ export const plainName = (name: string) => Array.from(name.replace(/[\n\r@＠<>[
 /** 谁都能把机器人拉进自己的群，反复改权限来刷通知：一个群的同一件事一天只说一次，还没正式开始清理的群合起来一天最多十次 */
 async function tellLost(bot: Bot, { id, name, liveAt }: Community, lost: GroupAbility[]): Promise<void> {
   const cards = await getGroupSettings(bot.id, id);
-  const needed = new Set(CARDS.filter((c) => cards[c].enabled).flatMap((c) => Object.values(needsOf(bot.platform, c)).flat()));
+  const needed = new Set(CARDS.filter((c) => cards[c].enabled).flatMap((c) => Object.values(needsOf(bot.platform, c, cards)).flat()));
   const missing = lost.filter((x) => needed.has(x));
   if (!missing.length) return;
   const kv = getKvRedis();

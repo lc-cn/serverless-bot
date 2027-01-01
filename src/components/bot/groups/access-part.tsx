@@ -5,17 +5,16 @@ import { useTranslations } from 'next-intl';
 import { CircleCheck, CircleHelp, ExternalLink, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
-import { needsOf, type Card } from '@/lib/groups/cards';
+import type { Card, Needs } from '@/lib/groups/cards';
 import type { GroupsOverview } from '@/lib/groups/overview';
 import type { GroupAbility } from '@/types';
 import { useCommunityName } from './community-name';
 
-type Community = GroupsOverview['communities'][number];
+type Community = GroupsOverview['communities'][number] & { needs: Needs };
 const SHOWN = 5;
 
 /** 这张卡片在一个群里还缺什么。unknown：平台不让查，或者还没查过 */
-export function missingIn(platform: string, card: Card, { access }: Pick<Community, 'access'>) {
-  const { must, nice } = needsOf(platform, card);
+export function missingIn({ access, needs: { must, nice } }: Pick<Community, 'access' | 'needs'>) {
   const lacks = (x: GroupAbility) => access?.can[x] === false;
   return { must: must.filter(lacks), nice: nice.filter(lacks), unknown: !access || access.state === 'unknown' || must.some((x) => access.can[x] === undefined) };
 }
@@ -96,11 +95,13 @@ export function AccessPart({
   const [checking, setChecking] = useState(false);
   const [all, setAll] = useState(false);
   if (!communities.length) return null;
-  const rows = communities.map((community) => ({ community, ...missingIn(bot.platform, card, community) }));
+  const rows = communities.map((community) => ({ community, ...missingIn(community) }));
   const blocked = rows.filter((x) => x.must.length);
   const partly = rows.filter((x) => !x.must.length && x.nice.length);
   const unknown = rows.filter((x) => !x.must.length && !x.nice.length && x.unknown);
   const broken = [...blocked, ...partly];
+  /** 只开了审批的群，缺的不是发欢迎语 */
+  const onlyReview = blocked.every((x) => x.must.every((need) => need === 'approve'));
   const again = (
     <Button
       type="button"
@@ -135,7 +136,7 @@ export function AccessPart({
     <div className="space-y-3 rounded-lg bg-warning-soft px-3 py-3 text-[13px]" role="status">
       <div className="flex items-start gap-2">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-        <p className="min-w-0 font-medium">{blocked.length ? g(`${card}.blocked`, { count: blocked.length }) : t('partly')}</p>
+        <p className="min-w-0 font-medium">{blocked.length ? (onlyReview ? t('cantApprove', { count: blocked.length }) : g(`${card}.blocked`, { count: blocked.length })) : t('partly')}</p>
       </div>
       <ul className="space-y-1">
         {broken.slice(0, all ? undefined : SHOWN).map(({ community, must, nice }) => (
