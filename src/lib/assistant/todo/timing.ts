@@ -113,12 +113,28 @@ export function doneChange(item: Item, zone: string, now: number): Change {
   return at ? { occurrenceAt: at, remindAt: at, nextAt: nextOf(r, zone, at), nagCount: 0 } : { state: 'done', remindAt: null, nextAt: null };
 }
 
-/** 晚点再叫。到那时已经该下一次了，就并到下一次 */
-export const laterChange = (item: Item, at: number): Change => ({ remindAt: sooner(at, item.nextAt), nagCount: 0 });
+/** 这一次还一声都没叫过：叫过以后 remindAt 一定会变 */
+export const isUncalled = (item: Item) => item.state !== 'queued' && item.remindAt !== null && item.remindAt === item.occurrenceAt;
+
+/** 晚点再叫。到那时已经该下一次了，就并到下一次。到了时间还没来得及叫的，是整个往后挪，不算叫过 */
+export function laterChange(item: Item, at: number, zone: string, now: number): Change {
+  const r = repeatOf(item);
+  let { occurrenceAt, nextAt } = item;
+  let uncalled = isUncalled(item);
+  // 新的一次刚到，还没来得及叫
+  while (nextAt !== null && nextAt <= now) {
+    occurrenceAt = nextAt;
+    nextAt = r && nextOf(r, zone, nextAt);
+    uncalled = item.state !== 'queued';
+  }
+  const remindAt = sooner(at, nextAt);
+  if (uncalled && remindAt === at) occurrenceAt = at;
+  return { remindAt, nagCount: 0, ...(occurrenceAt !== item.occurrenceAt ? { occurrenceAt } : {}), ...(nextAt !== item.nextAt ? { nextAt } : {}) };
+}
 
 /** 晚点叫。还没到点的，从原定的时间往后推；不能变成现在就开始叫 */
 export function putOff(item: Item, zone: string, now: number, by: number): Change {
-  if (isPending(item, now)) return laterChange(item, now + by);
+  if (isPending(item, now)) return laterChange(item, now + by, zone, now);
   const at = (item.remindAt ?? now) + by;
   return repeatOf(item) ? onceChange(item, at, zone) : single(at);
 }
