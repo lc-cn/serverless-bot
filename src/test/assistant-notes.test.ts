@@ -519,7 +519,7 @@ it('到点叫过他以后，“好的”“不要了”回答的是那一声，�
 
 it('“记一下”以后说的不是内容，就不记', async () => {
   const person = await ready();
-  for (const text of ['算了', '取消', '好的', '谢谢', '做完了', '改成四点', '半小时后', '今天有什么事', '明天下午三点提醒我开会']) {
+  for (const text of ['算了', '取消', '好的', '谢谢', '做完了', '改成四点', '半小时后', '今天有什么事', '几点了', '明天下午三点提醒我开会']) {
     await say('记一下');
     await say(text);
     expect(await notesOf(person.id), text).toEqual([]);
@@ -547,4 +547,14 @@ it('照着通知设的那条，删掉时和问要不要删时，名字也不带�
     await say('你觉得怎么样');
     expect(JSON.stringify(ai.asked[0].messages.filter((m) => m.role === 'assistant'))).not.toContain(poison);
   }
+});
+
+it('认不出引用的是谁说的时，引用“⏰ …”说“晚一小时”照样推迟，不当成通知', async () => {
+  const person = await ready();
+  const ten = Date.parse('2027-01-04T02:00:00Z');
+  await say('今天上午十点提醒我开会');
+  await minute(ten);
+  await say('晚一小时', ME, { reply_to_message: { message_id: 1, date: 1, from: { id: 55, is_bot: true, first_name: 'x' }, chat: { id: ME, type: 'private' }, text: '⏰ 开会' } });
+  expect(ai.asked).toEqual([]);
+  expect((await open(person.id)).map(([, time]) => time)).toEqual(['01-04T11:00']);
 });

@@ -33,7 +33,7 @@ While the bot is paused it does not message you. It catches up when you turn it 
 Say “note: locker code 5-2-3017” in the chat. Later, ask “what is my locker code” and it finds your exact words and the date you saved them.
 
 - Say “note”, then forward a message right after it, and the whole message is saved. Pictures and files cannot be saved.
-- Say “my notes” to see the latest ones. To change or delete one, just say so, or use the Assistant tab.
+- Say “my notes” to see the latest ones. To change or delete one, just say so, or change it in Assistant.
 - If you never saved it, it tells you so.
 
 ## If your phone did not ring

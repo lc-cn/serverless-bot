@@ -27,7 +27,7 @@ const LIST = /^(?:(?:看看|看一下|列出|列一下)?我?(?:都|之前|以前
 const LIST_EN = /^(?:(?:show|list) )?(?:me )?(?:all )?my notes[?.]?$/i;
 const QUESTION = /(?:是多少|多少|是什么|是啥|什么|在哪里?|在哪儿|放哪里?了?|放在哪里?了?|放哪儿了?|是哪个)[?？。]?$|^(?:查|找)(?:一下|下)?|^(?:what(?:’|')?s|what is|where(?:’|')?s|where is|find) /i;
 const NEVER_MIND = /^(?:算了|取消|不记了|不用了|不用记了?|没事了?|没什么|never ?mind|cancel|no|nothing)(?:吧)?[。.!！~～]*$/i;
-const SMALL_TALK = /^(?:好的?|好呀|嗯+|哦+|行|可以|知道了|收到|谢谢(?:你|您|啦|了)?|多谢|辛苦了|你好|在吗|哈+|稍等|等一?下|等会儿?|(?:我)?(?:已经)?(?:做|弄|办|搞)?(?:完|好)了|(?:改成|改到|换成|推迟|提前).{1,10}|(?:再)?[晚早过](?:半|[一两二三]|\d{1,2})?(?:点儿?|会儿?|个?小时|分钟|天)(?:再说|吧)?|.{1,6}(?:分钟|小时|天)后|ok(?:ay)?|thanks?(?: you)?|hi|hello|wait|done)[。.!！~～]*$/i;
+const SMALL_TALK = /^(?:好的?|好呀|嗯+|哦+|行|可以|知道了|收到|谢谢(?:你|您|啦|了)?|多谢|辛苦了|你好|在吗|哈+|几点了?|稍等|等一?下|等会儿?|(?:我)?(?:已经)?(?:做|弄|办|搞)?(?:完|好)了|(?:改成|改到|换成|推迟|提前).{1,10}|(?:再)?[晚早过](?:半|[一两二三]|\d{1,2})?(?:点儿?|会儿?|个?小时|分钟|天)(?:再说|吧)?|.{1,6}(?:分钟|小时|天)后|ok(?:ay)?|thanks?(?: you)?|hi|hello|wait|done)[。.!！~～]*$/i;
 /** 问的是要做什么，归提醒管 */
 const TODO = /[有要做干](?:些|点)?(?:什么|啥)[?？。]?$/;
 const FILLER = /^(?:查|找)(?:一下|下)?|^(?:what(?:’|')?s|what is|where(?:’|')?s|where is|find) (?:my |the )?|请问|帮我|我的|我|那个|之前|上次|记的|记过|是多少|多少|是什么|是啥|什么|在哪里?|在哪儿|放在?哪里?了?|放哪儿了?|是哪个|几号|号码|[的是呢吗了啊?？。,，!！\s]/gi;
@@ -112,7 +112,7 @@ export async function readKeep(ctx: Ctx): Promise<Plan | null> {
     if (!notes.length) return { actions: [], say: ctx.zh ? '还没有记过什么。' : 'You have no notes yet.' };
     const shown = notes.slice(0, 10);
     ctx.external ||= shown.some(isExternal);
-    const more = notes.length > shown.length ? (ctx.zh ? `\n一共 ${notes.length} 条，其余的在网页的“助手”里。` : `\n${notes.length} in total. See the rest in the Assistant tab on the website.`) : '';
+    const more = notes.length > shown.length ? (ctx.zh ? `\n一共 ${notes.length} 条，其余的在网页的“助手”里。` : `\n${notes.length} in total. See the rest in Assistant on the website.`) : '';
     return { actions: [], say: show(shown, ctx, 60) + more };
   }
   if (!QUESTION.test(text) || TODO.test(text) || text.length > 30) return null;
@@ -219,7 +219,7 @@ export async function executeKeep({ person, op, zh }: Doing, action: Action): Pr
       const text = String(action.text);
       const kept = text.slice(0, MAX_NOTE);
       const item = await addItem(person.id, op, { kind: 'note', text: kept, source: action.external ? kept : null });
-      if (!item) return { text: zh ? '记得太多了，先到网页的“助手”里删掉一些。' : 'You have too many notes. Delete some in the Assistant tab on the website first.' };
+      if (!item) return { text: zh ? '记得太多了，先到网页的“助手”里删掉一些。' : 'You have too many notes. Delete some in Assistant on the website first.' };
       const cut = text.length > kept.length ? (zh ? '（太长，只记了前面一部分）' : ' (too long, only the first part was saved)') : '';
       const masked = action.masked ? (zh ? '\n像证件号、卡号或密码的已经去掉，没有记。' : '\nI left out what looked like an ID, card number or password.') : '';
       const saved = `${zh ? '记下了：' : 'Saved: '}${oneLine(item.text ?? '', 100)}${cut}${masked}`;
