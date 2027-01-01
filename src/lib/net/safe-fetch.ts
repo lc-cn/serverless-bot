@@ -1,5 +1,6 @@
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'node:dns';
 import { BlockList, isIP } from 'node:net';
+import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { Agent, Dispatcher, ProxyAgent } from 'undici';
 
 /**
@@ -62,6 +63,12 @@ export function isPublicAddress(address: string): boolean {
   return false;
 }
 
+/** 自动消息的接收地址。从流程里发过去，机器人会自己触发自己 */
+function isOwnHook(url: URL): boolean {
+  const own = getPublicAppUrl();
+  return Boolean(own) && URL.canParse(own) && url.hostname === new URL(own).hostname && /^\/+api\/+hook(?:\/|$)/i.test(url.pathname);
+}
+
 /** 检查协议和直接写成 IP 的主机名；域名在建立连接时检查 */
 export function assertAllowedUrl(raw: string | URL): URL {
   let url: URL;
@@ -73,6 +80,7 @@ export function assertAllowedUrl(raw: string | URL): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error('请求地址只支持 http 和 https');
   }
+  if (isOwnHook(url)) throw new Error('不能发到本站的接收地址，会绕成圈');
   if (privateNetworkAllowed()) return url;
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (isIP(host) && !isPublicAddress(host)) throw new BlockedAddressError(host);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,11 +12,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Link, useRouter } from '@/i18n/navigation';
-import { canPush } from '@/lib/bots/platform-abilities';
+import { canBroadcastToPeople, canPush } from '@/lib/bots/platform-abilities';
 import { sendJson } from '@/lib/http/send-json';
 import { composeNotice, readsChinese } from '@/lib/notices/compose';
 import type { FeedConfig } from '@/lib/notices/feed/config';
-import type { HookConfig } from '@/lib/notices/hook/config';
+import { isRepo, type HookConfig } from '@/lib/notices/hook/config';
+import type { BotSettings } from '@/lib/bots/bot-settings';
+import { getJson } from '@/lib/http/get-json';
 import { configDefaults, MAX_WORDS, sampleOf, type NoticeConfig, type NoticeKind } from '@/lib/notices/settings';
 import type { PublicNotice } from '@/lib/notices/store';
 import { FeedForm } from './feed-form';
@@ -38,6 +40,23 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
   const [words, setWords] = useState(notice?.words.join(readsChinese(...notice.words) ? '，' : ', ') ?? '');
   const bot = bots.find((b) => b.id === botId);
 
+  // 陌生人能填的表单，先只发给主人自己：用“有事通知哪里”设好的那个人
+  const open = !notice && kind === 'hook' && !isRepo((config as HookConfig).app);
+  const people = Boolean(bot && canPush(bot.platform) && canBroadcastToPeople(bot.platform));
+  useEffect(() => {
+    if (!open || !people) return;
+    let stale = false;
+    void getJson<{ settings: BotSettings }>(`/api/bots/${encodeURIComponent(botId)}/settings`, '').then(
+      ({ settings: { notifyTo } }) => {
+        if (!stale && notifyTo?.type === 'private') setTo((list) => (list.length ? list : [{ type: 'private', id: notifyTo.id, name: notifyTo.name }]));
+      },
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+  }, [open, people, botId]);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!to.length) return void toast.error(s('needRecipient'));
@@ -53,8 +72,9 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
     if (notice) setSaving(false);
   };
 
-  const source = { noticeId: notice?.id, onName: (suggested: string) => setName((now) => now || suggested) };
-  const sample = composeNotice(name || t('namePlaceholder'), sampleOf(kind, config, readsChinese(name || t('namePlaceholder'))), { mask: to.some((x) => x.type !== 'private') });
+  const toGroup = to.some((x) => x.type !== 'private');
+  const source = { toGroup, noticeId: notice?.id, onName: (suggested: string) => setName((now) => now || suggested) };
+  const sample = composeNotice(name || t('namePlaceholder'), sampleOf(kind, config, readsChinese(name || t('namePlaceholder'))), { mask: toGroup });
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">

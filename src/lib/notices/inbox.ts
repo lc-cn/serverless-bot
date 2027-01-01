@@ -49,13 +49,15 @@ type Extra = {
   hold?: boolean;
   /** 查网站时 claimCheck 给的。这期间主人换了网站的，不发 */
   generation?: string;
+  /** 存好以后的事放到响应之后做。金数据两秒没等到回应就当没收到 */
+  later?: (work: () => Promise<void>) => void;
 };
 
 /**
  * 有新鲜事时调用。eventKey 是这件事自己的编号，同一个编号只发一次。
  * 没存下来时抛出，不能当成收下了；存下来以后断了会自己接着做。调用的人在响应之后运行 deliverOutgoing 马上发。
  */
-export async function enqueueNotice(noticeId: string, eventKey: string, items: readonly NoticeItem[], { more, raw, hold, generation }: Extra = {}): Promise<Received> {
+export async function enqueueNotice(noticeId: string, eventKey: string, items: readonly NoticeItem[], { more, raw, hold, generation, later }: Extra = {}): Promise<Received> {
   const notice = await getNotice(noticeId);
   assertConnected();
   if (!notice || (await whyInactive(notice))) return 'skipped';
@@ -66,7 +68,10 @@ export async function enqueueNotice(noticeId: string, eventKey: string, items: r
   // 设了要有哪些字时，没列出来的不知道有没有，不说还有几条
   const event = await saveEvent(noticeId, eventKey, { items: fits, more: notice.words.length ? 0 : more, raw });
   if (!event.isNew) return 'duplicate';
-  await attach(notice, event.id, Date.now()).catch((e) => console.error('[notices] attach failed', { noticeId }, String(e).slice(0, 300)));
+  const receivedAt = Date.now();
+  const join = () => attach(notice, event.id, receivedAt).catch((e) => console.error('[notices] attach failed', { noticeId }, String(e).slice(0, 300)));
+  if (later) later(join);
+  else await join();
   return 'queued';
 }
 

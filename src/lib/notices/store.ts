@@ -247,6 +247,10 @@ export async function saveEvent(noticeId: string, key: string, { items, more, ra
   return { id: row.id, isNew: row.id === id, outgoingId: row.outgoing_id };
 }
 
+/** 这段时间里收过这个编号的。查的是还留着的 */
+export const hasEvent = async (noticeId: string, key: string, since: number): Promise<boolean> =>
+  Boolean(await db.queryOne('SELECT id FROM notice_events WHERE notice_id = ? AND event_key = ? AND created_at > ?', [noticeId, hash(key), since]));
+
 export type NoticeEvent = { id: string; at: number; outgoingId: string | null } & Payload;
 
 function toEvent(row: Record<string, unknown>): NoticeEvent {

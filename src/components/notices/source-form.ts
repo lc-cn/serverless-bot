@@ -8,4 +8,6 @@ export type SourceFormProps<K extends NoticeKind> = {
   noticeId?: string;
   /** 帮主人起名字：还没填名字时用它 */
   onName?: (name: string) => void;
+  /** 收件人里有群 */
+  toGroup?: boolean;
 };

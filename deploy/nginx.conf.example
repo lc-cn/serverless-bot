@@ -2,7 +2,17 @@
 server {
     listen 80;
     server_name bot.example.com;
-    return 301 https://$host$request_uri;
+
+    # 接收地址就是钥匙，不能写进日志，也不用 http 收
+    location ^~ /api/hook/ {
+        access_log off;
+        error_log /dev/null crit;
+        return 404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 
 server {
@@ -17,6 +27,23 @@ server {
     # 定时任务和队列由程序自己在本机触发，不需要对外开放
     location /api/internal/ {
         return 404;
+    }
+
+    # 自动消息的接收地址。地址里有钥匙：访问日志和错误日志都会写下整个地址，所以都关掉
+    location ^~ /api/hook/ {
+        access_log off;
+        error_log /dev/null crit;
+        client_max_body_size 256k;
+        proxy_pass http://127.0.0.1:3100;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        # 收完整个内容再交给程序，不让很慢的请求占着
+        proxy_request_buffering on;
+        proxy_read_timeout 30s;
     }
 
     location / {

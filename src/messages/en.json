@@ -4564,7 +4564,8 @@
       "checked": "Last checked <datetime></datetime>",
       "dropped": "{count} arrived too fast within a day and were not accepted",
       "deleteTitle": "Delete automatic message",
-      "deleteText": "What it received is deleted too, and anything not sent yet won’t go out. Delete it?"
+      "deleteText": "What it received is deleted too, and anything not sent yet won’t go out. Delete it?",
+      "needsFields": "You have not chosen which fields to send, so nothing goes out yet. Click the pencil to choose."
     },
     "events": {
       "title": "Recently received",
@@ -4579,6 +4580,125 @@
     "soon": "Still in the works, check back soon"
   },
   "HookNotice": {
-    "soon": "Still in the works, check back soon"
+    "from": "Where it comes from",
+    "app": {
+      "github": "GitHub",
+      "gitee": "Gitee",
+      "jinshuju": "Jinshuju",
+      "feishu": "Feishu Base",
+      "other": "Other software"
+    },
+    "about": {
+      "github": "For repositories you manage. To follow releases of someone else’s repository, “A website has something new” is simpler.",
+      "gitee": "For repositories you manage.",
+      "jinshuju": "Needs Jinshuju’s Professional plan or higher. The free plan cannot send data out.",
+      "feishu": "Sends when a row is added. You set it up in the table’s Automations.",
+      "other": "Your own program, Uptime Kuma, or anything that can post to a Feishu, WeCom, DingTalk or Slack bot. Wenjuanxing needs its top plan; Tencent Survey is not supported yet."
+    },
+    "events": "What to send",
+    "event": {
+      "release": "A new release",
+      "tag": "A new tag",
+      "issue": "Someone opened an issue",
+      "pull": "A pull request was opened or merged",
+      "build": "A build failed (GitHub Actions)",
+      "push": "Code was pushed (can be a lot)"
+    },
+    "noEvents": "Nothing is chosen, so nothing will be sent.",
+    "strangers": "Whatever people type in the form will show up in the group. Send it only to yourself first, then add groups once it looks right.",
+    "address": "Receiving address",
+    "saveFirst": "Choose who gets it, give it a name and save. You will then get an address and the steps for where to paste it.",
+    "copyAddress": "Copy the receiving address",
+    "copyOne": "Copy “{name}”",
+    "addressHint": "Keep it private: anyone with this address can send messages here.",
+    "change": "Get a new address",
+    "changeText": "The old address stops working right away, and anything waiting is not sent. Remember to paste the new one on the other side.",
+    "changed": "Changed. Remember to update it on the other side",
+    "changeFailed": "Could not change it, please try again",
+    "howTo": "Where to paste it",
+    "comma": ", ",
+    "fill": {
+      "events": "Tick",
+      "when": "Trigger",
+      "newData": "有新数据提交时",
+      "how": "Method",
+      "webhook": "发 Webhook",
+      "target": "Address",
+      "method": "Method",
+      "url": "URL",
+      "headers": "Header",
+      "body": "Body",
+      "try": "Send one to try"
+    },
+    "feishuBody": "{\n  \"Name\": \"insert the Name field here\",\n  \"Phone\": \"insert the Phone field here\"\n}",
+    "curlBody": "{\"title\":\"Backup finished\",\"text\":\"Took 3 minutes\"}",
+    "steps": {
+      "github": {
+        "1": "Open the repository, go to Settings, then Webhooks, and click Add webhook.",
+        "2": "Fill it in as shown below. After “Let me select individual events”, untick what you don’t need and tick the listed ones.",
+        "3": "Click Add webhook at the bottom.",
+        "4": "GitHub sends a test right away. Once it arrives, this page says it is connected."
+      },
+      "gitee": {
+        "1": "Open the repository, go to 管理 (Manage), then WebHooks, and click 添加 (Add).",
+        "2": "Fill it in as shown below and click 添加 (Add).",
+        "3": "Click 测试 (Test) in the list. Once it arrives, this page says it is connected."
+      },
+      "jinshuju": {
+        "1": "Open the form, go to 设置 (Settings), then 提醒推送, and click 新建提醒推送.",
+        "2": "Fill it in as shown below, then choose which fields to push.",
+        "3": "Click 检测 (Check), and once it passes, 保存并启用 (Save and enable).",
+        "4": "Submit the form once yourself. Each field will be listed below for you to choose from."
+      },
+      "feishu": {
+        "1": "Open the table, click Automations, create one, and choose “When a record is added” as the trigger.",
+        "2": "Choose “Send HTTP request” as the action and fill it in as shown below.",
+        "3": "In the body, write a name on the left, and insert the matching column between the quotes on the right. Keep the quotes and commas.",
+        "4": "Turn it on and add a row to try. Each field will be listed below for you to choose from."
+      },
+      "other": {
+        "1": "If the software has a webhook address, paste this one and use POST. In Uptime Kuma, choose Webhook as the notification type.",
+        "2": "If it only accepts a Feishu, WeCom, DingTalk or Slack bot address, use this address instead of that one.",
+        "3": "From your own program, send one as shown below: title, text and url. The last two are optional."
+      }
+    },
+    "note": {
+      "github": "GitHub does not retry by itself. Use Redeliver under Recent Deliveries on the Webhooks page to send one again.",
+      "gitee": "The wording on their page may differ slightly.",
+      "jinshuju": "After six failed tries in a row Jinshuju stops pushing until you save the setting there again. The wording on their page may differ slightly.",
+      "feishu": "The wording on their page may differ slightly.",
+      "other": "Up to 60 messages a minute, 256 KB each. Links inside the text are removed; put a link in url instead."
+    },
+    "connected": "Connected. Last received <datetime></datetime>",
+    "waiting": "Waiting for the first one. This updates by itself.",
+    "stillWaiting": "Nothing in the last seven days. Check that the whole address was pasted and that it is turned on over there.",
+    "waitMore": "Keep waiting",
+    "pick": {
+      "title": "What to send",
+      "hint": "This is what just arrived. Tick what to send and give each a name. The first one becomes the title.",
+      "known": "We recognise this format and will send it as shown under “Recently received”.",
+      "custom": "Choose the fields myself",
+      "another": "See another ({at} of {count})",
+      "name": "What is this called?",
+      "nameOf": "Name for “{value}”",
+      "blank": "(empty)",
+      "personal": "personal, partly hidden in groups",
+      "extra": "Numbers, times and so on ({count})",
+      "none": "Nothing chosen yet. Until you choose and save, nothing that arrives is sent.",
+      "save": "Click Save at the bottom when you are done."
+    },
+    "signing": {
+      "title": "Extra security (optional)",
+      "on": "On",
+      "github": "Set a secret here and put the same one in GitHub’s Secret box. Having the address alone is then not enough.",
+      "gitee": "Set a secret here and put the same one in Gitee as the WebHook password or signing key. Having the address alone is then not enough.",
+      "secret": "Secret",
+      "make": "Generate one",
+      "use": "Save the secret",
+      "replace": "Already set. Type a new one to replace it",
+      "done": "Saved. Remember to put the same one on the other side",
+      "remove": "Stop using a secret",
+      "removed": "Removed"
+    }
   }
 }
