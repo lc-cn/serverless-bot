@@ -15,6 +15,8 @@ const page = vi.hoisted(() => ({ locale: 'zh-CN' }));
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 const ai = vi.hoisted(() => ({ on: true, asked: [] as { messages: { role: string; content: string | null }[]; tools?: { function: { name: string } }[] }[], answers: [] as (Partial<LlmChatResult> | Error)[] }));
 vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after: (run: () => unknown) => void later.push(run) }));
+// 这里测没有“转通知”接手时的那条路；转通知自己在 assistant-notes.test.ts 里测
+vi.mock('@/lib/assistant/notes/config', () => ({ NOTICE_READY: false }));
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: session.id, permissions: (session.admin ? SYSTEM_ROLES.ADMIN : SYSTEM_ROLES.MEMBER).permissions } }) }));
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => page.locale }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));

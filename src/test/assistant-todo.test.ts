@@ -14,6 +14,8 @@ import { zonedTime } from '@/lib/shared/schedule-time';
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-todo-'));
 const ai = vi.hoisted(() => ({ on: true, asked: [] as { tools?: { function: { name: string } }[] }[], answers: [] as Partial<LlmChatResult>[] }));
+// 这里测没有“转通知”接手时的那条路；转通知自己在 assistant-notes.test.ts 里测
+vi.mock('@/lib/assistant/notes/config', () => ({ NOTICE_READY: false }));
 vi.mock('@/lib/auth/next-auth', () => ({ auth: async () => ({ user: { id: 'alice', permissions: ['bots:read', 'bots:update'] } }) }));
 vi.mock('@/lib/i18n/server-locale', () => ({ getServerApiLocale: async () => 'zh-CN' }));
 vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefined }));

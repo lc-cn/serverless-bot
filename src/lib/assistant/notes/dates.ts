@@ -141,13 +141,17 @@ const RULES: Rule[] = [
     /[日号號]$/.test(all.trim()) || /\d/.test(d) ? sure(nearest(base, toNumber(m), toNumber(d))) : sure([]),
   ),
   rule(`(下个?月|本月|这个?月|当月)?(?:月底|月末|底)(?![下层層部])`, ([all, which], base) => (all === '底' ? null : from([monthEnd(base, which?.startsWith('下') ? 1 : 0)]))),
+  // 21/04/2027；05/06/2027 各国读法不一样，两种都算
+  rule('(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(20\\d{2})(?!\\d)', ([, a, b, y]) =>
+    sure([...new Set([[a, b], [b, a]].map(([m, d]) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`))].filter(isDay)),
+  ),
   rule('(\\d{1,2})\\s*/\\s*(\\d{1,2})(?![\\d/])', ([, a, b], base, _previous, english) => {
     // 英文里 13/1 只能是 1 月 13 日；5/1 是 5 月 1 日还是 1 月 5 日，各国不一样
     const days = nearest(base, Number(a), Number(b));
     if (english && days.length && a !== b) return sure([...days, ...nearest(base, Number(b), Number(a))]);
     return sure(days.length || Number(a) <= 12 ? days : nearest(base, Number(b), Number(a)));
   }),
-  rule('(\\d{1,2})\\.(\\d{1,2})(?![\\d.]|\\s*(?:元|块|万|折|分|小时|米|%|公里|k|倍|版|斤|升|寸|G|M|度|月))', ([, a, b], base) => {
+  rule('(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})(?![\\d.]|\\s*(?:元|块|万|折|分|小时|米|%|公里|k|倍|版|斤|升|寸|G|M|度|月))', ([, a, b], base) => {
     const days = nearest(base, Number(a), Number(b));
     return days.length ? sure(days) : null;
   }),

@@ -6,7 +6,7 @@
 
 题目由三个没看过代码的子 agent 出，日期用程序核对过；60 条以截图来考。
 
-- `questions.json`：考卷（G 学校、H 大学、J 上班和生活）。没有拿来改过代码和提示，只考一次；考过就并进练习卷，另出一套。
+- `questions.json`：第三套（G 学校、H 大学、J 上班和生活）。2027-01-01 用内置的 Haiku 5.5 考过一次，300 条里日期错 1 处、一件没漏，刚好通过，转通知因此打开。多列 88 条，多是零碎提醒，也有重复的。那一处之后也改了，所以这套也不能再用来考。
 - `practice.json`：考过的两套（A、B、C 和 D、E、F）。2027-01-01 各考过一次，都没通过：第一套错 3 处，第二套脚本判漏 7 件，逐条看实际错 4 件。之后都照着改过，再考不算数，只用来看改动有没有弄坏别的。
 
 ## 怎么考
@@ -23,17 +23,6 @@ node /tmp/notice-exam.cjs score scripts/notice-exam/questions.json /tmp/answers.
 
 密钥只放在环境变量里，不写进文件。要考用户实际会用的那个模型；换模型要重新考。
 
-## 通过以后
+## 什么时候要重考
 
-1. `src/lib/assistant/notes/config.ts` 里把 `NOTICE_READY` 改成 `true`。
-2. 帮助页 `docs/help/{zh-CN,en}/assistant.md` 在“记东西”前面加一节，再运行 `pnpm embed`：
-
-> **转通知给它**
-> 把学校、公司、物业的通知转给它，或发一张截图、一个网址，它会列出要做什么、哪天截止。点一下“都设好”，到时候它叫你；截止的事默认前一天晚上 8 点叫，要参加的提前 1 小时。
-> 只想要几件，说“只要 1 和 3”。写得不清楚的日期它会问你，不会猜。设好之前什么都不会存。
-> 微信里的通知，截图或复制文字发给它。PDF 和 Word 还看不了，请截图。
-
-> **Forward it a notice**
-> Forward a notice from school, work or your building, or send a screenshot or a link. It lists what you need to do and by when. Tap “Set all” and it reminds you: at 8 pm the evening before a deadline, or an hour before something you attend.
-> Want only some? Say “only 1 and 3”. If a date is unclear it asks instead of guessing. Nothing is saved until you tap.
-> It cannot read PDF or Word files yet. Send a screenshot instead.
+换了模型，或者改了问 AI 的提示、读几遍、怎么合并，要另出 300 条没见过的题再考。没通过就把 `src/lib/assistant/notes/config.ts` 的 `NOTICE_READY` 改回 `false`，并拿掉帮助页 `docs/help/{zh-CN,en}/assistant.md` 里“转通知给它”一节，再运行 `pnpm embed`。

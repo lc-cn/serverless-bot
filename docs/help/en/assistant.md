@@ -30,6 +30,16 @@ When something is due, the message has the buttons “Done”, “In 1 hour” a
 
 While the bot is paused it does not message you. It catches up when you turn it back on, and says how late it is. Turning off “Use it myself” works the same way: reminders stop, and your content is kept. You can still see it or delete it all in Assistant.
 
+## Forward it a notice
+
+Forward a notice from school, work or your building, or send a screenshot or a link. It lists what you need to do and by when. Tap “Set all” and it reminds you: at 8 pm the evening before a deadline, or an hour before something you attend.
+
+Want only some? Say “only 1 and 3”. If a date is unclear it asks you. Nothing is saved until you tap.
+
+It can occasionally misread or miss something, or list the same thing twice, so check the original for anything important.
+
+It cannot read PDF or Word files yet. Send a screenshot instead.
+
 ## Save notes
 
 Say “note: locker code 5-2-3017” in the chat. Later, ask “what is my locker code” and it finds your exact words and the date you saved them.
