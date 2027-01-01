@@ -49,9 +49,11 @@ export async function POST(request: NextRequest) {
   after(runCanvases);
   const billing = runBilling();
   const { checked, queued, late, skipped, errors, pipelines, notices } = await startDueTasks();
+  // 到点的消息不等自动消息合并
+  after(() => deliverOutgoing());
   after(async () => {
     await collectNotices();
-    await deliverOutgoing();
+    await deliverOutgoing(180_000);
   });
   after(pollFeeds);
   if (pipelines.length) after(() => runPipelines(pipelines));

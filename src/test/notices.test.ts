@@ -380,12 +380,12 @@ it('收到的最多留 50 件、7 天，主人可以马上删；来得太快的�
 
 it('夹了看不见的字、换了写法的手机号也遮得住，网址点不开，不会 @ 到人', async () => {
   const { cleanText, cleanUrl } = await import('@/lib/notices/clean');
-  const numbers = ['138\u200b12345678', '１３８１２３４５６７８', '138.1234.5678', '138\n1234  5678', '0086138 1234 5678', '11010519900307 123X', 'a＠qq.com', '电话13812345678。'];
+  const numbers = ['138\u200b12345678', '１３８１２３４５６７８', '138.1234.5678', '138\n1234  5678', '0086138 1234 5678', '11010519900307 123X', 'a＠qq.com', '电话13812345678。', '(138)1234-5678', '+86 (138) 1234 5678', '138–1234–5678', '138 - 1234 - 5678'];
   for (const x of numbers) expect(cleanText(x, { mask: 'found' }), x).toContain('*');
   for (const x of ['第 2027 号', 'v1.2.3 发布', '2027-01-04 09:00', '订单 20270104']) expect(cleanText(x, { mask: 'found' }), x).toBe(x);
   for (const x of ['evil.pizza', 'evil.news/login', 'casino.life', '例子.com', '例子.中国', 'https:\\\\evil.pizza\\a', 'tg://resolve?domain=x', 'HTTPS://evil.com', 'www.evil.shop']) expect(cleanText(x), x).not.toMatch(/[\p{L}\p{N}]\.\p{L}|:\/\//u);
   for (const x of ['-@evilchan.abc', '.@evilchan', '+@durov.com', '@\u200beveryone', 'x@everyone', '<@!1>', '[CQ:at,qq=all]']) expect(cleanText(x), x).not.toMatch(/@|<|\[CQ/);
-  expect(cleanUrl('https://a.test/?tel=13812345678', true)).toBeUndefined();
+  for (const x of ['?tel=13812345678', 'u/13812345678?a=1', '#a@b.com', 'u/a%40b.com', '#/tel:13812345678', 'id/11010519900307123X']) expect(cleanUrl(`https://a.test/${x}`, true), x).toBeUndefined();
   expect(cleanUrl('https://a.test/news/123456789012345678.html', true)).toBe('https://a.test/news/123456789012345678.html');
   for (const x of ['https://u:p@a.test/', 'file:///etc/passwd', 'a.test', `https://a.test/${'a'.repeat(600)}`]) expect(cleanUrl(x), x).toBeUndefined();
 
@@ -421,6 +421,55 @@ it('后来的发成了，前面没成的还看得到、能补；改过收件人�
   await one.PATCH(req({ enabled: true, targets: [group('2')] }, 'PATCH'), on(id));
   expect((await retry(req(), on(id))).status).toBe(409);
   expect(sent).toEqual([]);
+});
+
+it('换收件人时断在一半，旧的人也收不到；换了网站，旧网站排着的不发；太长的网址不要', async () => {
+  const id = await add();
+  await arrive(id, 'a');
+  await arrive(id, 'b', '攒着的');
+  sent = [];
+  await db.execute('UPDATE notices SET targets_json = ? WHERE id = ?', [JSON.stringify([group('2')]), id]);
+  await minute(START + 2 * MINUTE);
+  expect(toOthers().map((x) => x.to)).toEqual(['2']);
+  // 已经写好收件人的
+  respond = () => ({ success: false, error: 'Too Many Requests: retry after 30' });
+  at(START + HOUR);
+  await arrive(id, 'c');
+  respond = () => ok;
+  sent = [];
+  await db.execute('UPDATE notices SET targets_json = ? WHERE id = ?', [JSON.stringify([group('1')]), id]);
+  await minute(START + HOUR + 5 * MINUTE);
+  expect(toOthers()).toEqual([]);
+
+  const feed = await add();
+  await db.execute("UPDATE notices SET kind = 'feed' WHERE id = ?", [feed]);
+  await arrive(feed, 'a');
+  await arrive(feed, 'b', '旧网站的');
+  sent = [];
+  const notice = (await store.getNotice(feed))!;
+  await store.updateNotice(notice, { ...notice, config: { url: 'https://b.test/feed' } } as never);
+  await minute(START + HOUR + 10 * MINUTE);
+  expect(toOthers()).toEqual([]);
+
+  await store.saveEvent(id, 'long', { items: [{ title: 'x', url: `https://a.test/${'a'.repeat(600)}` }] }, true);
+  expect((await store.listEvents(id, 1))[0].items).toEqual([{ title: 'x' }]);
+});
+
+it('一条一直发不成，别的没发成的照样看得到、能补', async () => {
+  const [busy, quiet] = [await add(), await add({ name: '另一条' })];
+  respond = (to) => (to === '1' ? kicked : ok);
+  await arrive(quiet, 'q', '该补的');
+  for (let i = 0; i < 15; i++) {
+    at(START + (i + 1) * 5 * MINUTE);
+    await arrive(busy, `b${i}`, `第 ${i} 件`);
+  }
+  expect(await results(quiet)).toMatchObject({ outcome: 'error', canResend: true });
+  respond = () => ok;
+  sent = [];
+  await retry(req(), on(busy));
+  await flush();
+  expect(toOthers()).toHaveLength(15);
+  expect(await results(busy)).toMatchObject({ canResend: false });
 });
 
 it('很长的编号不会当成同一个；只收不发的留给主人看；放得太久的不发', async () => {

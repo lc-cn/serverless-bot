@@ -116,6 +116,8 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   const ready = await whoSends(row);
   if (typeof ready === 'string') return cancelOne(row.id, row.source.kind, ready);
   const target = row.body.targets[position];
+  // 主人刚换了收件人，排着的还没来得及取消
+  if (row.source.kind === 'notice' && !(await getNotice(row.source.id))?.targets.some((t) => JSON.stringify(t) === JSON.stringify(target))) return cancelOne(row.id, 'notice', 'edited');
   // 退订了群发的人，也不给他发自动消息。定时消息是主人约好的，照发
   if (row.source.kind === 'notice' && target.type === 'private' && (await isOptedOut(row.botId, target.id))) {
     await db.execute("UPDATE outgoing_targets SET state = 'skipped', error = 'optedOut' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);

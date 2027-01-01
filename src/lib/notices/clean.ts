@@ -19,6 +19,8 @@ const cut = (text: string, max: number) => {
 };
 
 const GAP = '[\\s.-]{0,2}';
+/** 手机号的写法多：(138) 1234-5678、138 – 1234 – 5678 */
+const WIDE = '[\\s.()\\p{Pd}]{0,3}';
 /** 在统一写法（全角变半角、小写）以后的文字里找 */
 const PERSONAL = [
   // 邮箱。长度都有上限，长文字也不会越找越慢
@@ -26,11 +28,22 @@ const PERSONAL = [
   // 身份证号
   new RegExp(`(?<!\\d)\\d(?:${GAP}\\d){16}${GAP}[\\dx](?![\\da-z])`, 'g'),
   // 手机号
-  new RegExp(`(?<!\\d)(?:(?:\\+|00)?86${GAP})?1[3-9](?:${GAP}\\d){9}(?!\\d)`, 'g'),
+  new RegExp(`(?<!\\d)(?:(?:\\+|00)?86${WIDE})?1[3-9](?:${WIDE}\\d){9}(?!\\d)`, 'gu'),
 ];
 
 /** 像手机号、身份证号或邮箱 */
 export const looksPersonal = (text: string): boolean => PERSONAL.some((x) => mapped(text.slice(0, 2000)).text.search(x) >= 0);
+
+/** 网址的路径里，整段是手机号、身份证号或者带邮箱的。文章编号常常是很长的数字，不能都当成号码 */
+function personalPath(path: string): boolean {
+  let plain = path;
+  try {
+    plain = decodeURIComponent(path);
+  } catch {
+    // 不是标准写法，照原样看
+  }
+  return plain.search(PERSONAL[0]) >= 0 || plain.split(/[/=;,:&]/).some((x) => /^(?:(?:\+|00)?86)?[ -]?1[3-9]\d[ -]?\d{4}[ -]?\d{4}$|^\d{6}(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dx]$/i.test(x));
+}
 
 /** 留头留尾，中间换成星号 */
 export function maskMiddle(text: string): string {
@@ -83,7 +96,7 @@ export function cleanUrl(input: unknown, mask = false): string | undefined {
     const url = new URL(input.trim());
     if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password || url.hostname.startsWith('[')) return undefined;
     // 网址后面带着手机号这些的，不发到群里
-    if (mask && [...url.searchParams.values()].some(looksPersonal)) return undefined;
+    if (mask && ([...url.searchParams].flat().some(looksPersonal) || personalPath(url.pathname) || personalPath(url.hash.slice(1)))) return undefined;
     const href = url.href.replaceAll('[', '%5B').replaceAll(']', '%5D');
     return href.length <= MAX_URL ? href : undefined;
   } catch {

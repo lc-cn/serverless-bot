@@ -107,11 +107,13 @@ async function close(outgoingId: string): Promise<void> {
   if (row) await fillNotice(row);
 }
 
-/** 每分钟：攒够时间的合成一条，处理到一半断了的接着做。之后要运行 deliverOutgoing */
-export async function collectNotices(now = Date.now()): Promise<void> {
+/** 每分钟：攒够时间的合成一条，处理到一半断了的接着做。之后要运行 deliverOutgoing。做不完的下一分钟接着做 */
+export async function collectNotices(now = Date.now(), budgetMs = 40_000): Promise<void> {
+  const deadline = Date.now() + budgetMs;
   try {
     const orphans = await db.query<{ id: string; notice_id: string; created_at: number }>('SELECT id, notice_id, created_at FROM notice_events WHERE outgoing_id IS NULL AND created_at < ? ORDER BY created_at LIMIT 200', [now - ORPHAN_MS]);
     for (const { id, notice_id, created_at } of orphans) {
+      if (Date.now() > deadline) break;
       await guard(notice_id, async () => {
         const notice = await getNotice(notice_id);
         const late = now - Number(created_at) > LIFE_MS;
@@ -122,7 +124,7 @@ export async function collectNotices(now = Date.now()): Promise<void> {
       });
     }
     const due = await db.query<{ id: string }>("SELECT id FROM outgoing WHERE status = 'open' AND send_after <= ? ORDER BY send_after LIMIT 200", [now]);
-    for (const { id } of due) await guard(id, () => close(id));
+    for (const { id } of due) if (Date.now() <= deadline) await guard(id, () => close(id));
   } catch (e) {
     // 刚升级、还没执行数据库迁移时没有这些表
     if (!isMissingTable(e)) console.error('[notices] collect failed', String(e).slice(0, 300));

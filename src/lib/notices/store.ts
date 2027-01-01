@@ -102,11 +102,12 @@ export async function updateNotice(before: Notice, next: Notice): Promise<void> 
     next.ownerId,
   ]);
   if (!changes) throw new Error('notice was not saved');
-  // 换了收件人或机器人、停用了：排好没发的不再发。只改名字不影响
-  const moved = before.botId !== next.botId || JSON.stringify(before.targets) !== JSON.stringify(next.targets);
-  if (moved || !next.enabled) await cancelPending(next.id, moved ? 'edited' : 'disabled');
   // 换了网站：从现在开始算新的。这里断了的话，claimCheck 也认得出
-  if (JSON.stringify(before.config) !== JSON.stringify(next.config)) await resetState(next);
+  const other = JSON.stringify(before.config) !== JSON.stringify(next.config);
+  if (other) await resetState(next);
+  // 换了收件人、机器人或网站，停用了：排好没发的不再发。只改名字不影响
+  const moved = before.botId !== next.botId || JSON.stringify(before.targets) !== JSON.stringify(next.targets) || (next.kind === 'feed' && other);
+  if (moved || !next.enabled) await cancelPending(next.id, moved ? 'edited' : 'disabled');
 }
 
 /** 没发的都不再发，包括还没合并的 */
@@ -221,7 +222,8 @@ const sealOf = (noticeId: string) => `notice-event:${noticeId}`;
 /** 一件事里的文字也有上限，不然一条就能占很多地方 */
 const trimmed = (item: NoticeItem): NoticeItem => ({
   title: String(item.title ?? '').slice(0, MAX_FIELD),
-  ...(item.url ? { url: String(item.url).slice(0, MAX_FIELD) } : {}),
+  // 太长的网址截断了也打不开，不要
+  ...(item.url && String(item.url).length <= MAX_FIELD ? { url: String(item.url) } : {}),
   ...(item.lines?.length ? { lines: item.lines.slice(0, 30).map((l) => ({ ...(l.label ? { label: String(l.label).slice(0, MAX_FIELD) } : {}), value: String(l.value).slice(0, MAX_FIELD), ...(l.personal ? { personal: true } : {}) })) } : {}),
 });
 
