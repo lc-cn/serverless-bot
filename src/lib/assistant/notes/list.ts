@@ -180,7 +180,7 @@ export function remindAt(entry: Entry, zone: string, now: number): number | null
 /** 原文里写明了、列出来的里面没有的以后的日期：可能漏了，提一句 */
 export function missedDates(source: string, written: string, entries: Entry[], today: string): string[] {
   const covered = new Set(entries.flatMap((e) => [e.day, ...(e.ask?.days ?? [])]));
-  const found = datesIn(source, written).filter((f) => /月|20\d\d|\/|\d\s*[日号號]|[周週]|星期|[礼禮]拜|明|[后後]天/.test(f.text));
+  const found = datesIn(source, written).filter((f) => /月|20\d\d|\/|\d\s*[日号號]|[周週]|星期|[礼禮]拜|明|[后後]天|[a-z]{3}/i.test(f.text));
   const has = (f: Found | undefined) => Boolean(f?.days.some((d) => covered.has(d)));
   return [...new Set(found.filter((f, i) => f.days.length && f.days.every((d) => d > today) && !has(f) && !(found[i + 1]?.ends && has(found[i + 1])) && !(f.ends && has(found[i - 1]))).map((f) => oneLine(f.text, 20)))].slice(0, 3);
 }
