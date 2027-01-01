@@ -34,7 +34,7 @@ export async function whyInactive(notice: Notice): Promise<'off' | 'stopped' | '
 /** 有设好的字才发 */
 export function isWanted(words: readonly string[], item: NoticeItem): boolean {
   if (!words.length) return true;
-  const said = [item.title, ...(item.lines ?? []).flatMap((l) => [l.label ?? '', l.value])].join('\n').normalize('NFKC').toLowerCase();
+  const said = [item.title, ...(item.lines ?? []).filter((l) => !l.blank).flatMap((l) => [l.label ?? '', l.value])].join('\n').normalize('NFKC').toLowerCase();
   return words.some((w) => said.includes(w.normalize('NFKC').toLowerCase()));
 }
 

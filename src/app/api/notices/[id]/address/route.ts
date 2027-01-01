@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { failed, loadNotice } from '@/lib/notices/input';
-import { noticeSecret, rotateSecret } from '@/lib/notices/store';
+import { clearProblem, noticeSecret, rotateSecret } from '@/lib/notices/store';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 
 type Route = { params: Promise<{ id: string }> };
@@ -27,6 +27,8 @@ export async function POST(req: NextRequest, { params }: Route) {
     const found = await loadNotice((await params).id, 'update');
     if (found.error) return found.error;
     const secret = await rotateSecret(found.notice.id);
+    // 以前说的是旧地址收到的
+    await clearProblem(found.notice.id);
     await writeAuditLog({ actorUserId: found.userId, action: 'notice.rotate', entityType: 'notice', entityId: found.notice.id, request: req });
     return reply(found.notice.id, secret, Date.now());
   } catch (e) {

@@ -55,7 +55,7 @@ export function HookForm({ value, onChange, noticeId, saved, toGroup }: SourceFo
       ) : noticeId ? (
         <>
           <HookAddress noticeId={noticeId} config={value} received={received} />
-          {repo ? <HookSigning noticeId={noticeId} app={app} /> : <HookFieldsPicker config={value} events={received.events ?? []} onChange={(fields) => onChange({ ...value, fields })} />}
+          {repo ? <HookSigning noticeId={noticeId} app={app} onSaved={received.reload} /> : <HookFieldsPicker config={value} events={received.events ?? []} onChange={(fields) => onChange({ ...value, fields })} />}
         </>
       ) : (
         <div className="space-y-1 rounded-xl border border-dashed border-border p-3">

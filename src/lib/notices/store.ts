@@ -216,14 +216,24 @@ export const noteFailed = async (id: string, generation: string, problem: string
 export const noteProblem = async (id: string, problem: string): Promise<void> => void (await db.execute('UPDATE notice_state SET problem = ? WHERE notice_id = ?', [problem.slice(0, 200), id]));
 export const clearProblem = async (id: string): Promise<void> => void (await db.execute('UPDATE notice_state SET problem = NULL WHERE notice_id = ? AND problem IS NOT NULL', [id]));
 
+/** 收到了一份对得上、读得懂的。solved：以前说的问题不在了。记录删掉以后，还看得出接通过 */
+export const noteReceived = async (id: string, solved: boolean, now = Date.now()): Promise<void> => void (await db.execute(`UPDATE notice_state SET last_ok_at = ?${solved ? ', problem = NULL' : ''} WHERE notice_id = ?`, [now, id]));
+
 export const isCurrent = async (id: string, generation: string): Promise<boolean> => (await db.queryOne<{ generation: string }>('SELECT generation FROM notice_state WHERE notice_id = ?', [id]))?.generation === generation;
 
 export type NoticeState = { problem: string | null; lastOkAt: number | null; dropped: number; droppedAt: number | null };
 
+const num = (x: unknown) => (x == null ? null : Number(x));
+const rowToState = (r: Record<string, unknown>): NoticeState => ({ problem: r.problem == null ? null : String(r.problem), lastOkAt: num(r.last_ok_at), dropped: Number(r.dropped), droppedAt: num(r.dropped_at) });
+
 export async function listStates(ownerId: string): Promise<Map<string, NoticeState>> {
   const rows = await db.query<Record<string, unknown>>('SELECT s.* FROM notice_state s JOIN notices n ON n.id = s.notice_id WHERE n.owner_id = ?', [ownerId]);
-  const num = (x: unknown) => (x == null ? null : Number(x));
-  return new Map(rows.map((r) => [String(r.notice_id), { problem: r.problem == null ? null : String(r.problem), lastOkAt: num(r.last_ok_at), dropped: Number(r.dropped), droppedAt: num(r.dropped_at) }]));
+  return new Map(rows.map((r) => [String(r.notice_id), rowToState(r)]));
+}
+
+export async function noticeState(id: string): Promise<NoticeState | null> {
+  const row = await db.queryOne<Record<string, unknown>>('SELECT * FROM notice_state WHERE notice_id = ?', [id]);
+  return row ? rowToState(row) : null;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
