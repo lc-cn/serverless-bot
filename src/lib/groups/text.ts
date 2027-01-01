@@ -38,7 +38,9 @@ export function findWord(text: string, words: readonly string[]): string | undef
 
 /** 没写 https:// 的网址，只认常见的结尾，免得把“1.5”“说明.txt”当成网址 */
 const ENDINGS = 'com|cn|net|org|me|io|xyz|top|vip|cc|co|info|app|gg|link|shop|site|online|club|tv|ru|in|live|pro|fun|ink|tk|ml|ga|cf|gq|ly|to|so|ai|dev|us|uk|jp|kr|hk|tw|sg|de|fr|eu|biz|icu|win|bet|store|tech|space|website|work|world|life|wang|ltd|group|mobi|name|asia|sh|im|la|ws|pw|click|buzz|today|chat|be|gl|page|plus|one|red|run|zone|art|bio|cam|cyou|sbs|rest|lol|mom|quest|bond|cfd|hair|makeup|monster|autos|boats|homes|yachts|beauty|skin';
-const LINK = new RegExp(`(?:[a-z][a-z0-9+.-]{1,20}:\\/\\/|www\\.)[^\\s<>"'，。！？、；：（）【】《》「」]+|(?<![a-z0-9@._-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${ENDINGS})(?![a-z0-9-]|\\.[a-z0-9])(?::\\d+)?(?:[/?#][^\\s<>"'，。！？、；：（）【】《》「」]*)?`, 'gi');
+/** 一个网址最多看多长，免得很长的怪内容拖慢 */
+const LONGEST = 2000;
+const LINK = new RegExp(`(?:[a-z][a-z0-9+.-]{1,20}:\\/\\/|www\\.)[^\\s<>"'，。！？、；：（）【】《》「」]{1,${LONGEST}}|(?<![a-z0-9@._-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${ENDINGS})(?![a-z0-9-]|\\.[a-z0-9])(?::\\d+)?(?:[/?#][^\\s<>"'，。！？、；：（）【】《》「」]{0,${LONGEST}})?`, 'gi');
 
 export type Link = { text: string; /** 在传进来的文字里从哪到哪 */ from: number; to: number; /** 认不出时是空的，按没放行处理 */ host: string };
 
@@ -59,6 +61,11 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 /** 网址到哪里为止：后面紧跟着的中文、多出来的右括号和句尾的标点都不算 */
 function endOf(found: string): number {
   let end = found.length;
+  // @ 和 \ 后面的才是真正的网站，这样的整段都算，不能只看前面
+  const site = found.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/, 1)[0];
+  if (/[@\\][a-z0-9]/i.test(site) || site.length >= LONGEST) return end;
+  const host = /^(?:[a-z][a-z0-9+.-]*:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?=[,~|·])/i.exec(found);
+  if (host) return host[0].length;
   const wide = found.search(CJK);
   // 域名还没写完的不能截断：中文也可以是域名的一部分
   if (wide > 0 && /^(?:[a-z][a-z0-9+.-]*:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(?:[/?#][\s\S]*)?$/i.test(found.slice(0, wide)) && (/^[^:]*:\/\/[^/?#]*[/?#]/.test(found.slice(0, wide)) || !/^[^/?#]*\./.test(found.slice(wide)))) end = wide;
@@ -74,12 +81,20 @@ function endOf(found: string): number {
 /** 文字里的网址，全角、夹着零宽字符的也认得出；直接传原文，不用先 normalize。隐藏在文字、按钮下面的要另外从原始消息里取 */
 export function findLinks(text: string, skip?: RegExp): Link[] {
   const plain = mapped(text.replace(COLON, '，'), { skip, keep: ENDS });
-  return [...plain.text.matchAll(LINK)].flatMap((match) => {
-    const end = endOf(match[0]);
-    if (!end) return [];
-    const [from, to] = [plain.from[match.index], plain.to[match.index + end - 1]];
-    return [{ text: text.slice(from, to), from, to, host: hostOf(match[0].slice(0, end)) }];
-  });
+  const links: Link[] = [];
+  const link = new RegExp(LINK);
+  for (let match = link.exec(plain.text); match; match = link.exec(plain.text)) {
+    // “App**https://…”去掉 ** 后，前面的字母不是网址的一部分
+    const start = match.index + (/^[a-z0-9+.-]+?(?=https?:\/\/)/i.exec(match[0])?.[0].length ?? 0);
+    const found = plain.text.slice(start, link.lastIndex);
+    const end = endOf(found);
+    // 从这个网址真正结束的地方接着找，紧跟着的另一个网址也不漏
+    link.lastIndex = start + Math.max(end, 1);
+    if (!end) continue;
+    const [from, to] = [plain.from[start], plain.to[start + end - 1]];
+    links.push({ text: text.slice(from, to), from, to, host: hostOf(found.slice(0, end)) });
+  }
+  return links;
 }
 
 /** 放行了 example.com，它下面的 a.example.com 也放行 */

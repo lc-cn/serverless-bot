@@ -338,7 +338,24 @@ describe('绕着写的也拦得住', () => {
       ['去 https://ok.com欢迎.evil.com 看', '去  看'],
       ['去 https://ok.com@evil.com 看', '去  看'],
       ['去 ev**il**.com 看', '去  看'],
+      ['[https://ok.com](https://bad.com)', '[https://ok.com]()'],
+      ['https://ok.com看https://bad.com', 'https://ok.com看'],
+      ['https://ok.com)https://bad.com', 'https://ok.com)'],
+      ['https://ok.com/a看https://bad.com', 'https://ok.com/a看'],
+      ['官网 https://ok.com,欢迎', '官网 https://ok.com,欢迎'],
+      ['https://ok.com～首页', 'https://ok.com～首页'],
+      ['https://ok.com,x.bad.com', 'https://ok.com,'],
+      ['https://ok.com,x@bad.com 看', ' 看'],
+      ['https://ok.com)@bad.com 看', ' 看'],
+      ['https://ok.com\\@bad.com 看', ' 看'],
+      ['**App**https://ok.com', '**App**https://ok.com'],
     ]) expect(await check(said), said).toBe(sent);
+    // 超长的只看前面一段，剩下的不再是能点的网址
+    expect(await check(`https://ok.com,${'a'.repeat(3000)}@bad.com 看`)).not.toContain('://');
+    const started = performance.now();
+    await check('https://a.com中'.repeat(4000));
+    await check('https://ok.com中'.repeat(4000));
+    expect(performance.now() - started).toBeLessThan(5000);
     expect(await check('@@everyone <@a<@all>ll> 好')).not.toMatch(/@everyone|<@all>/);
     expect(await check('👨‍👩‍👧 一家人 ❤️')).toBe('👨‍👩‍👧 一家人 ❤️');
   });
