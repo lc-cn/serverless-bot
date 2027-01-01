@@ -41,15 +41,25 @@ function parseArgs(json: string): Record<string, unknown> | null {
 }
 
 /** 想好要做什么 */
-export const think = (ctx: Ctx): Promise<Plan> => withBrain(ctx, (modelRef, config) => converse(ctx, modelRef, config));
+export const think = (ctx: Ctx): Promise<Plan> => withBrain(ctx, (modelRef, config) => converse(ctx, modelRef, config), () => guess(ctx));
+
+/** 没有 AI 可以问的时候。别人写的内容不猜 */
+async function guess(ctx: Ctx): Promise<Plan | null> {
+  if (ctx.external) return null;
+  for (const feature of FEATURES) {
+    const plan = await feature.guess?.(ctx);
+    if (plan) return plan;
+  }
+  return null;
+}
 
 /** 找到能用的 AI 再做。AI 用不了、次数用完时说明原因，不抛出：设好的提醒不靠它 */
-export async function withBrain(ctx: Ctx, work: (modelRef: string, config: BotConfig) => Promise<Plan>): Promise<Plan> {
+export async function withBrain(ctx: Ctx, work: (modelRef: string, config: BotConfig) => Promise<Plan>, /** AI 用不了时先问这里 */ without: () => Promise<Plan | null> = async () => null): Promise<Plan> {
   const { bot, event, settings, zh } = ctx;
   const config = await storage.getBot(bot.id);
   const brain = config && (await findBrain(config));
-  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法，比如“明天下午三点提醒我开会”“每月10号提醒我还信用卡”。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases, such as “remind me to call mom tomorrow at 3pm”. You can choose an AI on the website.');
-  if (!(await allowChatterAi(bot.id, event, Promise.resolve(settings)))) return words(zh, '今天问 AI 的次数用完了。设好的提醒照样叫你，常见的说法也还认得。', 'You have used up today’s AI questions. Your reminders still work, and so do common phrases.');
+  if (!brain) return (await without()) ?? words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法，比如“明天下午三点提醒我开会”“每月10号提醒我还信用卡”。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases, such as “remind me to call mom tomorrow at 3pm”. You can choose an AI on the website.');
+  if (!(await allowChatterAi(bot.id, event, Promise.resolve(settings)))) return (await without()) ?? words(zh, '今天问 AI 的次数用完了。设好的提醒照样叫你，常见的说法也还认得。', 'You have used up today’s AI questions. Your reminders still work, and so do common phrases.');
 
   const stop = bot.startTyping(event);
   try {
@@ -57,6 +67,8 @@ export async function withBrain(ctx: Ctx, work: (modelRef: string, config: BotCo
   } catch (e) {
     await refundChatterAi(bot.id, event);
     console.warn('[assistant] ai failed', errorForLog(e));
+    const plan = await without();
+    if (plan) return plan;
     if (e instanceof FlowRateError) return words(zh, 'AI 的额度现在用完了。设好的提醒照样叫你，常见的说法也还认得。', 'The AI allowance is used up for now. Your reminders still work, and so do common phrases.');
     if (e instanceof LlmHttpError && /tool|function/i.test(e.message)) return words(zh, '现在选的 AI 不会用工具，只能靠常见的说法设提醒。可以到网页上换一个 AI。', 'The chosen AI cannot use tools, so only common phrases work. You can pick another AI on the website.');
     return words(zh, 'AI 现在用不了，这句还没处理。过一会儿再发一遍，或换成常见的说法。', 'The AI is not available right now, so nothing was done. Try again later or use a common phrase.');

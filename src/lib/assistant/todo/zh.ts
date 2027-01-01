@@ -40,7 +40,7 @@ const RE = {
   weekly: new RegExp(`^每(?:隔)?(${N})?个?${WEEK}的?${WEEK}?([一二三四五六日天](?:[、和跟,，]?${WEEK}?[一二三四五六日天])*)(?![次个遍回])`),
   monthly: new RegExp(`^每(?:隔)?(${N})?个?月的?(?:(${N})\\s*[号日]|(最后一天|月底))(?![楼线门院店机])|^每月底`),
   yearly: new RegExp(`^每年的?(${N})\\s*月\\s*(${N})\\s*[号日]`),
-  part: /^(凌晨|清晨|早上|早晨|上午|早(?![点饭餐起睡退到])|中午|下午|午后|傍晚|晚上|晚(?![点饭餐起睡退到会自]))/,
+  part: /^(凌晨|清晨|一大早|大清早|一早|早上|早晨|上午|早(?![点饭餐起睡退到])|中午|下午|午后|傍晚|晚上|晚(?![点饭餐起睡退到会自]))/,
   clock: new RegExp(`^(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${N})\\s*[点时](?:钟|整|(半)|(一刻|三刻)|过?(${N})分|((?:[零〇][一二三四五六七八九]|[二三四五]?十[一二三四五六七八九]?|[二三四五]十|\\d{2})(?![\\d个人块元件本号天年月点])))?)`),
 };
 
@@ -49,7 +49,7 @@ const weekdayAt = (c: string) => '日一二三四五六'.indexOf(c === '天' ? '
 
 /** 只说了一段、没说几点的 */
 const PART_TIME: Record<Part, string> = { am: '09:00', noon: '12:00', pm: '15:00', night: '20:00' };
-const PARTS: Record<string, Part> = { 早上: 'am', 早晨: 'am', 清晨: 'am', 上午: 'am', 早: 'am', 中午: 'noon', 下午: 'pm', 午后: 'pm', 傍晚: 'night', 晚上: 'night', 晚: 'night' };
+const PARTS: Record<string, Part> = { 早上: 'am', 早晨: 'am', 清晨: 'am', 一大早: 'am', 大清早: 'am', 一早: 'am', 上午: 'am', 早: 'am', 中午: 'noon', 下午: 'pm', 午后: 'pm', 傍晚: 'night', 晚上: 'night', 晚: 'night' };
 
 /** 换成 24 小时；24 是第二天零点。说不通的返回 null */
 function hourOf(hour: number, part: string | undefined): number | null {
@@ -59,7 +59,7 @@ function hourOf(hour: number, part: string | undefined): number | null {
       return hour;
     case '凌晨':
       return hour >= 1 && hour <= 6 ? hour : null;
-    case '早上': case '早晨': case '清晨': case '早':
+    case '早上': case '早晨': case '清晨': case '一大早': case '大清早': case '一早': case '早':
       return hour >= 4 && hour <= 11 ? hour : null;
     case '上午':
       return hour >= 6 && hour <= 12 ? hour : null;
@@ -177,7 +177,7 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
     if (!dated && !part) return null;
     if (part === '凌晨' || BLUR.test(text.slice(at))) return null;
     const kind = part ? PARTS[part] : undefined;
-    const time = part === '傍晚' ? '18:00' : kind && PART_TIME[kind];
+    const time = part === '傍晚' ? '18:00' : /一早|大早|清早/.test(part ?? '') ? '08:00' : kind && PART_TIME[kind];
     return { length: trimmed(text, at), options: stillAhead(all.map((d) => ({ ...base(d), ...(time ? { time } : {}) })), today, clockNow), part: kind, dated, timed: false, relative: false };
   }
 
@@ -243,7 +243,7 @@ export function readSpan(text: string): number | null {
 
 /** 睡觉、起床这些，没说早晚也知道是哪头 */
 export const hintPart = (text: string): string =>
-  /(?:起床|早饭|早餐|晨跑|早读)/.test(text)
+  /(?:起床|叫醒|早饭|早餐|晨跑|早读)/.test(text)
     ? text.replace(/(?<![上午晚夜早晨二十\d])(?=(?:十一?|[四五六七八九4-9]|1[01])\s*[点:])/, '早上')
     : /(?<!午)(?:睡觉|上床|睡了)/.test(text)
       ? text.replace(/(?<![上午晚夜早晨二十\d])(?=(?:十[一二]?|[八九89]|1[0-2])\s*[点:])/, '晚上')

@@ -18,7 +18,7 @@ import { TimeFields, TimeOfDay } from '../../schedule/time-fields';
 import { SettingsGroup } from '../settings-group';
 
 type Nag = 'once' | 'off' | 'on';
-type Todo = { id: string; text: string | null; repeat: unknown; anchorDay: number | null; occurrenceAt: number | null; at: number | null; nag: Nag; seq: number };
+type Todo = { id: string; text: string | null; repeat: unknown; anchorDay: number | null; occurrenceAt: number | null; at: number | null; nextAt: number | null; /** 他说过晚点叫，到这时再叫 */ again: number | null; nag: Nag; seq: number };
 
 const NAGS: Nag[] = ['once', 'off', 'on'];
 /** 提醒按小时重复太吵 */
@@ -32,6 +32,8 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
   const [data, setData] = useState<{ items: Todo[]; total: number; /** 读到的时候是几点 */ now: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  /** 点了删除，或者还没到时间就点了做完：先问一句 */
+  const [asking, setAsking] = useState<{ id: string; what: 'done' | 'delete' } | null>(null);
   const [editing, setEditing] = useState<Todo | null>(null);
 
   const load = useCallback(async (): Promise<Todo[] | null> => {
@@ -62,7 +64,14 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
     // 没存成的留着填好的内容，照最新的再存一次；已经没有了就关上
     if (ok === null && fresh) setEditing((old) => old && (fresh.find((x) => x.id === old.id) ?? null));
     setBusy('');
+    setAsking(null);
     return ok !== null;
+  };
+
+  const question = (x: Todo, what: 'done' | 'delete') => {
+    if (what === 'delete') return x.repeat ? t('askDeleteRepeat') : t('askDelete');
+    const when = x.occurrenceAt === null ? '' : sayTime(x.occurrenceAt, zone, data?.now ?? 0, zh);
+    return when ? (x.repeat ? t('askSkip', { when }) : t('askDone', { when })) : t('askDoneNoTime');
   };
 
   return (
@@ -77,22 +86,39 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
           {data.items.map((x) => {
             const name = x.text ?? '';
             return (
-              <li key={x.id} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+              <li key={x.id} className="flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm break-words whitespace-pre-wrap">{x.text ?? c('unreadable')}</p>
                   <When item={x} zone={zone} now={data.now} zh={zh} />
                 </div>
-                {canEdit ? (
-                  <div className="flex shrink-0">
-                    <Button type="button" size="icon" variant="ghost" disabled={busy !== ''} aria-label={t('doneItem', { name })} title={t('done')} onClick={() => void change(x.id, 'PATCH', { seq: x.seq, done: true })}>
+                {canEdit && asking?.id !== x.id ? (
+                  <div className="flex shrink-0 gap-1.5">
+                    <Button type="button" size="icon" variant="ghost" disabled={busy !== ''} aria-label={t('doneItem', { name })} title={t('done')} onClick={() => (isDue(x, data.now) ? void change(x.id, 'PATCH', { seq: x.seq, done: true }) : setAsking({ id: x.id, what: 'done' }))}>
                       <Check aria-hidden />
                     </Button>
                     <Button type="button" size="icon" variant="ghost" disabled={busy !== ''} aria-label={t('editItem', { name })} title={t('edit')} onClick={() => setEditing(x)}>
                       <Pencil aria-hidden />
                     </Button>
-                    <Button type="button" size="icon" variant="ghost" disabled={busy !== ''} aria-label={c('deleteItem', { name })} title={c('delete')} onClick={() => void change(x.id, 'DELETE')}>
+                    <Button type="button" size="icon" variant="ghost" disabled={busy !== ''} aria-label={c('deleteItem', { name })} title={c('delete')} onClick={() => setAsking({ id: x.id, what: 'delete' })}>
                       <Trash2 aria-hidden />
                     </Button>
+                  </div>
+                ) : null}
+                {canEdit && asking?.id === x.id ? (
+                  <div className="flex w-full flex-wrap items-center gap-2" role="group" aria-label={name}>
+                    <p className="min-w-0 flex-1 basis-48 text-sm">{question(x, asking.what)}</p>
+                    <Button type="button" size="sm" variant="outline" autoFocus disabled={busy !== ''} onClick={() => setAsking(null)}>
+                      {c('cancel')}
+                    </Button>
+                    {asking.what === 'delete' ? (
+                      <Button type="button" size="sm" variant="destructive" disabled={busy !== ''} onClick={() => void change(x.id, 'DELETE')}>
+                        {c('delete')}
+                      </Button>
+                    ) : (
+                      <Button type="button" size="sm" disabled={busy !== ''} onClick={() => void change(x.id, 'PATCH', { seq: x.seq, done: true })}>
+                        {x.repeat ? t('skip') : t('done')}
+                      </Button>
+                    )}
                   </div>
                 ) : null}
               </li>
@@ -120,15 +146,18 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
   );
 }
 
+const isDue = (x: Todo, now: number) => x.occurrenceAt !== null && x.occurrenceAt <= now;
+
 function When({ item, zone, now, zh }: { item: Todo; zone: string; now: number; zh: boolean }) {
   const t = useTranslations('Assistant.todo');
   const r = repeatOf(item);
-  const missed = item.occurrenceAt !== null && item.occurrenceAt <= now;
+  const missed = isDue(item, now);
   const today = localOf(now, zone).date;
-  const next = item.at !== null && (!missed || r) ? item.at : null;
+  // 叫过没做的，不说过一会儿还要再催的那次，和聊天里一样
+  const next = missed ? item.nextAt : item.at;
   return (
     <div className="text-xs text-muted-foreground">
-      {missed ? <p className="text-warning">{t('missed', { when: sayTime(item.occurrenceAt!, zone, now, zh) })}</p> : null}
+      {missed ? <p className="text-warning">{t('missed', { when: sayTime(item.occurrenceAt!, zone, now, zh) })}{item.again === null ? '' : t('again', { when: sayTime(item.again, zone, now, zh) })}</p> : null}
       {r ? <p>{next === null ? sayRepeat(r, today, zh) : t('next', { rule: sayRepeat(r, today, zh), when: localOf(next, zone).time === r.repeat.time ? sayDate(localOf(next, zone).date, today, zh) : sayTime(next, zone, now, zh) })}</p> : null}
       {!r && next !== null ? <p>{sayTime(next, zone, now, zh)}</p> : null}
       {!r && next === null && !missed ? <p>{t('noTime')}</p> : null}

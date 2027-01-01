@@ -179,7 +179,7 @@ export function todoTools(ctx: Ctx): Tool[] {
           }
         };
         if (what === 'delete') {
-          if (found.length > 1) return pick(zh ? '删掉哪一件？' : 'Which one should I delete?', found, zh, (x) => dropOf(x, zh));
+          if (found.length > 1) return pick(zh ? '删掉哪一件？' : 'Which one should I delete?', found, zh, zone, (x) => dropOf(x, zh));
           const [item] = found;
           if (asking) {
             if (asking.items.some((x) => x.id === item.id)) return { say: '已经在问他了。' };
@@ -189,7 +189,7 @@ export function todoTools(ctx: Ctx): Tool[] {
             asking.ask.choices[0].actions.push(dropOf(item, zh) as unknown as Action);
             return { say: '收到，和上一件一起问他。' };
           }
-          const plan = askDrop(found, zh, false);
+          const plan = askDrop(found, zh, zone, false);
           asking = { items: [item], ask: plan.actions[0] as unknown as Extract<TodoAction, { do: 't.ask' }> };
           return plan;
         }
@@ -197,7 +197,7 @@ export function todoTools(ctx: Ctx): Tool[] {
         const sure = last || searchItems(items, which, true).length > 0;
         const made = found.map(make);
         if (made.some((x) => !x)) return { say: problems[0] };
-        return found.length === 1 && sure ? acts(made[0]!) : pick(zh ? '是哪一件？' : 'Which one?', found, zh, (x) => made[found.findIndex((y) => y.id === x.id)]!);
+        return found.length === 1 && sure ? acts(made[0]!) : pick(zh ? '是哪一件？' : 'Which one?', found, zh, zone, (x) => made[found.findIndex((y) => y.id === x.id)]!);
       },
     },
     {
