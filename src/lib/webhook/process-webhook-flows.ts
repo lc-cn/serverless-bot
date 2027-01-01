@@ -379,8 +379,8 @@ export async function runWebhookFlowPipeline(params: {
     return [];
   }
   if (inGroup && cards?.cleanup.enabled) await note();
-  if (event.type === 'notice' && event.happening === 'join' && group) {
-    // 要知道进群多久，和欢不欢迎没关系
+  if (event.type === 'notice' && event.subType === 'group_member_increase' && !event.ownStatus && group) {
+    // 要知道进群多久，和欢不欢迎没关系。Discord 没设系统消息频道时 happening 是空的，也要记
     for (const { id, name } of event.people ?? [{ id: event.sender.userId, name: event.sender.nickname }]) {
       await noteJoined({ botId, communityId: group.communityId, userId: id, name }, event.timestamp).catch((e) => console.warn('[groups] note joined failed', String(e).slice(0, 200)));
     }
