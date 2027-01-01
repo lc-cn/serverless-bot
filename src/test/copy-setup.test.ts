@@ -236,3 +236,31 @@ it('关着的流程去掉“只对这些人”也要说；同名但不一样的�
   // 带过来的再复制一次算一样的
   expect((await copy(['cases'])).body.same).toBe(1);
 });
+
+it('群管理只带共用的规则：不打开，不带频道和单独改过的群，这边设过的要说会换掉', async () => {
+  const { db } = await import('@/lib/data-layer');
+  await db.execute('DELETE FROM community_settings');
+  await data.deleteBot('to');
+  await data.saveBot({ id: 'to', platform: 'discord', name: 'to', enabled: true, config: {}, ownerId: 'owner', createdAt: 1, updatedAt: 1 });
+  const { getGroupSettings, saveGroupSettings } = await import('@/lib/groups/settings');
+  const { GET } = await import('@/app/api/bots/[bot_id]/copy/route');
+  const preview = async () => (await call(GET, 'to', 'GET', undefined, '?from=from')).body;
+  expect(await preview()).toMatchObject({ counts: { groups: 0 }, replaces: { groups: false } });
+  await saveGroupSettings('from', '', 'welcome', { enabled: true, text: '你好', answers: ['小红书'] });
+  await saveGroupSettings('from', '-100', 'welcome', { text: '只在这个群' });
+  expect(await preview()).toMatchObject({ counts: { groups: 1 }, replaces: { groups: false } });
+  expect((await copy(['groups'])).body).toMatchObject({ copied: { groups: 1 }, notes: [] });
+  expect((await getGroupSettings('to')).welcome).toMatchObject({ enabled: false, text: '你好', answers: ['小红书'] });
+  expect(await db.query("SELECT community_id FROM community_settings WHERE bot_id = 'to'")).toEqual([{ community_id: '' }]);
+  expect((await settings.getBotSettings('to')).uses).toEqual(['answer', 'groups']);
+  expect((await copy(['groups'])).body).toMatchObject({ copied: {}, same: 1 });
+  await saveGroupSettings('to', '', 'welcome', { text: '这边自己写的' });
+  expect(await preview()).toMatchObject({ replaces: { groups: true } });
+});
+
+it('没有群的平台不显示群管理', async () => {
+  const { saveGroupSettings } = await import('@/lib/groups/settings');
+  await saveGroupSettings('from', '', 'welcome', { enabled: true, text: '你好' });
+  const { GET } = await import('@/app/api/bots/[bot_id]/copy/route');
+  expect((await call(GET, 'to', 'GET', undefined, '?from=from')).body).toMatchObject({ counts: { groups: 0 } });
+});

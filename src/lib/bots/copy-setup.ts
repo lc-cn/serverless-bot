@@ -18,6 +18,8 @@ import {
   type AutoReply,
 } from './auto-reply';
 import { type BotSettings, DEFAULT_TIMEZONE, getBotSettings, updateBotSettings } from './bot-settings';
+import { CARD_DEFAULTS, CARDS, hasCard, type Card, type GroupSettings } from '@/lib/groups/cards';
+import { getGroupSettings, saveGroupSettings } from '@/lib/groups/settings';
 import { hasExtras } from './reply-extras';
 import { readReplyImage, saveReplyImage } from './reply-images';
 import { listReplyModels } from './reply-options';
@@ -26,7 +28,7 @@ import { listSources, shareDocuments } from './shared-documents';
 
 /** 把一个机器人上设好的带到另一个，两个都是同一个主人的。资料是一起用，其余各存一份，以后分别改 */
 
-export const COPY_PARTS = ['usual', 'documents', 'cases', 'phrases', 'settings'] as const;
+export const COPY_PARTS = ['usual', 'documents', 'cases', 'phrases', 'settings', 'groups'] as const;
 export type CopyPart = (typeof COPY_PARTS)[number];
 
 type User = { id: string; permissions?: string[] };
@@ -47,7 +49,7 @@ export type CopyPreview = {
   /** 来源那边有几项，0 表示没有可以带的 */
   counts: Record<CopyPart, number>;
   /** 这边已经设过，带过来会换掉 */
-  replaces: { usual: boolean; settings: boolean };
+  replaces: { usual: boolean; settings: boolean; groups: boolean };
 };
 
 const isUsual = (r: AutoReply): r is Simple => r.kind !== 'advanced' && r.words.length === 0 && r.where === 'all';
@@ -76,8 +78,18 @@ function replacesSettings(theirs: BotSettings, ours: BotSettings, defaultFailure
   );
 }
 
+/** 一张卡片里能带走的：开没开着要在这边重新打开，频道的编号另一个机器人用不了 */
+function groupRules<C extends Card>(settings: GroupSettings, card: C): Partial<GroupSettings[C]> {
+  const { enabled: _enabled, channels: _channels, ...rules } = settings[card] as GroupSettings[C] & { channels?: string[] };
+  return rules as Partial<GroupSettings[C]>;
+}
+const sameRules = (a: GroupSettings, b: GroupSettings, card: Card) => JSON.stringify(groupRules(a, card)) === JSON.stringify(groupRules(b, card));
+/** 那边开着或设过的卡片，并且这边的平台也有 */
+const groupCards = (theirs: GroupSettings, from: BotConfig, to: BotConfig) =>
+  CARDS.filter((card) => hasCard(from.platform, card) && hasCard(to.platform, card) && (theirs[card].enabled || !sameRules(theirs, CARD_DEFAULTS, card)));
+
 export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyPreview> {
-  const [replies, canvases, sources, phrases, theirs, ours, mine, defaultFailure] = await Promise.all([
+  const [replies, canvases, sources, phrases, theirs, ours, mine, defaultFailure, theirGroups, ourGroups] = await Promise.all([
     listAutoReplies(from),
     listBotCanvases(from.id),
     listSources(to),
@@ -86,7 +98,10 @@ export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyP
     getBotSettings(to.id),
     listAutoReplies(to),
     apiMessage('autoReply.defaultFailure'),
+    getGroupSettings(from.id),
+    getGroupSettings(to.id),
   ]);
+  const cards = groupCards(theirGroups, from, to);
   return {
     counts: {
       usual: Number(replies.some((r) => isUsual(r) && r.enabled)),
@@ -94,10 +109,12 @@ export async function previewCopy(from: BotConfig, to: BotConfig): Promise<CopyP
       cases: replies.filter((r) => isCase(r) || isLeft(r)).length + canvases.length,
       phrases: phrases.length,
       settings: 1,
+      groups: cards.length,
     },
     replaces: {
       usual: mine.some((r) => isUsual(r) && r.enabled),
       settings: replacesSettings(theirs, ours, defaultFailure),
+      groups: cards.some((card) => !sameRules(ourGroups, CARD_DEFAULTS, card) && !sameRules(ourGroups, theirGroups, card)),
     },
   };
 }
@@ -319,6 +336,23 @@ export async function copySetup(user: User, from: BotConfig, to: BotConfig, part
       const some = Object.fromEntries(SETTINGS.filter((key) => theirs[key]).map((key) => [key, theirs[key]]));
       await updateBotSettings(to.id, (old) => ({ ...old, ...some, ...welcome, notifyUrl: old.notifyUrl || theirs.notifyUrl }));
       count('settings');
+    });
+  }
+
+  if (wants('groups')) {
+    await attempt(await apiMessage('copySetup.groups'), async () => {
+      // 只带所有群共用的一套；哪个群单独改过的、信任谁都跟着那边的群
+      const [theirs, ours] = await Promise.all([getGroupSettings(from.id), getGroupSettings(to.id)]);
+      const cards = groupCards(theirs, from, to);
+      for (const card of cards) {
+        if (sameRules(theirs, ours, card) && sameRules(theirs, CARD_DEFAULTS, card) === false) result.same++;
+        else {
+          await saveGroupSettings(to.id, '', card, groupRules(theirs, card));
+          count('groups');
+        }
+      }
+      // 带过来了就要看得到“群管理”。没说过做什么的机器人是拿来回答的
+      if (cards.length) await updateBotSettings(to.id, (old) => (old.uses.includes('groups') ? null : { ...old, uses: [...(old.uses.length ? old.uses : (['answer'] as const)), 'groups'] }));
     });
   }
   return result;

@@ -16,7 +16,7 @@ import { PlatformMark } from './platform-mark';
 /** 可以带过来的机器人，都是自己的 */
 export type CopySource = { id: string; name: string; platform: string };
 
-const PARTS: CopyPart[] = ['usual', 'documents', 'cases', 'phrases', 'settings'];
+const PARTS: CopyPart[] = ['usual', 'documents', 'cases', 'phrases', 'settings', 'groups'];
 
 /** 从自己的另一个机器人带一份设置过来 */
 function CopyDialog({ botId, sources, onState, onClose }: { botId: string; sources: CopySource[]; onState: (state: 'idle' | 'busy' | 'done') => void; onClose: () => void }) {
