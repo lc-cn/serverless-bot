@@ -5,7 +5,7 @@ import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import { isGatewayEvent, isGatewayMessage } from './gateway';
 import { EPHEMERAL, isChinese, isConversation, isHidden, isManager, sayButton, type Interaction } from './interaction';
-import type { BotEvent } from '@/types';
+import type { ActionFailure, ActionResult, BotEvent, GroupAccess, MemberRole } from '@/types';
 import {
   Message,
   SendResult,
@@ -30,6 +30,19 @@ const TYPING_MAX_MS = 2 * 60_000;
 const MAX_MUTE_SEC = 28 * 24 * 60 * 60;
 const ADMINISTRATOR = BigInt(1 << 3);
 const MANAGE_ROLES = BigInt(1 << 28);
+const bit = (n: number) => BigInt(1) << BigInt(n);
+/** 移出成员、封禁、管理服务器、管理消息、禁言成员：有其中一项就是管理的人，不当成普通成员处罚 */
+const MODERATES = ADMINISTRATOR | bit(1) | bit(2) | bit(5) | bit(13) | bit(40);
+const ABILITY_BITS = { speak: bit(11), delete: bit(13), mute: bit(40), remove: bit(1) } as const;
+const permissionsOf = (roles: { permissions: string }[]) => roles.reduce((sum, r) => sum | BigInt(r.permissions), BigInt(0));
+
+/** Discord 说的编号：https://docs.discord.com/developers/topics/opcodes-and-status-codes */
+function whyNot(error: unknown): ActionFailure {
+  const text = String(error);
+  if (/"code": ?(50013|50001)\b/.test(text)) return 'no_permission';
+  if (/"code": ?(10007|10013)\b/.test(text)) return 'gone';
+  return text.includes('Discord API error: 429') ? 'too_fast' : 'failed';
+}
 
 /** 应用在开发者后台的资料 */
 export type DiscordApp = {
@@ -57,6 +70,7 @@ export type DiscordCommand = {
   description_localizations?: Localized;
 };
 type Guild = {
+  name?: string;
   owner_id: string;
   system_channel_id: string | null;
   roles: { id: string; name: string; permissions: string; tags?: { bot_id?: string } }[];
@@ -240,6 +254,9 @@ export class DiscordBot extends Bot {
     const { raw } = event;
     if (event.type === 'request' || !isGatewayEvent(raw) || !raw.d.guild_id) return;
     const guild = await this.lookGuild(raw.d.guild_id);
+    event.guildName = guild?.name;
+    this.guildOfChannel.set(raw.d.guild_id, raw.d.guild_id);
+    if (event.type === 'message' && event.groupId) this.guildOfChannel.set(event.groupId, raw.d.guild_id);
     if (event.type === 'notice') {
       // 服务器没有设“系统消息频道”时，不知道往哪里说话，流程不处理
       if (guild?.system_channel_id) event.groupId = guild.system_channel_id;
@@ -414,27 +431,91 @@ export class DiscordBot extends Bot {
     await this.callApi(on ? 'PUT' : 'DELETE', `/guilds/${guild}/members/${snowflake(userId, '成员编号')}/roles/${snowflake(roleId, '身份组')}`);
   }
 
-  /** 改动一个成员。和别的平台一样，办不到时返回 false，原因在 callApi 里记下 */
-  private async changeMember(method: string, groupId: string, userId: string, body?: object): Promise<boolean> {
+  private async changeMember(method: string, groupId: string, userId: string, body?: object): Promise<ActionResult> {
     try {
       const guild = await this.toGuildId(snowflake(groupId, '服务器编号'));
       await this.callApi(method, `/guilds/${guild}/members/${snowflake(userId, '成员编号')}`, body);
-      return true;
-    } catch {
-      return false;
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: whyNot(error) };
     }
   }
 
   /** 禁言这么多秒；0 表示解除 */
   async muteMember(groupId: string, userId: string, seconds: number): Promise<boolean> {
+    return (await this.tryMute(groupId, userId, seconds)).ok;
+  }
+
+  async tryMute(groupId: string, userId: string, seconds: number): Promise<ActionResult> {
     const time = Number(seconds);
-    if (!Number.isFinite(time) || time < 0) return false;
+    if (!Number.isFinite(time) || time < 0) return { ok: false, reason: 'failed' };
     const until = time ? new Date(Date.now() + Math.min(time, MAX_MUTE_SEC) * 1000 - 1000).toISOString() : null;
     return this.changeMember('PATCH', groupId, userId, { communication_disabled_until: until });
   }
 
   async removeMember(groupId: string, userId: string): Promise<boolean> {
+    return (await this.tryRemove(groupId, userId)).ok;
+  }
+
+  async tryRemove(groupId: string, userId: string): Promise<ActionResult> {
     return this.changeMember('DELETE', groupId, userId);
+  }
+
+  /** groupId 是消息所在的频道 */
+  async tryRecall(groupId: string, messageId: string): Promise<ActionResult> {
+    return this.deleteMessage(groupId, messageId).then(
+      () => ({ ok: true }),
+      // 已经有人删掉了
+      (error) => (/"code": ?10008\b/.test(String(error)) ? { ok: true } : { ok: false, reason: whyNot(error) }),
+    );
+  }
+
+  isMemberSpeech(event: BotEvent): boolean {
+    return event.type === 'message' && event.subType === 'group' && isGatewayMessage(event.raw);
+  }
+
+  async memberRole(event: BotEvent): Promise<MemberRole> {
+    if (!this.isMemberSpeech(event) || !isGatewayMessage(event.raw)) return 'unknown';
+    const { guild_id, member } = event.raw.d;
+    const guild = guild_id ? await this.lookGuild(guild_id) : null;
+    if (!guild) return 'unknown';
+    if (event.sender.userId === guild.owner_id) return 'owner';
+    if (!member?.roles) return 'unknown';
+    const mine = new Set([guild_id, ...member.roles]);
+    return permissionsOf(guild.roles.filter((r) => mine.has(r.id))) & MODERATES ? 'admin' : 'normal';
+  }
+
+  /** 只看身份组，不看个别频道另外设的权限 */
+  async checkAccess(communityId: string): Promise<GroupAccess> {
+    try {
+      const id = snowflake(communityId, '服务器编号');
+      const me = await this.callApi<{ id: string }>('GET', '/users/@me');
+      const [guild, member] = await Promise.all([this.callApi<Guild>('GET', `/guilds/${id}`), this.callApi<{ roles: string[] }>('GET', `/guilds/${id}/members/${me.id}`)]);
+      // 主人刚改的权限马上用得上
+      this.looks.set(`/guilds/${id}`, { at: Date.now(), found: Promise.resolve(guild) });
+      const mine = new Set([id, ...member.roles]);
+      const own = permissionsOf(guild.roles.filter((r) => mine.has(r.id)));
+      const can = (need: bigint) => guild.owner_id === me.id || Boolean(own & (ADMINISTRATOR | need));
+      return {
+        state: 'in',
+        can: { hear: this.config.receive === 'socket', ...Object.fromEntries(Object.entries(ABILITY_BITS).map(([key, need]) => [key, can(need)])) },
+      };
+    } catch (error) {
+      return { state: /"code": ?(10004|50001)\b/.test(String(error)) ? 'out' : 'unknown', can: {} };
+    }
+  }
+
+  async listCommunityIds(): Promise<string[] | null> {
+    try {
+      const ids: string[] = [];
+      for (;;) {
+        const page = await this.callApi<{ id: string }[]>('GET', `/users/@me/guilds?limit=200${ids.length ? `&after=${ids.at(-1)}` : ''}`);
+        ids.push(...page.map((g) => g.id));
+        if (page.length < 200) return ids;
+      }
+    } catch {
+      return null;
+    }
   }
 
   /** 开一个讨论串，返回它的编号，可以当成频道往里发。messageId：从这条消息开始 */

@@ -9,6 +9,7 @@ const CONFIG_TABLES = new Set([
   'bot_settings',
   'bot_canvases',
   'bot_documents',
+  'community_settings',
   'flows',
   'flow_jobs',
   'flow_triggers',

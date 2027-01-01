@@ -1,7 +1,10 @@
 import { QQEd25519 } from '@/lib/crypto/qq-ed25519';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import type { BotConfig } from '@/types';
-import { canHoldSockets, GatewaySocket, holdSockets, type AfterClose, type Payload } from './gateway-socket';
+import { QQAdapter } from '@/adapters/qq';
+import { QuickCheck } from '@/lib/groups/quick-check';
+import { SocketQueue } from './socket-queue';
+import { canHoldSockets, GatewaySocket, holdSockets, type AfterClose, type Payload, type Session } from './gateway-socket';
 import { forgetWebhookSeen, markWebhookSeen } from './webhook-seen';
 
 /**
@@ -33,12 +36,30 @@ const SESSION_LOST = (code: number) => [4006, 4007, 4009].includes(code) || (cod
 /** 机器人下架或被封 */
 const BANNED = [4914, 4915];
 
+/** 群里的消息同时处理几条；多的排队，太多时先丢没有 @ 机器人的闲聊。私聊不排队：连着说的几句要一起到，才合得起来 */
+const AT_ONCE = 8;
+const MAX_QUEUE = 300;
+const MAX_ASIDE = 20;
+const groupOf = ({ d }: Payload) => String(d?.group_openid ?? '');
+
 export const qqSessionKey = (botId: string) => `bots:qq-socket:${botId}`;
 
 class QQSocket extends GatewaySocket {
   protected readonly label = 'QQ';
   protected readonly sessionKey: string;
   private level = 0;
+  private readonly quick = new QuickCheck(this.botId);
+  private readonly parser = new QQAdapter();
+  /** 同一个群里的一条条来 */
+  private readonly queue = new SocketQueue({
+    atOnce: AT_ONCE,
+    max: MAX_QUEUE,
+    maxAside: MAX_ASIDE,
+    placeOf: groupOf,
+    isChat: (x) => this.isChat(x),
+    run: (x, stepAside) => this.send(x, stepAside),
+    onDrop: () => console.warn('[QQ] too many messages, dropped one', { botId: this.botId }),
+  });
 
   constructor(
     botId: string,
@@ -90,14 +111,35 @@ class QQSocket extends GatewaySocket {
     if (this.failures === 5) void forgetWebhookSeen(this.botId);
   }
 
-  /** 和 QQ 推送过来的请求一样签名 */
+  protected handledUpTo(session: Session) {
+    return this.queue.handledUpTo(session);
+  }
+
+  stop(): void {
+    super.stop();
+    this.queue.clear();
+  }
+
   protected receive(payload: Payload): void {
+    const group = groupOf(payload);
+    if (!group) return void this.send(payload);
+    this.quick.prepare(group);
+    this.queue.add(payload, this.session?.id);
+  }
+
+  private isChat(x: Payload): boolean {
+    if (x.t !== 'GROUP_MESSAGE_CREATE' || x.d.mentions?.some((m: { is_you?: boolean }) => m.is_you)) return false;
+    return !this.quick.hits(this.parser.parseMessage(this.botId, x));
+  }
+
+  /** 和 QQ 推送过来的请求一样签名 */
+  private send(payload: Payload, stepAside?: () => void): Promise<void> {
     const body = JSON.stringify(payload);
-    void this.deliver('qq', body, (timestamp) => ({
+    return this.deliver('qq', body, (timestamp) => ({
       'User-Agent': 'QQBot-Callback',
       'X-Signature-Timestamp': timestamp,
       'X-Signature-Ed25519': QQEd25519.sign(this.appSecret, timestamp, body),
-    }));
+    }), stepAside);
   }
 }
 

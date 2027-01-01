@@ -18,6 +18,9 @@ import { contentEventId } from '@/lib/webhook/event-id';
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
 import { QQEd25519 } from '@/lib/crypto/qq-ed25519';
 
+/** 群主改了机器人的权限、收消息的范围、能不能主动发言 */
+const OWN_CHANGES = ['GROUP_BOT_PERMISSION_CHANGE', 'GROUP_BOT_RECV_SCOPE_CHANGE', 'GROUP_BOT_PROACTIVE_MSG_CHANGE'];
+
 /** 优先用回调自带的事件 ID；没有时按事件内容生成 */
 function qqEventId(payload: { id?: unknown; t?: unknown; d?: { timestamp?: unknown } }): string {
   if (payload.id) return String(payload.id);
@@ -138,6 +141,11 @@ export class QQAdapter extends Adapter {
     return null;
   }
 
+  /** 只解析一条消息，排队时用来看像不像违规 */
+  parseMessage(botId: string, payload: { t?: string | null; d?: unknown }): MessageEvent | null {
+    return this.parseMessageEvent(botId, String(payload.t), payload.d, payload);
+  }
+
   private parseDispatchEvent(botId: string, eventType: string, data: any, payload: any): BotEvent | null {
     const messageEvents = [
       'C2C_MESSAGE_CREATE',
@@ -163,6 +171,7 @@ export class QQAdapter extends Adapter {
       'GROUP_DEL_ROBOT',
       'GROUP_MSG_REJECT',
       'GROUP_MSG_RECEIVE',
+      ...OWN_CHANGES,
     ];
     if (groupRobotEvents.includes(eventType)) {
       return this.parseGroupRobotNotice(botId, eventType, data, payload);
@@ -328,7 +337,10 @@ export class QQAdapter extends Adapter {
         nickname: undefined,
         role: 'normal',
       },
-      ...(eventType === 'GROUP_ADD_ROBOT' ? { happening: 'added' as const } : {}),
+      ...(eventType === 'GROUP_ADD_ROBOT' ? { happening: 'added' as const, ownStatus: 'added' as const } : {}),
+      ...(eventType === 'GROUP_DEL_ROBOT' ? { ownStatus: 'removed' as const } : {}),
+      // 只用来重新检查权限，以前就有的那两个照旧能触发流程
+      ...(OWN_CHANGES.includes(eventType) ? { ownStatus: 'changed' as const, recordOnly: true } : {}),
       groupId: data.group_openid,
       operatorId: data.op_member_openid,
       extra: {

@@ -148,6 +148,10 @@ export interface MessageEvent extends BaseEvent {
   messageId: string;
   /** 是发到主人个人账号的。没有回复权限时只收下，等主人看 */
   inPersonalAccount?: { canReply: boolean };
+  /** Discord 服务器的名称；groupName 是频道名 */
+  guildName?: string;
+  /** 改了以前发的消息：只查违规，不记下也不回答 */
+  edited?: boolean;
 }
 
 export interface RequestEvent extends BaseEvent {
@@ -166,8 +170,13 @@ export interface NoticeEvent extends BaseEvent {
   operatorId?: string;
   targetId?: string;
   groupName?: string;
+  /** Discord 服务器编号；groupId 是频道编号 */
+  guildId?: string;
+  guildName?: string;
   /** 只用来记下群，不运行任何流程：机器人自己或别的机器人进群 */
   recordOnly?: boolean;
+  /** 机器人自己在群里怎么了：被拉进来、被移出、权限变了、群换了编号 */
+  ownStatus?: 'added' | 'removed' | 'changed' | { movedTo: string };
   /** 主人用自己的账号亲自回了客人：只记下来，机器人先停一会儿 */
   ownerSaid?: { userId: string; text: string };
   extra?: Record<string, unknown>;
@@ -187,6 +196,31 @@ export interface SendTarget {
   /** 是在回答对方，不是转告别人：可以把 [文字](网址) 显示成链接 */
   answering?: boolean;
 }
+
+/** 管理群时没办成的原因 */
+export type ActionFailure =
+  /** 机器人不是管理员，或没给这项权限 */
+  | 'no_permission'
+  /** 对方是群主或管理员 */
+  | 'is_admin'
+  /** 消息发出太久，平台不让删了 */
+  | 'too_late'
+  /** 这个人已经不在群里 */
+  | 'gone'
+  /** Telegram 的普通群不能禁言，要先升级成超级群 */
+  | 'needs_supergroup'
+  /** 平台说做得太快 */
+  | 'too_fast'
+  | 'unsupported'
+  /** 网络问题或没见过的错误，说不准有没有办成 */
+  | 'failed';
+export type ActionResult = { ok: true } | { ok: false; reason: ActionFailure };
+
+/** 机器人在群里能做的事 */
+export type GroupAbility = 'hear' | 'speak' | 'delete' | 'mute' | 'remove' | 'approve' | 'join';
+/** can 里没写的是平台没告诉我们，要等真的做不成才知道 */
+export type GroupAccess = { state: 'in' | 'out' | 'unknown'; can: Partial<Record<GroupAbility, boolean>>; needsSupergroup?: boolean };
+export type MemberRole = UserRole | 'unknown';
 
 // ==================== Flow 相关类型 ====================
 export type FlowEventType = 'message' | 'request' | 'notice';

@@ -17,6 +17,8 @@ export interface ChatMessage {
   peerType?: PeerType;
   /** 群里是谁说的 */
   from?: string;
+  /** 说话的人的编号，只有群里的才有 */
+  uid?: string;
   /** 群发出去的，不算在和对方的一问一答里 */
   broadcast?: boolean;
   /** 主人的回复没能马上发出：等对方下次说话时带上、已经带上、一直没有机会带上 */
@@ -187,7 +189,8 @@ function deliveryOf(raw: unknown, sentAt: number): ChatMessage['delivery'] {
   return sentAt < Date.now() - KEEP_REPLY_MS ? 'lost' : 'waiting';
 }
 
-const rawOf = ({ from, content }: ChatMessage) => (from ? JSON.stringify({ from }) : content ? JSON.stringify({ content }) : null);
+/** from 一定写在最前面，senderOf 靠它识别 */
+const rawOf = ({ from, uid, content }: ChatMessage) => (from || uid ? JSON.stringify({ from: from ?? '', uid }) : content ? JSON.stringify({ content }) : null);
 
 export function contentOf(raw: unknown): Message | undefined {
   if (typeof raw !== 'string' || !raw.startsWith('{"content":')) return undefined;
@@ -195,9 +198,21 @@ export function contentOf(raw: unknown): Message | undefined {
 }
 
 /** raw_data 里记的群成员名字；以前存的其他内容不管 */
-function senderOf(raw: unknown): string | undefined {
-  if (typeof raw !== 'string' || !raw.startsWith('{"from":')) return undefined;
-  return (JSON.parse(raw) as { from: string }).from;
+export function senderOf(raw: unknown): { from?: string; uid?: string } {
+  if (typeof raw !== 'string' || !raw.startsWith('{"from":')) return {};
+  const { from, uid } = JSON.parse(raw) as { from: string; uid?: string };
+  return { from: from || undefined, uid };
+}
+
+/** 群消息多，不必每条都裁剪一次；多留的这几条很快会删掉 */
+const TRIM_EVERY = 50;
+const sinceTrim = new Map<string, number>();
+function isTimeToTrim(peerType: string, chat: string): boolean {
+  if (peerType !== 'group') return true;
+  const n = (sinceTrim.get(chat) ?? TRIM_EVERY - 1) + 1;
+  if (!sinceTrim.has(chat) && sinceTrim.size >= 5_000) sinceTrim.clear();
+  sinceTrim.set(chat, n % TRIM_EVERY);
+  return n >= TRIM_EVERY;
 }
 
 /** 群发的消息在 messages 表里用这个 role，会话列表据此跳过 */
@@ -215,13 +230,14 @@ class SqlChatStore implements ChatStore {
     const pid = peerId ?? '';
     const id = rowIdPrefix(platform, botId, pt, pid) + storedMessageId(message.id);
     const now = new Date().toISOString();
+    const trims = isTimeToTrim(pt, rowIdPrefix(platform, botId, pt, pid));
     if (getSqlDialect() === 'mysql') {
       await db.execute(
         `INSERT IGNORE INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      this.trim(
+      if (trims) this.trim(
         `DELETE FROM messages WHERE id IN (
            SELECT id FROM (
              SELECT id FROM messages
@@ -239,7 +255,7 @@ class SqlChatStore implements ChatStore {
          ON CONFLICT(id) DO NOTHING`,
         [id, platform, botId, pid, pt, message.broadcast ? BROADCAST_ROLE : message.role, message.text, rawOf(message), now]
       );
-      this.trim(
+      if (trims) this.trim(
         `DELETE FROM messages
          WHERE rowid IN (
            SELECT rowid FROM messages
@@ -273,7 +289,7 @@ class SqlChatStore implements ChatStore {
       timestamp: new Date(r.timestamp).getTime(),
       peerId: r.peerId || undefined,
       peerType: r.peerType || undefined,
-      from: senderOf(r.raw),
+      ...senderOf(r.raw),
       content: contentOf(r.raw),
       delivery: deliveryOf(r.raw, new Date(r.timestamp).getTime()),
     })) as ChatMessage[];
@@ -422,7 +438,8 @@ class HybridChatStore implements ChatStore {
   }
 
   async upsertContact(args: Parameters<ChatStore['upsertContact']>[0]) {
-    await this.saveBoth('upsertContact', args, (store) => store.upsertContact(args));
+    // 缓存里一个群的人存成一整份，群里每句话都写一遍太费；数据库没写成时才写
+    await this.saveBoth('upsertContact', args, (store) => store.upsertContact(args), !args.groupId);
   }
 
   async listContacts(args: Parameters<ChatStore['listContacts']>[0]) {

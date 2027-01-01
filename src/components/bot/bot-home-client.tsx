@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Copy, ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert } from 'lucide-react';
+import { Copy, ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { PageCrumb } from '@/components/layout/page-crumb';
@@ -14,9 +14,11 @@ import { StatusBadge } from '@/components/ui/page';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FormField } from '@/core/adapter';
 import type { BotListItem } from '@/lib/bots/bot-list';
+import type { BotUse } from '@/lib/bots/bot-settings';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { ChatThread } from '@/lib/chat/threads';
 import { getJson } from '@/lib/http/get-json';
+import { canManageGroups } from '@/lib/groups/cards';
 import { cn } from '@/lib/shared/utils';
 import { AutoReplySwitch } from './auto-reply-switch';
 import { STATE_TONE } from './bot-card';
@@ -32,6 +34,8 @@ import { useRefresh } from './use-refresh';
 import { DeleteBot } from './delete-bot';
 import { DiscordLiveSwitch } from './discord-live';
 import { FailureText } from './failure-notice';
+import { GroupsTab } from './groups/groups-tab';
+import { UsesSwitch } from './groups/uses-switch';
 import { ReplyEditor } from './reply-editor';
 import type { ReplyOptions } from './reply-fields';
 import { RunLog } from './run-log';
@@ -49,6 +53,8 @@ const TABS = [
   { key: 'chat', icon: MessagesSquare },
   /** 只有网页聊天有 */
   { key: 'window', icon: PanelsTopLeft },
+  /** 说了要管理群，或者有卡片开着才有 */
+  { key: 'groups', icon: Users },
   { key: 'log', icon: History },
   { key: 'settings', icon: Settings2 },
 ] as const;
@@ -72,6 +78,8 @@ export function BotHomeClient({
   canInvite,
   untold,
   others,
+  uses,
+  groupsOn: startedOn,
 }: {
   bot: PublicBot;
   /** 状态和近期的数字，和“我的机器人”里的一致 */
@@ -94,17 +102,25 @@ export function BotHomeClient({
   untold: boolean;
   /** 自己的其他机器人，可以从那里带设置过来 */
   others: CopySource[];
+  /** 拿来做什么，空的是以前的机器人 */
+  uses: BotUse[];
+  /** 群管理里有没有卡片开着 */
+  groupsOn: boolean;
 }) {
   const t = useTranslations('BotHomeClient');
   const c = useTranslations('BotCard');
   const platformName = usePlatformText().name(bot.platform, ownName);
   const search = useSearchParams();
-  const tabs = TABS.filter((x) => x.key !== 'window' || bot.platform === 'web');
+  const [groupsOn, setGroupsOn] = useState(startedOn);
+  const managesGroups = canManageGroups(bot.platform) && (groupsOn || uses.includes('groups'));
+  const tabs = TABS.filter((x) => (x.key !== 'window' || bot.platform === 'web') && (x.key !== 'groups' || managesGroups));
   const tab: BotTab = tabs.find((x) => x.key === search.get('tab'))?.key ?? 'reply';
   /** 打开过的标签留在页面上，切走再回来，没保存的内容还在 */
   const [opened, setOpened] = useState<BotTab[]>([tab]);
   if (!opened.includes(tab)) setOpened([...opened, tab]);
   const refresh = useRefresh();
+  /** 在群管理里改过通知哪里几次：设置那张表单要重新读，不然再保存会盖回去 */
+  const [notified, setNotified] = useState(0);
   /** 带过设置几次：里面的内容都换了，几个标签要重新载入 */
   const [copies, setCopies] = useState(0);
   const copyFrom =
@@ -243,7 +259,7 @@ export function BotHomeClient({
         </TabsList>
 
         <TabsContent value="reply" {...keep('reply')}>
-          <ReplyEditor key={copies} copy={copyFrom} bot={bot} flows={flows} schedules={schedules} options={replyOptions} canEdit={canEditReplies} />
+          <ReplyEditor key={copies} copy={copyFrom} bot={bot} flows={flows} schedules={schedules} options={replyOptions} canEdit={canEditReplies} managesGroups={managesGroups && canEdit} />
         </TabsContent>
         <TabsContent value="chat" {...keep('chat')}>
           {opened.includes('chat') ? (
@@ -264,6 +280,24 @@ export function BotHomeClient({
         <TabsContent value="window" {...keep('window')}>
           {opened.includes('window') ? <WebChatTab bot={bot} canEdit={canEdit} canUseImages={replyOptions.canUseImages} /> : null}
         </TabsContent>
+        <TabsContent value="groups" {...keep('groups')}>
+          {opened.includes('groups') && managesGroups ? (
+            <GroupsTab
+              key={copies}
+              bot={bot}
+              flows={flows}
+              paused={state === 'off'}
+              canEdit={canEdit}
+              focus={search.get('card')}
+              invite={invite}
+              onNotify={() => {
+                setNotified((n) => n + 1);
+                refresh();
+              }}
+              onChanged={setGroupsOn}
+            />
+          ) : null}
+        </TabsContent>
         <TabsContent value="log" className="mt-4 grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_30rem] 3xl:grid-cols-[minmax(0,1fr)_38rem]">
           <div className="min-w-0 2xl:order-last 2xl:sticky 2xl:top-4">
             <BotStats botId={bot.id} waiting={waiting.length} />
@@ -277,9 +311,10 @@ export function BotHomeClient({
         </TabsContent>
         <TabsContent value="settings" {...keep('settings')}>
           <div className="max-w-3xl space-y-6 xl:max-w-none">
-            <BotSettingsForm key={copies} bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
+            <BotSettingsForm key={`${copies}.${notified}`} bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} canUseImages={replyOptions.canUseImages} flows={flows} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
               {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
+            {canManageGroups(bot.platform) ? <UsesSwitch botId={bot.id} uses={uses} anyOn={groupsOn} canEdit={canEdit} /> : null}
             {bot.platform === 'discord' ? <DiscordLiveSwitch link={link} enabled={bot.enabled} canEdit={canEdit} /> : null}
             {canEdit && state !== 'address' ? (
               // 换了账号要重新读，不能把原来那个账号的菜单发布过去

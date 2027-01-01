@@ -1,3 +1,4 @@
+import { withoutCheck } from '@/lib/groups/outgoing';
 import { after } from 'next/server';
 import { adapterRegistry, type Bot } from '@/core';
 import { fillName, hasName } from '@/lib/bots/fill-name';
@@ -52,9 +53,7 @@ async function send(bot: Bot, target: Target, written: string): Promise<{ state:
   const group = target.peer_type === 'group';
   const text = hasName(written) ? fillName(written, group ? '' : await platformName(bot, target.peer_id).catch(() => '')) : written;
   const message: Message = [{ type: 'text', data: { text: group ? text : withOptOut(text), ...(group ? { mentionAll: true } : {}) } }];
-  const result = await bot
-    .sendMessage(group ? { type: 'group', groupId: target.peer_id } : { type: 'private', userId: target.peer_id }, message)
-    .catch((e) => ({ success: false, error: String(e) }));
+  const result = await withoutCheck(() => bot.sendMessage(group ? { type: 'group', groupId: target.peer_id } : { type: 'private', userId: target.peer_id }, message)).catch((e) => ({ success: false, error: String(e) }));
   if (result.success) {
     await recordBotMessage(bot, { peerType: target.peer_type, peerId: target.peer_id }, message, 'broadcast');
     return { state: 'sent' };

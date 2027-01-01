@@ -8,6 +8,9 @@ import {
   GroupDetail,
   BotEvent,
   MessageEvent,
+  ActionResult,
+  GroupAccess,
+  MemberRole,
 } from '@/types';
 import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
 
@@ -157,6 +160,41 @@ export abstract class Bot {
   /** 把一个人移出群；办不到返回 false */
   async removeMember(_groupId: string, _userId: string): Promise<boolean> {
     return false;
+  }
+
+  // ==================== 管理群 ====================
+  // 和上面三个做的是同样的事，另外说明没办成的原因。groupId 在 Discord 上填频道或服务器都可以
+
+  async tryRecall(_groupId: string, _messageId: string): Promise<ActionResult> {
+    return { ok: false, reason: 'unsupported' };
+  }
+
+  async tryMute(_groupId: string, _userId: string, _seconds: number): Promise<ActionResult> {
+    return { ok: false, reason: 'unsupported' };
+  }
+
+  async tryRemove(_groupId: string, _userId: string): Promise<ActionResult> {
+    return { ok: false, reason: 'unsupported' };
+  }
+
+  /** 是不是群成员自己打字发出来的；点按钮、命令、频道自动转来的不算，不检查违规 */
+  isMemberSpeech(_event: BotEvent): boolean {
+    return false;
+  }
+
+  /** 说话的人在群里的身份。查不到时是 unknown，不能当成普通成员处罚 */
+  async memberRole(_event: BotEvent): Promise<MemberRole> {
+    return 'unknown';
+  }
+
+  /** 机器人在这个群里有哪些权限，每次都现查。Discord 填服务器编号 */
+  async checkAccess(_communityId: string): Promise<GroupAccess> {
+    return { state: 'unknown', can: {} };
+  }
+
+  /** 机器人现在在哪些群里；平台不告诉时返回 null */
+  async listCommunityIds(): Promise<string[] | null> {
+    return null;
   }
 
   /**

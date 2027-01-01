@@ -8,6 +8,7 @@ import { resumeBroadcasts } from '@/lib/broadcast/send';
 import { sendDigestsIfDue } from '@/lib/bots/digest';
 import { runDueCanvases } from '@/lib/canvas/run';
 import { purgeOldChatsIfDue } from '@/lib/chat/retention';
+import { sendSummariesIfDue } from '@/lib/groups/summary';
 import { runDueFollowUps } from '@/lib/follow-ups/run';
 import { storage } from '@/lib/persistence';
 import { runScheduledTaskExecution } from '@/lib/runtime/scheduled-task-runner';
@@ -25,6 +26,7 @@ export async function POST(request: NextRequest) {
   after(purgeOldChatsIfDue);
   after(runDueFollowUps);
   after(() => sendDigestsIfDue());
+  after(() => sendSummariesIfDue().catch((e) => console.error('[groups] summaries failed', e)));
   const billing = runBilling();
   const tasks = await storage.listEnabledScheduledTasks();
   const ran: string[] = [];

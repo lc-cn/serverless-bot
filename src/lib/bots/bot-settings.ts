@@ -14,6 +14,11 @@ const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 /** 聊天记录可以选的保留天数；0 表示一直保留 */
 export const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
 
+/** 机器人拿来做什么，只决定先显示什么，不关任何功能 */
+export const BOT_USES = ['answer', 'groups'] as const;
+export type BotUse = (typeof BOT_USES)[number];
+const isUse = (x: unknown): x is BotUse => BOT_USES.includes(x as BotUse);
+
 export const BotSettingsSchema = z.object({
   /** 对方第一次打开聊天或关注公众号时发送；空表示不发 */
   welcome: z.string().trim().max(2000).default(''),
@@ -51,6 +56,8 @@ export const BotSettingsSchema = z.object({
   replyOrder: z.array(z.string()).default([]),
   /** 还参考哪些机器人的资料，都是同一个主人的；那边改了，这边跟着变 */
   sharedDocs: z.array(z.string().max(100)).max(20).default([]),
+  /** 空的是以前的机器人，没问过。认不出的去掉，不能因此把别的设置也当成坏的 */
+  uses: z.preprocess((x) => (Array.isArray(x) ? [...new Set(x.filter(isUse))] : []), z.array(z.enum(BOT_USES))).default([]),
   /** 网页聊天窗口的外观和窗口里写的信息 */
   webChat: WebChatSchema.prefault({}),
 });

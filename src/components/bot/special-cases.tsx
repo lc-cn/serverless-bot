@@ -19,6 +19,7 @@ import { canGreet } from '@/lib/bots/platform-abilities';
 import { inOrder } from '@/lib/bots/reply-order';
 import type { ReplyExtras } from '@/lib/bots/reply-extras';
 import { asAskRule, asHumanRule, findProblems, startOf, stepsOf, takesAll, type Graph } from '@/lib/canvas/graph';
+import { cardOfTemplate } from '@/lib/groups/cards';
 import { sendJson } from '@/lib/http/send-json';
 import { useExtrasText } from './reply-extras-fields';
 import type { ReplyOptions, SimpleReply } from './reply-fields';
@@ -73,6 +74,7 @@ export function SpecialCases({
   schedules,
   options,
   canEdit,
+  managesGroups,
   onChanged,
 }: {
   bot: { id: string; platform: string };
@@ -86,6 +88,7 @@ export function SpecialCases({
   schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
+  managesGroups: boolean;
   onChanged: () => Promise<void>;
 }) {
   const t = useTranslations('SpecialCases');
@@ -123,6 +126,11 @@ export function SpecialCases({
 
   const open = (template: Template) => {
     if (template.id === 'daily') return router.push(`/schedule/new?example=morning&bot=${encodeURIComponent(bot.id)}`);
+    const card = managesGroups ? cardOfTemplate(bot.platform, template.id) : undefined;
+    if (card) {
+      setDialog(null);
+      return router.push(`/adapter/${bot.platform}/${bot.id}?tab=groups&card=${card}`);
+    }
     if (!SIMPLE.includes(template.id)) return router.push(`${flowPage('new')}?use=${template.id}`);
     const reply = template.graph.nodes.find((n) => n.data.kind === 'reply')?.data;
     const asks = template.graph.nodes.find((n) => n.data.kind === 'ask')?.data;

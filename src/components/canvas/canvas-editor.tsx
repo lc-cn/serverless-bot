@@ -15,6 +15,7 @@ import { useRouter } from '@/i18n/navigation';
 import { hasGroups } from '@/lib/bots/platform-abilities';
 import { canLink, checksFor, eventsFor, findProblems, kindsFor, MAX_NODES, nextOf, reach, repliesTo, startOf, takesAll, type CanvasLink, type CanvasNode, type Graph, type NodeData, type Out, type StepKind } from '@/lib/canvas/graph';
 import { NODE_HEIGHT, NODE_WIDTH, tidy } from '@/lib/canvas/layout';
+import { cardOfTemplate } from '@/lib/groups/cards';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
 import { carriedDraft, dropDraft } from './carried-draft';
@@ -80,6 +81,7 @@ function Editor({
   use,
   options,
   usualPrompt,
+  managesGroups,
 }: {
   bot: { id: string; platform: string; live?: boolean; paused: boolean };
   /** 不传时先从能力库挑一个 */
@@ -89,6 +91,8 @@ function Editor({
   options: ReplyOptions;
   /** 平时用 AI 回答时写的要求，新加的 AI 步骤先照着填 */
   usualPrompt?: string;
+  /** 欢迎新人、入群审批、撤回违规在“群管理”里做 */
+  managesGroups: boolean;
 }) {
   const t = useTranslations('Canvas');
   const router = useRouter();
@@ -515,6 +519,8 @@ function Editor({
   };
 
   const open = (template: Template) => {
+    const card = managesGroups && !touched ? cardOfTemplate(bot.platform, template.id) : undefined;
+    if (card) return router.push(`${home}?tab=groups&card=${card}`);
     setPicture(toPicture(template.graph));
     // 自己改过的名称留着
     if (!saved && [blank, ...templates].some((x) => x.name === name)) setName(template.name);

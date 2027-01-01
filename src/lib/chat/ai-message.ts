@@ -15,5 +15,8 @@ export const isFromAi = (message: Message, answers: ReadonlySet<string>): boolea
 
 export const sendAs = <T>(ai: boolean, send: () => Promise<T>): Promise<T> => sending.run(ai, send);
 
+/** 正在发的这条是不是 AI 答的 */
+export const isAiSending = () => sending.getStore() === true;
+
 /** 机器人发的消息存进记录时用的编号 */
 export const newBotMessageId = () => `${sending.getStore() ? AI_MESSAGE : 'bot-'}${crypto.randomUUID()}`;

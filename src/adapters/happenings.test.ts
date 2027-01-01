@@ -47,10 +47,11 @@ describe('Telegram', () => {
     expect(await tg({ message: { ...message, chat: group, left_chat_member: xiaoli } })).toMatchObject({ happening: 'leave' });
     expect(await own(chat, 'member', 'kicked')).toMatchObject({ happening: 'unfollow', sender: { userId: '7' } });
     expect(await own(group, 'left', 'member')).toMatchObject({ happening: 'added', groupId: '-100', groupName: '客户群' });
-    // 重新启用、被移出群、升成管理员都不算
+    // 重新启用不算
     expect(await own(chat, 'kicked', 'member')).toBeNull();
-    expect(await own(group, 'member', 'kicked')).toBeNull();
-    expect(await own(group, 'member', 'administrator')).toBeNull();
+    // 被移出群、升成管理员只给群管理记一下，不触发流程
+    expect(await own(group, 'member', 'kicked')).toMatchObject({ ownStatus: 'removed', recordOnly: true, groupId: '-100' });
+    expect(await own(group, 'member', 'administrator')).toMatchObject({ ownStatus: 'changed', recordOnly: true });
   });
 
   it('申请进群：能先私聊他，再同意或拒绝', async () => {

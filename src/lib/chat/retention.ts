@@ -1,6 +1,7 @@
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { forgetOldTalk } from '@/lib/customers/profile';
+import { purgeGroups } from '@/lib/groups/purge';
 import { trimEventLog } from '@/lib/kv/kv-logs';
 import { chatCacheKey, type PeerType } from '@/lib/persistence/chat-store';
 
@@ -39,6 +40,7 @@ export async function purgeOldChatsIfDue(): Promise<void> {
     for (const bot of bots) {
       await purgeOldChats(bot).catch((e) => console.error('[retention] failed', { botId: bot.id }, e));
     }
+    await purgeGroups();
   } catch (e) {
     console.error('[retention] failed', e);
   }
