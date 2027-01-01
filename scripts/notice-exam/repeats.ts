@@ -2,6 +2,7 @@
 // 打包同 run.ts；node /tmp/repeats.cjs 题目.json[,题目2.json] 回答.json …
 import { readFileSync } from 'node:fs';
 import { joinEntries } from '../../src/lib/assistant/notes/join';
+import { joinEntries as joinOld } from './join-old';
 import type { Entry } from '../../src/lib/assistant/notes/list';
 import { readOutput, type Notice } from '../../src/lib/assistant/notes/prompt';
 import { zonedTime } from '../../src/lib/shared/schedule-time';
@@ -13,19 +14,34 @@ const [questions, ...papers] = process.argv.slice(2);
 const asked: Question[] = questions.split(',').flatMap((f) => JSON.parse(readFileSync(f, 'utf8')));
 const answers: Record<string, string | string[]>[] = papers.map((f) => JSON.parse(readFileSync(f, 'utf8')));
 const line = (e: Entry) => `${e.what}@${(e.day ?? (e.ask ? `?${e.ask.days.map((d) => d.slice(5))}` : '-')).replace(/^20\d\d-/, '')}${e.time ? ` ${e.time}` : ''}`;
-let [notices, all, extra] = [0, 0, 0];
+const count = { 合并: 0, 旧行数: 0, 新行数: 0, 少了: 0, 各漏一件: 0, 旧的丢: 0, 新的丢: 0 };
 for (const q of asked) {
   const notice: Notice = { source: q.shot ? '' : q.text, images: q.shot ? [{ mediaType: 'image/png', data: '' }] : [], own: q.own ?? '', sentAt: q.sent ? at(q.sent) : null, zone: ZONE, now: at(q.now), zh: true };
   const lists = answers.flatMap((a) => a[q.id] ?? []).map((text) => readOutput(text, notice)?.list.entries).filter((x): x is Entry[] => Boolean(x));
   for (let i = 0; i + 1 < lists.length; i++)
     for (let j = i + 1; j < lists.length; j++) {
-      const joined = joinEntries(lists[i], lists[j]);
-      const more = joined.length - Math.max(lists[i].length, lists[j].length);
-      notices++;
-      all += joined.length;
-      if (!more) continue;
-      extra += more;
-      console.log(`${q.id} +${more}\n 1 ${lists[i].map(line).join('；')}\n 2 ${lists[j].map(line).join('；')}`);
+      const [old, now] = [joinOld(lists[i], lists[j]), joinEntries(lists[i], lists[j])];
+      count.合并++;
+      count.旧行数 += old.length;
+      count.新行数 += now.length;
+      const [x, y] = [old, now].map((l) => l.map((e) => JSON.stringify(e)));
+      if (x.join() === y.join()) continue;
+      count.少了 += old.length - now.length;
+      console.log(`${q.id} ${old.length}→${now.length}\n - ${old.filter((_, k) => !y.includes(x[k])).map(line).join('；')}\n + ${now.filter((_, k) => !x.includes(y[k])).map(line).join('；')}`);
     }
+  // 假想每遍各漏一件不同的：合起来不能少
+  const reads = lists.flatMap((one, i) => lists.map((two, j) => [one, two, i === j] as const));
+  for (const [one, two, itself] of reads)
+    for (let i = 0; i < one.length; i++)
+      for (let j = 0; j < two.length; j++) {
+        if (itself ? i === j : one.length !== two.length || i === j || joinOld([one[i]], [two[j]]).length < 2) continue;
+        const [a, b] = [one.filter((_, k) => k !== j), two.filter((_, k) => k !== i)];
+        count.各漏一件++;
+        const whole = Math.max(one.length, two.length);
+        const [o, n] = [joinOld(a, b).length, joinEntries(a, b).length];
+        if (o < whole) count.旧的丢++;
+        if (n < whole) count.新的丢++;
+        if (n < o) console.log(`${q.id} 各漏一件时少：${one.map(line).join('；')} ｜ ${two.map(line).join('；')} ｜ 得到 ${joinEntries(a, b).map(line).join('；')}`);
+      }
 }
-console.log({ notices, all, extra });
+console.log(count);
