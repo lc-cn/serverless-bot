@@ -57,7 +57,8 @@ export async function rememberNotice(via: Bot, to: SendTarget, sent: SendResult,
     if (canQuote(via.platform) && sent.messageId) await kv.set(keyOf(via.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC });
     const before = (await readKv<About[]>(recentKey(via.id, chat))) ?? [];
     await kv.set(recentKey(via.id, chat), JSON.stringify([about, ...before.filter((x) => !samePerson(x, about))].slice(0, RECENT)), { ex: RECENT_SEC });
-    await kv.set(nudgeKey(via.id, chat), 1, { ex: NUDGE_SEC });
+    // 正问着他上一句发给谁时不改：他说起别的，那句才会作废
+    if ((await kv.get(nudgeKey(via.id, chat))) !== 'held') await kv.set(nudgeKey(via.id, chat), 1, { ex: NUDGE_SEC });
   } catch (e) {
     console.warn('[Chat] remember notice failed', e);
   }
@@ -215,7 +216,7 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
   const sent = allowed ? await sendAsOwner(from, about, text) : { success: false, error: zh ? '发得太快了，过一分钟再试' : 'too many messages, try again in a minute' };
   if (!sent.success) return zh ? `没有发出去：${sent.error ?? ''}` : `Not sent: ${sent.error ?? ''}`;
   if (chat.peerType === 'contact') {
-    await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
+    await forgetHeld(bot.id, chat);
     // 回过的不再问“发给谁”
     const left = ((await readKv<About[]>(recentKey(bot.id, chat))) ?? []).filter((x) => !samePerson(x, { botId: bot.id, ...about }));
     await getKvRedis().set(recentKey(bot.id, chat), JSON.stringify(left), { ex: RECENT_SEC }).catch(() => undefined);
