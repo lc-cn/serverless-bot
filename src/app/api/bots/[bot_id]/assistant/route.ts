@@ -3,12 +3,14 @@ import { z } from 'zod';
 import { asOwner, lastTrouble, whichAi } from '@/lib/assistant/owner';
 import { getLink } from '@/lib/assistant/links';
 import { NOTICE_READY } from '@/lib/assistant/notes/config';
-import { agree, deletePerson, isTimeZone, personOfOwner, stillTheirs, updatePerson, wipePerson } from '@/lib/assistant/people';
+import { agree, deletePerson, isTimeZone, personOfOwner, stillTheirs, wipePerson } from '@/lib/assistant/people';
 import { todo } from '@/lib/assistant/todo';
+import { moveZone } from '@/lib/assistant/todo/actions';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { refuse } from '@/lib/notices/input';
+import { generateId } from '@/lib/shared/utils';
 
 type Route = { params: Promise<{ bot_id: string }> };
 
@@ -38,7 +40,7 @@ export const PATCH = (request: NextRequest, { params }: Route) =>
     const person = await personOfOwner(bot.id, userId);
     if (!person) return refuse('assistant.notConnected', 409);
     if (parsed.data.agree) await agree(person.id);
-    if (parsed.data.timezone) await updatePerson(person, { timezone: parsed.data.timezone });
+    if (parsed.data.timezone) await moveZone(person, parsed.data.timezone, `web:${generateId()}`);
     return { ok: true };
   });
 

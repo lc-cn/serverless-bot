@@ -48,7 +48,7 @@ export async function withBrain(ctx: Ctx, work: (modelRef: string, config: BotCo
   const { bot, event, settings, zh } = ctx;
   const config = await storage.getBot(bot.id);
   const brain = config && (await findBrain(config));
-  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases. You can choose one on the website.');
+  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法，比如“明天下午三点提醒我开会”“每月10号提醒我还信用卡”。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases, such as “remind me to call mom tomorrow at 3pm”. You can choose an AI on the website.');
   if (!(await allowChatterAi(bot.id, event, Promise.resolve(settings)))) return words(zh, '今天问 AI 的次数用完了。设好的提醒照样叫你，常见的说法也还认得。', 'You have used up today’s AI questions. Your reminders still work, and so do common phrases.');
 
   const stop = bot.startTyping(event);
@@ -79,6 +79,8 @@ async function converse(ctx: Ctx, modelRef: string, config: BotConfig): Promise<
   const actions: Action[] = [];
   let known = text + quoted;
   let looked = false;
+  /** 有一件没设成：做好的照做，它问的那句也要带上 */
+  let refused = false;
   let external = ctx.external;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     if (!(await allowAiRequest(config.ownerId!))) return words(zh, 'AI 这会儿有点忙，过一分钟再说一次。', 'The AI is busy. Please say it again in a minute.');
@@ -87,8 +89,12 @@ async function converse(ctx: Ctx, modelRef: string, config: BotConfig): Promise<
     const calls = result.toolCalls ?? [];
     if (!calls.length) {
       if (external) ctx.external = true;
-      if (actions.length) return { actions };
       const say = withoutNewLinks(result.content.trim(), known);
+      if (actions.length) {
+        // 说做好了的那几句去掉，回执由程序写
+        const left = refused ? say.split(/(?<=[。！？!?\n，,；;])/).filter((x) => !CLAIMS.test(x)).join('').trim() : '';
+        return left ? { actions, say: left } : { actions };
+      }
       if (!say) break;
       // 查过他自己的东西以后，“你记下的是…”是实话
       return !looked && CLAIMS.test(say) ? words(zh, '这件事还没做成，请换个说法再说一次。', 'Nothing has been done yet. Please say it another way.') : { actions, say };
@@ -104,6 +110,7 @@ async function converse(ctx: Ctx, modelRef: string, config: BotConfig): Promise<
       if ('actions' in answer) actions.push(...answer.actions);
       else {
         looked ||= tool?.kind === 'look';
+        refused ||= tool?.kind === 'write';
         known += `\n${answer.say}`;
         if (answer.external) external = true;
       }

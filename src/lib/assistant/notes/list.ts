@@ -1,5 +1,6 @@
 import { zonedTime } from '@/lib/shared/schedule-time';
 import type { Choice } from '../asks';
+import { sayClock, sayTime } from '../todo/time';
 import { addDays, datesIn, daysBetween, isDay, plain, timesIn, toNumber, weekdayOf, type Found } from './dates';
 
 /**
@@ -188,16 +189,10 @@ export function sayDay(day: string, today: string, zh: boolean, week = true): st
   return zh ? `${year}${m}月${d}日${week ? ` 周${WEEK.zh[w]}` : ''}` : `${week ? `${WEEK.en[w]}, ` : ''}${MONTHS[m - 1]} ${d}${year}`;
 }
 
-/** 按存好的时间戳反写 */
-export function sayTime(time: number, zone: string, now: number, zh: boolean): string {
-  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(time);
-  return `${sayDay(todayIn(zone, time), todayIn(zone, now), zh)} ${clock}`;
-}
-
 /** 存下来的那句话，到点叫他时也是这句 */
 export function textOf({ what, day, time, kind }: Entry, today: string, zh: boolean): string {
   if (!day) return what;
-  const when = `${sayDay(day, today, zh)}${time ? ` ${time}` : ''}`;
+  const when = `${sayDay(day, today, zh)}${time ? ` ${sayClock(time, zh)}` : ''}`;
   return zh ? `${what}（${when}${kind === 'by' && time ? '前' : ''}）` : `${what} (${kind === 'by' ? 'by ' : ''}${when})`;
 }
 

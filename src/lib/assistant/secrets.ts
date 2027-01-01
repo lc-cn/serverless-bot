@@ -15,7 +15,7 @@ function isBankCard(digits: string): boolean {
 /** 卡号常常四位一组写；前后紧挨着数字的是更长的编号 */
 const NUMBERS = /(?<!\d)\d(?:[ -]?\d){14,18}(?:[ -]?[\dXx])?(?![\dA-Za-z])/g;
 /** 说出了密码是什么的。“密码忘了”“改一下密码”不算，取件码、验证码也不算 */
-const PASSWORD = /(?:密码|口令|支付密码|passw(?:or)?d|passcode|\bpin\b)\s*(?:是|为|[:：=]|\bis\b)\s*(?!什么|多少|啥|谁|哪|不|忘|what\b|not\b)\S{3,}/i;
+const PASSWORD = /(?:密码|口令|支付密码|passw(?:or)?d|passcode|\bpin\b)\s*(?:是|为|[:：=]|\bis\b)\s*(?!什么|多少|啥|谁|哪|不|忘|what\b|not\b)(\S{3,})/i;
 
 /** 通知里的入会密码不是他的秘密：只认“会议密码”，和紧跟在会议号后面的，而且只是几位数字 */
 const MEETING = /(?:会议|會議|入会|参会|meeting )$|(?:会议|會議|meeting)\s?(?:号|號|id)?\s*[::]?\s*\d[\d -]{5,16}\s*[,，;；]?\s*(?:会议|會議|入会)?$/i;
@@ -38,7 +38,7 @@ function firstSecret(plain: string): Hit | null {
     if (/^(?:62\d{14,17}|4\d{15}|5[1-5]\d{14}|2[2-7]\d{14}|3[47]\d{13})$/.test(id) && isBankCard(id)) return { kind: 'bankCard', ...at };
   }
   for (const match of plain.matchAll(new RegExp(PASSWORD, 'gi'))) {
-    const start = match.index + match[0].search(/\S{3,}$/);
+    const start = match.index + match[0].length - match[1].length;
     if (SHORT_CODE.test(plain.slice(start)) && MEETING.test(plain.slice(Math.max(0, match.index - 60), match.index))) continue;
     return { kind: 'password', from: match.index, to: start + (VALUE.exec(plain.slice(start))?.[0].length ?? 3) };
   }

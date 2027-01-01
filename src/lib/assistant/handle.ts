@@ -206,7 +206,7 @@ async function carryOut({ bot, person, settings, zh }: Ctx, key: string, plan: P
     if (!feature) throw new Error(`unknown assistant action ${action.do}`);
     done.push(await feature.execute({ bot, person, settings, zh, op: `${key}:${i}` }, action));
   }
-  return { text: done.map((x) => x.text).filter(Boolean).join('\n'), buttons: done.flatMap((x) => x.buttons ?? []), external: done.some((x) => x.external) };
+  return { text: [...done.map((x) => x.text), plan.say].filter(Boolean).join('\n'), buttons: done.flatMap((x) => x.buttons ?? []), external: done.some((x) => x.external) };
 }
 
 /** 直接发，不写聊天记录。发不出去时抛出，平台重发后会照着做过的再说一遍；被拉黑、不确定有没有送到的不再说 */

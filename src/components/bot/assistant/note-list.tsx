@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { NotebookPen, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,17 +26,34 @@ export function NoteList({ url, zone, active, canEdit }: { url: string; zone: st
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState<{ id: string; seq: number; text: string } | null>(null);
+  /** now：改的时候别处先改过了，现在存着的是这样 */
+  const [editing, setEditing] = useState<{ id: string; seq: number; text: string; now?: string | null } | null>(null);
   /** 点了一次删除，等再点一次 */
   const [asking, setAsking] = useState('');
-  const load = useCallback(async () => {
+  const [words, setWords] = useState('');
+  /** 条数多过才有得找，找的时候剩几条都留着 */
+  const [many, setMany] = useState(false);
+  const wanted = useRef('');
+  const load = useCallback(async (): Promise<Note[] | null> => {
+    wanted.current = words;
     try {
-      setData(await getJson(`${url}/items?kind=note`, c('loadFailed')));
+      const read = await getJson<{ items: Note[]; total: number }>(`${url}/items?kind=note&q=${encodeURIComponent(words)}`, c('loadFailed'));
+      // 又打了别的字，这次的结果不要了
+      if (wanted.current !== words) return null;
+      setData(read);
+      if (!words) setMany(read.total >= SEARCH_FROM);
       setError('');
+      return read.items;
     } catch (e) {
       setError(reason(e, c('loadFailed')));
+      return null;
     }
-  }, [url, c]);
+  }, [url, c, words]);
+  // 停下来再找
+  useEffect(() => {
+    const timer = setTimeout(() => setWords(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
   // 每次切回来都重新读：刚才可能在聊天里加了
   useEffect(() => {
     if (!active) return;
@@ -50,8 +67,11 @@ export function NoteList({ url, zone, active, canEdit }: { url: string; zone: st
     if (!editing) return;
     setBusy(true);
     const ok = await sendJson(`${url}/items/${encodeURIComponent(editing.id)}`, 'PATCH', { text: editing.text, seq: editing.seq }, c('failed'));
+    const items = await load();
+    const found = items?.find((x) => x.id === editing.id);
     if (ok !== null) setEditing(null);
-    await load();
+    // 打好的字留着，再点一次保存就盖掉别处改的
+    else if (found && found.seq !== editing.seq) setEditing({ ...editing, seq: found.seq, now: found.text });
     setBusy(false);
   };
   const remove = async (id: string) => {
@@ -62,12 +82,11 @@ export function NoteList({ url, zone, active, canEdit }: { url: string; zone: st
     setBusy(false);
   };
 
-  const words = query.trim().toLowerCase();
-  const shown = data?.items.filter((x) => !words || x.text?.toLowerCase().includes(words)) ?? [];
+  const shown = data?.items ?? [];
   return (
     <SettingsGroup icon={NotebookPen} title={t('title')} hint={t('hint')}>
       {error ? <ErrorAlert error={error} /> : null}
-      {data && data.items.length >= SEARCH_FROM ? <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('search')} aria-label={t('search')} /> : null}
+      {many ? <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('search')} aria-label={t('search')} /> : null}
       {!data ? (
         error ? null : <LoadingBlock label={c('loading')} />
       ) : shown.length === 0 ? (
@@ -79,6 +98,7 @@ export function NoteList({ url, zone, active, canEdit }: { url: string; zone: st
               {editing?.id === x.id ? (
                 <div className="space-y-2">
                   <Textarea autoFocus rows={3} maxLength={MAX_LENGTH} value={editing.text} aria-label={t('edit')} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+                  {editing.now ? <p className="text-xs break-words whitespace-pre-wrap text-muted-foreground">{t('changedTo', { text: editing.now })}</p> : null}
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" size="sm" disabled={busy || !editing.text.trim()} onClick={() => void save()}>
                       {t('save')}

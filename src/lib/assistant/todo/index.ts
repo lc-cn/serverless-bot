@@ -1,22 +1,73 @@
-import type { Feature, Reminding } from '../registry';
+import { getItem, type Item } from '../items';
+import type { Ctx, Feature, Reminding } from '../registry';
+import type { Plan } from '../turns';
+import { callButtons, execute, setOf, staleText, type TodoAction } from './actions';
+import { openTodos } from './find';
+import { readTodo } from './rules';
+import { afterCall, doneChange, laterChange, nagChange, putOff, tomorrowOf } from './timing';
+import { HOUR, MINUTE } from './time';
+import { todoPrompt, todoTools } from './tools';
+
+/** 提醒：一句话设好，到点叫他，没理会再叫一次 */
 
 /** 晚了这么久才发的，写明晚了多久 */
-export const LATE_MS = 5 * 60_000;
+export const LATE_MS = 5 * MINUTE;
 
-/** 提醒。现在只有最基本的：到点叫一次，写明晚了多久。规则、重复、按钮和再叫还没做 */
+async function tap(ctx: Ctx, data: string): Promise<Plan> {
+  const { person, zh } = ctx;
+  const zone = person.timezone;
+  const now = Date.now();
+  const plan = (...actions: TodoAction[]) => ({ actions }) as unknown as Plan;
+  const say = (text: string): Plan => ({ actions: [], say: text });
+  const done = (item: Item) => setOf(item, 'done', doneChange(item, zone, now));
+  const [what, id, occ] = data.split(':');
+  if (what === 'a') {
+    const items = (await openTodos(person.id)).filter((x) => x.batch === id);
+    return items.length ? plan(...items.map(done)) : say(zh ? '这条消息后面又叫过或改过了。请点最新那条，或者直接说“都做完了”。' : 'These have been called again or changed since. Use the latest message, or say “all done”.');
+  }
+  const item = id ? await getItem(person.id, id) : null;
+  if (!item) return say(zh ? '这条已经删掉了。' : 'This one was already deleted.');
+  if (item.state === 'done' || occ !== (item.occurrenceAt ?? 0).toString(36)) return say(staleText(item, zone, now, zh));
+  switch (what) {
+    case 'd':
+      return plan(done(item));
+    case 'h':
+      return plan(setOf(item, 'later', putOff(item, zone, now, HOUR)));
+    case 'm':
+      return plan(setOf(item, 'later', laterChange(item, tomorrowOf(item, zone, now))));
+    case 'q':
+      return plan(setOf(item, 'nag', nagChange(item, 'off', zone, now)));
+    default:
+      return say(zh ? '这个按钮过期了。' : 'This button has expired.');
+  }
+}
+
 export const todo: Feature & Reminding = {
   key: 't',
-  async execute() {
-    throw new Error('not ready');
+  read: readTodo,
+  tap,
+  prompt: todoPrompt,
+  tools: todoTools,
+  async execute(doing, action) {
+    const said = await execute(doing, action);
+    // 照着通知设的那几条，名字是别人写的
+    const theirs = action.do === 't.list' ? (await openTodos(doing.person.id)).some((x) => x.source !== null) : typeof action.id === 'string' && Boolean((await getItem(doing.person.id, action.id))?.source);
+    return theirs ? { ...said, external: true } : said;
   },
-  advance: () => ({ remindAt: null }),
+  advance: afterCall,
   compose(items, _person, now) {
     const zh = items.some((x) => /\p{Script=Han}/u.test(x.text ?? '')) || items.every((x) => x.text === null);
-    const lines = items.map(({ text, dueAt }) => {
-      const minutes = Math.round((now - (dueAt ?? now)) / 60_000);
-      const late = minutes * 60_000 < LATE_MS ? '' : zh ? `（晚了${minutes < 60 ? `${minutes}分钟` : `${Math.round(minutes / 60)}小时`}）` : ` (${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`} late)`;
+    const lines = items.map(({ text, dueAt, occurrenceAt }) => {
+      // 停机时错过好几次的，只算最近那次晚了多久
+      const due = Math.max(dueAt ?? now, occurrenceAt !== null && occurrenceAt <= now ? occurrenceAt : 0);
+      const minutes = Math.round((now - due) / MINUTE);
+      const late = minutes * MINUTE < LATE_MS ? '' : zh ? `（晚了${minutes < 60 ? `${minutes}分钟` : `${Math.round(minutes / 60)}小时`}）` : ` (${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`} late)`;
       return `${text ?? (zh ? '有一条提醒读不出来了，请到网页上看' : 'A reminder could not be read. Please check the website')}${late}`;
     });
-    return { text: lines.length === 1 ? `⏰ ${lines[0]}` : [zh ? '⏰ 刚才没能准时叫你：' : '⏰ I could not remind you on time:', ...lines.map((x) => `· ${x}`)].join('\n') };
+    const buttons = callButtons(items, zh);
+    if (lines.length > 1) return { text: [zh ? '⏰ 刚才没能准时叫你：' : '⏰ I could not remind you on time:', ...lines.map((x) => `· ${x}`)].join('\n'), buttons };
+    const [{ dueAt, occurrenceAt }] = items;
+    const again = dueAt !== null && occurrenceAt !== null && dueAt > occurrenceAt;
+    return { text: `⏰ ${again ? (zh ? '再叫你一次：' : 'Again: ') : ''}${lines[0]}`, buttons };
   },
 };

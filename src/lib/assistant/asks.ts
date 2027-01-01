@@ -47,11 +47,17 @@ export async function closeAsk(personId: string, id: string, by: string): Promis
 
 /** 平台上没有带编号的按钮时，他发来的是按钮上的字：看最近一个还能点的里有没有 */
 export async function askByWords(personId: string, said: string): Promise<{ id: string; choice: number } | null> {
-  const ask = await latestAsk(personId);
+  const ask = await latestAsk(personId, { open: true });
   const choice = ask?.choices.findIndex((c) => c.text === said.trim()) ?? -1;
   return ask && choice >= 0 ? { id: ask.id, choice } : null;
 }
 
-/** 最近一个还能点的 */
-export const latestAsk = async (personId: string): Promise<Row | null> =>
-  read(await db.queryOne<Record<string, unknown>>('SELECT id, action_enc FROM assistant_asks WHERE person_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC, id LIMIT 1', [personId, Date.now()]));
+/** 最近问的那一句，不管点没点过；open 时只看还能点的 */
+export async function latestAsk(personId: string, { open = false }: { open?: boolean } = {}): Promise<(Row & { used: boolean; createdAt: number }) | null> {
+  const row = await db.queryOne<Record<string, unknown>>(
+    `SELECT id, action_enc, used_at, expires_at, created_at FROM assistant_asks WHERE person_id = ?${open ? ' AND used_at IS NULL AND expires_at > ?' : ''} ORDER BY created_at DESC, id LIMIT 1`,
+    [personId, ...(open ? [Date.now()] : [])],
+  );
+  const ask = read(row);
+  return ask && { ...ask, used: row!.used_at != null || Number(row!.expires_at) <= Date.now(), createdAt: Number(row!.created_at) };
+}

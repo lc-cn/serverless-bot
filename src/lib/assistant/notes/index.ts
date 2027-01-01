@@ -2,11 +2,12 @@ import { zonedTime } from '@/lib/shared/schedule-time';
 import { askIdOf, closeAsk, createAsk, latestAsk } from '../asks';
 import { addItem } from '../items';
 import type { Ctx, Doing, Feature, Said, Tool } from '../registry';
+import { sayTime } from '../todo/time';
 import { eventKey, justBefore, type Action } from '../turns';
 import { NOTICE_READY } from './config';
 import { addDays, isDay } from './dates';
 import { executeKeep, keepExternal, keepTools, readKeep } from './keep';
-import { clearOnes, mark, present, readAnswer, remindAt, sayDay, sayTime, settle, textOf, todayIn, type Entry, type NoticeList } from './list';
+import { clearOnes, mark, present, readAnswer, remindAt, sayDay, settle, textOf, todayIn, type Entry, type NoticeList } from './list';
 import { readNotice } from './notice';
 
 /** 转给它、记下来 */
@@ -16,7 +17,7 @@ type Pending = { list: NoticeList; source: string; done: number[]; masked?: bool
 const pendingOf = (from: Record<string, unknown>): Pending | null => (from.list ? { list: from.list as NoticeList, source: String(from.source ?? ''), done: (from.done as number[] | undefined) ?? [], ...(from.masked ? { masked: true } : {}) } : null);
 
 async function pending(personId: string): Promise<(Pending & { ask: string }) | null> {
-  const ask = await latestAsk(personId);
+  const ask = await latestAsk(personId, { open: true });
   const found = ask && pendingOf(ask.common);
   return found && { ...found, ask: ask.id };
 }

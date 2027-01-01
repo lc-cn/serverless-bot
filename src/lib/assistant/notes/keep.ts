@@ -3,9 +3,10 @@ import { createAsk } from '../asks';
 import { addItem, changeItem, deleteItem, getItem, listItems, type Item } from '../items';
 import type { Ctx, Doing, Said, Tool } from '../registry';
 import { findSecret } from '../secrets';
+import { sayTime } from '../todo/time';
 import { eventKey, justBefore, type Action, type Plan } from '../turns';
 import { datesIn, plain, timesIn } from './dates';
-import { oneLine, remindAt, sayDay, sayTime, todayIn, type Entry } from './list';
+import { oneLine, remindAt, sayDay, todayIn, type Entry } from './list';
 
 /** 记下来，以后问得到。存的是他的原话，不改写 */
 
@@ -23,6 +24,8 @@ const REMIND = /提醒|叫我|喊我|别忘|到时候|remind/i;
 const LIST = /^(?:(?:看看|看一下|列出|列一下)?我?(?:都|之前|以前)?记(?:了|过|下了?)(?:些|哪些)?(?:什么|啥|东西)?(?:东西)?|(?:看看|看一下|列出|我的|所有|全部)(?:我的|所有|全部)?(?:笔记|记录|记下的(?:东西)?))(?:有哪些)?[?？。]?$/;
 const LIST_EN = /^(?:(?:show|list) )?(?:me )?(?:all )?my notes[?.]?$/i;
 const QUESTION = /(?:是多少|多少|是什么|是啥|什么|在哪里?|在哪儿|放哪里?了?|放在哪里?了?|放哪儿了?|是哪个)[?？。]?$|^(?:查|找)(?:一下|下)?|^(?:what(?:’|')?s|what is|where(?:’|')?s|where is|find) /i;
+/** 问的是要做什么，归提醒管 */
+const TODO = /[有要做干](?:些|点)?(?:什么|啥)[?？。]?$/;
 const FILLER = /^(?:查|找)(?:一下|下)?|^(?:what(?:’|')?s|what is|where(?:’|')?s|where is|find) (?:my |the )?|请问|帮我|我的|我|那个|之前|上次|记的|记过|是多少|多少|是什么|是啥|什么|在哪里?|在哪儿|放在?哪里?了?|放哪儿了?|是哪个|几号|号码|[的是呢吗了啊?？。,，!！\s]/gi;
 
 const flat = (text: string) => plain(text).toLowerCase().replace(/[\s\p{P}]+/gu, '');
@@ -46,6 +49,12 @@ export function searchNotes(notes: Item[], query: string): Item[] {
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_SHOWN)
     .map((x) => x.note);
+}
+
+/** 网页上找：里面有这些字的，新的在前 */
+export function filterNotes(notes: Item[], query: string): Item[] {
+  const words = query.trim().toLowerCase();
+  return words ? notes.filter((x) => x.text?.toLowerCase().includes(words)) : notes;
 }
 
 /** 几条放在一起时写上几点，分得清哪条新 */
@@ -96,7 +105,7 @@ export async function readKeep(ctx: Ctx): Promise<Plan | null> {
     const more = notes.length > shown.length ? (ctx.zh ? `\n一共 ${notes.length} 条，其余的在网页的“助手”里。` : `\n${notes.length} in total. See the rest in the Assistant tab on the website.`) : '';
     return { actions: [], say: show(shown, ctx, 60) + more };
   }
-  if (!QUESTION.test(text) || text.length > 30) return null;
+  if (!QUESTION.test(text) || TODO.test(text) || text.length > 30) return null;
   const query = flat(text.replace(FILLER, ''));
   if (query.length < 2) return null;
   const notes = (await listItems(ctx.person.id, 'note')).filter((x) => x.text && flat(x.text).includes(query)).slice(0, MAX_SHOWN);
@@ -208,7 +217,7 @@ export async function executeKeep({ person, op, zh }: Doing, action: Action): Pr
       if (!due) return { text: saved, external: action.external === true };
       const when = sayTime(due.at, person.timezone, Date.now(), zh);
       return {
-        text: `${saved}\n${zh ? `只记下了，到点不会叫你。要叫的话点一下，${when} 叫你。` : `It is only saved. Tap below if you want a reminder on ${when}.`}`,
+        text: `${saved}\n${zh ? `只记下了，到点不会叫你。要叫的话点一下，${when} 叫你。` : `It is only saved. Tap below to be reminded ${when}.`}`,
         buttons: await createAsk(person.id, op, [{ text: zh ? '到时候叫我' : 'Remind me', actions: [{ do: 'n.remind', text: due.entry.what, at: due.at }] }]),
       };
     }

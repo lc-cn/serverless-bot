@@ -38,10 +38,13 @@ it('各种写法的日期', () => {
     ['1月3日', ['27-01-03'], '2026-12-30'],
     ['Jan 15, Friday, 15 January', ['27-01-15', '27-01-15']],
     ['by next Friday, tomorrow', ['27-01-15|27-01-08', '27-01-05']],
+    ['3月底前，收到后7日内，7日以内', ['27-03-31', '', '27-01-11']],
+    ['下周星期三，明年3月1日', ['27-01-13|27-01-06', '28-03-01']],
     // 不是日期的
     ['3号楼402，12号线，1.5小时，3.5元，每周三，然后天气好', []],
   ];
   for (const [text, want, base] of cases) expect(days(text, base), text).toEqual(want);
+  expect(timesIn('中午1点 凌晨12点半 二十点 下午3点1刻 下班后晚上8点').map((t) => t.time)).toEqual(['13:00', '00:30', '20:00', '15:15', '20:00']);
   expect(timesIn('下午3点半 15:00 晚上8点 8点 3pm 今晚12点 早上六点五十').map((t) => t.time)).toEqual(['15:30', '15:00', '20:00', '08:00', '15:00', '23:59', '06:50']);
 });
 
@@ -56,6 +59,8 @@ it('AI 说的日期和原文对不上、漏了括号里的周几、没有依据�
   expect(first('1月6日交表', { day: '2027-01-06', words: '1月6日' })).toMatchObject({ day: '2027-01-06' });
   // 抄错一天
   expect(first('1月6日交表', { day: '2027-01-07', words: '1月6日' })).toMatchObject({ day: null, ask: { words: '1月6日', days: ['2027-01-06', '2027-01-07'] } });
+  // 原文是 11月6日，抄成了 1月6日
+  expect(first('11月6日交表', { day: '2027-01-06', words: '1月6日' })?.day).toBeNull();
   // 没说是哪天，原文算得出来
   expect(first('1月6日交表', { day: null, words: '1月6日' })).toMatchObject({ day: '2027-01-06' });
   // 原文里没有这几个字
@@ -99,9 +104,9 @@ it('什么时候叫：截止的前一天晚上 8 点，参加的提前 1 小时�
   expect(when({})).toBe('01-07T20:00');
   expect(when({ kind: 'at', time: '15:00' })).toBe('01-08T14:00');
   expect(when({ kind: 'at', time: '07:30' })).toBe('01-07T20:00');
-  expect(when({ kind: 'at' })).toBe('01-08T09:00');
+  expect(when({ kind: 'at' })).toBe('01-07T20:00');
   // 现在是 1 月 4 日 20:00，明天截止
-  expect(when({ day: '2027-01-05' })).toBe('01-05T09:00');
+  expect(when({ day: '2027-01-05' })).toBe('01-05T07:00');
   expect(when({ day: '2027-01-04', time: '23:59' })).toBe('01-04T21:59');
   expect(when({ day: '2027-01-04', time: '20:10' })).toBeNull();
   expect(when({ day: null })).toBeNull();
@@ -121,24 +126,35 @@ it('列出来和按钮；他用说的回答也认得', () => {
     more: [],
   };
   const { text, choices } = present(list, [], { zone: ZONE, now: NOW, zh: true });
-  expect(text).toContain('① 带彩笔（1月6日 周三前），1月5日 周二 20:00 叫你');
+  expect(text).toContain('① 带彩笔（1月6日 周三），明天（1月5日 周二）晚上8:00 叫你');
   expect(text).toContain('③ 家长会，写的是“下周五”，是 1月15日 周五，还是 1月8日 周五？');
   expect(choices.map((c) => c.text)).toEqual(['1月15日', '1月8日', '先设①②', '不用了']);
   for (const c of choices) expect(Array.from(c.text).length).toBeLessThanOrEqual(10);
 
-  expect(readAnswer('15号', list, [], MONDAY)).toEqual({ pick: [0, 1, 2], index: 2, day: '2027-01-15' });
-  expect(readAnswer('是1月20日。', list, [], MONDAY)).toMatchObject({ day: '2027-01-20' });
-  expect(readAnswer('只要 1 和 2', list, [], MONDAY)).toEqual({ pick: [0, 1] });
-  expect(readAnswer('不要②', list, [], MONDAY)).toEqual({ pick: [0] });
-  expect(readAnswer('都要', list, [], MONDAY)).toEqual({ pick: [0, 1] });
-  for (const other of ['只要 3', '只要 9', '明天下午三点提醒我打电话', '好了', '不要了', '15号去哪']) expect(readAnswer(other, list, [], MONDAY), other).toBeNull();
+  expect(readAnswer('15号', list, [], MONDAY, true)).toEqual({ pick: [0, 1, 2], index: 2, day: '2027-01-15' });
+  expect(readAnswer('是1月20日。', list, [], MONDAY, true)).toMatchObject({ day: '2027-01-20' });
+  expect(readAnswer('只要 1 和 2', list, [], MONDAY, true)).toEqual({ pick: [0, 1], drop: [2] });
+  expect(readAnswer('不要②', list, [], MONDAY, true)).toEqual({ pick: [0], drop: [1] });
+  expect(readAnswer('都要', list, [], MONDAY, true)).toEqual({ pick: [0, 1] });
+  expect(readAnswer('不要了', list, [], MONDAY, true)).toEqual({ none: true });
+  expect(readAnswer('不要3', list, [], MONDAY, true)).toEqual({ pick: [0, 1], drop: [2] });
+  expect(readAnswer('1月3日', { ...list, entries: [list.entries[2]] }, [], MONDAY, true)).toEqual({ past: '2027-01-03' });
+  // 中间聊过别的，这些不是在回答清单
+  for (const other of ['明天', '好的', '15号', '不要了', '1和2']) expect(readAnswer(other, list, [], MONDAY, false), other).toBeNull();
+  expect(readAnswer('只要 1', list, [], MONDAY, false)).toMatchObject({ pick: [0] });
+  for (const other of ['只要 9', '明天下午三点提醒我打电话', '好了', '15号去哪']) expect(readAnswer(other, list, [], MONDAY, true), other).toBeNull();
   expect(present(list, [], { zone: ZONE, now: NOW, zh: false }).choices.map((c) => c.text)).toEqual(['Jan 15', 'Jan 8', 'Set ①② first', 'No thanks']);
 });
 
 it('通知里的收款卡号、证件号去掉再用，日期不能跟着没了；会议密码不算秘密', () => {
   const text = '汇款到 6222 0212 3456 7890 128，密码：abc123，请于1月6日前完成';
-  expect(hideSecrets(text)).toBe('汇款到 （卡号已去掉）,密码：abc123,请于1月6日前完成'.replace('密码：abc123', '（密码已去掉）'));
+  expect(hideSecrets(text)).toBe('汇款到 （卡号已去掉），（密码已去掉），请于1月6日前完成');
   expect(findSecret('腾讯会议号：123 456 789\n密码：2468')).toBeNull();
+  for (const [x, left] of [['密码是 Ab1!xyz999', 'xyz999'], ['密码：Ab1,xyz999', 'xyz999'], ['密码：aaa111，支付密码：bbb222', 'bbb222'], ['卡号和密码 6222021234567890128 密码：778899', '778899'], ['会议室见。银行密码：246810', '246810']]) expect(hideSecrets(x), x).not.toContain(left);
+  const started = performance.now();
+  hideSecrets(`密码${' '.repeat(6000)}x`);
+  datesIn(plain(`1月${' '.repeat(6000)}x`), MONDAY);
+  expect(performance.now() - started).toBeLessThan(1000);
   expect(findSecret('我的支付宝密码是 abcd1234')).toBe('password');
   for (const x of ['【班级通知】下周三带彩笔', '各位家长，明天带伞', '同学们好', '[Class notice] Bring pens']) expect(isNotice(x), x).toBe(true);
   for (const x of ['明天提醒我开会', '通知一下小王明天开会', '老师说的那个快递码多少']) expect(isNotice(x), x).toBe(false);
