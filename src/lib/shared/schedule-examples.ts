@@ -1,4 +1,5 @@
 import { LISTS_READY } from '@/lib/notices/feed/config';
+import type { HookConfig } from '@/lib/notices/hook/config';
 import type { NoticeKind } from '@/lib/notices/settings';
 import type { ScheduleTime } from './schedule-time';
 
@@ -15,5 +16,5 @@ export const NOTICE_EXAMPLES = [
   // 学校的通知页大多没有自带更新列表
   ...(LISTS_READY ? [{ key: 'school', kind: 'feed' } as const] : []),
   { key: 'release', kind: 'feed' },
-  { key: 'signup', kind: 'hook' },
-] as const satisfies readonly { key: string; kind: NoticeKind }[];
+  { key: 'signup', kind: 'hook', config: { app: 'jinshuju' } },
+] as const satisfies readonly { key: string; kind: NoticeKind; config?: Partial<HookConfig> }[];

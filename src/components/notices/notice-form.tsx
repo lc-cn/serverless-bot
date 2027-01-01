@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,11 +12,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Link, useRouter } from '@/i18n/navigation';
-import { canPush } from '@/lib/bots/platform-abilities';
+import { canBroadcastToPeople, canPush } from '@/lib/bots/platform-abilities';
 import { sendJson } from '@/lib/http/send-json';
 import { composeNotice, readsChinese } from '@/lib/notices/compose';
 import type { FeedConfig } from '@/lib/notices/feed/config';
-import type { HookConfig } from '@/lib/notices/hook/config';
+import { HOOK_DEFAULTS, isRepo, type HookConfig } from '@/lib/notices/hook/config';
+import type { BotSettings } from '@/lib/bots/bot-settings';
+import { getJson } from '@/lib/http/get-json';
 import { configDefaults, MAX_WORDS, sampleOf, type NoticeConfig, type NoticeKind } from '@/lib/notices/settings';
 import type { PublicNotice } from '@/lib/notices/store';
 import { FeedForm } from './feed-form';
@@ -25,20 +27,37 @@ import { HookForm } from './hook-form';
 const splitWords = (text: string) => [...new Set(text.split(/[,，、;；\n]+/).map((x) => x.trim()).filter(Boolean))];
 
 /** 新建和修改自动消息：什么时候发（各来源自己的表单）、发给谁、写什么名字 */
-export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName = '', children }: { kind: NoticeKind; bots: ScheduleBot[]; notice?: PublicNotice; botId?: string; /** 从例子新建时先填好的名字 */ suggestedName?: string; /** 新建时放“什么时候发”的选择 */ children?: ReactNode }) {
+export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName = '', suggestedConfig, children }: { kind: NoticeKind; bots: ScheduleBot[]; notice?: PublicNotice; botId?: string; /** 从例子新建时先填好的名字 */ suggestedName?: string; suggestedConfig?: Partial<HookConfig>; /** 新建时放“什么时候发”的选择 */ children?: ReactNode }) {
   const t = useTranslations('Notices');
   const s = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [botId, setBotId] = useState(notice?.botId ?? firstBot ?? defaultBot(bots) ?? '');
-  const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? configDefaults(kind));
+  const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? (kind === 'hook' ? { ...HOOK_DEFAULTS, ...suggestedConfig } : configDefaults(kind)));
   const [to, setTo] = useState<PickedTarget[]>(notice?.targets ?? []);
   const [name, setName] = useState(notice?.name ?? suggestedName);
   /** 帮主人起的，没改过的话，换了网站就跟着换 */
   const [autoName, setAutoName] = useState('');
   const [words, setWords] = useState(notice?.words.join(readsChinese(...notice.words) ? '，' : ', ') ?? '');
   const bot = bots.find((b) => b.id === botId);
+
+  // 陌生人能填的表单，先只发给主人自己：用“有事通知哪里”设好的那个人
+  const open = !notice && kind === 'hook' && !isRepo((config as HookConfig).app);
+  const people = Boolean(bot && canPush(bot.platform) && canBroadcastToPeople(bot.platform));
+  useEffect(() => {
+    if (!open || !people) return;
+    let stale = false;
+    void getJson<{ settings: BotSettings }>(`/api/bots/${encodeURIComponent(botId)}/settings`, '').then(
+      ({ settings: { notifyTo } }) => {
+        if (!stale && notifyTo?.type === 'private') setTo((list) => (list.length ? list : [{ type: 'private', id: notifyTo.id, name: notifyTo.name }]));
+      },
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+  }, [open, people, botId]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -59,8 +78,9 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
     setName((now) => (now && now !== autoName ? now : suggested));
     setAutoName(suggested);
   };
-  const source = { noticeId: notice?.id, onName: named };
-  const sample = composeNotice(name || t('namePlaceholder'), sampleOf(kind, config, readsChinese(name || t('namePlaceholder'))), { mask: to.some((x) => x.type !== 'private') });
+  const toGroup = to.some((x) => x.type !== 'private');
+  const source = { toGroup, noticeId: notice?.id, onName: named };
+  const sample = composeNotice(name || t('namePlaceholder'), sampleOf(kind, config, readsChinese(name || t('namePlaceholder'))), { mask: toGroup });
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -90,7 +110,7 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
             </Select>
             {bot && !canPush(bot.platform) ? <p className="text-sm text-warning">{s('hookOnly')}</p> : null}
           </div>
-          {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} value={config as HookConfig} onChange={setConfig} />}
+          {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} saved={notice?.config as HookConfig | undefined} value={config as HookConfig} onChange={setConfig} />}
           {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ url: '/api/notices/test', body: { kind, config, name: name || t('namePlaceholder'), noticeId: notice?.id }, ready: true }} /> : null}
           <div className="space-y-2">
             <Label htmlFor="notice-name">{t('name')}</Label>

@@ -12,6 +12,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { Switch } from '@/components/ui/switch';
 import { Link, useRouter } from '@/i18n/navigation';
 import { sendJson } from '@/lib/http/send-json';
+import { needsFields, type HookConfig } from '@/lib/notices/hook/config';
 import type { LastResult } from '@/lib/notices/results';
 import type { NoticeState, PublicNotice } from '@/lib/notices/store';
 import { cn } from '@/lib/shared/utils';
@@ -65,6 +66,7 @@ export function NoticeList({ notices }: { notices: NoticeRow[] }) {
                 </p>
                 {notice.stopped ? <p className="text-xs text-warning">{t('stopped')}</p> : notice.enabled && notice.botOff ? <p className="text-xs text-warning">{s('botOff')}</p> : null}
                 {notice.enabled && state?.problem ? <p className="break-words text-xs font-medium text-destructive">{t('problem', { reason: state.problem })}</p> : null}
+                {notice.kind === 'hook' && needsFields(notice.config as HookConfig) ? <p className="text-xs text-warning">{t('needsFields')}</p> : null}
                 {state?.dropped ? <p className="text-xs text-warning">{t('dropped', { count: state.dropped })}</p> : null}
                 <p className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 break-words text-xs', bad ? 'font-medium text-destructive' : 'text-muted-foreground')}>
                   {last ? (

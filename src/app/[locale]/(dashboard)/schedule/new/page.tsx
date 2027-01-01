@@ -41,6 +41,7 @@ export default async function NewSchedulePage({ searchParams }: { searchParams: 
         <NewMessage
           start={notice?.kind ?? NOTICE_KINDS.find((x) => x === start)}
           suggestedName={notice && n(`${notice.key}.name`)}
+          suggestedConfig={notice && 'config' in notice ? notice.config : undefined}
           canUseImages={await canSendImages()}
           bots={bots.map(({ id, name, platform }) => ({ id, name, platform }))}
           botId={bots.some((b) => b.id === bot) ? bot : undefined}

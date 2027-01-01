@@ -80,6 +80,9 @@ These used to be called “scheduled messages”; the ones you set up are still 
 - **At a set time**: daily, weekly, monthly or just once. For example, remind everyone about the daily report at 9 every morning. Times use your local time zone, and you can change it.
 - **A website posts something new**: paste an address and we tell you when a new notice or article appears. You can also paste a public GitHub project to follow its releases. The site needs to have a feed, as most blogs and news sites do; press “Check” to find out. We look about every 30 minutes, or every 5 minutes on the paid plan.
 - **GitHub, a form or other software has news**: we give you a receiving address to paste into the other service. For example, hear about a sign-up as soon as the form is filled in. The address works like a key, so keep it private. If it leaks, change it and the old one stops working right away.
+  - **GitHub** and **Gitee**: new releases, issues, pull requests and failed builds by default; code pushes only if you tick them. GitHub does not retry by itself: use Redeliver under Settings → Webhooks → Recent Deliveries.
+  - **Jinshuju** (Professional plan) and **Feishu Base**: submit one yourself first. Every field we received is listed for you to tick and name. Until you choose and save, nothing is sent.
+  - **Other software**: use the receiving address in place of a Feishu, WeCom, DingTalk or Slack bot address. Your own program can send `title`, `text` and `url`. Up to 60 messages a minute, 256 KB each.
 
 The “Replies” tab of a bot also shows how many automatic messages it has, and opens a list with only those.
 

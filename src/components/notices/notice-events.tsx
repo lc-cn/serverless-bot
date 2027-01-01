@@ -8,6 +8,7 @@ import { LocalTime } from '@/components/ui/local-time';
 import { Overlay } from '@/components/ui/overlay';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
+import { RECEIVED } from './use-hook-events';
 import type { NoticeItem } from '@/lib/notices/settings';
 
 type Event = { id: string; at: number; more: number; items: NoticeItem[] };
@@ -31,6 +32,9 @@ export function NoticeEvents({ noticeId }: { noticeId: string }) {
 
   useEffect(() => {
     void load();
+    const again = () => void load();
+    window.addEventListener(RECEIVED, again);
+    return () => window.removeEventListener(RECEIVED, again);
   }, [load]);
 
   const clear = async () => {
