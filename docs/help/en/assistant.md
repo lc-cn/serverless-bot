@@ -24,6 +24,8 @@ Say it in your own words, for example:
 
 A reminder is set only once it replies with the date and time. Assistant lists all of them. You can edit them, mark them done or delete them there. Times follow the time zone chosen there. If you change it, repeating reminders keep their clock time and one-time reminders stay at the same moment. If you give no time of day, it picks one and tells you. If a time could mean two things, it asks you to choose.
 
+Right after that you can say “change it to 2pm”, “10 minutes earlier”, “cancel it” or “my reminders this week”. For several times a day, say “remind me to take pills three times a day” and confirm the times it suggests.
+
 When something is due, the message has the buttons “Done”, “In 1 hour” and “Tomorrow”. You can also just reply “done”. If you do nothing, it reminds you once more after 30 minutes. The time you set is always kept, even at night. Only that second reminder waits until 8 am if it would fall between 10 pm and 8 am. You can change this for each reminder in Assistant: no second reminder, or one every hour until it is done, up to 5 more a day.
 
 While the bot is paused it does not message you. It catches up when you turn it back on, and says how late it is. Turning off “Use it myself” works the same way: reminders stop, and your content is kept. You can still see it or delete it all in Assistant.

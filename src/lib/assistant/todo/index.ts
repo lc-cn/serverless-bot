@@ -3,6 +3,7 @@ import type { Ctx, Feature, Reminding } from '../registry';
 import type { Plan } from '../turns';
 import { callButtons, execute, setOf, staleText, type TodoAction } from './actions';
 import { openTodos } from './find';
+import { guessTodo } from './guess';
 import { readTodo } from './rules';
 import { afterCall, doneChange, laterChange, nagChange, putOff, tomorrowOf } from './timing';
 import { HOUR, MINUTE } from './time';
@@ -45,6 +46,7 @@ async function tap(ctx: Ctx, data: string): Promise<Plan> {
 export const todo: Feature & Reminding = {
   key: 't',
   read: readTodo,
+  guess: guessTodo,
   tap,
   prompt: todoPrompt,
   tools: todoTools,
@@ -56,19 +58,25 @@ export const todo: Feature & Reminding = {
     return theirs ? { ...said, external: true } : said;
   },
   advance: afterCall,
-  compose(items, _person, now) {
+  compose(items, person, now) {
     const zh = items.some((x) => /\p{Script=Han}/u.test(x.text ?? '')) || items.every((x) => x.text === null);
-    const lines = items.map(({ text, dueAt, occurrenceAt }) => {
+    /** 按时叫过、没理会，又到了再叫的时候 */
+    const isAgain = ({ dueAt, occurrenceAt }: Item) => dueAt !== null && occurrenceAt !== null && dueAt > occurrenceAt;
+    const line = ({ text, dueAt, occurrenceAt }: Item) => {
       // 停机时错过好几次的，只算最近那次晚了多久
       const due = Math.max(dueAt ?? now, occurrenceAt !== null && occurrenceAt <= now ? occurrenceAt : 0);
       const minutes = Math.round((now - due) / MINUTE);
       const late = minutes * MINUTE < LATE_MS ? '' : zh ? `（晚了${minutes < 60 ? `${minutes}分钟` : `${Math.round(minutes / 60)}小时`}）` : ` (${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`} late)`;
       return `${text ?? (zh ? '有一条提醒读不出来了，请到网页上看' : 'A reminder could not be read. Please check the website')}${late}`;
-    });
-    const buttons = callButtons(items, zh);
-    if (lines.length > 1) return { text: [zh ? '⏰ 刚才没能准时叫你：' : '⏰ I could not remind you on time:', ...lines.map((x) => `· ${x}`)].join('\n'), buttons };
-    const [{ dueAt, occurrenceAt }] = items;
-    const again = dueAt !== null && occurrenceAt !== null && dueAt > occurrenceAt;
-    return { text: `⏰ ${again ? (zh ? '再叫你一次：' : 'Again: ') : ''}${lines[0]}`, buttons };
+    };
+    const buttons = callButtons(items, zh, person.timezone);
+    if (items.length > 1) {
+      const missed = items.filter((x) => !isAgain(x));
+      const again = items.filter(isAgain);
+      const part = (title: string, some: Item[], say: (x: Item) => string) => (some.length ? [title, ...some.map((x) => `· ${say(x)}`)] : []);
+      const text = [...part(zh ? '刚才没能准时叫你：' : 'I could not remind you on time:', missed, line), ...part(zh ? '再叫你一次：' : 'Again:', again, (x) => x.text ?? line(x))].join('\n');
+      return { text: `⏰ ${text}`, buttons };
+    }
+    return { text: `⏰ ${isAgain(items[0]) ? (zh ? '再叫你一次：' : 'Again: ') : ''}${line(items[0])}`, buttons };
   },
 };

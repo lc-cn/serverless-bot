@@ -5009,6 +5009,13 @@
       "what": "What to do",
       "when": "When to remind you",
       "rule": "{rule}. You can change the time here. To change how it repeats, tell the assistant in chat.",
+      "again": ", will remind you again {when}",
+      "skip": "Skip this time",
+      "askSkip": "This one is due {when}. Skip it this time? Later ones stay on.",
+      "askDone": "This one is due {when}. Already done? You will not be reminded.",
+      "askDoneNoTime": "Already done?",
+      "askDelete": "Delete this? It cannot be brought back.",
+      "askDeleteRepeat": "Delete this and all its repeats? It cannot be brought back.",
       "nagTitle": "If you don’t respond",
       "nag": {
         "once": "Remind me once more",

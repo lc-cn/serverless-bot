@@ -106,6 +106,12 @@ export function afterCall(item: Item, { timezone }: Person, now: number): Timing
 /** 到了时间、还没做完的 */
 export const isPending = (item: Item, now: number) => item.state !== 'done' && item.occurrenceAt !== null && item.occurrenceAt <= now;
 
+/** 他自己说的“晚一小时”还没到：那时再叫。到点没理会、我们再催的那次不算 */
+export const putOffTo = (item: Pick<Item, 'occurrenceAt' | 'remindAt' | 'nextAt' | 'nagCount'>, now: number): number | null => {
+  const { remindAt: at } = item;
+  return item.nagCount === 0 && at !== null && at > now && at !== item.nextAt && at !== item.occurrenceAt ? at : null;
+};
+
 /** 做完这一次。重复的接着等下一次，最后一次做完就整条做完 */
 export function doneChange(item: Item, zone: string, now: number): Change {
   const r = repeatOf(item);

@@ -6,7 +6,7 @@ import type { Doing, Said } from '../registry';
 import type { Action } from '../turns';
 import { openTodos } from './find';
 import { repeatOf, sayRepeat } from './repeat';
-import { isPending, rezoneChange, type When } from './timing';
+import { isPending, putOffTo, rezoneChange, type When } from './timing';
 import { localOf, MINUTE, sayClock, sayDate, sayTime } from './time';
 
 /** 真正去做，并照着存好的写回执 */
@@ -19,6 +19,7 @@ export type TodoAction =
   | ({ do: 't.add'; text: string; /** 时间是我们替他定的 */ guessed?: boolean; /** 回答的是哪一问，设好以后那些按钮就不能再点 */ ask?: string; known?: Known } & Timing)
   | { do: 't.set'; id: string; seq: number; /** 定下来时是哪一次的，中间换了就不改 */ occ: number | null; what: What; change: Change; guessed?: boolean }
   | { do: 't.drop'; id: string; text: string }
+  | { do: 't.clear'; ids: string[] }
   | { do: 't.keep'; ask?: string }
   | { do: 't.say'; text: string }
   | { do: 't.list'; /** YYYY-MM-DD */ from?: string; to?: string }
@@ -37,15 +38,27 @@ export const setOf = (item: Item, what: What, change: Change, guessed = false): 
 /** 这一条现在是什么时候叫。重复的说规律和下一次 */
 export function sayWhen(item: Item, zone: string, now: number, zh: boolean): string {
   const r = repeatOf(item);
-  const next = item.remindAt ?? item.nextAt;
   const today = localOf(now, zone).date;
+  const rule = r ? sayRepeat(r, today, zh) : '';
+  /** 和规律里的时间一样就只说哪天 */
+  const nextTime = (at: number) => {
+    const { date, time } = localOf(at, zone);
+    const when = time === r?.repeat.time ? sayDate(date, today, zh) : sayTime(at, zone, now, zh);
+    return zh ? `下次 ${when}` : `next: ${when}`;
+  };
+  if (isPending(item, now)) {
+    // 叫过了还没做：说原定的时间，不说过一会儿还要再催的那次
+    const was = `${zh ? '原定' : 'was due '}${sayTime(item.occurrenceAt!, zone, now, zh)}`;
+    const again = putOffTo(item, now);
+    const put = again === null ? '' : zh ? `，${sayTime(again, zone, now, zh)} 再叫` : `, again ${sayTime(again, zone, now, zh)}`;
+    if (!r) return `${was}${put}`;
+    const more = item.nextAt === null ? rule : `${rule}${zh ? '，' : ', '}${nextTime(item.nextAt)}`;
+    return `${was}${put}${zh ? `（${more}）` : ` (${more})`}`;
+  }
+  const next = item.remindAt ?? item.nextAt;
   if (!r) return next === null ? (zh ? '没定时间' : 'no time set') : sayTime(next, zone, now, zh);
-  const rule = sayRepeat(r, today, zh);
   if (next === null) return rule;
-  const { date, time } = localOf(next, zone);
-  // 和规律里的时间一样就只说哪天
-  const when = time === r.repeat.time ? sayDate(date, today, zh) : sayTime(next, zone, now, zh);
-  return zh ? `${rule}（下次 ${when}）` : `${rule} (next: ${when})`;
+  return zh ? `${rule}（${nextTime(next)}）` : `${rule} (${nextTime(next)})`;
 }
 
 const guessedNote = (item: Item, zone: string, zh: boolean) => {
@@ -73,6 +86,9 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
     case 't.drop':
       await deleteItem(person.id, a.id);
       return { text: zh ? `删掉了：${a.text}` : `Deleted: ${a.text}` };
+    case 't.clear':
+      for (const id of a.ids) await deleteItem(person.id, id);
+      return { text: zh ? `${a.ids.length} 件提醒都删掉了。` : `Deleted ${a.ids.length} reminders.` };
     case 't.keep':
       if (a.ask) {
         await closeAsk(person.id, a.ask, op);
@@ -135,6 +151,7 @@ async function change({ person, op, zh }: Doing, a: Extract<TodoAction, { do: 't
         }[item.nag],
       };
     default:
+      if (isPending(item, now)) return { text: zh ? `改好了：${name}` : `Changed: ${name}` };
       return { text: (zh ? `改好了，${when} 叫你：${name}` : `Changed. ${when[0].toUpperCase()}${when.slice(1)}: ${name}`) + note };
   }
 }
@@ -165,15 +182,16 @@ async function list(person: Person, { from, to }: { from?: string; to?: string }
   const late = items.filter((x) => isPending(x, now));
   const coming = items.filter((x) => !late.includes(x));
   const line = (x: Item) => `· ${named(x, zh)}${zh ? '：' : ': '}${sayWhen(x, zone, now, zh)}`;
-  const missed = (x: Item) => `· ${named(x, zh)}${zh ? `：原定${sayTime(x.occurrenceAt!, zone, now, true)}` : `: was due ${sayTime(x.occurrenceAt!, zone, now, false)}`}`;
-  const shownLate = late.slice(0, MAX_SHOWN);
+  // 积了很多没做的，也要看得到接下来的。没做的先说最近的
+  const shownLate = late.sort((a, b) => b.occurrenceAt! - a.occurrenceAt!).slice(0, Math.max(MAX_SHOWN / 2, MAX_SHOWN - coming.length));
   const shown = coming.slice(0, MAX_SHOWN - shownLate.length);
-  const left = items.length - shownLate.length - shown.length;
+  const left = { late: late.length - shownLate.length, coming: coming.length - shown.length };
   return [
     ...(some ? [`${range}${zh ? '：' : ':'}`] : []),
-    ...(late.length ? [zh ? '到了时间、还没做完的：' : 'Due but not done:', ...shownLate.map(missed)] : []),
+    ...(late.length ? [zh ? '到了时间、还没做完的：' : 'Due but not done:', ...shownLate.map(line), ...(left.late ? [zh ? `· 还有 ${left.late} 件更早的` : `· ${left.late} older ones`] : [])] : []),
     ...(shown.length ? [...(late.length ? [zh ? '接下来：' : 'Coming up:'] : []), ...shown.map(line)] : []),
-    ...(left ? [zh ? `还有 ${left} 件，网页上都看得到。` : `${left} more on the website.`] : []),
+    ...(left.coming ? [zh ? `后面还有 ${left.coming} 件。` : `${left.coming} more after that.`] : []),
+    ...(left.late || left.coming ? [zh ? '网页上都看得到。' : 'The website shows them all.'] : []),
   ].join('\n');
 }
 
@@ -196,10 +214,24 @@ const short = (text: string, zh: boolean) => {
   const chars = [...text.replace(/\s+/g, ' ').trim()];
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 };
-/** 几件里挑一件的按钮。名字剪短以后一样的加上序号 */
-export function nameButtons(items: Item[], zh: boolean, mark = ''): string[] {
-  const names = items.map((x) => `${mark}${short(named(x, zh), zh)}`);
-  return names.map((x, i) => (names.indexOf(x) === names.lastIndexOf(x) ? x : `${x}${names.slice(0, i + 1).filter((y) => y === x).length}`));
+/** 一件在按钮上的几种写法：名字；名字和几点；名字、哪天和几点 */
+export function namesOf(item: Item, zh: boolean, zone: string): string[] {
+  const name = short(named(item, zh), zh);
+  const at = item.occurrenceAt ?? item.remindAt;
+  if (at === null) return [name];
+  const { date, time } = localOf(at, zone);
+  return [name, `${name} ${sayClock(time, zh)}`, `${name} ${sayDate(date, date, zh)}${zh ? '' : ','} ${sayClock(time, zh)}`];
+}
+
+/** 几件里挑一件的按钮。名字一样的写上时间，还一样就加上序号 */
+export function nameButtons(items: Item[], zh: boolean, zone: string, mark = ''): string[] {
+  const all = items.map((x) => namesOf(x, zh, zone));
+  const names = all.map(([name], i) => {
+    const same = all.filter((x) => x[0] === name);
+    if (same.length === 1) return name;
+    return all[i].find((x, n) => n > 0 && same.filter((y) => y[n] === x).length === 1) ?? name;
+  });
+  return names.map((x, i) => `${mark}${x}${names.indexOf(x) === names.lastIndexOf(x) ? '' : names.slice(0, i + 1).filter((y) => y === x).length}`);
 }
 
 export const BUTTON = {
@@ -217,7 +249,7 @@ const say = (key: keyof typeof BUTTON, zh: boolean) => BUTTON[key][zh ? 'zh' : '
 /** 按钮里带上是哪一次的：旧按钮完不成新的一次 */
 export const tapOf = (letter: string, item: Item) => `t:${letter}:${item.id}:${(item.occurrenceAt ?? 0).toString(36)}`;
 
-export function callButtons(items: Item[], zh: boolean): ReplyButton[] {
+export function callButtons(items: Item[], zh: boolean, zone: string): ReplyButton[] {
   if (items.length === 1) {
     const [item] = items;
     return [
@@ -228,7 +260,7 @@ export function callButtons(items: Item[], zh: boolean): ReplyButton[] {
     ];
   }
   const shown = items.slice(0, MAX_NAMED);
-  const names = nameButtons(shown, zh, MARK);
+  const names = nameButtons(shown, zh, zone, MARK);
   const batch = items[0].batch;
   return [...shown.map((item, i) => ({ text: names[i], data: tapOf('d', item) })), ...(batch ? [{ text: say('all', zh), data: `t:a:${batch}` }] : [])];
 }

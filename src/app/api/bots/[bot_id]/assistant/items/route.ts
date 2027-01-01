@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { putOffTo } from '@/lib/assistant/todo/timing';
 import { asOwner } from '@/lib/assistant/owner';
 import { listItems } from '@/lib/assistant/items';
 import { filterNotes } from '@/lib/assistant/notes/keep';
@@ -16,6 +17,6 @@ export const GET = (request: NextRequest, { params }: { params: Promise<{ bot_id
     const items = kind === 'note' ? filterNotes(all, query.get('q') ?? '') : all;
     return {
       total: items.length,
-      items: items.slice(0, MAX_SHOWN).map(({ id, text, source, repeat, anchorDay, occurrenceAt, remindAt, nextAt, nag, seq, createdAt }) => ({ id, text, source, repeat, anchorDay, occurrenceAt, at: remindAt ?? nextAt, nag, seq, createdAt })),
+      items: items.slice(0, MAX_SHOWN).map(({ id, text, source, repeat, anchorDay, occurrenceAt, remindAt, nextAt, nag, nagCount, seq, createdAt }) => ({ id, text, source, repeat, anchorDay, occurrenceAt, at: remindAt ?? nextAt, nextAt, again: putOffTo({ occurrenceAt, remindAt, nextAt, nagCount }, Date.now()), nag, seq, createdAt })),
     };
   });
