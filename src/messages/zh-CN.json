@@ -4268,7 +4268,7 @@
         "undo": "弄错了",
         "undoNamed": "「{name}」这条弄错了",
         "undoTitle": "「{name}」这条弄错了？",
-        "undoText": "会解除他的禁言，并扣回这次违规。删掉的消息找不回来。",
+        "undoText": "会扣回这次违规，禁言了的会解除。删掉的消息找不回来。",
         "undoTrial": "试运行没有删他的消息，这里只标记成弄错了。",
         "trust": "以后不再检查他",
         "allow": "放行 {site}",
@@ -4280,7 +4280,8 @@
         "removeText": "他以后还可以再进来。",
         "removeTelegram": "他以后还可以再进来。在超级群里，他发过的消息也会一并删掉。",
         "removed": "已移出",
-        "cancel": "取消"
+        "cancel": "取消",
+        "undoIt": "撤销"
       }
     },
     "welcome": {

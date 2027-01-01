@@ -13,10 +13,9 @@ import { getCommunity, type Community } from './communities';
 import type { GroupContext } from './context';
 import { isAdName, plainLabel } from './label';
 import { addStrike, getGroupMember } from './members';
-import { MINUTE_MS, noteSaid, withRecent } from './recent';
+import { digestOf, MINUTE_MS, noteSaid, withRecent } from './recent';
 import { badLink, contentHit, excerptOf, type Hit } from './rules';
 import { spokenIn } from './spoken';
-import { normalize } from './text';
 import { checkTrials, noteTrialHit, ROLE_UNKNOWN } from './trial';
 
 /** 清理违规：看一条群消息违没违规，该删就删、提醒、禁言。从不踢人 */
@@ -60,7 +59,7 @@ export async function guardMessage(ctx: GroupContext<MessageEvent>): Promise<boo
   const at = event.edited ? Date.now() : event.timestamp;
   const noted = event.edited
     ? null
-    : await withRecent(person, (r) => ({ ...noteSaid(r, { id: event.messageId, chat, at, text: normalize(said.text).trim(), album: said.album }), album: said.album ? r.albums?.[said.album] : undefined }));
+    : await withRecent(person, (r) => ({ ...noteSaid(r, { id: event.messageId, chat, at, ...digestOf(said.text), album: said.album }), album: said.album ? r.albums?.[said.album] : undefined }));
   if (noted?.album !== undefined) {
     // 同一组里已经有一张违规了：跟着删，不另外算一次
     if (noted.album) await bot.tryRecall(chat, event.messageId);
@@ -122,7 +121,7 @@ async function punish({ bot, event, communityId, settings: { cleanup }, botSetti
     r.hits = [...r.hits.filter((x) => x > at - MINUTE_MS), at].slice(-BURST * 2);
     if (r.mutedAt !== undefined && at - r.mutedAt > MINUTE_MS) r.mutedAt = undefined;
     // 刷屏的删掉这一串，一组图片的删掉整组
-    const same = normalize(spokenIn(event).text).trim();
+    const same = r.said.find((x) => x.id === event.messageId)?.text ?? '';
     const along = r.said.filter((x) => !x.gone && x.id !== event.messageId && ((album && x.album === album) || (hit.rule === 'flood' && (x.at > at - 10_000 || (same !== '' && x.text === same)))));
     for (const x of r.said) if (x.id === event.messageId || along.includes(x)) x.gone = true;
     return { count: r.hits.length, along };

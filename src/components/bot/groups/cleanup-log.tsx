@@ -161,7 +161,7 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
               </Button>
               <Button type="button" variant={step.do === 'remove' ? 'destructive' : 'default'} disabled={busy} onClick={() => void run()}>
                 {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                {t(step.do)}
+                {t(step.do === 'undo' ? 'undoIt' : 'remove')}
               </Button>
             </div>
           </div>

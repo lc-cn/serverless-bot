@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { getKvRedis } from '@/lib/data-layer';
+import { normalize } from './text';
 
 /** 每个人最近一分钟说了什么、违规了几次。看刷屏、连着违规和一组图片时用，不进数据库 */
 
-type Said = { id: string; /** 在哪个会话里，Discord 是频道 */ chat: string; at: number; text: string; album?: string; /** 已经去删过 */ gone?: boolean };
+type Said = { id: string; /** 在哪个会话里，Discord 是频道 */ chat: string; at: number; /** 内容的摘要，只用来比是不是同一段话；没写字是空的 */ text: string; short: boolean; album?: string; /** 已经去删过 */ gone?: boolean };
 export type Recent = {
   said: Said[];
   /** 最近几次处罚的时间 */
@@ -47,6 +49,12 @@ const SAME_COUNT = 3;
 const SAME_SHORT_COUNT = 5;
 const SHORT = 10;
 
+/** 原文不留在内存里 */
+export function digestOf(text: string): Pick<Said, 'text' | 'short'> {
+  const plain = normalize(text).trim();
+  return { text: plain && createHash('sha256').update(plain).digest('base64url').slice(0, 22), short: Array.from(plain).length < SHORT };
+}
+
 /** 记下这句话，看是不是在刷屏。first：这一阵刷屏里的第一次 */
 export function noteSaid(recent: Recent, now: Omit<Said, 'gone'>): { flood: boolean; first: boolean } {
   if (!recent.said.some((x) => x.id === now.id)) recent.said.push(now);
@@ -56,7 +64,7 @@ export function noteSaid(recent: Recent, now: Omit<Said, 'gone'>): { flood: bool
   const count = (some: Said[]) => new Set(some.map((x) => x.album ?? x.id)).size;
   const before = recent.said.filter((x) => x.at <= now.at);
   const fast = count(before.filter((x) => x.at > now.at - FAST_MS)) >= FAST_COUNT;
-  const same = now.text !== '' && count(before.filter((x) => x.text === now.text)) >= (Array.from(now.text).length < SHORT ? SAME_SHORT_COUNT : SAME_COUNT);
+  const same = now.text !== '' && count(before.filter((x) => x.text === now.text)) >= (now.short ? SAME_SHORT_COUNT : SAME_COUNT);
   if (!fast && !same) return { flood: false, first: false };
   const first = recent.floodAt === undefined || now.at - recent.floodAt > MINUTE_MS;
   recent.floodAt = now.at;

@@ -69,9 +69,9 @@ const LOOK_MESSAGES = 100;
 const SAMPLES = 5;
 const SAMPLE_TEXT = 120;
 
-/** 拿机器人记下的群消息试一遍。只看文字，看不出谁是管理员，也不算刷屏 */
+/** 拿还在试运行的群最近的消息试一遍。只看文字，看不出谁是管理员，也不算刷屏 */
 export async function previewRecent(bot: { id: string; platform: string }, communityId?: string): Promise<Preview> {
-  const groups = (await listCommunities(bot.id)).filter((c) => !communityId || c.id === communityId).slice(0, LOOK_GROUPS);
+  const groups = (await listCommunities(bot.id)).filter((c) => c.liveAt === null && (!communityId || c.id === communityId)).slice(0, LOOK_GROUPS);
   const found: (Preview['samples'][number] & { at: number })[] = [];
   let looked = 0;
   for (const { id } of groups) {

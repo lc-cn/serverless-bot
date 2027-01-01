@@ -4268,7 +4268,7 @@
         "undo": "Mistake",
         "undoNamed": "Mistake: {name}",
         "undoTitle": "Was this a mistake? ({name})",
-        "undoText": "Lifts the mute and takes back this strike. The deleted message can’t be restored.",
+        "undoText": "Takes back this strike and lifts the mute if there was one. The deleted message can’t be restored.",
         "undoTrial": "Nothing was deleted in the trial run. This only marks it as a mistake.",
         "trust": "Don’t check this person again",
         "allow": "Allow {site}",
@@ -4280,7 +4280,8 @@
         "removeText": "They can join again later.",
         "removeTelegram": "They can join again later. In supergroups, their past messages are deleted too.",
         "removed": "Removed",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "undoIt": "Undo"
       }
     },
     "welcome": {
