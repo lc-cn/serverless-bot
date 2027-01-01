@@ -183,11 +183,12 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
         await deliverOutgoing();
       }),
   });
-  arrived(!read.reason && (got === 'held' || !unchosen));
+  // 刚建好时主人就在页面上，不用另外提醒
+  const nudge = got === 'held' && unchosen && !read.reason && Date.now() - notice.updatedAt > 60 * MINUTE;
+  arrived(!read.reason && !nudge && (got === 'held' || !unchosen));
   const { check } = read;
   if (got === 'queued' && check) after(() => remind('check', check));
   if (got === 'held' && read.reason) tell(read.reason);
-  // 刚建好时主人就在页面上，不用另外提醒
-  else if (got === 'held' && unchosen && Date.now() - notice.updatedAt > 60 * MINUTE) tell(say(NOT_CHOSEN));
+  if (nudge) tell(say(NOT_CHOSEN));
   return received();
 }

@@ -63,7 +63,8 @@ export async function tellTrouble(about: { botId: string; ownerId: string; sourc
       ...(url ? [`${zh ? '查看' : 'Details'}：${url}${path}`] : []),
     ].join('\n');
     if (by !== 'email' && (await tellOwner(adapter.getOrCreateBot(config), settings, text))) return;
-    if (!settings.alertEmail) return;
+    // 邮件写的是没有发成，只用在真的没发成时
+    if (!settings.alertEmail || trouble === 'check') return;
     await emailOwner(ownerId, { key: 'notice-email', everySec: EVERY_SEC }, subject, [
       '你设置的一条消息没有发成。原因和处理办法在这个页面里：',
       'One of your messages was not sent. See the reason on this page:',

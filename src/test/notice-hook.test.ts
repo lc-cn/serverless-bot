@@ -206,6 +206,15 @@ it('表单：没选好之前只收不发，选好以后照选的发；个人信�
   expect(sent.at(-1)!.text).toContain('姓名：没填\n电话：（文件或网址，到原来的地方看）');
   expect((await store.noticeState(to.id))!.problem).toBeNull();
 
+  // 只发有“电话”的：那一项空着时，名字里有这两个字不算
+  at(now + 4.7 * 60 * MINUTE);
+  await one.PATCH(req({ words: ['电话'] }, 'PATCH'), on(to.id));
+  sent = [];
+  await post(to, entry(6, { field_2: '' }));
+  await flush();
+  expect(sent).toEqual([]);
+  await one.PATCH(req({ words: [] }, 'PATCH'), on(to.id));
+
   // 表单改过，选好的都没有了
   at(now + 5 * 60 * MINUTE);
   sent = [];

@@ -11,8 +11,8 @@ export type Received = { events: HookEvent[] | null; /** 最近一次收到。�
 export const RECEIVED = 'notice-received';
 const EVERY_MS = 4_000;
 /** 接通以后也看着，新出了问题能马上看到 */
-const SETTLED_MS = 15_000;
-/** 一直开着页面也不会一直问 */
+const SETTLED_MS = 20_000;
+/** 还没接通的，不会一直问得这么勤 */
 const MAX_TRIES = 150;
 
 /** 最近收到的。还没收到、或者还在选要发哪几项时，隔几秒看一次 */
@@ -47,7 +47,7 @@ export function useHookEvents(noticeId: string | undefined, config: HookConfig):
     setWaiting(true);
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      if (++tries <= MAX_TRIES) return void load();
+      if (!watch || ++tries <= MAX_TRIES) return void load();
       setWaiting(false);
       clearInterval(timer);
     }, watch ? EVERY_MS : SETTLED_MS);
