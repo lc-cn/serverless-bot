@@ -8,6 +8,7 @@ import { allowStrangerReply } from '@/lib/security/rate-limit';
 import { errorForLog } from '@/lib/shared/log-privacy';
 import { withoutMarks } from '@/lib/shared/plain-marks';
 import type { MessageEvent } from '@/types';
+import { keepLang, linkLang, readLang, savedLang, speaks, usesChinese } from './lang';
 import { ASK_TAP, askByWords, useAsk } from './asks';
 import { think } from './brain';
 import { isNotice, toMessage } from './message';
@@ -15,7 +16,7 @@ import { accountOf, getPerson, isOn, stillTheirs, type Person } from './people';
 import { inLine } from './queue';
 import { featureOf, FEATURES, type Ctx, type Said } from './registry';
 import { findSecret, hideSecrets, type Secret } from './secrets';
-import { beginTurn, endTurn, eventKey, recentTalk, savePlan, type Plan } from './turns';
+import { beginTurn, endTurn, eventKey, savePlan, type Plan } from './turns';
 import type { Mine } from './who';
 
 /** 归助手管的一条消息，从头处理到回话。每一步都能重来：出错时让平台重发，不会重发的就在这里再试 */
@@ -71,8 +72,8 @@ async function isOld(bot: Bot, event: MessageEvent): Promise<boolean> {
 }
 
 /** 说一声就算了。事情可能做了，只是没说成，所以请他先看看 */
-async function giveUp(bot: Bot, { event }: Mine): Promise<void> {
-  const zh = readsChinese(event.rawContent, bot.name);
+async function giveUp(bot: Bot, { event, person }: Extract<Mine, { who: 'person' }>): Promise<void> {
+  const zh = usesChinese(speaks(ownWords(event), savedLang(person)), bot.name);
   const text = zh ? '刚才那条没处理好。请到网页的“助手”里看看有没有，没有的话再说一遍。' : 'I had trouble with that last message. Check the Assistant tab on the website, and say it again if it is not there.';
   await bot.reply(event, toMessage({ text })).catch((e) => console.warn('[assistant] give up', errorForLog(e)));
 }
@@ -80,7 +81,7 @@ async function giveUp(bot: Bot, { event }: Mine): Promise<void> {
 /** 不是认得的主人：说一句就完 */
 async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<void> {
   const { event } = mine;
-  const zh = readsChinese(event.rawContent, bot.name);
+  const zh = usesChinese(speaks(ownWords(event), mine.who === 'stale' ? savedLang(mine.person) : mine.who === 'code' ? await linkLang(bot.id) : null), bot.name);
   if (mine.who === 'group') return say(bot, event, { text: zh ? '请私聊我。' : 'Please message me privately.' });
   if (mine.who === 'code') {
     return say(bot, event, {
@@ -101,29 +102,14 @@ async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<
 /** 引用了客人来消息的提醒：是要回客人的话，不是对助手说的 */
 const passQuoted = async (bot: Bot, event: MessageEvent) => Boolean(quoteOf(event)?.messageId && (await passAnswer(bot, event, { quiet: true })));
 
-/** 这些词说中文的人也常说，看不出他说什么话 */
-const ANY_TONGUE = /^(?:ok(?:ay)?|stop|done|yes|yep|no|nope|hi|hello|thanks|bye|later|cancel)[\s.!~。！～]*$/i;
-/** 中文里夹几个英文词，还是中文；反过来也一样 */
-const mostlyChinese = (text: string) => {
-  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
-  return han > 0 && han >= (text.match(/[a-z]+/gi)?.length ?? 0);
-};
-/** “5pm”“B12”看不出说什么话 */
-const showsTongue = (text: string) => /\p{Script=Han}|\p{L}[^\p{L}]+\p{L}/u.test(text);
-
-/** 命令、网址和数字看不出他说什么话，看机器人的名字 */
-const readsChinese = (text: string, name: string) => {
-  const words = text.replace(/\/start\s+\S+|\/\w+|https?:\S+/g, '');
-  return /\p{Script=Han}/u.test(/\p{L}/u.test(words) ? words : name);
-};
+/** 他自己说的字，用来看是什么话。点按钮送来的是编号，转来的是别人写的，都不算 */
+const ownWords = (event: MessageEvent) => (event.tapped !== undefined || event.forwarded ? '' : textOf(event));
 
 async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, following: MessageEvent[], take: (wanted: (event: MessageEvent) => boolean) => MessageEvent[]): Promise<void> {
   const { event, person, settings } = mine;
   if (event.edited) return;
   if (await passQuoted(bot, event)) return;
 
-  // 只回一个“ok”的，照他前面说的话
-  const before = ANY_TONGUE.test(event.rawContent.trim()) ? (await recentTalk(person.id, eventKey(event.id))).filter((x) => x.role === 'user' && showsTongue(x.text)).at(-1)?.text : undefined;
   const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, masked: false, zh: true, gather };
   const read = () => {
     const events = [event, ...ctx.following];
@@ -131,8 +117,7 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
     const quote = quoteOf(event);
     ctx.quoted = quote ? { text: quote.text ?? '', ours: isOurs(event, person) } : null;
     ctx.external ||= events.some((x) => isExternal(x, person));
-    const words = ctx.text || (quote?.text ?? '');
-    ctx.zh = before && ANY_TONGUE.test(words) ? mostlyChinese(before) : readsChinese(words, bot.name);
+    ctx.zh = usesChinese(speaks(events.map(ownWords).join('\n'), savedLang(person)) ?? readLang(ctx.text || (quote?.text ?? '')), bot.name);
     if (!ctx.external) return;
     // 通知里夹着收款账号这些很常见：去掉以后接着看，不整条拒绝
     for (const part of [ctx, ctx.quoted]) {
@@ -153,9 +138,11 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   const reply = (said: Said) => say(bot, event, said);
 
   if (!person.agreedAt) return reply({ text: ctx.zh ? '还差一步：请回到网页，点“同意”以后就能用了。' : 'One more step: go back to the website and choose “Agree”.' });
-  if (settings.paused) return reply({ text: ctx.zh ? '机器人现在停着，到点也不会叫你。请到网页上打开自动回复。' : 'The bot is paused, so reminders will not go out. Please turn auto reply back on.' });
+  if (settings.paused) return reply({ text: ctx.zh ? '机器人现在停着，刚才这句没有处理，什么都没设、没记。请到网页上打开机器人名字旁边的开关，再说一遍。以前设好的还在，打开后会补上错过的。' : 'The bot is paused, so I did nothing with that message: nothing was set or saved. Turn on the switch next to the bot’s name on the website, then say it again. Reminders you set earlier are still there and will catch up.' });
   const secret = findSecret(`${ctx.text}\n${ctx.quoted?.text ?? ''}`);
   if (secret) return reply({ text: aboutSecret(secret, ctx.zh) });
+
+  if (!ctx.external && event.tapped === undefined) await keepLang(person, ctx.text);
 
   const key = eventKey(event.id);
   const begun = await beginTurn(person.id, key, ctx.text, ctx.external);

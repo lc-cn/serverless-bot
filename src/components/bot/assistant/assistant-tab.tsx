@@ -6,20 +6,24 @@ import { TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
-import { Overlay } from '@/components/ui/overlay';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { TimeZoneSelect } from '../../schedule/time-zone';
+import { useRefresh } from '../use-refresh';
 import { Connect, type Pending } from './connect';
 import { NoteList } from './note-list';
+import { Stopped } from './stopped';
 import { Terms, type WhichAi } from './terms';
 import { TodoList } from './todo-list';
 import { TryIt } from './try-it';
+import { WipeDialog } from './wipe';
 
 export type AssistantState = {
   on: boolean;
+  /** 关掉以后还留着几条 */
+  kept: { todo: number; note: number } | null;
   paused: boolean;
   person: { name: string; timezone: string; agreed: boolean; stale: boolean } | null;
   link: Pending | null;
@@ -32,8 +36,8 @@ export type AssistantState = {
 
 const POLL_MS = 3_000;
 
-/** 主人自己用的助手：连账号、同意，然后是要做的和记下的 */
-export function AssistantTab({ bot, platformName, username, active, canEdit }: { bot: PublicBot; platformName: string; /** Telegram 机器人的用户名，知道了才能直接打开 */ username?: string; active: boolean; canEdit: boolean }) {
+/** 主人自己用的助手：连账号、同意，然后是要做的和记下的。关掉以后只写还留着什么 */
+export function AssistantTab({ bot, platformName, username, on, active, canEdit }: { bot: PublicBot; platformName: string; /** Telegram 机器人的用户名，知道了才能直接打开 */ username?: string; on: boolean; active: boolean; canEdit: boolean }) {
   const t = useTranslations('Assistant');
   const url = `/api/bots/${encodeURIComponent(bot.id)}/assistant`;
   const [state, setState] = useState<AssistantState | null>(null);
@@ -43,6 +47,9 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
   const [asking, setAsking] = useState(false);
   /** 删过、试过几次：两块内容要重新读 */
   const [wiped, setWiped] = useState(0);
+
+  // 左边菜单和概览上写着连没连好
+  const refresh = useRefresh();
 
   const load = useCallback(async () => {
     try {
@@ -73,12 +80,29 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
     setBusy(true);
     const ok = await sendJson(url + query, method, body, t('failed'));
     await load();
+    if (ok !== null) refresh();
     setBusy(false);
     return ok !== null;
   };
 
-  if (!state) return error ? <ErrorAlert error={error} /> : <LoadingBlock label={t('loading')} />;
-  const { person, link, ai } = state;
+  const remove = async (unlink: boolean) => {
+    if (!(await change('DELETE', undefined, unlink ? '?unlink=1' : ''))) return;
+    setAsking(false);
+    setWiped((n) => n + 1);
+  };
+  const dialog = <WipeDialog isOpen={asking} busy={busy} onClose={() => setAsking(false)} onWipe={(unlink) => void remove(unlink)} />;
+
+  // 从没用过的，只有下面那个“打开”
+  if (!state) return error ? <ErrorAlert error={error} /> : on ? <LoadingBlock label={t('loading')} /> : null;
+  const { person, link, ai, kept } = state;
+  if (!on) {
+    return person && kept ? (
+      <>
+        <Stopped key={wiped} url={url} zone={person.timezone} stale={person.stale} kept={kept} active={active} canEdit={canEdit} busy={busy} onWipe={() => setAsking(true)} onHide={() => void load()} />
+        {dialog}
+      </>
+    ) : null;
+  }
   const connected = person && !person.stale;
   if (!connected || moving || link) {
     return (
@@ -93,18 +117,16 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
         ai={ai}
         canEdit={canEdit}
         onChanged={load}
-        onDone={() => setMoving(false)}
+        onDone={() => {
+          setMoving(false);
+          refresh();
+        }}
         onCancel={connected ? () => setMoving(false) : undefined}
       />
     );
   }
   if (!person.agreed) return <Agree ai={ai} platformName={platformName} platform={bot.platform} busy={busy || !canEdit} onAgree={() => void change('PATCH', { agree: true })} />;
 
-  const remove = async (unlink: boolean) => {
-    if (!(await change('DELETE', undefined, unlink ? '?unlink=1' : ''))) return;
-    setAsking(false);
-    setWiped((n) => n + 1);
-  };
   return (
     <div className="space-y-4">
       {state.paused ? <Warning>{t('paused')}</Warning> : null}
@@ -134,25 +156,11 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
                 {t('wipe')}
               </Button>
             </div>
+            <p className="basis-full text-muted-foreground">{t('zoneHint')}</p>
           </>
         ) : null}
       </Card>
-      <Overlay isOpen={asking} onClose={() => setAsking(false)} title={t('wipeTitle')}>
-        <div className="space-y-5">
-          <p className="text-sm">{t('wipeAbout')}</p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setAsking(false)}>
-              {t('cancel')}
-            </Button>
-            <Button type="button" variant="danger-text" disabled={busy} onClick={() => void remove(true)}>
-              {t('unlink')}
-            </Button>
-            <Button type="button" variant="destructive" disabled={busy} onClick={() => void remove(false)}>
-              {t('wipe')}
-            </Button>
-          </div>
-        </div>
-      </Overlay>
+      {dialog}
     </div>
   );
 }

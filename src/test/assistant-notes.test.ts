@@ -94,12 +94,15 @@ const connect = async (from = ME) => {
   const { code } = await (await link.POST(req('POST'), params)).json();
   await say(`/start ${code}`, from);
   const { link: pending } = await state();
-  return confirm(req('POST', { peerId: pending.peer.id, timezone: 'Asia/Shanghai' }), params);
+  const done = await confirm(req('POST', { peerId: pending.peer.id, timezone: 'Asia/Shanghai' }), params);
+  await flush();
+  return done;
 };
 /** 连好也同意了 */
 const ready = async () => {
   expect((await connect()).status).toBe(200);
   await home.PATCH(req('PATCH', { agree: true }), params);
+  await flush();
   sent = [];
   return (await people.findPerson('tg', String(ME)))!;
 };
