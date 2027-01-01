@@ -7,6 +7,7 @@ import { storage } from '@/lib/persistence';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { OutgoingTarget, Source } from './outbox';
 import { troubleOf } from './send-errors';
+import { sourceOf } from './sources';
 import '@/adapters';
 
 /** 同一条每小时最多说一次；邮件每人每小时最多一封 */
@@ -37,7 +38,7 @@ export function whyMissed({ state, error }: Pick<OutgoingTarget, 'state' | 'erro
   return (error ?? '').slice(0, 120);
 }
 
-/** 定时消息或自动消息没发成：发到主人设好的“有事通知哪里”，发不到就改发邮件。这里出错不影响别的 */
+/** 一条主动消息没发成：发到主人设好的“有事通知哪里”，发不到就改发邮件。这里出错不影响别的 */
 export async function tellTrouble(about: { botId: string; ownerId: string; source: Source; name: string; trouble: Trouble; missed?: OutgoingTarget[]; reason?: string }): Promise<void> {
   const { botId, ownerId, source, name, trouble, missed = [], reason } = about;
   try {
@@ -51,17 +52,18 @@ export async function tellTrouble(about: { botId: string; ownerId: string; sourc
     if (missed.length > MAX_LISTED) lines.push(zh ? `· 还有 ${missed.length - MAX_LISTED} 个` : `· ${missed.length - MAX_LISTED} more`);
     if (reason) lines.push(reason.slice(0, 200));
     const url = getPublicAppUrl();
-    const notice = source.kind === 'notice';
+    const { what, subject, path, by } = sourceOf(source.kind).tell;
     const text = [
-      zh ? `⚠️ 机器人「${config.name}」的${notice ? '自动消息' : '定时消息'}「${name}」${HEAD[trouble].zh}` : `⚠️ ${notice ? 'Automatic' : 'Scheduled'} message “${name}” of your bot (机器人) “${config.name}”: ${HEAD[trouble].en}`,
+      zh ? `⚠️ 机器人「${config.name}」的${what.zh}「${name}」${HEAD[trouble].zh}` : `⚠️ ${what.en} “${name}” of your bot (机器人) “${config.name}”: ${HEAD[trouble].en}`,
       ...lines,
-      ...(url ? [`${zh ? '查看' : 'Details'}：${url}/schedule`] : []),
+      ...(url ? [`${zh ? '查看' : 'Details'}：${url}${path}`] : []),
     ].join('\n');
-    if ((await tellOwner(adapter.getOrCreateBot(config), settings, text)) || !settings.alertEmail) return;
-    await emailOwner(ownerId, { key: 'notice-email', everySec: EVERY_SEC }, notice ? 'Serverless Bot：自动消息没有发成 / An automatic message was not sent' : 'Serverless Bot：定时消息没有发成 / A scheduled message was not sent', [
+    if (by !== 'email' && (await tellOwner(adapter.getOrCreateBot(config), settings, text))) return;
+    if (!settings.alertEmail) return;
+    await emailOwner(ownerId, { key: 'notice-email', everySec: EVERY_SEC }, subject, [
       '你设置的一条消息没有发成。原因和处理办法在这个页面里：',
       'One of your messages was not sent. See the reason on this page:',
-      `${url}/schedule`,
+      `${url}${path}`,
       '每小时最多提醒一次，可以在机器人的“设置”里关闭。',
       'Sent at most once an hour. You can turn this off in the bot settings.',
     ]);
