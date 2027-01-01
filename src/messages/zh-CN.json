@@ -259,7 +259,7 @@
       "cannotReach": "这个平台不能主动发给选中的人或群",
       "stopped": "管理员停掉了，不能打开。有疑问请联系管理员",
       "needUpgrade": "数据库还没有升级，请管理员先升级",
-      "optedOut": "这个人退订了，不再给他发自动消息",
+      "optedOut": "这个人退订了，不再给他发自动消息。他回复“订阅”可以恢复",
       "tooManyStopped": "停掉的用户太多，先恢复几个"
     },
     "telegramManaged": {
@@ -1677,6 +1677,9 @@
       "colon": "：",
       "botOff": "机器人停着，到点不会发，恢复后从下一次开始。",
       "resend": "现在补发",
+      "resendMissed": "补发给没收到的",
+      "missed": "没收到：{names}",
+      "optedOut": "{names} 已退订，不再发。对方回复“订阅”可以恢复。",
       "resendFailed": "没有补发成",
       "resending": "正在补发，过一会儿刷新看结果",
       "last": {
@@ -1728,6 +1731,7 @@
         "keyword": "这个群机器人设了关键词或签名校验，没有收下。在群里改掉它的安全设置再试",
         "stopped": "管理员停掉了",
         "rotated": "换了接收地址",
+        "optedOut": "收件人退订了",
         "erased": "收到的内容删掉了"
       },
       "showAll": "所有机器人的自动消息",

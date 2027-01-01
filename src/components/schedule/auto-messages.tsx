@@ -13,15 +13,13 @@ import { storage } from '@/lib/persistence';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { resendable } from '@/lib/notices/outbox';
-import { listResults } from '@/lib/notices/results';
+import { listOptedOut, peopleOfJob } from '@/lib/notices/opt-outs';
+import { describeRuns, listResults } from '@/lib/notices/results';
 import { isNoticeReady } from '@/lib/notices/settings';
 import { listNotices, listStates, publicNotice } from '@/lib/notices/store';
-import type { ScheduledTaskRun } from '@/types';
 import { nextRunAt } from '@/lib/runtime/cron-due';
 import { toCron } from '@/lib/shared/schedule-time';
 import { NOTICE_EXAMPLES, SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
-
-const lastOf = (run?: ScheduledTaskRun) => run && { at: run.startedAt, outcome: run.outcome, error: run.errorMessage };
 
 /** 自动消息的列表，一条都没有时给几个例子。botId 是只看哪个机器人的 */
 export async function AutoMessages({ userId, botId }: { userId: string; botId?: string }) {
@@ -32,7 +30,7 @@ export async function AutoMessages({ userId, botId }: { userId: string; botId?: 
     storage.listJobsForUser(userId),
     storage.getBots(userId),
     listOwnerCanvases(userId),
-    storage.listLatestTaskRuns(userId),
+    storage.listLatestTaskRuns(userId).then(describeRuns),
   ]);
   const botIds = bots.map((b) => b.id);
   // 刚升级、还没执行数据库迁移时没有这张表
@@ -58,7 +56,7 @@ export async function AutoMessages({ userId, botId }: { userId: string; botId?: 
     botName: botOf.get(task.botId)?.name ?? task.botId,
     platform: botOf.get(task.botId)?.platform ?? '',
     nextRunAt: nextRunAt(task.cronExpr, task.timezone, now),
-    last: lastOf(runs.get(task.id)),
+    last: runs.get(task.id),
     canResend: resend?.has(task.id),
     botOff: paused.has(task.botId),
   }));
@@ -89,7 +87,12 @@ export async function AutoMessages({ userId, botId }: { userId: string; botId?: 
       botOff: paused.has(botId),
     });
   }
-  const noticeRows: NoticeRow[] = notices.filter(ofBot).map((x) => ({ ...publicNotice(x), botName: botOf.get(x.botId)?.name ?? x.botId, botOff: paused.has(x.botId), last: results?.get(x.id), state: states?.get(x.id) }));
+  const taskOf = new Map(tasks.map((x) => [x.id, x]));
+  // 主人改成了流程的没有 message，从步骤里找收件人
+  const toOf = (r: ScheduleRow) => r.message?.targets ?? peopleOfJob(jobOf.get(taskOf.get(r.id)?.jobId ?? ''));
+  const optedOut = await listOptedOut([...notices, ...rows.map((r) => ({ id: r.id, botId: r.botId, targets: toOf(r) }))]).catch(() => null);
+  for (const row of rows) row.optedOut = optedOut?.get(row.id);
+  const noticeRows: NoticeRow[] = notices.filter(ofBot).map((x) => ({ ...publicNotice(x), botName: botOf.get(x.botId)?.name ?? x.botId, botOff: paused.has(x.botId), last: results?.get(x.id), state: states?.get(x.id), optedOut: optedOut?.get(x.id) }));
   const examples = [
     { key: 'morning', title: n('daily.title'), hint: n('daily.hint') },
     ...NOTICE_EXAMPLES.filter((x) => isNoticeReady(x.kind)).map(({ key }) => ({ key, title: n(`${key}.title`), hint: n(`${key}.hint`) })).reverse(),

@@ -46,7 +46,7 @@ export type Outgoing = {
   createdAt: number;
 };
 
-export type OutgoingTarget = { position: number; target: Target; state: TargetState; error: string | null };
+export type OutgoingTarget = { position: number; target: Target; state: TargetState; error: string | null; sentAt: number | null };
 
 /** 主人点“现在补发”另建的一行，来源停用了也照发 */
 const RETRY = 'retry:';
@@ -175,12 +175,12 @@ export async function listTargets(outgoingIds: string[]): Promise<Map<string, Ou
   const out = new Map<string, OutgoingTarget[]>();
   if (!outgoingIds.length) return out;
   const rows = await db.query<Record<string, unknown>>(
-    `SELECT outgoing_id, position, target_json, state, error FROM outgoing_targets WHERE outgoing_id IN (${outgoingIds.map(() => '?').join(', ')}) ORDER BY outgoing_id, position`,
+    `SELECT outgoing_id, position, target_json, state, error, sent_at FROM outgoing_targets WHERE outgoing_id IN (${outgoingIds.map(() => '?').join(', ')}) ORDER BY outgoing_id, position`,
     outgoingIds,
   );
   for (const row of rows) {
     const id = String(row.outgoing_id);
-    const item = { position: Number(row.position), target: JSON.parse(String(row.target_json)) as Target, state: row.state as TargetState, error: row.error == null ? null : String(row.error) };
+    const item = { position: Number(row.position), target: JSON.parse(String(row.target_json)) as Target, state: row.state as TargetState, error: row.error == null ? null : String(row.error), sentAt: row.sent_at == null ? null : Number(row.sent_at) };
     out.set(id, [...(out.get(id) ?? []), item]);
   }
   return out;
@@ -234,6 +234,32 @@ export async function deleteOutgoing({ kind, id }: Source): Promise<void> {
 }
 
 const RESENDABLE: TargetState[] = ['failed', 'blocked', 'late'];
+/** 确定没收到、还能补的。dropped 见 isDropped；自己退订的不算 */
+export const isMissed = ({ state, error }: Pick<OutgoingTarget, 'state' | 'error'>, dropped = false) => RESENDABLE.includes(state) || (dropped && state === 'skipped' && error !== 'optedOut');
+
+/** 补发的这几条里，哪些在补之前已经有人收到了，最晚是什么时候收到的。补发又没成时，不能说成谁都没收到 */
+export async function reachedBefore(rows: readonly Pick<Outgoing, 'id' | 'key'>[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  let from = new Map(rows.filter(isRetry).map((r) => [r.id, r.key.slice(RETRY.length)]));
+  // 补发的没成，可以再补，一层层往前找
+  for (let i = 0; i < 20 && from.size; i++) {
+    const ids = [...new Set(from.values())];
+    const [targets, keys] = await Promise.all([
+      listTargets(ids),
+      db.query<{ id: string; dedupe_key: string }>(`SELECT id, dedupe_key FROM outgoing WHERE id IN (${ids.map(() => '?').join(', ')})`, ids),
+    ]);
+    const keyOf = new Map(keys.map((k) => [String(k.id), String(k.dedupe_key)]));
+    const next = new Map<string, string>();
+    for (const [id, before] of from) {
+      const key = keyOf.get(before) ?? '';
+      const got = (targets.get(before) ?? []).filter((t) => t.state === 'sent' || t.state === 'partial');
+      if (got.length) out.set(id, Math.max(...got.map((t) => t.sentAt ?? 0)));
+      else if (isRetry({ key })) next.set(id, key.slice(RETRY.length));
+    }
+    from = next;
+  }
+  return out;
+}
 
 async function latestOf({ kind, id }: Source): Promise<Outgoing | null> {
   const row = await db.queryOne<Record<string, unknown>>("SELECT * FROM outgoing WHERE source_kind = ? AND source_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", [kind, id]);
@@ -260,7 +286,7 @@ async function resendRow(last: Outgoing, lifeMs: number): Promise<'queued' | 'ru
     return changes ? 'run' : null;
   }
   const states = (await listTargets([last.id])).get(last.id);
-  const targets = last.status === 'late' && !states ? last.body.targets : (states ?? []).filter((t) => RESENDABLE.includes(t.state) || (dropped && t.state === 'skipped')).map((t) => t.target);
+  const targets = last.status === 'late' && !states ? last.body.targets : (states ?? []).filter((t) => isMissed(t, dropped)).map((t) => t.target);
   if (!targets.length) return null;
   await enqueue({ botId: last.botId, source: last.source, key: `${RETRY}${last.id}`, body: { ...last.body, targets }, expiresAt: Date.now() + lifeMs });
   return 'queued';
@@ -299,7 +325,7 @@ export async function resendable(kind: SourceKind, botIds: string[]): Promise<Ma
   if (!botIds.length) return out;
   const some = botIds.map(() => '?').join(', ');
   const rows = await db.query<Record<string, unknown>>(
-    `SELECT o.source_id, o.status, o.reason, o.dedupe_key, o.created_at, (SELECT COUNT(*) FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state IN ('failed', 'blocked', 'late', 'skipped')) AS missed
+    `SELECT o.source_id, o.status, o.reason, o.dedupe_key, o.created_at, (SELECT COUNT(*) FROM outgoing_targets t WHERE t.outgoing_id = o.id AND (t.state IN ('failed', 'blocked', 'late') OR (t.state = 'skipped' AND o.status = 'cancelled' AND COALESCE(t.error, '') <> 'optedOut'))) AS missed
      FROM outgoing o WHERE o.source_kind = ? AND o.bot_id IN (${some})
        AND NOT EXISTS (SELECT 1 FROM outgoing n WHERE n.source_kind = o.source_kind AND n.source_id = o.source_id AND n.created_at > o.created_at)`,
     [kind, ...botIds],

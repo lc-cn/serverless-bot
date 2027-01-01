@@ -14,3 +14,22 @@ export function RunError({ error, prefix = '' }: { error: string; prefix?: strin
   const known = REFUSED.test(error) ? 'keyword' : /^\w+$/.test(error) && t.has(`reason.${error}`) ? error : trouble === 'failed' ? null : trouble;
   return <>{prefix + (known ? t(`reason.${known}`) : error)}</>;
 }
+
+function useNames() {
+  const t = useTranslations('Dashboard.schedule');
+  return (names: readonly string[]) => (names.length > 3 ? t('toMany', { names: names.slice(0, 3).join(t('comma')), count: names.length }) : names.join(t('comma')));
+}
+
+/** 只发出了一部分时，写明谁没收到 */
+export function Missed({ names }: { names?: readonly string[] }) {
+  const t = useTranslations('Dashboard.schedule');
+  const list = useNames();
+  return names?.length ? <> · {t('missed', { names: list(names) })}</> : null;
+}
+
+/** 收件人里谁退订了 */
+export function OptedOut({ names }: { names?: readonly string[] }) {
+  const t = useTranslations('Dashboard.schedule');
+  const list = useNames();
+  return names?.length ? <p className="break-words text-xs text-warning">{t('optedOut', { names: list(names) })}</p> : null;
+}

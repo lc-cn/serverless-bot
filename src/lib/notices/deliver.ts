@@ -17,7 +17,7 @@ import { storage } from '@/lib/persistence';
 import { isOptedOut } from '@/lib/broadcast/store';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
-import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
+import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, reachedBefore, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
 import { notePaced, paceWait } from './pace';
 import { troubleOf, waitOf } from './send-errors';
 import { sourceOf } from './sources';
@@ -130,7 +130,7 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
     console.error('[notices] check failed', { id: row.id }, String(e).slice(0, 300));
     return void (await postpone(MINUTE_MS));
   }
-  // 退订了群发的人，也不给他发自动消息。定时消息是主人约好的，照发
+  // 说过不想再收到的人不发
   if (from.respectsOptOut && target.type === 'private' && (await isOptedOut(row.botId, target.id))) {
     await db.execute("UPDATE outgoing_targets SET state = 'skipped', error = 'optedOut' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);
     return settle(row.id);
@@ -247,11 +247,16 @@ export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message
 
 export const outcomeOf = (targets: readonly OutgoingTarget[]) => {
   const count = (...states: TargetState[]) => targets.filter((t) => states.includes(t.state)).length;
-  const sent = count('sent', 'skipped');
-  if (sent === targets.length) return 'ok' as const;
-  if (count('late') === targets.length) return 'late' as const;
+  const sent = count('sent');
+  // 退订的不算没发成，也不能算发出去了
+  const due = targets.filter((t) => !(t.state === 'skipped' && t.error === 'optedOut')).length;
+  if (!due) return targets.length ? ('skipped' as const) : ('ok' as const);
+  if (sent === due) return 'ok' as const;
+  if (count('late') === due) return 'late' as const;
   if (sent || count('partial')) return 'partial' as const;
-  return count('unknown') === targets.length ? ('unsure' as const) : ('error' as const);
+  // 剩下的是停了以后没轮到发的，不能说成都没送到
+  const waiting = targets.filter((t) => t.state === 'skipped' && t.error !== 'optedOut').length;
+  return count('unknown') && count('unknown') + waiting === due ? ('unsure' as const) : ('error' as const);
 };
 
 /** 全部收件人都有结果以后，记下来；没发成的告诉主人。先记再改状态，中途断了会再来一遍 */
@@ -270,12 +275,14 @@ async function settle(id: string): Promise<void> {
     return;
   }
   const outcome = outcomeOf(targets);
+  // 补发之前已经有人收到了的，不能记成谁都没收到
+  const told = outcome !== 'ok' && outcome !== 'skipped' && (await reachedBefore([row])).has(id) ? 'partial' : outcome;
   if (row.source.kind === 'schedule') {
-    await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome, errorMessage: missed.find((t) => t.error)?.error ?? undefined });
+    await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome: told, errorMessage: missed.find((t) => t.error)?.error ?? (outcome === 'skipped' ? 'optedOut' : undefined) });
   }
-  if (outcome !== 'ok') {
+  if (told !== 'ok' && told !== 'skipped') {
     const source = await sourceOf(row.source.kind).load(row.source.id);
-    if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: outcome, missed: outcome === 'late' ? [] : missed });
+    if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: told, missed: outcome === 'late' ? [] : missed });
   }
   await db.execute("UPDATE outgoing SET status = ? WHERE id = ? AND status = 'ready'", [outcome === 'late' ? 'late' : 'done', id]);
   if (outcome === 'late' && !sourceOf(row.source.kind).keepsLate) await dropOldLate(row);

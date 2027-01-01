@@ -61,7 +61,7 @@ export function withHistory(bot: Bot, /** 这次处理里 AI 答过的话，边�
         return async (to: SendTarget, message: Message): Promise<SendResult> => {
           const result = await target.sendMessage(to, message);
           const peer = peerOfTarget(to);
-          if (result.success && peer) await recordBotMessage(target, peer, message);
+          if (result.success && !result.skipped && peer) await recordBotMessage(target, peer, message);
           return result;
         };
       }
@@ -69,7 +69,7 @@ export function withHistory(bot: Bot, /** 这次处理里 AI 答过的话，边�
         return async (to: SendTarget, from: MessageEvent): Promise<SendResult> => {
           const result = await target.forward(to, from);
           const peer = peerOfTarget(to);
-          if (result.success && peer) await recordBotMessage(target, peer, from.content);
+          if (result.success && !result.skipped && peer) await recordBotMessage(target, peer, from.content);
           return result;
         };
       }
@@ -78,7 +78,7 @@ export function withHistory(bot: Bot, /** 这次处理里 AI 答过的话，边�
           sendAs(isFromAi(message, aiAnswers), async () => {
             const result = await target.reply(event, message);
             const peer = peerOfReply(event);
-            if (result.success && peer) {
+            if (result.success && !result.skipped && peer) {
               await recordBotMessage(target, peer, message);
             }
             return result;

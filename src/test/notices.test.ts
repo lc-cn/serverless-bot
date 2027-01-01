@@ -585,6 +585,81 @@ it('来源可以在发之前才写正文、不符就取消，也可以不留聊�
   }
 });
 
+const says = async (chat: string, text: string) => {
+  const { TelegramBot } = await import('@/adapters/telegram/bot');
+  const { handleOptOut } = await import('@/lib/broadcast/opt-out');
+  const event = { id: text, type: 'message', subType: 'private', platform: 'telegram', botId: 'tg', messageId: '1', timestamp: Date.now(), sender: { userId: chat, role: 'normal' }, content: [{ type: 'text', data: { text } }], rawContent: text, raw: {} };
+  return handleOptOut(new TelegramBot(config('tg', 'telegram')), event as never);
+};
+const person = { type: 'private', id: '3', name: '小明' };
+
+it('收件人退订以后不发，回他一句，列表上写是谁；回“订阅”就恢复；没在收的人照常聊天', async () => {
+  const { listOptedOut } = await import('@/lib/notices/opt-outs');
+  const id = await add({ targets: [person] });
+  const who = async () => (await listOptedOut(await store.listNotices('alice'))).get(id);
+  // 不在收件人里的人说这个词，照常交给机器人；号码只是一部分相同的也不算
+  expect(await says('33', '退订')).toBe(false);
+  expect(sent).toEqual([]);
+  expect(await who()).toEqual([]);
+
+  expect(await says('3', '退订')).toBe(true);
+  expect(toOthers()).toEqual([{ to: '3', text: expect.stringContaining('自动消息') }]);
+  expect(await who()).toEqual(['小明']);
+  sent = [];
+  await arrive(id, 'a');
+  // 没有谁收到，不能写成已发出，也没有什么可补
+  expect(sent).toEqual([]);
+  expect(await results(id)).toMatchObject({ outcome: 'skipped', error: 'optedOut', canResend: false });
+
+  expect(await says('3', '订阅')).toBe(true);
+  at(START + 5 * MINUTE);
+  sent = [];
+  await arrive(id, 'b');
+  expect(sent.map((x) => x.to)).toEqual(['3']);
+  expect(await who()).toEqual([]);
+
+  // 主人从收件人里去掉以后，最近收到过的人还能退订
+  await one.PATCH(req({ targets: [group('1')] }, 'PATCH'), on(id));
+  expect(await says('3', 'stop')).toBe(true);
+});
+
+it('补发又没成时不说成谁都没收到，写明是谁；攒着的那条写真正发出去的时间', async () => {
+  const id = await add({ targets: [group('1'), group('2')] });
+  respond = (to) => (to === '2' ? kicked : ok);
+  await arrive(id, 'a');
+  expect(await results(id)).toMatchObject({ outcome: 'partial', missed: ['群2'], canResend: true });
+  for (let i = 1; i <= 2; i++) {
+    at(START + i * HOUR * 1.5);
+    sent = [];
+    expect((await retry(req(), on(id))).status).toBe(200);
+    await flush();
+    expect(sent.filter((x) => x.to !== OWNER)).toEqual([]);
+    expect(sent.find((x) => x.to === OWNER)!.text).toContain('只发出了一部分');
+    // 时间写有人收到的那一次
+    expect(await results(id)).toMatchObject({ at: START, outcome: 'partial', missed: ['群2'], canResend: true });
+  }
+  respond = () => ok;
+  at(START + 4 * HOUR);
+  await retry(req(), on(id));
+  await flush();
+  expect(await results(id)).toMatchObject({ outcome: 'ok', canResend: false });
+  expect(await results(id)).not.toHaveProperty('missed');
+
+  await arrive(id, 'b');
+  at(START + 4 * HOUR + 5000);
+  await arrive(id, 'c');
+  await minute(START + 4 * HOUR + 2 * MINUTE);
+  expect((await results(id))!.at).toBe(START + 4 * HOUR + 2 * MINUTE);
+
+  // 发到一半机器人停了：后面的没收到，不能写成已发出
+  respond = (to) => (to === '1' ? ok : { ok: false, description: 'Too Many Requests: retry after 30' });
+  at(START + 6 * HOUR);
+  await arrive(id, 'd');
+  await db.execute("UPDATE bots SET enabled = 0 WHERE id = 'tg'");
+  await minute(START + 6 * HOUR + 2 * MINUTE);
+  expect(await results(id)).toMatchObject({ outcome: 'partial', missed: ['群2'] });
+});
+
 it('还没执行数据库迁移时，定时消息和页面照常', async () => {
   await db.execute('ALTER TABLE notices RENAME TO notices_gone');
   await db.execute('ALTER TABLE notice_events RENAME TO events_gone');

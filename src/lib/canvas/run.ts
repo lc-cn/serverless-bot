@@ -29,6 +29,7 @@ import { startOf, type Graph, type Recipient } from './graph';
 import { claimTimedRun, listTimedCanvases, type Canvas } from './store';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+import { skippingOptedOut } from '@/lib/notices/opt-outs';
 
 const targetOf = ({ type, id }: Recipient): SendTarget =>
   type === 'group' ? { type, groupId: id.trim() } : { type, userId: id.trim() };
@@ -59,11 +60,11 @@ export const privateEvent = (platform: string, botId: string, peerId: string, na
   rawContent: said,
 });
 
-/** 到点运行没有可以回复的消息，“回复”改成直接发给收件人 */
+/** 到点运行没有可以回复的消息，“回复”改成直接发给收件人。他退订了就不发，别的步骤照常，例如告诉主人 */
 export const replyingTo = (bot: Bot, to: Recipient): Bot =>
   new Proxy(bot, {
     get(target, prop) {
-      if (prop === 'reply') return (_event: BotEvent, message: MessageEvent['content']) => target.sendMessage(targetOf(to), message);
+      if (prop === 'reply') return (_event: BotEvent, message: MessageEvent['content']) => skippingOptedOut(target).sendMessage(targetOf(to), message);
       const value = Reflect.get(target, prop, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
