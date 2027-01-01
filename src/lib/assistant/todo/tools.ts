@@ -155,7 +155,7 @@ export function todoTools(ctx: Ctx): Tool[] {
 {
               const at = when && laterAt(when, zone, now);
               if (when && !at) return problems.push(WHY.past), null;
-              const put = !at || (when.inMinutes && !isPending(item, now)) ? putOff(item, zone, now, (when?.inMinutes ?? 60) * MINUTE) : isPending(item, now) ? laterChange(item, at) : retime(item, when!, true, zone, now);
+              const put = !at || (when.inMinutes && !isPending(item, now)) ? putOff(item, zone, now, (when?.inMinutes ?? 60) * MINUTE) : isPending(item, now) ? laterChange(item, at, zone, now) : retime(item, when!, true, zone, now);
               return typeof put === 'string' ? (problems.push(WHY[put]), null) : setOf(item, 'later', 'guessed' in put ? put.change : put);
             }
             case 'undone':

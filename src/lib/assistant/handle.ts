@@ -101,8 +101,10 @@ async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<
 /** 引用了客人来消息的提醒：是要回客人的话，不是对助手说的 */
 const passQuoted = async (bot: Bot, event: MessageEvent) => Boolean(quoteOf(event)?.messageId && (await passAnswer(bot, event, { quiet: true })));
 
-/** 一个字母写的词，或者只有数字、符号 */
-const isOneWord = (text: string) => !/\p{Script=Han}/u.test(text) && !/\p{L}[^\p{L}'’]+\p{L}/u.test(text);
+/** 这些词说中文的人也常说，看不出他说什么话 */
+const ANY_TONGUE = /^(?:ok(?:ay)?|stop|done|yes|yep|no|nope|hi|hello|thanks|bye|later|cancel)[\s.!~。！～]*$/i;
+/** 中文里夹几个英文词，还是中文；反过来也一样 */
+const mostlyChinese = (text: string) => (text.match(/\p{Script=Han}/gu)?.length ?? 0) >= (text.match(/[a-z]+/gi)?.length ?? 0);
 
 /** 命令、网址和数字看不出他说什么话，看机器人的名字 */
 const readsChinese = (text: string, name: string) => {
@@ -115,8 +117,8 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   if (event.edited) return;
   if (await passQuoted(bot, event)) return;
 
-  // 只有一个词的“ok”“STOP”也看不出，照他前面说的话
-  const before = isOneWord(event.rawContent) ? (await recentTalk(person.id, eventKey(event.id))).filter((x) => x.role === 'user' && !isOneWord(x.text)).at(-1)?.text : undefined;
+  // 只回一个“ok”的，照他前面说的话
+  const before = ANY_TONGUE.test(event.rawContent.trim()) ? (await recentTalk(person.id, eventKey(event.id))).filter((x) => x.role === 'user' && /\p{L}/u.test(x.text) && !ANY_TONGUE.test(x.text)).at(-1)?.text : undefined;
   const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, masked: false, zh: true, gather };
   const read = () => {
     const events = [event, ...ctx.following];
@@ -125,7 +127,7 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
     ctx.quoted = quote ? { text: quote.text ?? '', ours: isOurs(event, person) } : null;
     ctx.external ||= events.some((x) => isExternal(x, person));
     const words = ctx.text || (quote?.text ?? '');
-    ctx.zh = readsChinese(isOneWord(words) ? (before ?? words) : words, bot.name);
+    ctx.zh = before && ANY_TONGUE.test(words) ? mostlyChinese(before) : readsChinese(words, bot.name);
     if (!ctx.external) return;
     // 通知里夹着收款账号这些很常见：去掉以后接着看，不整条拒绝
     for (const part of [ctx, ctx.quoted]) {

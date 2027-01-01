@@ -6,7 +6,7 @@ import type { Doing, Said } from '../registry';
 import type { Action } from '../turns';
 import { openTodos } from './find';
 import { repeatOf, sayRepeat } from './repeat';
-import { isPending, isUncalled, rezoneChange, type When } from './timing';
+import { isPending, rezoneChange, type When } from './timing';
 import { localOf, MINUTE, sayClock, sayDate, sayTime } from './time';
 
 /** 真正去做，并照着存好的写回执 */
@@ -32,7 +32,7 @@ export const clip = (text: string) => text.trim().slice(0, MAX_TEXT);
 const named = (item: Pick<Item, 'text'>, zh: boolean) => item.text ?? (zh ? '这条提醒' : 'this reminder');
 
 /** 还没叫过的，推迟就是改时间，不说“再叫你” */
-export const setOf = (item: Item, what: What, change: Change, guessed = false): TodoAction => ({ do: 't.set', id: item.id, seq: item.seq, occ: item.occurrenceAt, what: what === 'later' && isUncalled(item) ? 'time' : what, change, ...(guessed ? { guessed } : {}) });
+export const setOf = (item: Item, what: What, change: Change, guessed = false): TodoAction => ({ do: 't.set', id: item.id, seq: item.seq, occ: item.occurrenceAt, what: what === 'later' && change.occurrenceAt !== undefined && change.occurrenceAt === change.remindAt ? 'time' : what, change, ...(guessed ? { guessed } : {}) });
 
 /** 这一条现在是什么时候叫。重复的说规律和下一次 */
 export function sayWhen(item: Item, zone: string, now: number, zh: boolean): string {

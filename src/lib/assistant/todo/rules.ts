@@ -6,7 +6,7 @@ import { allFresh, calledOf, freshCalled, lastOf, lastTurnAt, openTodos, quotedI
 import { BUTTON, clip, MARK, nameButtons, setOf, type Known, type TodoAction } from './actions';
 import { readWhenEn, splitEn } from './en';
 import { repeatOf } from './repeat';
-import { doneChange, isPending, laterChange, nagChange, putOff, schedule, tomorrowOf, type Scheduled, type When } from './timing';
+import { doneChange, isPending, isUncalled, laterChange, nagChange, putOff, schedule, tomorrowOf, type Scheduled, type When } from './timing';
 import { addDays, atLocal, HOUR, localOf, MINUTE, sayClock, sayDate } from './time';
 import { hintPart, readSpan, readWhen, type Said } from './zh';
 
@@ -82,6 +82,8 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   // 引用的那条已经做完、删掉了，不能算到别的头上
   const called = () => (ours === null ? freshCalled(items, now) : quoted);
   const last = async () => (ours === null ? lastOf(person.id, items, eventKey(event.id), now, true) : quoted);
+  /** 上一句刚设、刚改的，还没叫过 */
+  const justSet = async () => (ours === null ? (await last()).filter(isUncalled) : []);
   const done = (x: Item) => setOf(x, 'done', doneChange(x, zone, now));
 
   // 名字按钮：✓ 吃药
@@ -105,11 +107,12 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
     return mine.length ? plan(...mine.map((x) => setOf(x, 'later', putOff(x, zone, now, 24 * HOUR)))) : null;
   }
   if (!asked && (HOUR_LATER.test(text) || TOMORROW.test(text))) {
-    const mine = called();
-    // 没有在叫的：说“推迟一小时”的，往下走，改刚设的那条
-    const shifts = mine.length === 0 && readSpan(SHIFT.exec(text)?.[3] ?? '') !== null && (await last()).length > 0;
-    if (!mine.length && !shifts) return isButton(text) ? say(zh ? '现在没有在叫你的。' : 'Nothing is calling you right now.') : null;
-    if (mine.length) return plan(...mine.map((x) => setOf(x, 'later', TOMORROW.test(text) && isPending(x, now) ? laterChange(x, tomorrowOf(x, zone, now)) : putOff(x, zone, now, TOMORROW.test(text) ? 24 * HOUR : HOUR))));
+    const shifts = readSpan(SHIFT.exec(text)?.[3] ?? '') !== null;
+    // “推迟一小时”说的是刚设的那条时，往下走。有在叫的时，“晚一小时”当成按了按钮
+    const fresh = shifts && !(isButton(text) && called().length) ? await justSet() : [];
+    const mine = fresh.length ? [] : called();
+    if (!mine.length && !fresh.length) return isButton(text) ? say(zh ? '现在没有在叫你的。' : 'Nothing is calling you right now.') : null;
+    if (mine.length) return plan(...mine.map((x) => setOf(x, 'later', TOMORROW.test(text) && isPending(x, now) ? laterChange(x, tomorrowOf(x, zone, now), zone, now) : putOff(x, zone, now, TOMORROW.test(text) ? 24 * HOUR : HOUR))));
   }
   if (!asked && (STOP.test(text) || KEEP_ON.test(text))) {
     const mine = await last();
@@ -141,14 +144,14 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   const span = shift && readSpan(shift[3]);
   if (shift && span) {
     const early = /提前|早/.test(shift[2]);
-    const mine = shift[1] ? searchItems(items, shift[1], true) : ours === null && !early && called().length ? called() : await last();
+    const mine = shift[1] ? searchItems(items, shift[1], true) : ours === null && !early && called().length && !(await justSet()).length ? called() : await last();
     // 提前叫过的没有意义；重复的说不准是只挪一次还是以后都挪
     if (mine.length !== 1 || (early && isPending(mine[0], now)) || (repeatOf(mine[0]) && !isPending(mine[0], now))) return null;
     const by = (early ? -1 : 1) * span * MINUTE;
     // 已经推迟过、还没到的，从推迟到的那个时间算
     const [x] = mine;
     const put = isPending(x, now) && x.nagCount === 0 && x.remindAt !== null && x.remindAt > now && x.remindAt !== x.nextAt;
-    const change = put ? laterChange(x, x.remindAt! + by) : putOff(x, zone, now, by);
+    const change = put ? laterChange(x, x.remindAt! + by, zone, now) : putOff(x, zone, now, by);
     return (change.remindAt ?? 0) <= now ? say(tooLate(zh)) : plan(setOf(mine[0], isPending(mine[0], now) ? 'later' : 'time', change));
   }
   if (asked) return null;
@@ -275,7 +278,7 @@ async function addZh(ctx: Ctx, text: string, now: number, items: Todo[], open: O
 
 const settleLater = (ctx: Ctx, mine: Item[], said: Said, now: number): Plan | null => {
   const found = said.options.length === 1 ? schedule(said.options[0], ctx.person.timezone, now) : 'bad';
-  return !mine.length || typeof found === 'string' || found.timing.repeat ? null : plan(...mine.map((x) => setOf(x, 'later', laterChange(x, found.timing.remindAt))));
+  return !mine.length || typeof found === 'string' || found.timing.repeat ? null : plan(...mine.map((x) => setOf(x, 'later', laterChange(x, found.timing.remindAt, ctx.person.timezone, now))));
 };
 
 const distinct = (list: (string | undefined)[]) => [...new Set(list.filter((x): x is string => x !== undefined))];
