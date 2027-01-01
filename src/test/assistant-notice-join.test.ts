@@ -54,3 +54,38 @@ it('数字写法不同、一遍中文一遍英文的，还是同一件', () => {
   same('参加期中考试2（B厅）', 'Midterm 2 in Hall B', { time: '10:00' });
   expect(joinEntries([on('第一次彩排', d)], [on('第二次彩排', d)])).toHaveLength(2);
 });
+
+it('考试里真列了两遍的：繁体和简体、题目里的日子和钟点、5万和50,000、没写钟点的英文', () => {
+  const size = (a: Entry[], b: Entry[]) => joinEntries(a, b).length;
+  const d = '2027-03-16';
+  expect(size([on('帶牙刷、牙膏（潔牙教學）', d)], [on('明天带牙刷、牙膏（洁牙教学）', d)])).toBe(1);
+  expect(size([on('晚上6点前去接走咪咪（它在掉毛，别穿黑色衣服）', d, { time: '18:00' })], [on('18:00前去接咪咪，别穿黑色衣服（它最近掉毛）', d, { time: '18:00' })])).toBe(1);
+  const moved = (what: string) => on(what, null, { time: '14:00', ask: { words: '', days: [d, '2027-03-18'] } });
+  expect(size([moved('项目启动会，地点不变，已从16日改到18日')], [moved('出席项目启动会，地点不变，改到18号下午2点')])).toBe(1);
+  expect(size([on('到开户网点办理定期存款支取或转存，携带存单和身份证（50,000元）', d)], [on('携带存单和身份证到开户网点办理支取或转存（5万元定期存款）', d)])).toBe(1);
+  expect(size([on('Chip in $10 for the gift', d), on('Farewell lunch', d, { time: '12:15' })], [on('凑份子买礼物，10美元', d), on('欢送午餐', d, { time: '12:15' })])).toBe(2);
+});
+
+it('不一样的事不会因此少掉', () => {
+  const size = (a: Entry[], b: Entry[]) => joinEntries(a, b).length;
+  const d = '2027-03-18';
+  expect(size([on('交第18号表', d)], [on('交第19号表', d)])).toBe(2);
+  expect(size([on('退16号的票', d)], [on('退17号的票', d)])).toBe(2);
+  expect(size([on('参加2点的面试', d, { time: '14:00' })], [on('参加3点的面试', d, { time: '14:00' })])).toBe(2);
+  expect(size([on('参加2点的面试', d, { time: '14:00' })], [on('参加3点的面试', d, { time: '15:00' })])).toBe(2);
+  expect(size([on('参加2点的面试', d, { time: '14:00' })], [on('参加3点的面试', d)])).toBe(2);
+  expect(size([on('退18号的票', d)], [on('退19号的票', '2027-03-19')])).toBe(2);
+  expect(size([on('交回执', d)], [on('Pay the fee', d), on('Return the slip', d)])).toBe(3);
+  // 一条顶了那边的两条：都留着，不让“参加联欢会”跟着不见
+  expect(joinEntries([on('预备一份礼物作交换之用', d), on('穿红色或绿色便服回校，参加圣诞联欢会', d)], [on('帶不超過三十元禮物參加聖誕交換，穿紅或綠色便服回校', d)]).map((e) => e.what).join()).toContain('联欢会');
+  // 两遍都是中文，只是有一件的名字是英文；没写日子的；钟点不同的；另一件写着第几组
+  const t = '2027-03-25';
+  expect(size([on('交实验报告', d), on('小组会议', t)], [on('Quiz 2', d), on('小组会议', t)])).toBe(3);
+  expect(size([on('Email 王老师 the form', d), on('Trip', t)], [on('Return the library book', d), on('Trip', t)])).toBe(3);
+  expect(size([on('清空冰箱', null)], [on('Return the parking pass', null)])).toBe(2);
+  expect(size([on('3月18日期末考试，教学楼', d, { time: '09:00' })], [on('期末考试，教学楼302', d, { time: '15:00' })])).toBe(2);
+  expect(size([on('下午2点面试，带身份证', d, { time: '14:00' })], [on('第3组面试，带身份证', d, { time: '14:00' })])).toBe(2);
+  expect(size([on('3月18日交作业', d), on('买票', t), on('开会', t)], [on('交作业1', d), on('交作业2', d)])).toBe(5);
+  expect(size([on('交表1', d)], [on('Submit form 2', d)])).toBe(2);
+  expect(size([on('交回执', d)], [on('Pay the fee', '2027-03-19')])).toBe(2);
+});
