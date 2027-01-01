@@ -1,7 +1,7 @@
 import { LISTS_READY, type FeedChoice, type FeedConfig, type FeedPreview } from './config';
 import { parseFeed } from './rss';
 import { ReadError, readSite, type Site } from './read';
-import { pickList, readListPage } from './page';
+import { bestOf, pickList, readListPage } from './page';
 import { TooDeepError, type Found } from './scan';
 
 /** 看一个网址里有什么：主人填网址时用来预览，之后定时来查也用它 */
@@ -9,6 +9,8 @@ import { TooDeepError, type Found } from './scan';
 const MAX_TRIES = 3;
 const MAX_LISTS = 5;
 const SHOWN = 5;
+/** 连着试几个更新列表，一共最多等这么久 */
+const LOOK_MS = 20_000;
 
 /** GitHub 的公开仓库换成它的版本更新列表 */
 function githubReleases(address: string): { feed: string; name: string } | null {
@@ -49,31 +51,32 @@ export class LookError extends Error {
 }
 
 /** 主人填了一个网址。读不到时抛出 ReadError，没有能用的抛出 LookError */
-export async function lookAt(input: string): Promise<Omit<FeedPreview, 'everyMinutes'>> {
+export async function lookAt(input: string, looker: string, signal = AbortSignal.timeout(LOOK_MS)): Promise<Omit<FeedPreview, 'everyMinutes'>> {
+  const options = { looker, signal };
   const typed = input.trim();
   // 常有人只写 www.example.com
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(typed))
-    return lookAt(`https://${typed}`).catch((e) => {
-      if (e instanceof ReadError && e.problem === 'down' && !e.status) return lookAt(`http://${typed}`);
+    return lookAt(`https://${typed}`, looker, signal).catch((e) => {
+      if (e instanceof ReadError && e.problem === 'down' && !e.status) return lookAt(`http://${typed}`, looker, signal);
       throw e;
     });
   const url = URL.canParse(typed) ? new URL(typed).href : '';
   if (!url || url.length > 500) throw new ReadError('bad');
   const github = githubReleases(url);
-  const site = (await readSite(github?.feed ?? url))!;
+  const site = (await readSite(github?.feed ?? url, options))!;
   const direct = feedOf(site);
   if (direct) return { name: github?.name ?? direct.name, feed: choice({ url, source: github?.feed ?? url }, direct.items) };
   if (site.cut) throw new ReadError('tooBig');
 
-  const page = understand(() => readListPage(site.text, site.url));
+  const page = understand(() => readListPage(site.text, site.url, LISTS_READY));
   for (const source of page.feeds.slice(0, MAX_TRIES)) {
     if (source.length > 500) continue;
-    const feed = await readSite(source).then((x) => x && feedOf(x), () => null);
+    const feed = await readSite(source, options).then((x) => x && feedOf(x), () => null);
     // 有的网站留着一个空的，没有在用
     if (feed?.items.length) return { name: feed.name || page.title, feed: choice({ url, source }, feed.items) };
   }
   if (!LISTS_READY) throw new LookError('needFeed');
-  const lists = page.groups.slice(0, MAX_LISTS).map((g) => choice({ url, source: url, list: { key: g.key, index: g.index } }, g.items));
+  const lists = bestOf(page.groups, MAX_LISTS).map((g) => choice({ url, source: url, list: { key: g.key, index: g.index } }, g.items));
   if (!lists.length) throw new LookError('none', page.suggest);
   return { name: page.title, lists, home: /^\/(?:(?:index|default|home)\.\w+)?$/i.test(new URL(site.url).pathname), suggest: page.suggest };
 }

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorText } from '@/lib/http/api-wire-error';
-import { FEED_DEFAULTS, type FeedChoice, type FeedPreview } from '@/lib/notices/feed/config';
+import { FEED_DEFAULTS, LISTS_READY, type FeedChoice, type FeedPreview } from '@/lib/notices/feed/config';
 import { cn } from '@/lib/shared/utils';
 import type { SourceFormProps } from './source-form';
 
@@ -41,6 +41,8 @@ export function FeedForm({ value, onChange, onName }: SourceFormProps<'feed'>) {
   const look = async (address: string) => {
     if (!address.trim()) return void input.current?.focus();
     edit(address);
+    // 推荐的那几个按钮点了就没了，焦点要有地方去
+    if (address !== url) input.current?.focus();
     const mine = turn.current;
     setBusy(true);
     const res = await fetch('/api/notices/feed-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: address }) }).catch(() => null);
@@ -80,7 +82,7 @@ export function FeedForm({ value, onChange, onName }: SourceFormProps<'feed'>) {
             inputMode="url"
             autoComplete="off"
             value={url}
-            placeholder={t('placeholder')}
+            placeholder={t(LISTS_READY ? 'placeholderLists' : 'placeholder')}
             aria-describedby="feed-hint"
             onChange={(e) => edit(e.target.value)}
             onKeyDown={(e) => {

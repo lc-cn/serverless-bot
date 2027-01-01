@@ -8,13 +8,15 @@ import { getPublicAppUrl } from '@/lib/runtime/public-url';
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 1024 * 1024;
 const MAX_HOPS = 4;
-/** 一个网站一小时最多读几次，所有人加在一起 */
-const PER_HOUR = 300;
+/** 一个网站一小时最多读几次，所有人加在一起。GitHub 上每个仓库是一个网址，经得起 */
+const perHour = (host: string) => (host === 'github.com' ? 3000 : 300);
+/** 填网址时看一下的另外算，每人每个网站一小时这么多 */
+const LOOKS_PER_HOUR = 60;
 const HOUR_MS = 60 * 60_000;
 const MAX_REST_MS = 24 * HOUR_MS;
 
-/** bad 网址不能用；unsupported 不让外面的程序读的平台；banned 管理员不让读；refused 拒绝我们；gone 网页不在了；down 打不开；busy 让我们等一会儿；odd 读不懂 */
-export type ReadProblem = 'bad' | 'unsupported' | 'banned' | 'refused' | 'gone' | 'down' | 'busy' | 'tooBig' | 'odd';
+/** bad 网址不能用；unsupported 不让外面的程序读的平台；banned 管理员不让读；refused 拒绝我们；gone 网页不在了；down 打不开；busy 让我们等一会儿；often 我们自己定的次数用完了；odd 读不懂 */
+export type ReadProblem = 'bad' | 'unsupported' | 'banned' | 'refused' | 'gone' | 'down' | 'busy' | 'often' | 'tooBig' | 'odd';
 export class ReadError extends Error {
   constructor(
     readonly problem: ReadProblem,
@@ -51,7 +53,7 @@ function checkAddress(address: string, banned: readonly string[]): URL {
 const hosts = new Map<string, { hour: number; count: number; until: number }>();
 
 export function hostOf(address: string): string {
-  return URL.canParse(address) ? new URL(address).hostname.toLowerCase() : '';
+  return URL.canParse(address) ? new URL(address).hostname.toLowerCase().replace(/\.$/, '') : '';
 }
 
 /** 这个网站现在能不能读；不能时返回什么时候可以 */
@@ -59,8 +61,13 @@ export function restingUntil(address: string, now = Date.now()): number | null {
   const host = hosts.get(hostOf(address));
   if (!host) return null;
   if (host.until > now) return host.until;
-  return host.hour === Math.floor(now / HOUR_MS) && host.count >= PER_HOUR ? (host.hour + 1) * HOUR_MS : null;
+  return timesIn(hostOf(address), now) >= perHour(hostOf(address)) ? (host.hour + 1) * HOUR_MS : null;
 }
+
+/** 是网站让我们等的，不是我们自己定的次数 */
+export const isHeld = (address: string, now = Date.now()): boolean => (hosts.get(hostOf(address))?.until ?? 0) > now;
+
+const timesIn = (name: string, now: number) => (hosts.get(name)?.hour === Math.floor(now / HOUR_MS) ? hosts.get(name)!.count : 0);
 
 function countRead(host: string, now: number): void {
   const hour = Math.floor(now / HOUR_MS);
@@ -91,10 +98,12 @@ function decode(bytes: Uint8Array, contentType: string): string {
 
 export type Site = { /** 跳转以后的网址 */ url: string; text: string; /** 太长，后面的没读 */ cut: boolean; etag: string | null; lastModified: string | null };
 
+type Options = { etag?: string | null; lastModified?: string | null; /** 谁在填网址时看，次数算他自己的 */ looker?: string; signal?: AbortSignal };
+
 /** 读一个网址；和上次一样的返回 null。读不到时抛出 ReadError */
-export async function readSite(address: string, { etag, lastModified }: { etag?: string | null; lastModified?: string | null } = {}): Promise<Site | null> {
+export async function readSite(address: string, { etag, lastModified, looker, signal: outer }: Options = {}): Promise<Site | null> {
   const { noticesBlockedHosts: banned } = await readPlatformSettings();
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = outer ? AbortSignal.any([outer, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS);
   const contact = getPublicAppUrl();
   const headers: Record<string, string> = {
     Accept: 'application/atom+xml,application/rss+xml,application/xml;q=0.9,text/html;q=0.8,*/*;q=0.5',
@@ -105,11 +114,18 @@ export async function readSite(address: string, { etag, lastModified }: { etag?:
   };
   let url = checkAddress(address, banned);
   let response: Response;
+  let counted = '';
   for (let hop = 0; ; hop++) {
     const now = Date.now();
-    const rest = restingUntil(url.href, now);
-    if (rest) throw new ReadError('busy', undefined, rest);
-    countRead(url.hostname, now);
+    const host = hostOf(url.href);
+    // 从 http 跳到 https 这样的只算一次
+    if (host !== counted) {
+      counted = host;
+      if ((hosts.get(host)?.until ?? 0) > now) throw new ReadError('busy', undefined, hosts.get(host)!.until);
+      const who = looker ? `${looker}\n${host}` : host;
+      if (timesIn(who, now) >= (looker ? LOOKS_PER_HOUR : perHour(host))) throw new ReadError('often', undefined, (Math.floor(now / HOUR_MS) + 1) * HOUR_MS);
+      countRead(who, now);
+    }
     response = await safeFetch(url, { headers, signal, redirect: 'manual' }).catch((e) => {
       throw new ReadError(e instanceof BlockedAddressError ? 'bad' : 'down');
     });
@@ -126,7 +142,7 @@ export async function readSite(address: string, { etag, lastModified }: { etag?:
     if (status === 304) return null;
     if (status === 429 || status === 503) {
       const until = retryAt(response.headers.get('retry-after'), Date.now());
-      if (until) hosts.get(url.hostname)!.until = until;
+      if (until) hosts.set(hostOf(url.href), { hour: 0, count: 0, ...hosts.get(hostOf(url.href)), until });
       throw new ReadError('busy', status, until);
     }
     throw new ReadError(status === 404 || status === 410 ? 'gone' : status >= 500 ? 'down' : 'refused', status);

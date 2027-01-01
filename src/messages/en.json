@@ -259,7 +259,8 @@
       "odd": "We cannot make sense of this address, please use the page that lists the posts",
       "none": "We found no list of posts on this page. Please use a list page such as “News” or “Announcements”",
       "needFeed": "This site has no feed, so it cannot be followed yet. GitHub repositories, most blogs and news sites work",
-      "often": "Too many checks, please try again later"
+      "often": "Too many checks, please try again later",
+      "crowded": "Too many people are checking sites right now, please try again shortly"
     }
   },
   "Common": {
@@ -4595,7 +4596,7 @@
   },
   "FeedNotice": {
     "url": "Web address",
-    "placeholder": "For example a news page or a GitHub repository",
+    "placeholder": "For example a blog, a news site or a GitHub repository",
     "look": "Check",
     "again": "Check again",
     "looking": "Checking…",
@@ -4611,7 +4612,8 @@
     "home": "This looks like a home page. A list page such as “News” works better.",
     "suggest": "You can also try these pages:",
     "failed": "The check failed, please try again",
-    "nameGithub": "{repo} releases"
+    "nameGithub": "{repo} releases",
+    "placeholderLists": "For example a news page or a GitHub repository"
   },
   "HookNotice": {
     "soon": "Still in the works, check back soon"

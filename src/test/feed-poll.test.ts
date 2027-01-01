@@ -271,6 +271,35 @@ it('没有更新列表的网页：选一组，之后发新的；改版了先不�
   expect(await problemOf(id)).toContain('找不到原来的更新列表');
 });
 
+it('网站一直让等的，两条都告诉主人；存的时候连着断两次也不漏', async () => {
+  site.get = () => xml(1);
+  const ids = [await add(feed), await add({ ...feed, url: `${FEED}?b`, source: `${FEED}?b` })];
+  await pass(HOUR);
+  site.get = () => new Response('', { status: 429, headers: { 'retry-after': '7200' } });
+  await pass(2 * DAY);
+  for (const id of ids) expect(await problemOf(id)).toContain('一直让我们等');
+  for (const id of ids) await one.DELETE(req({}, 'DELETE'), on(id));
+
+  let items = [1];
+  site.get = () => xml(...items);
+  const other = { ...feed, url: 'https://b.test/feed', source: 'https://b.test/feed' };
+  await add(other);
+  await pass(HOUR);
+  sent = [];
+  const execute = db.execute.bind(db);
+  const spy = vi.spyOn(db, 'execute').mockImplementation(async (sql, args) => {
+    if (sql.includes('SET etag') && !sql.includes('generation = ?,')) throw new Error('crashed');
+    return execute(sql, args);
+  });
+  for (const next of [[2, 1], [3, 2, 1], [4, 3, 2, 1]]) {
+    items = next;
+    await pass(31 * MINUTE);
+  }
+  spy.mockRestore();
+  await pass(HOUR);
+  expect(toOthers().map((x) => x.text.split('\n')[1])).toEqual(['第2号通知', '第3号通知', '第4号通知']);
+});
+
 it('同一个网址几条一起看，只读一次', async () => {
   let items = [1];
   site.get = () => xml(...items);

@@ -9,7 +9,7 @@ import { allowFeedLook } from '@/lib/security/rate-limit';
 
 /** 正在看的用户。每人一次一个，总数也有限 */
 const looking = new Set<string>();
-const MAX_LOOKING = 4;
+const MAX_LOOKING = 6;
 
 const say = async (key: string, status: number, more: object = {}) => NextResponse.json({ error: await apiMessage(`feedNotice.${key}`), ...more }, { status });
 
@@ -21,10 +21,11 @@ export async function POST(req: NextRequest) {
   const url = typeof body?.url === 'string' ? body.url.trim() : '';
   if (!url || url.length > 500) return say('bad', 400);
   const userId = session!.user.id;
-  if (looking.has(userId) || looking.size >= MAX_LOOKING || !(await allowFeedLook(userId)) || looking.has(userId)) return say('often', 429);
+  if (looking.size >= MAX_LOOKING) return say('crowded', 429);
+  if (looking.has(userId) || !(await allowFeedLook(userId)) || looking.has(userId)) return say('often', 429);
   looking.add(userId);
   try {
-    const [found, everyMinutes] = await Promise.all([lookAt(url), minutesFor(userId)]);
+    const [found, everyMinutes] = await Promise.all([lookAt(url, userId), minutesFor(userId)]);
     return NextResponse.json({ ...found, everyMinutes } satisfies FeedPreview);
   } catch (e) {
     if (e instanceof ReadError) return say(e.problem, 422);

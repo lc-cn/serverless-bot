@@ -1,9 +1,10 @@
-import { absolute, digest, plain, scan, type Found } from './scan';
+import { absolute, digest, plain, sameAddress, scan, type Found } from './scan';
 
 /** 网站自带的更新列表：RSS 2.0、RSS 1.0 和 Atom */
 
 const ROOTS = ['rss', 'feed', 'rdf:rdf'];
-const MAX_ITEMS = 100;
+/** 每条记两个摘要，一共能记 500 个 */
+const MAX_ITEMS = 200;
 const MAX_READ = 2000;
 const MAX_FIELD = 4000;
 const MAX_TITLE = 200;
@@ -71,20 +72,32 @@ export function parseFeed(source: string, base: string, cut = false): { name: st
   if (cut) all.pop();
 
   const home = absolute(site.link, base) ?? base;
+  const linkOf = (raw: Raw) => absolute(raw.link, home) ?? (raw.guid && !raw.opaque && /^https?:/i.test(raw.guid.trim()) ? absolute(raw.guid, home) : undefined);
+  /** 编号和网址。有的网站每条都写同一个，这样的不能用来认 */
+  const idOf = (raw: Raw) => {
+    const id = (raw.guid ?? raw.id ?? '').trim();
+    if (id) return URL.canParse(id) && /^https?:/i.test(id) ? sameAddress(id) : id;
+    const url = linkOf(raw);
+    return url && all.length > 1 ? sameAddress(url) : '';
+  };
+  const ids = new Map<string, number>();
+  for (const raw of all) ids.set(idOf(raw), (ids.get(idOf(raw)) ?? 0) + 1);
   const items = all.flatMap((raw): Found[] => {
     const title = (plain(raw.title ?? '') || plain(raw.description ?? raw.summary ?? raw.content ?? '')).slice(0, MAX_TITLE);
-    const id = (raw.guid ?? raw.id ?? '').trim();
-    const url = absolute(raw.link, home) ?? (raw.guid && !raw.opaque && /^https?:/i.test(id) ? absolute(id, home) : undefined);
+    const id = idOf(raw);
+    const url = linkOf(raw);
     if (!title && !url) return [];
     const when = DATES.map((x) => raw[x]?.trim()).find(Boolean) ?? '';
     const at = Date.parse(when);
-    // 换了编号的写法，标题、网址和时间都没变的还是同一条
-    const keys = [`id\n${id || url || title}`, `same\n${title}\n${url ?? ''}\n${when}`];
+    // 换了域名或编号的写法，标题、路径和时间都没变的还是同一条
+    const keys = [...(id && ids.get(id) === 1 ? [`id\n${id}`] : []), `same\n${title}\n${url ? sameAddress(url).replace(/^[^/]*/, '') : ''}\n${when}`];
     return [{ title: title || url!, url, keys: keys.map(digest), ...(Number.isNaN(at) ? {} : { at }) }];
   });
   // 有的把旧的放在前面
   if (items.every((x) => x.at !== undefined)) items.sort((a, b) => b.at! - a.at!);
-  return { name: plain(site.title ?? ''), items: items.slice(0, MAX_ITEMS) };
+  // 没写时间的不知道新的在哪一头，两头都留
+  const kept = items.length <= MAX_ITEMS || items[0].at !== undefined ? items.slice(0, MAX_ITEMS) : [...items.slice(0, MAX_ITEMS / 2), ...items.slice(-MAX_ITEMS / 2)];
+  return { name: plain(site.title ?? ''), items: kept };
 }
 
 class NotFeedError extends Error {}

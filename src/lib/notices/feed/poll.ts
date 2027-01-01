@@ -8,9 +8,9 @@ import { claimCheck, dueChecks, getNotice, listEvents, noteChecked, noteFailed, 
 import { tellTrouble } from '../tell';
 import { LISTS_READY, MAX_LISTED, type FeedConfig } from './config';
 import { itemsOf, LostError } from './look';
-import { hostOf, ReadError, readSite, restingUntil, type Site } from './read';
+import { hostOf, isHeld, ReadError, readSite, restingUntil, type Site } from './read';
 import { digest, type Found } from './scan';
-import { findNew, looksReplaced, nextCheck } from './compare';
+import { findNew, looksReplaced, nextCheck, remember } from './compare';
 
 /** 定时看网站有没有新内容 */
 
@@ -42,7 +42,7 @@ async function handle(notice: Notice, check: Check, site: Site | null): Promise<
     return false;
   }
   const { items, sorted } = itemsOf(config, site, seen && new Set(seen));
-  const { fresh, known } = seen ? findNew(items, seen, { sorted, page: Boolean(config.list) }) : { fresh: [], known: 0 };
+  const { fresh, known } = seen ? findNew(items, seen, sorted) : { fresh: [], known: 0 };
   if (config.list && seen && looksReplaced(items.length, known)) throw new ChangedError();
 
   let queued = false;
@@ -54,16 +54,18 @@ async function handle(notice: Notice, check: Check, site: Site | null): Promise<
     let got = await add(wanted, key);
     if (got === 'duplicate') {
       // 断了的这段时间里又多出来的
-      const [last] = await listEvents(id, 1);
-      const sent = new Set(last?.items.map((x) => x.title));
-      const rest = wanted.filter((x) => !sent.has(x.title)).slice(0, Math.max(0, wanted.length - (last?.items.length ?? 0) - (last?.more ?? 0)));
-      if (rest.length) got = await add(rest, `${key}\n2`);
+      const row = await db.queryOne<{ last_ok_at: number | null }>('SELECT last_ok_at FROM notice_state WHERE notice_id = ?', [id]);
+      const since = (await listEvents(id)).filter((x) => x.at >= Number(row?.last_ok_at ?? 0));
+      const sent = new Set(since.flatMap((x) => x.items.map((i) => `${i.title}\n${i.url ?? ''}`)));
+      const told = since.reduce((sum, x) => sum + x.items.length + (x.more ?? 0), 0);
+      const rest = wanted.filter((x) => !sent.has(`${x.title}\n${x.url ?? ''}`)).slice(0, Math.max(0, wanted.length - told));
+      if (rest.length) got = await add(rest, `${key}\n${digest(rest.map((x) => x.keys[0]).join())}`);
     }
     // 中途停掉了或者换了网站，不能当成见过了
     if (got === 'skipped') return false;
     queued = got === 'queued';
   }
-  await saveCheck(id, generation, { etag: site.etag, lastModified: site.lastModified, seen: [...new Set([...items.flatMap((x) => x.keys), ...(seen ?? [])])] });
+  await saveCheck(id, generation, { etag: site.etag, lastModified: site.lastModified, seen: remember(items, seen ?? []) });
   return queued;
 }
 
@@ -87,6 +89,10 @@ function explain(e: unknown): Why {
     case 'tooBig':
     case 'odd':
       return say('网站的内容读不懂了，可能改版了', 'We can no longer read this site, it may have been redesigned');
+    case 'often':
+      return say('看这个网站的人太多，已经一天没轮到，请换一个网址', 'Too many people follow this site, we have not been able to check it for a day', false);
+    case 'busy':
+      return say(`网站一直让我们等，已经一天没读到${code}`, `The site keeps asking us to wait, nothing read for a day${codeEn}`, false);
     default:
       return say(`已经一天打不开这个网站${code}`, `The site has been unreachable for a day${codeEn}`, false);
   }
@@ -127,13 +133,18 @@ async function runHost(list: Due[], deadline: number): Promise<number> {
   let queued = 0;
   /** 刚读过的，网址和上次的记号都一样时不用再读 */
   let last = null as { key: string; site: Promise<Site | null> } | null;
-  for (const { notice, config } of list.sort((a, b) => a.config.source.localeCompare(b.config.source))) {
+  // 一样的网址排在一起，其余还是等得最久的在前
+  const bySource = new Map<string, Due[]>();
+  for (const x of list) bySource.set(x.config.source, [...(bySource.get(x.config.source) ?? []), x]);
+  for (const { notice, config } of [...bySource.values()].flat()) {
     const now = Date.now();
     if (now + ONE_READ_MS > deadline) break;
     const rest = restingUntil(config.source, now);
     const check = await claimCheck(notice, rest ?? nextCheck(config.source, (await minutesFor(notice.ownerId)) * MINUTE, now), now);
-    if (!check || rest) continue;
+    if (!check) continue;
     try {
+      // 没轮到的也记着，太久了要告诉主人
+      if (rest) throw new ReadError(isHeld(config.source, now) ? 'busy' : 'often', undefined, rest);
       if (config.list && !LISTS_READY) throw new ReadError('unsupported');
       const key = JSON.stringify([config.source, check.etag, check.lastModified]);
       if (last?.key !== key) last = { key, site: readSite(config.source, check) };
