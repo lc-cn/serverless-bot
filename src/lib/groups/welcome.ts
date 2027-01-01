@@ -9,9 +9,10 @@ import type { Message, MessageEvent, NoticeEvent, RequestEvent, SendResult } fro
 import { plainName, recheckAccess } from './access';
 import type { GroupSettings } from './cards';
 import type { GroupContext } from './context';
+import { isAdName } from './label';
 import { getGroupMember } from './members';
 import { getGroupSettings } from './settings';
-import { findLinks, findWord, normalize } from './text';
+import { normalize } from './text';
 import { canReview, reviewLacks } from './welcome-settings';
 
 /** 迎接新人：进群时发欢迎语，申请进群时核对答案。这几个只在打开了这张卡片时调用，返回 true 是处理了，不再运行流程 */
@@ -46,8 +47,8 @@ const NAMED_MAX = 5;
 
 type Person = { id: string; name?: string };
 
-/** 名字是别人起的：有违禁词、网址或只剩符号的，不念出来 */
-const canSay = (name: string, words: readonly string[]) => Boolean(plainName(name)) && !findWord(name, words) && !findLinks(name).length;
+/** 名字是别人起的：像广告的、只剩符号的不念出来 */
+const canSay = (name: string, words: readonly string[]) => Boolean(plainName(name)) && !isAdName(name, words);
 
 /** 先称呼新来的人，再说欢迎语。写了 {名字} 的，称呼放在那里 */
 export function greeting(text: string, people: Person[], words: readonly string[]): Message {
