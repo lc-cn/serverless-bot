@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess, apiRequirePermission, apiRequireWrite } from '@/lib/auth/permissions';
+import { getBotSettings, updateBotSettings } from '@/lib/bots/bot-settings';
+import { ownerPlace } from '@/lib/bots/owner-place';
 import { listReplyModels } from '@/lib/bots/reply-options';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { receiveEverything } from '@/lib/bots/telegram-connect';
@@ -64,4 +66,17 @@ export async function checkGraph(graph: Graph, platform: string, userId: string,
     if (used.some((id) => !known.has(id))) return fail(400, 'quickStart.modelMissing');
   }
   return null;
+}
+
+/** 主人在“叫我来”里选了发给自己，还没设过“有事通知我”：别的事也先告诉同一个人，免得以为都设好了 */
+export async function adoptNotify(botId: string, graph: Graph): Promise<void> {
+  const to = graph.nodes.map((n) => n.data).find((d) => d.kind === 'human' && d.to.type === 'private' && d.to.id.trim());
+  if (to?.kind !== 'human') return;
+  try {
+    // 连过助手的已经会告诉他
+    if (await ownerPlace(botId, await getBotSettings(botId))) return;
+    await updateBotSettings(botId, (old) => (old.notifyTo || old.notifyUrl || !old.notifyAuto ? null : { ...old, notifyTo: { ...to.to, id: to.to.id.trim() } }));
+  } catch (e) {
+    console.warn('[canvas] set notify failed', { botId }, e);
+  }
 }

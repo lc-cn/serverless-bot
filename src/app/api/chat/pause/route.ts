@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireChatAccess } from '@/lib/auth/permissions';
-import { claimChat, releaseChat } from '@/lib/bots/members';
-import { forgetCalled } from '@/lib/chat/call-owner';
-import { listThreads } from '@/lib/chat/threads';
-import { clearWaiting, markHandled, markWaiting } from '@/lib/chat/waiting';
-import { PAUSE_FOREVER, pauseChat, resumeChat } from '@/lib/bots/bot-settings';
+import { claimChat } from '@/lib/bots/members';
+import { handBack } from '@/lib/chat/hand-back';
+import { PAUSE_FOREVER, pauseChat } from '@/lib/bots/bot-settings';
 
 const Body = z.object({
   bot_id: z.string().min(1),
@@ -28,16 +26,7 @@ export async function PUT(request: NextRequest) {
     await pauseChat(bot!.id, peer, PAUSE_FOREVER);
     await claimChat(bot!, peer, session!.user.id);
   } else {
-    await releaseChat(bot!.id, peer);
-    await resumeChat(bot!.id, peer);
-    await forgetCalled(bot!.id, peer);
-    const thread = (await listThreads(bot!).catch(() => [])).find((x) => x.type === peerType && x.id === peerId);
-    unanswered = peerType === 'contact' && thread?.last.from === 'them' && thread.waiting !== null;
-    if (unanswered) {
-      // 机器人不会补答，留在“等你回复”里
-      await clearWaiting(bot!.id, peer);
-      await markWaiting(bot!.id, peer, 'missed');
-    } else await markHandled(bot!.id, peer).catch((e) => console.warn('[Chat] mark handled failed', e));
+    unanswered = await handBack(bot!, peer);
   }
   return NextResponse.json({ pausedUntil: paused ? PAUSE_FOREVER : null, unanswered });
 }

@@ -20,6 +20,7 @@ import { useWebChatDomain, WebChatDomain } from './web-chat-domain';
 import { LauncherIcon } from '@/components/webchat/icons';
 import { imagePath } from '@/lib/bots/reply-extras';
 import { getJson, reason } from '@/lib/http/get-json';
+import { qrImage } from '@/lib/shared/qr-image';
 import { sendJson } from '@/lib/http/send-json';
 import { uploadReplyImage } from '@/lib/http/upload-image';
 import { cn } from '@/lib/shared/utils';
@@ -67,11 +68,6 @@ function Install({ botId, canEdit }: { botId: string; canEdit: boolean }) {
     <Group icon={Code} title={t('install')}>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-2">
-          <h3 className="text-sm font-medium">{t('embed')}</h3>
-          <CopyRow label={t('copyCode')} value={`<script src="${origin}/webchat.js" data-bot="${botId}" async></script>`} />
-          <p className="text-xs text-muted-foreground">{t('embedHint', { tag: '</body>' })}</p>
-        </div>
-        <div className="space-y-2">
           <h3 className="text-sm font-medium">{t('link')}</h3>
           <CopyRow label={t('copyLink')} value={link}>
             <Button asChild variant="outline" size="icon" className="shrink-0">
@@ -80,7 +76,17 @@ function Install({ botId, canEdit }: { botId: string; canEdit: boolean }) {
               </a>
             </Button>
           </CopyRow>
-          <p className="text-xs text-muted-foreground">{t('linkHint')}</p>
+          <div className="flex items-start gap-3">
+            {/* 二维码图片是现画的 data 网址 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {origin ? <img src={qrImage(link)} alt={t('qr')} className="size-28 shrink-0 rounded-lg border border-border bg-white" /> : null}
+            <p className="text-xs text-muted-foreground">{t('linkHint')}</p>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{t('embed')}</h3>
+          <CopyRow label={t('copyCode')} value={`<script src="${origin}/webchat.js" data-bot="${botId}" async></script>`} />
+          <p className="text-xs text-muted-foreground">{t('embedHint', { tag: '</body>' })}</p>
         </div>
       </div>
       <WebChatDomain canEdit={canEdit} {...domain} />

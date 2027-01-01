@@ -4,6 +4,7 @@ import {
   Tag, TextSelect, Trash2, UserCheck, UserMinus, UserPlus, UserRound, UserRoundX, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useExtrasText } from '@/components/bot/reply-extras-fields';
+import { daysOf } from '@/lib/shared/schedule-time';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import type { AskItem } from '@/lib/customers/ask';
 import type { CanvasEvent, CheckBy, CheckData, NodeData, StepKind } from '@/lib/canvas/graph';
@@ -168,7 +169,7 @@ export function useDescribe() {
       const { event, words, where, at, match = 'contains', people } = data;
       const place = where === 'all' ? '' : t(`wherePrefix.${where}`);
       const whom = people?.length ? t('onlyFor', { names: people.map((p) => p.name || p.id).join(t('comma')) }) : '';
-      const day = at.repeat === 'weekly' ? s(`weekday.${at.weekday as 0}`) : at.repeat === 'monthly' ? s('dayN', { day: at.day }) : '';
+      const day = at.repeat === 'weekly' ? daysOf(at).map((x) => s(`weekday.${x as 0}`)).join(s('comma')) : at.repeat === 'monthly' ? s('dayN', { day: at.day }) : '';
       const text =
         event === 'message'
           ? place + whom + (words.length ? t(`startMatch.${match}`, { words: list(words) }) : t('startAny'))

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
-import { CanvasInputSchema, checkGraph, checkReceiving, fail, requireCanvasBot } from '@/lib/canvas/access';
+import { adoptNotify, CanvasInputSchema, checkGraph, checkReceiving, fail, requireCanvasBot } from '@/lib/canvas/access';
 import { deleteCanvas, getCanvas, updateCanvas } from '@/lib/canvas/store';
 
 type Route = { params: Promise<{ bot_id: string; canvas_id: string }> };
@@ -30,6 +30,7 @@ export async function PATCH(request: NextRequest, { params }: Route) {
     payload: { name: canvas.name, enabled: canvas.enabled, source: 'canvas' },
     request,
   });
+  if (canvas.enabled) await adoptNotify(bot.id, canvas.graph);
   return NextResponse.json({ canvas });
 }
 

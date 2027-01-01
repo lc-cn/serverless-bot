@@ -13,7 +13,7 @@ import { repeatOf, sayRepeat, type Repeating } from '@/lib/assistant/todo/repeat
 import { addDays, localOf, sayDate, sayTime } from '@/lib/assistant/todo/time';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
-import { REPEATS, type ScheduleTime } from '@/lib/shared/schedule-time';
+import { daysOf, REPEATS, type ScheduleTime } from '@/lib/shared/schedule-time';
 import { TimeFields, TimeOfDay } from '../../schedule/time-fields';
 import { SettingsGroup } from '../settings-group';
 
@@ -179,12 +179,12 @@ function toFields(r: Repeating | null, at: number | null, zone: string): Schedul
   if (unit === 'day') return { ...base, repeat: 'daily', time };
   if (unit === 'month') return { ...base, repeat: 'monthly', time, day: r.anchorDay ?? Number(from.slice(8)) };
   if (unit === 'week' && weekdays.join() === '1,2,3,4,5') return { ...base, repeat: 'weekdays', time };
-  return unit === 'week' && weekdays.length === 1 ? { ...base, repeat: 'weekly', time, weekday: weekdays[0] } : null;
+  return unit === 'week' && weekdays.length ? { ...base, repeat: 'weekly', time, weekday: weekdays[0], ...(weekdays.length > 1 ? { days: weekdays } : {}) } : null;
 }
 
-function toWhen({ repeat, time, date, weekday, day }: ScheduleTime): object {
+function toWhen({ repeat, time, date, weekday, days, day }: ScheduleTime): object {
   if (repeat === 'once') return { date, time };
-  return { time, repeat: repeat === 'daily' ? { unit: 'day' } : repeat === 'monthly' ? { unit: 'month', monthDay: day } : { unit: 'week', weekdays: repeat === 'weekdays' ? [1, 2, 3, 4, 5] : [weekday] } };
+  return { time, repeat: repeat === 'daily' ? { unit: 'day' } : repeat === 'monthly' ? { unit: 'month', monthDay: day } : { unit: 'week', weekdays: repeat === 'weekdays' ? [1, 2, 3, 4, 5] : daysOf({ weekday, days }) } };
 }
 
 function Edit({ item, zone, zh, busy, onSave, onCancel }: { item: Todo; zone: string; zh: boolean; busy: boolean; onSave: (body: object) => Promise<void>; onCancel: () => void }) {

@@ -42,6 +42,7 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
       repeat: z.enum(REPEATS),
       time: TimeSchema,
       weekday: z.number().int().min(0).max(6),
+      days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
       day: z.number().int().min(1).max(31),
       date: DateSchema.optional(),
     }),

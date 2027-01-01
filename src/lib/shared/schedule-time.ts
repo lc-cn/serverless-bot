@@ -7,6 +7,8 @@ export type ScheduleTime = {
   time: string;
   /** 0 是周日 */
   weekday: number;
+  /** 每周不止一天时，是哪几天 */
+  days?: number[];
   day: number;
   /** 只发一次的那天，YYYY-MM-DD */
   date?: string;
@@ -14,6 +16,15 @@ export type ScheduleTime = {
 
 /** 那个时区的今天，往后数几天 */
 export const dateIn = (timeZone: string, days = 0, now = Date.now()) => new Date(now + days * 86_400_000).toLocaleDateString('en-CA', { timeZone: timeZone || 'UTC' });
+
+/** 那个时区现在是几点；时区不对时返回 null */
+export function localHour(timeZone: string, now = Date.now()): number | null {
+  try {
+    return Number(new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'UTC', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  } catch {
+    return null;
+  }
+}
 
 /** 某个时区的几月几日几点，换成时间戳；日期或时区不对时返回 null */
 export function zonedTime(date: string, time: string, timeZone: string): number | null {
@@ -37,13 +48,16 @@ export function zonedTime(date: string, time: string, timeZone: string): number 
   }
 }
 
+/** 每周发的是哪几天，从周一排起 */
+export const daysOf = ({ weekday, days }: Pick<ScheduleTime, 'weekday' | 'days'>) => [...new Set(days?.length ? days : [weekday])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+
 /** 只发一次的写成 once 2026-12-30 09:30，其余是 Cron 表达式 */
 export const readOnce = (cron: string) => /^once (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(cron.trim());
 
 /** 只发一次的，时间已经过了或日期不对 */
 export const isPast = ({ repeat, date, time }: ScheduleTime, timeZone: string, now = Date.now()) => repeat === 'once' && (zonedTime(date ?? '', time, timeZone) ?? 0) <= now;
 
-export function toCron({ repeat, time, weekday, day, date }: ScheduleTime): string {
+export function toCron({ repeat, time, weekday, days, day, date }: ScheduleTime): string {
   const [hour, minute] = time.split(':').map(Number);
   const at = `${minute} ${hour}`;
   switch (repeat) {
@@ -56,7 +70,7 @@ export function toCron({ repeat, time, weekday, day, date }: ScheduleTime): stri
     case 'weekdays':
       return `${at} * * 1-5`;
     case 'weekly':
-      return `${at} * * ${weekday}`;
+      return `${at} * * ${daysOf({ weekday, days }).sort((a, b) => a - b).join(',')}`;
     case 'monthly':
       return `${at} ${day} * *`;
   }
@@ -74,7 +88,9 @@ export function fromCron(cron: string): ScheduleTime | null {
   if (day === '*') {
     if (weekday === '*') return { ...base, time };
     if (weekday === '1-5') return { ...base, repeat: 'weekdays', time };
-    return /^[0-7]$/.test(weekday) ? { ...base, repeat: 'weekly', time, weekday: Number(weekday) % 7 } : null;
+    if (!/^[0-7](,[0-7])*$/.test(weekday)) return null;
+    const days = daysOf({ weekday: 1, days: weekday.split(',').map((x) => Number(x) % 7) });
+    return { ...base, repeat: 'weekly', time, weekday: days[0], ...(days.length > 1 ? { days } : {}) };
   }
   if (weekday !== '*' || !/^([1-9]|[12]\d|3[01])$/.test(day)) return null;
   return { ...base, repeat: 'monthly', time, day: Number(day) };

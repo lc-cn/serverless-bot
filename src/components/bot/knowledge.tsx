@@ -54,7 +54,8 @@ function DocumentForm({
 }) {
   const t = useTranslations('Knowledge');
   const format = useFormatter();
-  const [form, setForm] = useState<DocumentInput>(() => readDraft(draftKey) ?? initial);
+  // 名称本来就是取的第一行：内容改了，名称跟着改
+  const [form, setForm] = useState<DocumentInput>(() => readDraft(draftKey) ?? (initial.name && initial.name === titleOf(initial.content) ? { ...initial, name: '' } : initial));
   useEffect(() => {
     if (form.content !== initial.content || form.name !== initial.name) sessionStorage.setItem(draftKey, JSON.stringify(form));
   }, [draftKey, form, initial]);

@@ -95,9 +95,10 @@ export async function AutoMessages({ userId, botId }: { userId: string; botId?: 
   const noticeRows: NoticeRow[] = notices.filter(ofBot).map((x) => ({ ...publicNotice(x), botName: botOf.get(x.botId)?.name ?? x.botId, botOff: paused.has(x.botId), last: results?.get(x.id), state: states?.get(x.id), optedOut: optedOut?.get(x.id) }));
   const examples = [
     { key: 'morning', title: n('daily.title'), hint: n('daily.hint') },
-    ...NOTICE_EXAMPLES.filter((x) => isNoticeReady(x.kind)).map(({ key }) => ({ key, title: n(`${key}.title`), hint: n(`${key}.hint`) })).reverse(),
+    ...SCHEDULE_EXAMPLES.filter((x) => x.key === 'activity').map(({ key }) => ({ key, title: t(`examples.${key}.title`), hint: t(`examples.${key}.text`) })),
+    ...NOTICE_EXAMPLES.filter((x) => isNoticeReady(x.kind) && x.key !== 'release').map(({ key }) => ({ key, title: n(`${key}.title`), hint: n(`${key}.hint`) })),
     // 别的来源还没开放时，多给几个到点发的
-    ...SCHEDULE_EXAMPLES.filter((x) => x.key !== 'morning').map(({ key }) => ({ key, title: t(`examples.${key}.title`), hint: t(`examples.${key}.text`) })),
+    ...SCHEDULE_EXAMPLES.filter((x) => x.key !== 'morning' && x.key !== 'activity').map(({ key }) => ({ key, title: t(`examples.${key}.title`), hint: t(`examples.${key}.text`) })),
   ].slice(0, 4);
   return (
     <div className="space-y-6">

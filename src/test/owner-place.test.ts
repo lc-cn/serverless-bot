@@ -70,7 +70,8 @@ afterAll(() => {
 beforeEach(async () => {
   sent.length = 0;
   await db.execute('DELETE FROM assistant_people');
-  await (await import('@/lib/data-layer')).getKvRedis().del('bots:told-about:mine:500');
+  const kv = (await import('@/lib/data-layer')).getKvRedis();
+  for (const key of ['told-about', 'last-answered', 'notified', 'to-pass']) await kv.del(`bots:${key}:mine:500`);
   for (const id of ['site', 'mine', 'theirs']) await settings.saveBotSettings(id, settings.DEFAULT_BOT_SETTINGS);
 });
 
@@ -112,7 +113,7 @@ it('提醒写明是哪个机器人的客人；发“回复 …”就回给他，
   expect(sent).toEqual([{ bot: 'mine', to: '500', text: expect.stringMatching(/^来自「site」\n🔔 访客一.*\n能开发票吗\n\n引用这条消息回复，或者发“回复：你要说的话”/) }]);
   const mine = await bot('mine');
   expect(await pass.passAnswer(mine, said('回复 可以开'))).toBe(true);
-  expect(sent.at(-1)!.text).toBe('已发给访客一');
+  expect(sent.at(-1)!.text).toBe('已发给访客一。接下来 1 小时他说的话都转给你，机器人先不答。聊完了想让它马上接着答，发“接着答”。');
   const { getChatStore } = await import('@/lib/persistence');
   const saved = await getChatStore().listMessages({ platform: 'web', botId: 'site', peerId: 'v1', peerType: 'contact' });
   expect(saved.map((m) => m.text)).toContain('可以开');
@@ -129,9 +130,9 @@ it('直接说的先问发给谁，回数字才发；别人说的不理', async (
   expect(await pass.passAnswer(mine, said('回复 可以开', '83'))).toBe(false);
   sent.length = 0;
   expect(await pass.passAnswer(mine, said('可以开'))).toBe(true);
-  expect(sent).toEqual([{ bot: 'mine', to: '500', text: '这句还没有发出去。要发给谁？回数字：\n1. 小红\n2. 小明\n都不是就不用理。' }]);
+  expect(sent).toEqual([{ bot: 'mine', to: '500', text: '这句还没有发出去。要发给谁？回数字：\n1. 小红（说：能开发票吗）\n2. 小明（说：能开发票吗）\n都不是就不用理。' }]);
   expect(await pass.passAnswer(mine, said('2'))).toBe(true);
-  expect(sent.slice(1).map((x) => `${x.to}:${x.text}`)).toEqual(['81:可以开', '500:已发给小明']);
+  expect(sent.slice(1).map((x) => `${x.to}:${x.text}`)).toEqual(['81:可以开', '500:已发给小明。接下来 1 小时他说的话都转给你，机器人先不答。聊完了想让它马上接着答，发“接着答”。']);
   expect(await pass.passAnswer(mine, said('1'))).toBe(false);
 });
 
@@ -152,7 +153,96 @@ it('对助手说“回复 王总的邮件”是让它记事，写了冒号的才
   expect(await pass.passAnswer(mine, said('回复 王总的邮件，明天下午五点'), { quiet: true })).toBe(false);
   expect(await pass.passAnswer(mine, said('在的'), { quiet: true })).toBe(false);
   expect(await pass.passAnswer(mine, said('回复：在的'), { quiet: true })).toBe(true);
-  expect(sent.at(-1)!.text).toBe('已发给访客三');
+  expect(sent.at(-1)!.text).toMatch(/^已发给访客三。/);
+});
+
+it('没有名字的访客写明是谁；回过以后他接着说的话转过来，还能接着回，发“接着答”机器人马上又答', async () => {
+  await link();
+  const v = { peerType: 'contact' as const, peerId: 'w62edd9f1' };
+  await waits('site', v.peerId, v.peerId);
+  expect(sent[0].text).toContain('🔔 访客 · d9f1 ');
+  const [mine, site] = [await bot('mine'), await bot('site')];
+  expect(await pass.passToOwner(site, v, v.peerId, '在吗')).toBe(false);
+  await pass.passAnswer(mine, said('回复：可以开'), { quiet: true });
+  sent.length = 0;
+  expect(await pass.passToOwner(site, v, v.peerId, '抬头写什么')).toBe(true);
+  expect(sent).toEqual([{ bot: 'mine', to: '500', text: '💬 访客 · d9f1：抬头写什么' }]);
+  for (const text of ['回复：写公司名', '回复：还有税号']) await pass.passAnswer(mine, said(text), { quiet: true });
+  expect(sent.slice(1).map((x) => x.text)).toEqual(['已发给访客 · d9f1', '已发给访客 · d9f1']);
+  // 又有别人来，就要问清楚
+  await waits('site', 'v9', '访客九');
+  await pass.passAnswer(mine, said('回复：好的'), { quiet: true });
+  expect(sent.at(-1)!.text).toContain('1. 访客九（说：能开发票吗）\n2. 访客 · d9f1（说：抬头写什么）');
+  expect(await pass.passAnswer(mine, said('接着答'), { quiet: true })).toBe(true);
+  expect(sent.at(-1)!.text).toBe('好，访客 · d9f1再说话由机器人答。');
+  expect(await settings.getChatPausedUntil('site', v)).toBeNull();
+  expect(await pass.passToOwner(site, v, v.peerId, '谢谢')).toBe(false);
+  expect(await pass.passAnswer(mine, said('接着答'), { quiet: true })).toBe(false);
+});
+
+it('隔了一天再回，先确认是谁；没有人在等时说清楚没发出去', async () => {
+  await link();
+  const mine = await bot('mine');
+  expect(await pass.passAnswer(mine, said('回复：王总的邮件'), { quiet: true })).toBe(false);
+  await waits('site', 'v5', '访客五');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 86_400_000 });
+  expect(await pass.passAnswer(mine, said('回复：可以的'), { quiet: true })).toBe(true);
+  expect(sent.at(-1)!.text).toBe('这句还没有发出去。要发给访客五（说：能开发票吗），回“1”；不是就不用理。');
+  await pass.passAnswer(mine, said('1'), { quiet: true });
+  expect(sent.at(-1)!.text).toMatch(/^已发给访客五/);
+  vi.setSystemTime(Date.now() + 2 * 3_600_000);
+  await pass.passAnswer(mine, said('回复：还有一件'), { quiet: true });
+  expect(sent.at(-1)!.text).toContain('没有发出去');
+  vi.useRealTimers();
+});
+
+it('等了三小时、一天的各再说一次，晚上不说；回过的不说', async () => {
+  const { remindWaitingIfDue } = await import('@/lib/bots/waiting-reminder');
+  const { markWaiting, clearWaiting } = await import('@/lib/chat/waiting');
+  const { getChatStore } = await import('@/lib/persistence');
+  await link();
+  await save('site', { timezone: 'Asia/Shanghai' });
+  const noon = Date.parse('2027-03-01T04:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: noon });
+  for (const id of ['g1', 'g2']) {
+    await getChatStore().appendMessage({ platform: 'web', botId: 'site', peerId: id, peerType: 'contact', message: { id: `m-${id}`, role: 'user', text: `${id} 能开发票吗`, timestamp: noon } as never, cap: 50 });
+    await markWaiting('site', { peerType: 'contact', peerId: id }, 'unsure');
+  }
+  const check = async (hours: number) => {
+    sent.length = 0;
+    vi.setSystemTime(noon + hours * 3_600_000);
+    await remindWaitingIfDue();
+    return sent.map((x) => x.text);
+  };
+  expect(await check(2)).toEqual([]);
+  const [text, ...more] = await check(3.5);
+  expect(more).toEqual([]);
+  expect(text).toMatch(/^⏰ 机器人「site」有 2 位客人还在等你回：\n· 访客 · g\d（等了 3 小时）：g\d 能开发票吗\n/);
+  await pass.passAnswer(await bot('mine'), said('回复：能开'), { quiet: true });
+  expect(sent.at(-1)!.text).toContain('要发给谁');
+  expect(await check(4)).toEqual([]);
+  await clearWaiting('site', { peerType: 'contact', peerId: 'g1' });
+  expect(await check(24.5)).toEqual([expect.stringContaining('有 1 位客人还在等你回')]);
+  expect(await check(34)).toEqual([]); // 晚上十点
+  expect(await check(50)).toEqual([]);
+  vi.useRealTimers();
+});
+
+it('资料填到一半没有下文，告诉主人还差什么', async () => {
+  const { remindWaitingIfDue } = await import('@/lib/bots/waiting-reminder');
+  const { getKvRedis } = await import('@/lib/data-layer');
+  await link();
+  const now = Date.now() + 20 * 60_000;
+  await db.execute("INSERT INTO bot_canvases (id, bot_id, owner_id, name, enabled, event, graph, created_at, updated_at) VALUES ('c', 'site', 'alice', 'c', 1, 'message', '{\"nodes\":[{\"data\":{\"kind\":\"ask\"}}]}', 1, 1)");
+  for (const id of ['h1', 'h2']) await db.execute('INSERT INTO bot_chatters (bot_id, chatter_id, first_at, last_at) VALUES (?, ?, ?, ?)', ['site', id, now - 40 * 60_000, now - 40 * 60_000]);
+  const item = { key: 'custom', label: '电话', question: '电话多少？' };
+  const asking = (got: object[]) => JSON.stringify({ canvasId: 'c', node: 'n', asking: { left: [item], got, said: '我要订房', misses: 0 } });
+  await getKvRedis().set('bots:asking:chat:site:h1', asking([{ key: 'custom', label: '哪天', value: '周六' }]));
+  await getKvRedis().set('bots:asking:chat:site:h2', asking([]));
+  await remindWaitingIfDue(now);
+  expect(sent.map((x) => x.text)).toEqual([expect.stringMatching(/🔔 访客 · h1的资料填到一半，没有下文了\n我要订房\n哪天：周六\n还没填：电话/)]);
+  await remindWaitingIfDue(now + 11 * 60_000);
+  expect(sent).toHaveLength(1);
 });
 
 it('机器人换了主人，就不能再替它回', async () => {

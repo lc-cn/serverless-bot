@@ -496,7 +496,8 @@ describe('叫我来回', () => {
     state.sent.length = 0;
     await put('pause', { paused: true });
     await receive('再问一句');
-    expect(texts()).toEqual([]);
+    // 在“叫我来”里选了自己，别的事也会告诉他
+    expect(texts()).toEqual([expect.stringMatching(/^🔔 小明 发来消息，机器人停着\n再问一句/)]);
     expect(await put('pause', { paused: false })).toBe(200);
     expect((await thread()).pausedUntil).toBeNull();
     await remove(body.canvas.id);
@@ -513,7 +514,7 @@ describe('叫我来回', () => {
     await receive('马上处理', '500', undefined, quote('3'));
     expect(state.sent).toEqual([
       { target: { type: 'private', userId: '81' }, text: '马上处理' },
-      expect.objectContaining({ text: '已发给小明' }),
+      expect.objectContaining({ text: expect.stringMatching(/^已发给小明。接下来 1 小时/) }),
     ]);
     expect((await marks())['contact:81']).toBeUndefined();
     // 图片转不过去，要告诉店主，不发半截

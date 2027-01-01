@@ -41,7 +41,7 @@ export function digestPeriod({ digest, timezone }: Pick<BotSettings, 'digest' | 
   return { today, days, from: addDays(today, -days) };
 }
 
-/** 没有人来过时返回 null，不打扰 */
+/** 没有人来过、也没有人在等时返回 null，不打扰 */
 export async function writeDigest(bot: BotConfig, settings: BotSettings, { today, days, from }: NonNullable<ReturnType<typeof digestPeriod>>): Promise<string | null> {
   const { timezone } = settings;
   const until = zonedTime(today, '00:00', timezone)!;
@@ -54,11 +54,11 @@ export async function writeDigest(bot: BotConfig, settings: BotSettings, { today
     listUnanswered(bot.id).catch(() => []),
   ]);
   const sum = sumStats(stats.slots);
-  if (sum.received === 0) return null;
   const earlier = sumStats(last.slots).received;
   const waiting = [...marks.values()].filter((x) => x.reason !== 'done' && x.at > Date.now() - WAITING_MS).length;
+  if (sum.received === 0 && !waiting) return null;
   const asked = questions.filter((q) => q.lastAt >= since);
-  const share = Math.round((sum.solved / sum.received) * 100);
+  const share = Math.round((sum.solved / (sum.received || 1)) * 100);
   const change = earlier ? Math.round(((sum.received - earlier) / earlier) * 100) : 0;
   const zh = ownerReadsChinese(bot.name, settings);
   // 只记了每个人最近一次说话的时间，今天又来的老客人分不出那几天来没来过，至少不会比消息还多
@@ -69,8 +69,8 @@ export async function writeDigest(bot: BotConfig, settings: BotSettings, { today
   const lines = zh
     ? [
         `📊 机器人「${bot.name}」${days === 1 ? '昨天' : '上周'}（${when}）`,
-        `${people} 个人来找你${stats.chatters.new ? `，${stats.chatters.new} 个是新来的` : ''}，一共 ${sum.received} 条消息${change ? `，比${days === 1 ? '前一天' : '前一周'}${change > 0 ? '多' : '少'} ${Math.abs(change)}%` : ''}`,
-        `机器人自己答好 ${sum.solved} 条，占 ${share}%`,
+        sum.received === 0 ? '没有新的消息' : `${people} 个人来找你${stats.chatters.new ? `，${stats.chatters.new} 个是新来的` : ''}，一共 ${sum.received} 条消息${change ? `，比${days === 1 ? '前一天' : '前一周'}${change > 0 ? '多' : '少'} ${Math.abs(change)}%` : ''}`,
+        sum.received ? `机器人自己答好 ${sum.solved} 条，占 ${share}%` : '',
         sum.filled ? `${sum.filled} 份资料问齐了，在“客户”里看` : '',
         sum.needed ? `${sum.needed} 条要你来回` : '',
         waiting ? `现在还有 ${waiting} 个会话在等你` : '',
@@ -79,8 +79,8 @@ export async function writeDigest(bot: BotConfig, settings: BotSettings, { today
       ]
     : [
         `📊 Bot (机器人) “${bot.name}”, ${days === 1 ? 'yesterday' : 'last week'} (${when})`,
-        `${people === 1 ? '1 person' : `${people} people`} wrote${stats.chatters.new ? `, ${stats.chatters.new} of them new` : ''}. Messages: ${sum.received}${change ? ` (${change > 0 ? '+' : ''}${change}% on the ${days === 1 ? 'day' : 'week'} before)` : ''}`,
-        `Handled by the bot alone: ${sum.solved} (${share}%)`,
+        sum.received === 0 ? 'No new messages' : `${people === 1 ? '1 person' : `${people} people`} wrote${stats.chatters.new ? `, ${stats.chatters.new} of them new` : ''}. Messages: ${sum.received}${change ? ` (${change > 0 ? '+' : ''}${change}% on the ${days === 1 ? 'day' : 'week'} before)` : ''}`,
+        sum.received ? `Handled by the bot alone: ${sum.solved} (${share}%)` : '',
         sum.filled ? `Details collected: ${sum.filled}. See “Customers”` : '',
         sum.needed ? `Needed you: ${sum.needed}` : '',
         waiting ? `Chats still waiting for you: ${waiting}` : '',

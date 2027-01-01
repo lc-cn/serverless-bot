@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
-import { CanvasInputSchema, checkGraph, checkReceiving, fail, requireCanvasBot } from '@/lib/canvas/access';
+import { adoptNotify, CanvasInputSchema, checkGraph, checkReceiving, fail, requireCanvasBot } from '@/lib/canvas/access';
 import { deleteCanvas, insertCanvas, listBotCanvases, newCanvas } from '@/lib/canvas/store';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 
@@ -37,5 +37,6 @@ export async function POST(request: NextRequest, { params }: Route) {
     payload: { name: canvas.name, enabled: canvas.enabled, source: 'canvas' },
     request,
   });
+  if (canvas.enabled) await adoptNotify(bot.id, canvas.graph);
   return NextResponse.json({ canvas });
 }
