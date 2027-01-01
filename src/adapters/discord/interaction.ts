@@ -1,3 +1,4 @@
+import { clicked } from '@/lib/bots/reply-extras';
 import { generateId } from '@/lib/shared/utils';
 import type { Message, MessageEvent, NoticeEvent } from '@/types';
 
@@ -24,7 +25,7 @@ export type User = { id: string; username?: string; global_name?: string | null;
 export type Attachment = { id: string; url: string; filename?: string; content_type?: string };
 type Option = { type?: number; name?: string; value?: unknown; options?: Option[] };
 type Field = { type?: number; custom_id?: string; value?: unknown; values?: string[]; component?: Field; components?: Field[] };
-type DiscordMessage = { id: string; content?: string; attachments?: Attachment[]; flags?: number };
+type DiscordMessage = { id: string; content?: string; timestamp?: string; attachments?: Attachment[]; flags?: number };
 
 export type Interaction = {
   id?: string;
@@ -69,6 +70,8 @@ export const isAppEvent = (raw: unknown): raw is AppEvent => {
   const x = raw as { type?: number; token?: string; event?: unknown } | null;
   return Boolean(x && !x.token && (x.type === 0 || x.event));
 };
+
+export const timeOf = (iso?: string) => Date.parse(iso ?? '') || undefined;
 
 const isSay = (it: Interaction) => it.data?.custom_id === SAY;
 /** 点了“继续说”：直接弹出表单，不运行流程 */
@@ -156,7 +159,7 @@ function saidIn(it: Interaction): Said | null {
     case 2:
       return [1, 2, 3].includes(it.data?.type ?? 1) ? commandSaid(it) : null;
     case 3:
-      // 按钮的编号就是按钮上的字；下拉菜单说的是选中的项
+      // 文字按钮的编号就是按钮上的字；下拉菜单说的是选中的项
       return opensForm(it) ? null : { text: it.data?.values?.join(' ') || it.data?.custom_id || '' };
     case 5:
       return formSaid(it);
@@ -182,12 +185,13 @@ export const senderOf = (user?: User, permissions?: string): MessageEvent['sende
 export function parseInteraction(botId: string, it: Interaction): MessageEvent | null {
   const said = saidIn(it);
   if (!said) return null;
-  const { content, rawContent } = withFiles(said.text, said.files ?? []);
+  const { content, rawContent, tapped } = it.type === 3 && !it.data?.values ? clicked(said.text) : { ...withFiles(said.text, said.files ?? []), tapped: undefined };
   // 只有提问的人看得到的，当成和他私聊：不和频道里别人的话记在一起
   // 装进自己账号的机器人能在别人的私聊里用，那里不止他一个人看得到，不能带出他和机器人私聊的内容
   const isGroup = (Boolean(it.guild_id) || it.context === 2) && !isHidden(it);
   // 右键让机器人看的是别人写的话，不能借点的人的管理员身份执行
   const isQuoted = it.data?.type === 3 && it.data.name === ASK_ABOUT_COMMAND;
+  const about = it.type === 2 && it.data?.type === 3 ? it.data.resolved?.messages?.[it.data.target_id ?? ''] : undefined;
   const id = it.id ? String(it.id) : generateId();
   return {
     id,
@@ -206,6 +210,9 @@ export function parseInteraction(botId: string, it: Interaction): MessageEvent |
     targetId: said.targetId,
     messageId: id,
     ...(it.type === 5 ? { inForm: true } : {}),
+    ...(tapped === undefined ? {} : { tapped }),
+    // 右键一条消息交给机器人，里面是别人写的话
+    ...(about ? { forwarded: { at: timeOf(about.timestamp) } } : {}),
     raw: it,
   };
 }

@@ -3,6 +3,7 @@ import { db, getKvRedis } from '@/lib/data-layer';
 import { forgetOldTalk } from '@/lib/customers/profile';
 import { purgeGroups } from '@/lib/groups/purge';
 import { purgeOutgoing } from '@/lib/notices/outbox';
+import { purgeNoticeEvents } from '@/lib/notices/store';
 import { trimEventLog } from '@/lib/kv/kv-logs';
 import { chatCacheKey, type PeerType } from '@/lib/persistence/chat-store';
 
@@ -44,6 +45,7 @@ export async function purgeOldChatsIfDue(): Promise<void> {
     await purgeGroups();
     // 还没执行数据库迁移时没有这张表
     await purgeOutgoing().catch((e) => console.warn('[retention] outgoing failed', e));
+    await purgeNoticeEvents().catch((e) => console.warn('[retention] notice events failed', e));
   } catch (e) {
     console.error('[retention] failed', e);
   }

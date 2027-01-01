@@ -32,8 +32,8 @@ export function TargetsPicker({
   bot: { id: string; platform: string };
   value: PickedTarget[];
   onChange: (value: PickedTarget[]) => void;
-  /** 写好的内容，用来试发；taskId 用来找到存过的群地址 */
-  test?: { text: string; taskId?: string };
+  /** 试发：ready 是内容写好了，body 连同选中的收件人一起交给 url */
+  test?: { url: string; body: object; ready: boolean };
 }) {
   const t = useTranslations('TargetsPicker');
   const [peers, setPeers] = useState<PickedTarget[] | null>(null);
@@ -71,11 +71,11 @@ export function TargetsPicker({
     if (!chosen.has(keyOfTarget(target))) onChange([...value, target]);
   };
   const tryOne = async (target: PickedTarget) => {
-    if (!test?.text.trim()) return void toast.error(t('needText'));
+    if (!test?.ready) return void toast.error(t('needText'));
     setTesting(keyOfTarget(target));
     const { type, id, name, address } = target;
     const to = type === 'hook' && address ? { type, name, address } : { type, id, name };
-    if (await sendJson('/api/scheduled-tasks/test', 'POST', { botId: bot.id, taskId: test.taskId, to, text: test.text }, t('testFailed'))) toast.success(t('tested', { name: nameOf(target) }));
+    if (await sendJson(test.url, 'POST', { ...test.body, botId: bot.id, to }, t('testFailed'))) toast.success(t('tested', { name: nameOf(target) }));
     setTesting(null);
   };
 

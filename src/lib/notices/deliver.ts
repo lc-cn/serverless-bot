@@ -14,11 +14,13 @@ import { recordBotMessage } from '@/lib/chat/record-history';
 import { db } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { storage } from '@/lib/persistence';
+import { isOptedOut } from '@/lib/broadcast/store';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
 import { notePaced, paceWait } from './pace';
 import { troubleOf, waitOf } from './send-errors';
+import { sourceOf } from './sources';
 import { openAddress, type Target } from './targets';
 import { tellTrouble } from './tell';
 import '@/adapters';
@@ -46,7 +48,8 @@ const state = ((globalThis as { __noticeDelivery?: { lanes: Map<string, boolean>
 })());
 
 /** 到时间的都发出去，也接着做因为重启停下的 */
-export async function deliverOutgoing(): Promise<void> {
+export async function deliverOutgoing(budgetMs = BUDGET_MS): Promise<void> {
+  const deadline = Date.now() + budgetMs;
   try {
     await recover();
     const rows = await db.query<{ bot_id: string }>(
@@ -55,7 +58,7 @@ export async function deliverOutgoing(): Promise<void> {
     );
     const bots = rows.map((x) => String(x.bot_id));
     const work = async () => {
-      for (let id = bots.shift(); id; id = bots.shift()) await runLane(id);
+      for (let id = bots.shift(); id; id = bots.shift()) await runLane(id, deadline);
     };
     await Promise.all(Array.from({ length: MAX_LANES }, work));
   } catch (e) {
@@ -67,7 +70,7 @@ export async function deliverOutgoing(): Promise<void> {
 /** 接着做中途断了的：没写完收件人的、占用过期的、发完了还没记结果的 */
 async function recover(): Promise<void> {
   const now = Date.now();
-  for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => fillTargets(toOutgoing(row)));
+  for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => fill(toOutgoing(row)));
   await db.execute("UPDATE outgoing_targets SET state = 'unknown', lease_token = NULL WHERE state = 'sending' AND lease_until < ?", [now]);
   const finished = await db.query<{ id: string }>(
     "SELECT id FROM outgoing WHERE status = 'ready' AND total > 0 AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = outgoing.id AND t.state IN ('todo', 'sending')) LIMIT 200",
@@ -75,13 +78,14 @@ async function recover(): Promise<void> {
   for (const { id } of finished) await guard(id, () => settle(id));
 }
 
+const fill = (row: Outgoing) => (sourceOf(row.source.kind).fill ?? fillTargets)(row);
+
 /** 一条出错不耽误别的 */
 const guard = (id: string, run: () => Promise<unknown>) => run().catch((e) => console.error('[notices] failed', { id }, String(e).slice(0, 300)));
 
-async function runLane(botId: string): Promise<void> {
+async function runLane(botId: string, deadline: number): Promise<void> {
   if (state.lanes.has(botId)) return void state.lanes.set(botId, true);
   state.lanes.set(botId, false);
-  const deadline = Date.now() + BUDGET_MS;
   try {
     while (!state.stopping && Date.now() < deadline) {
       const row = await db.queryOne<{ outgoing_id: string; position: number }>(
@@ -112,8 +116,26 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   const ready = await whoSends(row);
   if (typeof ready === 'string') return cancelOne(row.id, row.source.kind, ready);
   const target = row.body.targets[position];
-  const wait = paceWait(row.botId, ready.platform, target);
+  const from = sourceOf(row.source.kind);
   const postpone = (ms: number) => db.execute("UPDATE outgoing_targets SET next_at = ? WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [Date.now() + ms, row.id, position]);
+  let body = row.body;
+  try {
+    const invalid = await from.check?.(row, target);
+    if (invalid) return cancelOne(row.id, row.source.kind, invalid);
+    const fresh = await from.compose?.(row, target);
+    // 两种写法一起换，不能留着排的时候的那份
+    if (fresh) body = { ...body, full: undefined, ...fresh };
+  } catch (e) {
+    // 一条有问题不能堵住这个机器人后面的
+    console.error('[notices] check failed', { id: row.id }, String(e).slice(0, 300));
+    return void (await postpone(MINUTE_MS));
+  }
+  // 退订了群发的人，也不给他发自动消息。定时消息是主人约好的，照发
+  if (from.respectsOptOut && target.type === 'private' && (await isOptedOut(row.botId, target.id))) {
+    await db.execute("UPDATE outgoing_targets SET state = 'skipped', error = 'optedOut' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);
+    return settle(row.id);
+  }
+  const wait = paceWait(row.botId, ready.platform, target);
   if (wait > 0) return void (await postpone(wait));
 
   // 和自动回复共用每分钟的次数，用完了等下一分钟
@@ -143,8 +165,8 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   }, RENEW_MS);
   let result: SendResult;
   try {
-    for (let n = postsFor(target, row.body); n > 0; n--) notePaced(row.botId, ready.platform, target);
-    result = await sendTo(ready, target, row.body).catch((e) => ({ success: false, error: String(e) }));
+    for (let n = postsFor(target, body); n > 0; n--) notePaced(row.botId, ready.platform, target);
+    result = await sendTo(ready, target, body).catch((e) => ({ success: false, error: String(e) }));
   } finally {
     clearInterval(renew);
   }
@@ -172,17 +194,30 @@ function postsFor(target: Target, { message }: Body): number {
   return kind ? hookParts(kind, messageText(message)).length : 1;
 }
 
+/** 没连上数据库时什么都查不到，不能当成删了、停了 */
+export function assertConnected(): void {
+  if (db.connected?.() === false) throw new Error('database is not connected');
+}
+
 /** 现在还能不能发：每个人发之前都看一遍，停用、暂停、换了主人都马上算数。不能时返回原因 */
 async function whoSends(row: Outgoing): Promise<Bot | string> {
-  const source = await sourceOf(row);
+  const from = sourceOf(row.source.kind);
+  const source = await from.load(row.source.id);
   if (!source) {
-    // 没连上数据库时也查不到，不能当成删了
-    if (db.connected?.() === false) throw new Error('database is not connected');
+    assertConnected();
     return 'gone';
   }
+  if (source.stopped) return 'stopped';
   if (!source.enabled && !isRetry(row)) return 'disabled';
   if (source.botId !== row.botId) return 'changed';
-  return usableBot(await storage.getBot(row.botId), source.ownerId);
+  // 只有主人能建的，机器人归别人以后不再发
+  if (from.ownBot && (await storage.getBot(row.botId))?.ownerId !== source.ownerId) {
+    assertConnected();
+    return 'owner';
+  }
+  const ready = await usableBot(await storage.getBot(row.botId), source.ownerId);
+  if (typeof ready === 'string') assertConnected();
+  return ready;
 }
 
 /** 这个人的定时消息现在能不能用这个机器人发。返回字符串时是不能发的原因 */
@@ -194,29 +229,23 @@ export async function usableBot(config: BotConfig | null, ownerId: string): Prom
   return adapterRegistry.get(config.platform)?.getOrCreateBot(config) ?? 'platform';
 }
 
-type SourceRow = { ownerId: string; botId: string; enabled: boolean; name: string };
-
-async function sourceOf({ source }: Outgoing): Promise<SourceRow | null> {
-  if (source.kind !== 'schedule') return null;
-  const row = await db.queryOne<Record<string, unknown>>('SELECT owner_id, bot_id, enabled, name FROM scheduled_tasks WHERE id = ?', [source.id]);
-  return row && { ownerId: String(row.owner_id), botId: String(row.bot_id), enabled: Number(row.enabled) === 1, name: String(row.name) };
-}
-
 /** 发一次。试发也用它 */
-export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'byOwner' | 'note'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
+export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'full' | 'byOwner' | 'note' | 'private'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
   const { type, id } = target;
   const named = body.byOwner && body.message.some((s) => s.type === 'text' && hasName(String(s.data.text)));
   const name = named && type === 'private' ? await platformName(bot, id).catch(() => '') : '';
   const message: Message = body.byOwner
     ? body.message.map((s) => (s.type === 'text' ? { ...s, data: { ...s.data, text: fillName(String(s.data.text), name), ...(type === 'group' && !body.quiet ? { mentionAll: true } : {}) } } : s))
-    : body.message;
+    : type === 'private' && body.full
+      ? body.full
+      : body.message;
   if (type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
   const result = await bot.sendMessage(type === 'group' ? { type, groupId: id } : { type, userId: id }, message);
-  if (result.success) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
+  if (result.success && !body.private) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
   return result;
 }
 
-const outcomeOf = (targets: readonly OutgoingTarget[]) => {
+export const outcomeOf = (targets: readonly OutgoingTarget[]) => {
   const count = (...states: TargetState[]) => targets.filter((t) => states.includes(t.state)).length;
   const sent = count('sent', 'skipped');
   if (sent === targets.length) return 'ok' as const;
@@ -245,9 +274,9 @@ async function settle(id: string): Promise<void> {
     await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome, errorMessage: missed.find((t) => t.error)?.error ?? undefined });
   }
   if (outcome !== 'ok') {
-    const source = await sourceOf(row);
+    const source = await sourceOf(row.source.kind).load(row.source.id);
     if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: outcome, missed: outcome === 'late' ? [] : missed });
   }
   await db.execute("UPDATE outgoing SET status = ? WHERE id = ? AND status = 'ready'", [outcome === 'late' ? 'late' : 'done', id]);
-  if (outcome === 'late') await dropOldLate(row);
+  if (outcome === 'late' && !sourceOf(row.source.kind).keepsLate) await dropOldLate(row);
 }

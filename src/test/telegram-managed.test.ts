@@ -151,7 +151,7 @@ it('从头到尾：点开始，建好，填确认码，Token 不经过浏览器'
   expect(JSON.stringify([a, b, await state()])).not.toContain('secret-501');
   expect(await state()).toEqual({ state: 'done', botId: mine[0].id });
   expect(calls.find((c) => c.token.startsWith('501:') && c.method === 'setWebhook')?.body.url).toBe(`https://bot.test/api/webhook/telegram/${mine[0].id}`);
-  // 刚接好就刷新了页面；再加一个要用新的链接
+  // 刚接好就刷新了页面（数量正好满了也一样）；再加一个要用新的链接
   expect(await (await post()).json()).toEqual({ doneBotId: mine[0].id });
   expect(await begin(true)).not.toBe(url);
 });
@@ -245,7 +245,8 @@ it('取不到 Token 或数量满了时说清楚，还能再试', async () => {
   await db.execute("UPDATE platform_settings SET settings_json = '{\"maxBotsPerUser\":1}' WHERE id = 'default'");
   (await import('@/lib/platform-settings')).invalidatePlatformSettingsCache();
   expect(await enter(pin)).toMatchObject({ state: 'done' });
-  expect((await post()).status).toBe(403); // 满了就不让白跑一趟
+  expect(await (await post()).json()).toMatchObject({ doneBotId: expect.any(String) });
+  expect((await post(true)).status).toBe(403); // 满了就不让白跑一趟
 });
 
 it('过期、用过的链接和闲聊只给提示，KV 出错时让 Telegram 重发', async () => {
@@ -294,13 +295,22 @@ it('已经用 Token 接过的同一个机器人，不会再接一遍', async () 
   const { createBot } = await import('@/lib/bots/create-bot');
   const first = (await createBot({ id: 'gina' }, { platform: 'telegram', config: { accessToken: '581:old' } })) as any;
   await make(81, 581);
-  expect(await enter(pinOf(81))).toMatchObject({ state: 'done', botId: first.bot.id });
+  calls.length = 0;
+  const pin81 = (await kv.get<any>('tg-managed:user:gina'))!.made.pin;
+  expect(await enter(pin81)).toMatchObject({ state: 'done', botId: first.bot.id });
+  // 晚到的、过了 30 分钟的创建通知不算
+  await update({ ...person(82), date: Math.floor(Date.now() / 1000) - 31 * 60, managed_bot_created: { bot: { id: 582, username: 'late_bot' } } });
+  expect(said(82)).toEqual([]);
   expect((await bots('telegram', 'gina')).map((b) => b.config.accessToken)).toEqual(['581:secret-581']);
 });
 
 it('存不进数据库时，Telegram 那边换回原来的密钥', async () => {
   me.role = 'ADMIN';
   const { secret } = telegram;
+  const down = vi.spyOn(db, 'queryOne').mockRejectedValue(new Error('down'));
+  await expect(save()).rejects.toThrow('down');
+  down.mockRestore();
+  expect(calls.some((c) => c.method.endsWith('Webhook'))).toBe(false);
   const broken = vi.spyOn(db, 'execute').mockRejectedValue(new Error('down'));
   await expect(save()).rejects.toThrow('down');
   broken.mockRestore();

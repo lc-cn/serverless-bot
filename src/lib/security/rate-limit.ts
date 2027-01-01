@@ -62,6 +62,9 @@ export async function allowChatExport(userId: string): Promise<boolean> {
   return hit([{ name: 'chat-export', subject: userId, limit: 5, windowSec: 60 }]);
 }
 
+/** 试发：只用来看看效果，用不着很多次 */
+export const allowTestSend = (userId: string): Promise<boolean> => hit([{ name: 'test-send', subject: userId, limit: 10, windowSec: 60 }, { name: 'test-send-day', subject: userId, limit: 200, windowSec: 86_400 }]);
+
 /** 下单。每次点购买都会新建一张订单 */
 export async function allowCheckout(userId: string): Promise<boolean> {
   return hit([{ name: 'checkout', subject: userId, limit: 20, windowSec: QUARTER }]);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Message } from '@/types';
+import type { Message, MessageEvent } from '@/types';
 
 /** 回复里除了文字还能带的：一张图片、几个按钮。浏览器和服务端共用 */
 
@@ -13,12 +13,30 @@ export type ReplyButton = {
   text: string;
   /** 填了就打开网页；不填时，点一下等于对方说了这几个字 */
   url?: string;
+  /**
+   * 只由程序填：点一下会收到 tapped，不当成对方说的话。里面不要写隐私内容，收到后要核对是不是本人。
+   * QQ 收不到点击时会退回文字按钮，公众号和网页聊天一直是文字按钮，所以只说出按钮上的字也要认得
+   */
+  data?: string;
 };
 export type ReplyExtras = { image?: string; buttons?: ReplyButton[] };
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** 客人能打开的网址。没有点的主机名（localhost）聊天平台会拒绝，整条消息都发不出去 */
 const isPublicUrl = (url: string) => /^https?:\/\/[^\s<>"]+$/i.test(url) && URL.canParse(url) && new URL(url).hostname.includes('.');
+
+/** 带编号的按钮交给平台时加上这个开头，和文字按钮分得开 */
+const TAP = '#tap:';
+/** 算上开头正好是 Telegram 的上限 */
+export const MAX_TAP_BYTES = MAX_BUTTON_BYTES - TAP.length;
+/** 点按钮时平台要还给我们的内容 */
+export const callbackOf = ({ text, data }: ReplyButton) => (data === undefined ? text : TAP + data);
+/** 收到的点击写进事件里：带编号的只给编号，其余的当成对方说了这几个字 */
+export const clicked = (callback: string): Pick<MessageEvent, 'content' | 'rawContent' | 'tapped'> =>
+  callback.startsWith(TAP)
+    ? { content: [], rawContent: '', tapped: callback.slice(TAP.length) }
+    : { content: callback ? [{ type: 'text', data: { text: callback } }] : [], rawContent: callback };
+
 const goodText = (text: string) => Boolean(text.trim()) && text.trim().length <= MAX_BUTTON_TEXT && bytes(text.trim()) <= MAX_BUTTON_BYTES;
 
 export const ImageIdSchema = z.string().regex(/^[a-f0-9]{32}\.jpg$/);
@@ -62,6 +80,8 @@ export function extrasOf(message: Message): { image?: string; buttons: ReplyButt
 
 /** 图片放在最前面，按钮放在最后面 */
 export function withExtras(message: Message, extras: ReplyExtras, imageUrl: (id: string) => string): Message {
+  // 太长时平台会拒收整条消息，早点发现
+  if (extras.buttons?.some((b) => b.data !== undefined && (!b.data || bytes(b.data) > MAX_TAP_BYTES))) throw new Error('按钮的编号是空的或太长');
   return [
     ...(extras.image ? [{ type: 'image' as const, data: { url: imageUrl(extras.image) } }] : []),
     ...message,

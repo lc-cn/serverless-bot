@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { secretEquals } from '@/lib/webhook/verify-secret';
 import type { Message, MessageEvent, NoticeEvent } from '@/types';
-import { senderOf, withFiles, type Attachment, type User } from './interaction';
+import { senderOf, timeOf, withFiles, type Attachment, type User } from './interaction';
 
 /**
  * 长连接（src/lib/bots/discord-socket.ts）收到的事件。主人打开后才有：频道里的普通消息、私信、别人进出服务器。
@@ -25,7 +25,7 @@ type Posted = Content & {
   mention_roles?: string[];
   referenced_message?: Posted | null;
   /** 转发来的消息 */
-  message_snapshots?: { message?: Content }[];
+  message_snapshots?: { message?: Content & { timestamp?: string } }[];
 };
 type Member = { guild_id: string; user?: GatewayUser; nick?: string | null; joined_at?: string };
 
@@ -111,6 +111,7 @@ function parseMessage(botId: string, d: Posted, raw: GatewayEvent): MessageEvent
     targetId: d.mentions?.find((u) => u.id !== me && !u.bot)?.id,
     messageId: d.id,
     ...(edited ? { edited } : {}),
+    ...(forwarded.length ? { forwarded: { at: timeOf(forwarded[0].timestamp) } } : {}),
     raw,
   };
 }

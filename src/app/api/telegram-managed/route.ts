@@ -3,7 +3,7 @@ import { apiRequireWrite } from '@/lib/auth/permissions';
 import { createBot } from '@/lib/bots/create-bot';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { connectTelegram } from '@/lib/bots/telegram-connect';
-import { checkCreating, finishCreating, startCreating } from '@/lib/bots/telegram-managed';
+import { checkCreating, finishCreating, justDone, startCreating } from '@/lib/bots/telegram-managed';
 import { getTelegramManager } from '@/lib/bots/telegram-manager';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { getServerApiLocale } from '@/lib/i18n/server-locale';
@@ -23,6 +23,9 @@ export async function POST(request: NextRequest) {
   if (!manager) return NextResponse.json({ error: 'Not available' }, { status: 404 });
   if (!(await allowBotAction(user.id))) return fail('tooManyRequests', 429);
   const fresh = request.nextUrl.searchParams.get('fresh') === '1';
+  // 要在数量检查前面：刚接好的那个可能正好占满了
+  const done = fresh ? null : await justDone(user.id);
+  if (done) return NextResponse.json({ doneBotId: done }, noStore);
   // 先看还能不能再加，免得建好了才说满了
   const limited = await rejectAtLimit({ user, resource: 'bots' });
   if (limited) return limited;
@@ -42,10 +45,11 @@ async function useExisting(userId: string, accessToken: string): Promise<string 
   const bot = (await getBotsByPlatform('telegram', userId)).find((b) => b.ownerId === userId && String(b.config.accessToken ?? '').startsWith(prefix));
   if (!bot) return null;
   if (bot.config.accessToken !== accessToken) {
-    const renewed = { ...bot, config: { ...bot.config, accessToken }, updatedAt: Date.now() };
-    await storage.updateBot(renewed);
-    if (isBotOn(renewed)) await connectTelegram(renewed);
+    bot.config = { ...bot.config, accessToken };
+    await storage.updateBot({ ...bot, updatedAt: Date.now() });
   }
+  // Token 没变也连一次：上次可能存好了还没来得及接通
+  if (isBotOn(bot)) await connectTelegram(bot);
   return bot.id;
 }
 

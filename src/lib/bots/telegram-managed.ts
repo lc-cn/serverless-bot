@@ -63,15 +63,20 @@ const saveAttempt = (userId: string, attempt: Attempt) =>
 
 // ==================== 网页这边 ====================
 
+/** 刚接好就刷新了页面时，是哪个机器人 */
+export async function justDone(userId: string): Promise<string | null> {
+  const attempt = await readAttempt(userId);
+  return attempt?.botId && Date.now() - (attempt.doneAt ?? 0) < JUST_DONE_MS ? attempt.botId : null;
+}
+
 /** 给网页的链接和二维码。刷新页面时还是原来那个，不让已经点开的链接和收到的确认码作废；fresh 是用户要换一个 */
 export async function startCreating(
   userId: string,
   locale: string,
   managerUsername: string,
   fresh = false,
-): Promise<{ url: string; app: string; image: string } | { doneBotId: string }> {
+): Promise<{ url: string; app: string; image: string }> {
   let attempt = await readAttempt(userId);
-  if (!fresh && attempt?.botId && Date.now() - (attempt.doneAt ?? 0) < JUST_DONE_MS) return { doneBotId: attempt.botId };
   if (fresh || !attempt || attempt.botId || (!attempt.made && attempt.endsAt - Date.now() < MIN_LEFT_MS)) {
     if (attempt) await getKvRedis().del(codeKey(attempt.code));
     attempt = { code: randomBytes(16).toString('base64url'), locale, endsAt: Date.now() + LIFE_SEC * 1000 };
@@ -154,6 +159,8 @@ export async function finishCreating<T>(
 type TelegramUser = { id: number; is_bot?: boolean; username?: string; language_code?: string };
 export type ManagerUpdate = {
   message?: {
+    /** 秒 */
+    date?: number;
     from?: TelegramUser;
     chat?: { id: number; type: string };
     text?: string;
@@ -194,11 +201,13 @@ const localeOf = (user: TelegramUser) => (!user.language_code || user.language_c
 
 /** 管理机器人收到的消息。KV 出错时抛出，让 Telegram 过一会儿再发一次；重复收到也没关系 */
 export async function handleManagerUpdate(manager: TelegramManager, update: ManagerUpdate): Promise<void> {
-  const { from, chat, text: said, managed_bot_created: created } = update.message ?? {};
+  const { from, chat, date, text: said, managed_bot_created: created } = update.message ?? {};
   // 只在私聊里用，私聊的编号就是对方的编号
   if (!from || from.is_bot || chat?.type !== 'private' || chat.id !== from.id) return;
   if (created) {
-    if (created.bot?.id && created.bot.username) await onCreated(manager, from, { id: created.bot.id, username: created.bot.username, endsAt: Date.now() + LIFE_SEC * 1000 });
+    // 送到得晚或又送来一次，都从真正建好的时候算
+    const endsAt = (date ? date * 1000 : Date.now()) + LIFE_SEC * 1000;
+    if (created.bot?.id && created.bot.username && endsAt > Date.now()) await onCreated(manager, from, { id: created.bot.id, username: created.bot.username, endsAt });
     return;
   }
   const code = /^\/start ([\w-]{22})$/.exec(said?.trim() ?? '')?.[1];
@@ -237,7 +246,7 @@ async function onStart(manager: TelegramManager, from: TelegramUser, code: strin
 
 async function onCreated(manager: TelegramManager, from: TelegramUser, bot: MadeBot): Promise<void> {
   const kv = getKvRedis();
-  await kv.set(spareKey(from.id), bot, { ex: LIFE_SEC });
+  await kv.set(spareKey(from.id), bot, { ex: Math.ceil((bot.endsAt - Date.now()) / 1000) });
   const owner = await kv.get<{ userId: string }>(personKey(from.id));
   const attempt = owner && (await readAttempt(owner.userId));
   if (!attempt || attempt.telegramId !== from.id || attempt.botId) return void (await quietly(say(manager, from.id, localeOf(from), 'madeLate', { bot: bot.username })));

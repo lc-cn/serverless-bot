@@ -9,6 +9,8 @@ import { purgeOldChatsIfDue } from '@/lib/chat/retention';
 import { sendSummariesIfDue } from '@/lib/groups/summary';
 import { runDueFollowUps } from '@/lib/follow-ups/run';
 import { deliverOutgoing } from '@/lib/notices/deliver';
+import { pollDueFeeds } from '@/lib/notices/feed/poll';
+import { collectNotices } from '@/lib/notices/inbox';
 import { runPipelines, startDueTasks } from '@/lib/runtime/due-tasks';
 
 export const maxDuration = 300;
@@ -20,6 +22,16 @@ async function runCanvases(): Promise<void> {
     for (const { id, error } of errors) console.warn(JSON.stringify({ event: 'cron_tick_canvas', outcome: 'error', canvasId: id, error: errorForLog(error) }));
   } catch (e) {
     console.error('[cron] canvases failed', errorForLog(e));
+  }
+}
+
+/** 查到时间的网站；查出来的马上发。留出时间给已经开始的查完 */
+async function pollFeeds(): Promise<void> {
+  try {
+    // 两样加起来要在 maxDuration 以内
+    if (await pollDueFeeds(Date.now() + 120_000)) await deliverOutgoing(140_000);
+  } catch (e) {
+    console.error('[notices] feeds failed', String(e).slice(0, 300));
   }
 }
 
@@ -37,7 +49,13 @@ export async function POST(request: NextRequest) {
   after(runCanvases);
   const billing = runBilling();
   const { checked, queued, late, skipped, errors, pipelines, notices } = await startDueTasks();
-  after(deliverOutgoing);
+  // 到点的消息不等自动消息合并
+  after(() => deliverOutgoing());
+  after(async () => {
+    await collectNotices();
+    await deliverOutgoing(180_000);
+  });
+  after(pollFeeds);
   if (pipelines.length) after(() => runPipelines(pipelines));
   for (const tell of notices) after(tell);
   await billing;

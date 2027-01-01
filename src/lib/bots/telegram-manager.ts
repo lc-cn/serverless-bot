@@ -22,6 +22,8 @@ export const telegramManagerSchema = z.object({
   /** Telegram 每次推送都带着它，用来认出是 Telegram 发来的 */
   secret: z.string().min(1),
   username: z.string().min(1),
+  /** 保存的时间，毫秒。之前的投递失败不算现在的 */
+  savedAt: z.number().default(0),
 });
 export type TelegramManager = z.infer<typeof telegramManagerSchema>;
 
@@ -43,9 +45,22 @@ export async function callTelegram<T>(token: string, method: string, params: Rec
   return data.result as T;
 }
 
+const readRow = () => db.queryOne<{ settings_json: string }>('SELECT settings_json FROM platform_settings WHERE id = ?', [TELEGRAM_MANAGER_ID]);
+const open = (json: string) => mapManagerSecrets(telegramManagerSchema.parse(JSON.parse(json)), openString);
+
 async function read(): Promise<TelegramManager | null> {
-  const row = await db.queryOne<{ settings_json: string }>('SELECT settings_json FROM platform_settings WHERE id = ?', [TELEGRAM_MANAGER_ID]);
-  return row ? mapManagerSecrets(telegramManagerSchema.parse(JSON.parse(row.settings_json)), openString) : null;
+  const row = await readRow();
+  return row ? open(row.settings_json) : null;
+}
+
+/** 原来的设置。解不开时当作没有，好让管理员重新填；数据库读不了时抛错，不去动 Telegram 那边 */
+async function readBefore(): Promise<TelegramManager | null> {
+  const row = await readRow();
+  try {
+    return row ? open(row.settings_json) : null;
+  } catch {
+    return null;
+  }
 }
 
 const cache = staleCache('telegram-manager', read, { freshMs: 5_000, staleMs: 60_000 });
@@ -66,14 +81,14 @@ const connect = ({ token, secret }: TelegramManager) =>
   callTelegram(token, 'setWebhook', { url: webhookUrl(), secret_token: secret, allowed_updates: ['message'] });
 
 /** Telegram 最近一次投递失败在这段时间内，才算正在出错 */
-const FAILING_SEC = 10 * 60;
+const FAILING_MS = 10 * 60_000;
 
 export type ManagerProblem = 'noPublicUrl' | 'tokenInvalid' | 'notManager' | 'inUse' | 'connectFailed';
 
 /** 核对并接上管理机器人，有问题时返回原因，原来的设置不变 */
 export async function saveTelegramManager(token: string): Promise<ManagerProblem | null> {
   if (!getPublicAppUrl().startsWith('https://')) return 'noPublicUrl';
-  const before = await read().catch(() => null);
+  const before = await readBefore();
   let username = '';
   try {
     const me = await callTelegram<{ username?: string; can_manage_bots?: boolean }>(token, 'getMe');
@@ -86,7 +101,7 @@ export async function saveTelegramManager(token: string): Promise<ManagerProblem
     return /unauthorized|not found/i.test(String(e)) ? 'tokenInvalid' : 'connectFailed';
   }
 
-  const manager = { token, secret: randomBytes(24).toString('base64url'), username };
+  const manager = { token, secret: randomBytes(24).toString('base64url'), username, savedAt: Date.now() };
   const json = JSON.stringify(mapManagerSecrets(manager, sealString));
   try {
     await connect(manager);
@@ -113,7 +128,7 @@ export async function saveTelegramManager(token: string): Promise<ManagerProblem
 
 /** 不再提供一键创建。已经建好的机器人照常使用 */
 export async function removeTelegramManager(): Promise<void> {
-  const before = await read().catch(() => null);
+  const before = await readBefore();
   await db.execute('DELETE FROM platform_settings WHERE id = ?', [TELEGRAM_MANAGER_ID]);
   cache.clear();
   if (before) await callTelegram(before.token, 'deleteWebhook').catch(() => undefined);
@@ -125,13 +140,14 @@ export type ManagerStatus = { username: string; state: 'ready' | ManagerProblem 
 export async function telegramManagerStatus(): Promise<ManagerStatus> {
   const manager = await readTelegramManager();
   if (!manager) return null;
-  const { token, username } = manager;
+  const { token, username, savedAt } = manager;
   try {
     const [me, hook] = await Promise.all([
       callTelegram<{ can_manage_bots?: boolean }>(token, 'getMe'),
       callTelegram<{ url?: string; last_error_date?: number }>(token, 'getWebhookInfo'),
     ]);
-    const failing = Date.now() / 1000 - (hook.last_error_date ?? 0) < FAILING_SEC;
+    const failedAt = (hook.last_error_date ?? 0) * 1000;
+    const failing = failedAt > savedAt && Date.now() - failedAt < FAILING_MS;
     return { username, state: !me.can_manage_bots ? 'notManager' : hook.url !== webhookUrl() || failing ? 'connectFailed' : 'ready' };
   } catch (e) {
     return { username, state: /unauthorized|not found/i.test(String(e)) ? 'tokenInvalid' : 'unknown' };

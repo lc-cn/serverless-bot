@@ -1,16 +1,36 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { NoticeEvents } from '@/components/notices/notice-events';
+import { NoticeForm } from '@/components/notices/notice-form';
 import { ScheduleForm } from '@/components/schedule/schedule-form';
 import { ScheduleRuns } from '@/components/schedule/schedule-runs';
 import { PageHeader } from '@/components/ui/page';
 import { requireAuth } from '@/lib/auth/permissions';
 import { publicMessage, readMessageJob } from '@/lib/bots/scheduled-message';
+import { isNoticeId } from '@/lib/notices/settings';
+import { getNoticeForUser, publicNotice } from '@/lib/notices/store';
 import { storage } from '@/lib/persistence';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+
+/** 自动消息和定时消息在同一个地方改 */
+async function EditNotice({ id, userId }: { id: string; userId: string }) {
+  const notice = await getNoticeForUser(id, userId).catch(() => null);
+  if (!notice) notFound();
+  const t = await getTranslations('Notices');
+  const bots = (await storage.getBots(userId)).filter((b) => b.ownerId === userId && (isBotOn(b) || b.id === notice.botId));
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
+      <PageHeader title={t('edit')} />
+      <NoticeForm kind={notice.kind} notice={publicNotice(notice)} bots={bots.map(({ id: botId, name, platform }) => ({ id: botId, name, platform }))} />
+      <NoticeEvents noticeId={id} />
+    </div>
+  );
+}
 
 export default async function EditSchedulePage({ params }: { params: Promise<{ id: string }> }) {
   const { user } = await requireAuth();
   const { id } = await params;
+  if (isNoticeId(id)) return <EditNotice id={id} userId={user.id} />;
   const task = await storage.getScheduledTaskForUser(id, user.id);
   if (!task) notFound();
 

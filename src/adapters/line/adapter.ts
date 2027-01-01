@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { Adapter, type AdapterFeature, type FormUISchema } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
+import { clicked } from '@/lib/bots/reply-extras';
 import { rejectMissingSecret, secretEquals } from '@/lib/webhook/verify-secret';
 import type { BotConfig, BotEvent, Message, MessageEvent, NoticeEvent } from '@/types';
 import { LineBot } from './bot';
@@ -104,10 +105,10 @@ export class LineAdapter extends Adapter {
         const parsed = event.message && parseMessage(event.message);
         return parsed ? said(parsed.content, parsed.rawContent, event.message!.id) : null;
       }
-      // 底部菜单里的按钮，和对方说了这句话一样处理
+      // 底部菜单里的按钮和文字按钮，和对方说了这句话一样处理
       case 'postback': {
         const data = event.postback?.data ?? '';
-        return data ? said([{ type: 'text', data: { text: data } }], data, event.webhookEventId) : null;
+        return data ? { ...said([], '', event.webhookEventId), ...clicked(data) } : null;
       }
       case 'follow':
       case 'unfollow':
