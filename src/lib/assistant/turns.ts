@@ -49,8 +49,8 @@ export async function endTurn(personId: string, event: string, said: string, ext
 }
 
 /** 前面聊过的，旧的在前，不含这一条和别人写的内容 */
-export async function recentTalk(personId: string, event: string): Promise<{ role: 'user' | 'assistant'; text: string }[]> {
-  const rows = await db.query<Record<string, unknown>>('SELECT id, role, text_enc FROM assistant_turns WHERE person_id = ? AND event_id <> ? AND external = 0 AND created_at > ? ORDER BY created_at, role DESC', [personId, event, Date.now() - TALK_MS]);
+export async function recentTalk(personId: string, event: string, withinMs = TALK_MS): Promise<{ role: 'user' | 'assistant'; text: string }[]> {
+  const rows = await db.query<Record<string, unknown>>('SELECT id, role, text_enc FROM assistant_turns WHERE person_id = ? AND event_id <> ? AND external = 0 AND created_at > ? ORDER BY created_at, role DESC', [personId, event, Date.now() - withinMs]);
   return rows.flatMap((r) => {
     const text = open(r.text_enc, `turn:${r.id}`);
     return text ? [{ role: r.role as 'user' | 'assistant', text }] : [];

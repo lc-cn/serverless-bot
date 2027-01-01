@@ -10,11 +10,11 @@ import { withoutMarks } from '@/lib/shared/plain-marks';
 import type { MessageEvent } from '@/types';
 import { ASK_TAP, askByWords, useAsk } from './asks';
 import { think } from './brain';
-import { toMessage } from './message';
+import { isNotice, toMessage } from './message';
 import { accountOf, getPerson, isOn, stillTheirs, type Person } from './people';
 import { inLine } from './queue';
 import { featureOf, FEATURES, type Ctx, type Said } from './registry';
-import { findSecret, type Secret } from './secrets';
+import { findSecret, hideSecrets, type Secret } from './secrets';
 import { beginTurn, endTurn, eventKey, savePlan, type Plan } from './turns';
 import type { Mine } from './who';
 
@@ -112,7 +112,7 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   if (event.edited) return;
   if (await passQuoted(bot, event)) return;
 
-  const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, zh: true, gather };
+  const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, masked: false, zh: true, gather };
   const read = () => {
     const events = [event, ...ctx.following];
     ctx.text = events.map(textOf).filter(Boolean).join('\n');
@@ -120,6 +120,13 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
     ctx.quoted = quote ? { text: quote.text ?? '', ours: isOurs(event, person) } : null;
     ctx.external ||= events.some((x) => isExternal(x, person));
     ctx.zh = readsChinese(ctx.text || (quote?.text ?? ''), bot.name);
+    if (!ctx.external) return;
+    // 通知里夹着收款账号这些很常见：去掉以后接着看，不整条拒绝
+    for (const part of [ctx, ctx.quoted]) {
+      if (!part || !findSecret(part.text)) continue;
+      part.text = hideSecrets(part.text);
+      ctx.masked = true;
+    }
   };
   async function gather(ms: number) {
     await new Promise((resolve) => setTimeout(resolve, ms));
@@ -235,5 +242,5 @@ function isOurs(event: MessageEvent, person: Person): boolean {
 /** 有别人写的内容。QQ、LINE 认不出转发，带链接、图片、引用或很长的都当成是 */
 function isExternal(event: MessageEvent, person: Person): boolean {
   const text = textOf(event);
-  return Boolean(event.forwarded) || text.length > LONG || findLinks(text).length > 0 || event.content.some((s) => MEDIA.includes(s.type)) || (quoteOf(event) !== undefined && !isOurs(event, person));
+  return Boolean(event.forwarded) || text.length > LONG || isNotice(text) || findLinks(text).length > 0 || event.content.some((s) => MEDIA.includes(s.type)) || (quoteOf(event) !== undefined && !isOurs(event, person));
 }
