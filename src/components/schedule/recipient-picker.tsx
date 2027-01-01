@@ -75,7 +75,7 @@ export function RecipientPicker({
   return (
     <div className="space-y-2">
       <Label htmlFor="recipient">{label ?? t('label')}</Label>
-      {peers === null || peers.length > 0 ? (
+      {peers === null || peers.length > 0 || auto ? (
         <Select
           value={manual ? MANUAL : value.id ? keyOf(value) : auto?.on ? AUTO : optional ? NONE : ''}
           disabled={peers === null}

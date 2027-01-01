@@ -78,7 +78,7 @@ const WHY: Record<WaitingReason, { zh: string; en: string }> = {
 /** 有人在等主人回：告诉主人。told：流程里已经通知过的人，不再重复说。这里出错不影响别的 */
 export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & { name: string; reason: WaitingReason; said: string }, told: ReadonlySet<string>): Promise<void> {
   const found = await ownerPlace(bot.id, settings);
-  const place = found?.via.id === bot.id && told.has(`${found.to.type === 'group' ? 'group' : 'contact'}:${found.to.id}`) ? null : found;
+  const place = (found?.via.id === bot.id || (found?.via.platform === 'telegram' && bot.platform === 'telegram')) && told.has(`${found.to.type === 'group' ? 'group' : 'contact'}:${found.to.id}`) ? null : found;
   if (!place && !settings.notifyUrl) return;
   if (!(await allowBotAction(bot.ownerId || 'global'))) return;
   const zh = /\p{Script=Han}/u.test(about.said + about.name + bot.name);
@@ -106,7 +106,7 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
 /** 直接说一段话，有一处收到就返回 true。钉钉要求内容里有“机器人” */
 export async function tellOwner(bot: Bot, settings: Where, text: string): Promise<boolean> {
   let told = false;
-  const place = await ownerPlace(bot.id, settings);
+  const place = await ownerPlace(bot.id, settings).catch((e) => (console.warn('[notice] find owner failed', { botId: bot.id }, e), null));
   const jobs = [place ? withoutCheck(() => (place.via.id === bot.id ? bot : botOf(place.via)).sendMessage(targetOf(place.to), [{ type: 'text', data: { text } }])) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text).then(() => ({ success: true, error: undefined })) : null];
   for (const x of await Promise.allSettled(jobs)) {
     const error = x.status === 'rejected' ? x.reason : x.value && !x.value.success ? x.value.error : null;
@@ -123,7 +123,6 @@ export const ownerReadsChinese = (name: string, { notifyTo, notifyUrl }: Where) 
 const BROKEN_SEC = 60 * 60;
 
 export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
-  if (!settings.notifyUrl && !(await ownerPlace(bot.id, settings))) return;
   if ((await getKvRedis().set(`bots:broken-notice:${bot.id}`, 1, { nx: true, ex: BROKEN_SEC })) == null) return;
   const zh = ownerReadsChinese(bot.name, settings);
   const text = zh

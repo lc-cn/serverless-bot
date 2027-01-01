@@ -287,6 +287,10 @@ const GROUP_TELL_MS = 10 * 60_000;
 const firstToTell = async (botId: string, peer: ChatPeer, what: string | number) =>
   (await getKvRedis().set(`bots:told:${botId}:${peer.peerId}:${what}`, 1, { nx: true, ex: 60 * 60 }).catch(() => 1)) != null;
 
+/** 一个群一天最多为没答上来的说这么多次，再多的在“会话”里看 */
+const GROUP_TOLD_PER_DAY = 20;
+const groupHasRoom = async (botId: string, groupId: string) => (await getKvRedis().incr(`bots:told-group:${botId}:${groupId}`, 86_400).catch(() => 1)) <= GROUP_TOLD_PER_DAY;
+
 const AWAY_SEC = 6 * 60 * 60;
 
 /** 不在人工回复的时间里：告诉对方什么时候回。自己写了下班留言的流程已经说过，不再说 */
@@ -592,15 +596,17 @@ export async function runWebhookFlowPipeline(params: {
       else if (results.some((r) => r.error && r.matched && !isChatterLimited(r)) && !willRetry(results)) await markWaiting(botId, peer, 'failed');
       else if (answered) await clearWaiting(botId, peer, 'failed');
     }
+    // 群里和说话的人无关，只按这一次的原因记
+    if (peer?.peerType === 'group' && needs) await markWaiting(botId, peer, needs.reason);
     // 刚开始等的才说，主人没回以前不重复提醒；又填完一份资料的每次都说。出错另有提醒；已经叫过人的，后面的话转给他了
     const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') ? await getWaiting(botId, peer) : null;
     /** 群里问的可能是不同的人：每个人没答上来都说，同一个人十分钟里只说一次 */
     const inGroup = peer?.peerType === 'group' && needs !== undefined;
-    if (peer && waits && (filled || inGroup || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${event.sender?.userId}:${Math.floor(startedAt / GROUP_TELL_MS)}` : waits.at))) {
+    if (peer && waits && (filled || inGroup || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${event.sender?.userId}:${Math.floor(startedAt / GROUP_TELL_MS)}` : waits.at)) && (!inGroup || (await groupHasRoom(botId, peer.peerId)))) {
       await tellWaiting(
         params.bot,
         settings,
-        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
         told,
       ).catch((e) => console.warn('[Webhook] tell owner failed', e));
     }

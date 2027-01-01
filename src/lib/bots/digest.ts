@@ -107,7 +107,7 @@ export async function sendDigestsIfDue(now = Date.now()): Promise<void> {
       if (Date.now() - started > BUDGET_MS) break;
       try {
         const settings = parseRow(row);
-        const period = settings.notifyTo || settings.notifyUrl ? digestPeriod(settings, now) : null;
+        const period = digestPeriod(settings, now);
         if (!period) continue;
         if (!settings.notifyUrl && !(await ownerPlace(id, settings))) continue;
         const key = `bots:digest:${id}:${period.today}`;

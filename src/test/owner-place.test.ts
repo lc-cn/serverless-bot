@@ -23,6 +23,12 @@ const where = async (id: string) => {
   const found = await place.ownerPlace(id, await settings.getBotSettings(id));
   return found && `${found.via.id}>${found.to.id}`;
 };
+/** 主人在 mine 上连了助手 */
+const link = async (peerId = '500', agreed: number | null = 2) => {
+  const { accountOf } = await import('@/lib/assistant/people');
+  await db.execute('INSERT INTO assistant_people (id, bot_id, owner_id, account, peer_id, role, name_enc, timezone, prefs_json, agreed_at, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ['p1', 'mine', 'alice', accountOf((await data.getBot('mine'))!), peerId, 'owner', '', 'UTC', '{}', agreed, 'active', 1]);
+  await save('mine', { uses: ['self'] });
+};
 let n = 0;
 const said = (text: string, from = '500') => ({ id: `e${++n}`, type: 'message', subType: 'private', platform: 'telegram', botId: 'mine', timestamp: Date.now(), sender: { userId: from, nickname: '店主' }, content: [{ type: 'text', data: { text } }], raw: {} }) as unknown as MessageEvent;
 const waits = async (id: string, peerId: string, name: string) => notice.tellWaiting(await bot(id), await settings.getBotSettings(id), { peerType: 'contact', peerId, name, reason: 'unsure', said: '能开发票吗' }, new Set());
@@ -63,16 +69,19 @@ afterAll(() => {
 });
 beforeEach(async () => {
   sent.length = 0;
+  await db.execute('DELETE FROM assistant_people');
   await (await import('@/lib/data-layer')).getKvRedis().del('bots:told-about:mine:500');
   for (const id of ['site', 'mine', 'theirs']) await settings.saveBotSettings(id, settings.DEFAULT_BOT_SETTINGS);
 });
 
-it('自己发不了的，由主人另一个找得到他的机器人去说；不借别人的，不借群，选了不用发就不说', async () => {
+it('自己发不了的，由主人连过助手的另一个机器人去说；那边选的别人不算，选了不用发就不说', async () => {
   await save('theirs', { notifyTo: { ...ME, id: '900' } });
   expect(await where('site')).toBeNull();
-  await save('mine', { notifyTo: { type: 'group', id: '-1', name: '店员群' } });
+  await save('mine', { notifyTo: { ...ME, id: '999', name: '店员' } });
+  expect(await where('mine')).toBe('mine>999');
   expect(await where('site')).toBeNull();
-  await save('mine', { notifyTo: ME });
+  await save('mine', { notifyTo: null });
+  await link();
   expect(await where('site')).toBe('mine>500');
   expect(await where('mine')).toBe('mine>500');
   await save('site', { notifyAuto: false });
@@ -86,10 +95,7 @@ it('自己发不了的，由主人另一个找得到他的机器人去说；不�
 });
 
 it('连过助手、同意过的账号就是主人', async () => {
-  const people = await import('@/lib/assistant/people');
-  const config = (await data.getBot('mine'))!;
-  await db.execute('INSERT INTO assistant_people (id, bot_id, owner_id, account, peer_id, role, name_enc, timezone, prefs_json, agreed_at, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ['p1', 'mine', 'alice', people.accountOf(config), '77', 'owner', '', 'UTC', '{}', null, 'active', 1]);
-  await save('mine', { uses: ['self'] });
+  await link('77', null);
   expect(await where('mine')).toBeNull();
   await db.execute("UPDATE assistant_people SET agreed_at = 2 WHERE id = 'p1'");
   expect(await where('mine')).toBe('mine>77');
@@ -97,14 +103,13 @@ it('连过助手、同意过的账号就是主人', async () => {
   expect([...(await place.ownersPeers('mine'))]).toEqual(['77']);
   await save('mine', { uses: ['answer'] });
   expect(await where('mine')).toBeNull();
-  await db.execute('DELETE FROM assistant_people');
 });
 
 it('提醒写明是哪个机器人的客人；发“回复 …”就回给他，机器人只停一小时', async () => {
-  await save('mine', { notifyTo: ME });
+  await link();
   await settings.pauseChat('site', { peerType: 'contact', peerId: 'v1' }, Date.now() + 24 * 3_600_000);
   await waits('site', 'v1', '访客一');
-  expect(sent).toEqual([{ bot: 'mine', to: '500', text: expect.stringMatching(/^来自「site」\n🔔 访客一.*\n能开发票吗\n\n引用这条消息回复，或者发“回复 你要说的话”/) }]);
+  expect(sent).toEqual([{ bot: 'mine', to: '500', text: expect.stringMatching(/^来自「site」\n🔔 访客一.*\n能开发票吗\n\n引用这条消息回复，或者发“回复：你要说的话”/) }]);
   const mine = await bot('mine');
   expect(await pass.passAnswer(mine, said('回复 可以开'))).toBe(true);
   expect(sent.at(-1)!.text).toBe('已发给访客一');
@@ -130,8 +135,28 @@ it('直接说的先问发给谁，回数字才发；别人说的不理', async (
   expect(await pass.passAnswer(mine, said('1'))).toBe(false);
 });
 
-it('机器人换了主人，就不能再替它回', async () => {
+it('问过发给谁又说起别的，后面随口的数字不会把那句发出去', async () => {
   await save('mine', { notifyTo: ME });
+  await waits('mine', '81', '小明');
+  const mine = await bot('mine');
+  expect(await pass.passAnswer(mine, said('试一下价格'))).toBe(true);
+  expect(await pass.passAnswer(mine, said('看看菜单'))).toBe(false);
+  expect(await pass.passAnswer(mine, said('1'))).toBe(false);
+  expect(sent.filter((x) => x.to === '81')).toEqual([]);
+});
+
+it('对助手说“回复 王总的邮件”是让它记事，写了冒号的才发给客人', async () => {
+  await link();
+  await waits('site', 'v3', '访客三');
+  const mine = await bot('mine');
+  expect(await pass.passAnswer(mine, said('回复 王总的邮件，明天下午五点'), { quiet: true })).toBe(false);
+  expect(await pass.passAnswer(mine, said('在的'), { quiet: true })).toBe(false);
+  expect(await pass.passAnswer(mine, said('回复：在的'), { quiet: true })).toBe(true);
+  expect(sent.at(-1)!.text).toBe('已发给访客三');
+});
+
+it('机器人换了主人，就不能再替它回', async () => {
+  await link();
   await waits('site', 'v2', '访客二');
   await db.execute("UPDATE bots SET owner_id = 'bob' WHERE id = 'site'");
   sent.length = 0;

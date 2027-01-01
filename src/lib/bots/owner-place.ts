@@ -20,15 +20,10 @@ async function ownAccount(bot: BotConfig, uses: BotSettings['uses']): Promise<To
   return person?.agreedAt && stillTheirs(person, bot) ? asTo(person) : null;
 }
 
-/** 这个机器人自己能找到主人的地方 */
-async function own(bot: BotConfig, settings: BotSettings): Promise<To | null> {
-  if (!canPush(bot.platform)) return null;
-  return settings.notifyTo ?? (settings.notifyAuto ? ownAccount(bot, settings.uses) : null);
-}
-
 /**
  * 有事时在聊天软件里告诉主人的地方。选过的按选的；没选过，就用他连过助手的账号，
- * 再没有，就由他另一个找得到他的机器人去说（网页聊天的机器人自己发不出消息）。
+ * 再没有，就由他连过助手的另一个机器人去说（网页聊天的机器人自己发不出消息）。
+ * 另一个机器人上选的人不算：那可能是同事或别的客户，不该看到这边的客人。
  * 填了群机器人地址或选了不用发的，不替他做主。
  */
 export async function ownerPlace(botId: string, settings: Where): Promise<OwnerPlace | null> {
@@ -36,14 +31,13 @@ export async function ownerPlace(botId: string, settings: Where): Promise<OwnerP
   if (!bot) return null;
   if (settings.notifyTo && canPush(bot.platform)) return { via: bot, to: settings.notifyTo };
   if (settings.notifyUrl || !settings.notifyAuto || !bot.ownerId) return null;
-  const mine = await own(bot, { ...(await getBotSettings(botId)), ...settings });
+  const mine = canPush(bot.platform) ? await ownAccount(bot, (await getBotSettings(botId)).uses) : null;
   if (mine) return { via: bot, to: mine };
   const others = await Promise.all(PUSH.map((platform) => storage.getBotsByPlatform(platform, bot.ownerId)));
   for (const other of others.flat()) {
     if (other.id === bot.id || !isBotOn(other)) continue;
-    const to = await own(other, await getBotSettings(other.id));
-    // 别的机器人选的是群时不借用：那边的人不一定该看到这边的客人
-    if (to?.type === 'private') return { via: other, to };
+    const to = await ownAccount(other, (await getBotSettings(other.id)).uses);
+    if (to) return { via: other, to };
   }
   return null;
 }

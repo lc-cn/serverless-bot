@@ -21,8 +21,9 @@ const KEEP_SEC = 7 * 24 * 60 * 60;
 type About = ChatPeer & { name: string; botId?: string };
 /** 刚收到过提醒的聊天；这时直接说话，多半是想回客人 */
 const NUDGE_SEC = 30 * 60;
-/** 最近提醒过的几个人，新的在前 */
+/** 最近提醒过的几个人，新的在前。不引用也能回给他们，所以不留太久 */
 const RECENT = 5;
+const RECENT_SEC = 24 * 60 * 60;
 /** 问了“发给谁”以后，等他回数字 */
 const HELD_SEC = 10 * 60;
 const nudgeKey = (botId: string, chat: ChatPeer) => `bots:notified:${botId}:${chat.peerId}`;
@@ -55,7 +56,7 @@ export async function rememberNotice(via: Bot, to: SendTarget, sent: SendResult,
     const kv = getKvRedis();
     if (canQuote(via.platform) && sent.messageId) await kv.set(keyOf(via.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC });
     const before = (await readKv<About[]>(recentKey(via.id, chat))) ?? [];
-    await kv.set(recentKey(via.id, chat), JSON.stringify([about, ...before.filter((x) => !samePerson(x, about))].slice(0, RECENT)), { ex: KEEP_SEC });
+    await kv.set(recentKey(via.id, chat), JSON.stringify([about, ...before.filter((x) => !samePerson(x, about))].slice(0, RECENT)), { ex: RECENT_SEC });
     await kv.set(nudgeKey(via.id, chat), 1, { ex: NUDGE_SEC });
   } catch (e) {
     console.warn('[Chat] remember notice failed', e);
@@ -71,7 +72,7 @@ export async function howToAnswer(bot: Bot, to: SendTarget['type'], peer: ChatPe
   if (to !== 'private') return url ? `\n\n${zh ? '在这里回复' : 'Answer here'}：${url}` : '';
   const where = peer.peerType === 'group' ? (zh ? '到那个群里' : 'that group') : zh ? '给对方' : 'them';
   const quote = canQuote(via.platform) ? QUOTE[via.platform as keyof typeof QUOTE] : null;
-  const how = zh ? `${quote ? `${quote.zh}，或者` : ''}发“回复 你要说的话”，就会发${where}。` : `${quote ? `${quote.en}, or send` : 'Send'} “reply your message”, and it goes to ${where}.`;
+  const how = zh ? `${quote ? `${quote.zh}，或者` : ''}发“回复：你要说的话”，就会发${where}。` : `${quote ? `${quote.en}, or send` : 'Send'} “reply: your message”, and it goes to ${where}.`;
   return `\n\n${how}${url ? (zh ? `也可以打开：${url}` : ` Or open: ${url}`) : ''}`;
 }
 
@@ -118,15 +119,19 @@ async function holdAutoReply(botId: string, peer: ChatPeer): Promise<number | nu
   }
 }
 
-/** 说话的人刚收到过提醒。每条消息都要查，可以先开始读，再交给 passAnswer */
-export async function peekNudge(bot: Pick<Bot, 'id' | 'platform'>, event: MessageEvent): Promise<boolean> {
+type Nudge = 'told' | 'held' | null;
+/** 说话的人刚收到过提醒（told），或者刚问过他发给谁（held）。每条消息都要查，可以先开始读，再交给 passAnswer */
+export async function peekNudge(bot: Pick<Bot, 'id' | 'platform'>, event: MessageEvent): Promise<Nudge> {
   const chat = resolveChatMemoryPeer(event);
-  if (chat?.peerType !== 'contact') return false;
-  return Boolean(await getKvRedis().get(nudgeKey(bot.id, chat)).catch(() => null));
+  if (chat?.peerType !== 'contact') return null;
+  const found = await getKvRedis().get(nudgeKey(bot.id, chat)).catch(() => null);
+  return found === 'held' ? 'held' : found ? 'told' : null;
 }
 
-/** “回复 可以，给他便宜 20” */
+/** “回复：可以，给他便宜 20” */
 const COMMAND = /^(?:回复|回他|回她|reply)(?:\s*[:：]\s*|\s+)([\s\S]+)$/i;
+/** 对助手说“回复 王总的邮件”是让它记事，写了冒号的才是回客人 */
+const STRICT_COMMAND = /^(?:回复|回他|回她|reply)\s*[:：]\s*([\s\S]+)$/i;
 type Held = { text: string; to: About[] };
 
 /** 只有文字才转得过去；只发其中的文字会让人以为图片也发到了 */
@@ -136,7 +141,7 @@ const plainText = (event: MessageEvent) => (event.content.every((seg) => ['reply
  * 收到提醒的人要回客人：引用提醒、发“回复 …”，或者直接说了、再回数字确认。
  * 把话发给对方，再告诉说话的人发到了没有。和提醒无关时返回 false
  */
-export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet }: { peeked?: Promise<boolean>; /** 用助手的人：回他的话不写进聊天记录，直接说的话是对助手说的 */ quiet?: boolean } = {}): Promise<boolean> {
+export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet }: { peeked?: Promise<Nudge>; /** 用助手的人：回他的话不写进聊天记录，直接说的话是对助手说的 */ quiet?: boolean } = {}): Promise<boolean> {
   const chat = resolveChatMemoryPeer(event);
   if (!chat || event.tapped !== undefined || event.edited) return false;
   const said = plainText(event);
@@ -144,26 +149,29 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   const pass = (about: About, text: string) => sendTo(bot, chat, about, text).then(answer);
 
   const quoted = event.content.find((seg) => seg.type === 'reply')?.data as { messageId?: string } | undefined;
-  if (quoted?.messageId) {
-    const about = canQuote(bot.platform) ? await readKv<About>(keyOf(bot.id, chat, quoted.messageId)) : null;
+  // QQ 也会带上引用，但认不出引用的是哪条提醒，往下按“回复：…”处理
+  if (quoted?.messageId && canQuote(bot.platform)) {
+    const about = await readKv<About>(keyOf(bot.id, chat, quoted.messageId));
     if (!about) return false;
     await pass(about, said);
     return true;
   }
   if (chat.peerType !== 'contact') return false;
-  const command = COMMAND.exec(said)?.[1].trim();
+  const command = (quiet ? STRICT_COMMAND : COMMAND).exec(said)?.[1].trim();
   // 平常的消息不多查：刚收到过提醒的人才可能是在回客人
   const digit = /^[1-9]$/.test(said) ? Number(said) : 0;
   if (digit) {
     const held = await readKv<Held>(heldKey(bot.id, chat));
     const about = held?.to[digit - 1];
     if (!held || !about) return false;
-    await getKvRedis().del(heldKey(bot.id, chat)).catch(() => undefined);
+    await forgetHeld(bot.id, chat);
     await pass(about, held.text);
     return true;
   }
-  const fresh = command !== undefined || quiet ? false : await (peeked ?? peekNudge(bot, event));
-  if (command === undefined && !fresh) return false;
+  const nudge = await (peeked ?? peekNudge(bot, event));
+  // 问过发给谁，他却说起别的：那句就不发了，免得后面随口的一个数字把它发出去
+  if (nudge === 'held') await forgetHeld(bot.id, chat);
+  if (command === undefined && (quiet || nudge !== 'told')) return false;
   const to = (await readKv<About[]>(recentKey(bot.id, chat))) ?? [];
   if (!to.length) return false;
   await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
@@ -178,6 +186,7 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
     return true;
   }
   await getKvRedis().set(heldKey(bot.id, chat), JSON.stringify({ text, to } satisfies Held), { ex: HELD_SEC });
+  await getKvRedis().set(nudgeKey(bot.id, chat), 'held', { ex: HELD_SEC });
   const list = to.length > 1 ? `\n${to.map((x, i) => `${i + 1}. ${x.name}${to.some((y) => y !== x && y.name === x.name) ? ` · ${tailOf(x.peerId)}` : ''}`).join('\n')}` : '';
   await answer(
     zh
@@ -186,6 +195,8 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   );
   return true;
 }
+
+const forgetHeld = (botId: string, chat: ChatPeer) => Promise.all([heldKey(botId, chat), nudgeKey(botId, chat)].map((key) => getKvRedis().del(key).catch(() => undefined)));
 
 const ONLY_TEXT = { zh: '只能转发文字，请到网页回复。', en: 'Only text can be passed on. Please answer on the website.' };
 
@@ -207,7 +218,7 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
     await getKvRedis().del(nudgeKey(bot.id, chat)).catch(() => undefined);
     // 回过的不再问“发给谁”
     const left = ((await readKv<About[]>(recentKey(bot.id, chat))) ?? []).filter((x) => !samePerson(x, { botId: bot.id, ...about }));
-    await getKvRedis().set(recentKey(bot.id, chat), JSON.stringify(left), { ex: KEEP_SEC }).catch(() => undefined);
+    await getKvRedis().set(recentKey(bot.id, chat), JSON.stringify(left), { ex: RECENT_SEC }).catch(() => undefined);
   }
   if (about.peerType === 'group') return zh ? '已发到那个群里，群里的人都看得到' : 'Sent to that group. Everyone there can see it';
   return zh ? `已发给${about.name}` : `Sent to ${about.name}`;
