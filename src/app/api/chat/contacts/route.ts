@@ -10,6 +10,8 @@ import { privatePeers } from '@/lib/persistence/chat-store';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { getOrCreateTraceId } from '@/lib/runtime/request-trace';
+import { orMissing, personOfOwner, stillTheirs } from '@/lib/assistant/people';
+import { canPush } from '@/lib/bots/platform-abilities';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
 export async function GET(req: NextRequest) {
@@ -27,9 +29,14 @@ export async function GET(req: NextRequest) {
     if (gate.error) return gate.error;
 
     const store = getChatStore();
-    const named = async (contacts: ContactRecord[]) => {
+    // 连了助手的主人私聊它，不记在会话里；选发给谁时也要选得到自己，只给他本人看
+    const userId = gate.session!.user.id;
+    const mine = !groupId && canPush(platform) && gate.bot!.ownerId === userId ? await orMissing(personOfOwner(botId, userId), null) : null;
+    const me = mine && stillTheirs(mine, gate.bot!) ? mine : null;
+    const named = async (found: ContactRecord[]) => {
+      const contacts = me && !found.some((c) => c.id === me.peerId) ? [{ id: me.peerId, name: me.name || me.peerId }, ...found] : found;
       const looks = await lookOfPeers({ id: botId, platform }, contacts.map((c) => ({ type: 'contact', ...c })));
-      return contacts.map((c) => ({ ...c, name: looks.get(keyOfPeer({ type: 'contact', id: c.id }))!.name }));
+      return contacts.map((c) => ({ ...c, name: c.id === me?.peerId && me.name ? me.name : looks.get(keyOfPeer({ type: 'contact', id: c.id }))!.name }));
     };
 
     // 优先调用适配器获取实时联系人（如果提供 group_id 则取群成员）

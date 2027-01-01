@@ -25,6 +25,23 @@ function TimePart({ label, count, value, onChange }: { label: string; count: num
   );
 }
 
+/** 几点几分 */
+export function TimeOfDay({ value, onChange, minuteOnly = false }: { /** HH:mm */ value: string; onChange: (value: string) => void; minuteOnly?: boolean }) {
+  const t = useTranslations('Dashboard.schedule');
+  const [hour, minute] = value.split(':');
+  return (
+    <span className="flex items-center gap-1.5" role="group" aria-label={t('time')}>
+      {minuteOnly ? null : (
+        <>
+          <TimePart label={t('hour')} count={24} value={hour} onChange={(h) => onChange(`${h}:${minute}`)} />
+          <span aria-hidden>:</span>
+        </>
+      )}
+      <TimePart label={t('minute')} count={60} value={minute} onChange={(m) => onChange(`${hour}:${m}`)} />
+    </span>
+  );
+}
+
 /** 每隔多久、几点；custom 不传时没有“自定义” */
 export function TimeFields({
   at,
@@ -32,16 +49,18 @@ export function TimeFields({
   custom,
   children,
   timezone,
+  repeats = REPEATS,
 }: {
   at: ScheduleTime;
   onChange: (at: ScheduleTime) => void;
   custom?: { on: boolean; cron: string; setOn: (on: boolean) => void; setCron: (cron: string) => void };
   timezone: string;
+  /** 能选哪几种重复 */
+  repeats?: readonly Repeat[];
   /** 放在同一行的时区 */
   children?: React.ReactNode;
 }) {
   const t = useTranslations('Dashboard.schedule');
-  const [hour, minute] = at.time.split(':');
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -57,7 +76,7 @@ export function TimeFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {REPEATS.map((key) => (
+            {repeats.map((key) => (
               <SelectItem key={key} value={key}>
                 {t(`preset.${key}`)}
               </SelectItem>
@@ -100,15 +119,7 @@ export function TimeFields({
                 </SelectContent>
               </Select>
             ) : null}
-            <span className="flex items-center gap-1.5" role="group" aria-label={t('time')}>
-              {at.repeat === 'hourly' ? null : (
-                <>
-                  <TimePart label={t('hour')} count={24} value={hour} onChange={(h) => onChange({ ...at, time: `${h}:${minute}` })} />
-                  <span aria-hidden>:</span>
-                </>
-              )}
-              <TimePart label={t('minute')} count={60} value={minute} onChange={(m) => onChange({ ...at, time: `${hour}:${m}` })} />
-            </span>
+            <TimeOfDay value={at.time} onChange={(time) => onChange({ ...at, time })} minuteOnly={at.repeat === 'hourly'} />
           </>
         )}
         {children}

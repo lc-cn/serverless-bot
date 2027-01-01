@@ -35,3 +35,127 @@
   .platform-mark[data-platform="qq"] { background: #12a5e8; }
   .platform-mark[data-platform="discord"] { background: #404650; }
 }
+
+/* 一个机器人里面的导航：宽的时候是左边一栏，窄的时候是上面一行 */
+@layer components {
+  .bot-nav {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--console-space-4);
+  }
+
+  .bot-nav-head {
+    display: flex;
+    align-items: center;
+    gap: var(--console-space-3);
+  }
+
+  .bot-nav-items {
+    position: relative;
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border: var(--console-border-hairline) solid var(--zc-glass-border);
+    border-radius: var(--console-radius-3);
+    background: var(--zc-glass-bg-strong);
+    padding: 0.25rem;
+  }
+
+  .bot-nav-group {
+    display: contents;
+  }
+
+  .bot-nav-label {
+    display: none;
+  }
+
+  .bot-nav .console-nav-item {
+    flex-shrink: 0;
+    gap: 0.375rem;
+    min-height: 2.25rem;
+    cursor: pointer;
+  }
+
+  .console-app-shell .bot-nav .console-nav-icon {
+    width: 1.875rem;
+    height: 1.875rem;
+    box-shadow: none;
+  }
+
+  .bot-nav .console-nav-item:focus-visible {
+    outline: var(--console-focus-ring);
+    outline-offset: -2px;
+  }
+
+  @media (width < 75rem), (height < 31.25rem) {
+    .bot-nav .console-nav-item.is-active::before { display: none; }
+    .console-app-shell .bot-nav .console-nav-icon { width: auto; height: auto; border: 0; background: none; }
+    .bot-nav .console-nav-icon svg { width: 1rem; height: 1rem; }
+  }
+
+  .bot-nav-items[data-more='right'] { mask-image: linear-gradient(to left, transparent, #000 2.5rem); }
+  .bot-nav-items[data-more='left'] { mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
+  .bot-nav-items[data-more='left right'] { mask-image: linear-gradient(to right, transparent, #000 2.5rem calc(100% - 2.5rem), transparent); }
+
+  /* 手机上图标在上、字在下，几项一眼都看得到 */
+  @media (width < 48rem) and (height >= 31.25rem) {
+    .bot-nav-items { gap: 0; }
+    .bot-nav .console-nav-item {
+      position: relative;
+      flex: 1 0 auto;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.25rem;
+      min-height: 3.25rem;
+      padding: 0.25rem 0.1875rem;
+      font-size: 0.6875rem;
+      line-height: 1;
+    }
+    .bot-nav .console-nav-icon svg { width: 1.125rem; height: 1.125rem; }
+    /* 英文两个词的分两行 */
+    .bot-nav-name { width: min-content; overflow: visible !important; text-align: center; white-space: normal !important; word-break: keep-all; }
+    .bot-nav .console-nav-item > .bot-nav-mark { position: absolute; top: 0.125rem; left: calc(50% + 0.375rem); margin: 0; line-height: 1rem; }
+  }
+
+  @media (width >= 75rem) and (height >= 31.25rem) {
+    .bot-nav {
+      position: sticky;
+      top: var(--console-space-4);
+      max-height: calc(100dvh - 6.75rem);
+      gap: var(--console-space-3);
+      overflow-y: auto;
+      border: var(--console-border-hairline) solid var(--zc-glass-border);
+      border-radius: var(--console-radius-4);
+      background: var(--zc-glass-bg-strong);
+      box-shadow: var(--zc-glass-highlight), var(--console-elevation-1);
+      padding: var(--console-space-3);
+    }
+
+    .bot-nav-items {
+      flex-direction: column;
+      gap: var(--console-space-4);
+      overflow: visible;
+      border: 0;
+      background: none;
+      padding: 0;
+    }
+
+    .bot-nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .bot-nav-label {
+      display: block;
+      padding: 0 var(--console-space-3) 0.125rem;
+      color: hsl(var(--muted-foreground));
+      font-size: var(--console-text-xs);
+    }
+
+    .bot-nav .console-nav-item { min-height: 2.5rem; padding-block: 0.1875rem; }
+  }
+}

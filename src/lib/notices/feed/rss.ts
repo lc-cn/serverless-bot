@@ -10,6 +10,8 @@ const MAX_READ = 2000;
 const MAX_FIELD = 4000;
 const MAX_TITLE = 200;
 const DATES = ['pubdate', 'published', 'dc:date', 'updated', 'date'];
+/** 写明了时区的 */
+const ZONE = /(?:\d\s*[+-]\d{2}:?\d{2}|\dZ|\s(?!AM|PM)[A-Z]{1,4})$/i;
 const WANTED = new Set(['title', 'link', 'guid', 'id', 'description', 'summary', 'content', ...DATES]);
 
 type Raw = Record<string, string>;
@@ -93,7 +95,7 @@ export function parseFeed(source: string, base: string, cut = false): { name: st
     const at = Date.parse(when);
     // 换了域名或编号的写法，标题、路径和时间都没变的还是同一条
     const keys = [...(id && ids.get(id) === 1 ? [`id\n${id}`] : []), `same\n${title}\n${url ? sameAddress(url, true).replace(/^[^/]*/, '') : ''}\n${when}`];
-    return [{ title: title || url!, url, keys: keys.map(digest), ...(Number.isNaN(at) ? {} : { at }) }];
+    return [{ title: title || url!, url, keys: keys.map(digest), ...(Number.isNaN(at) ? {} : { at, ...(ZONE.test(when) ? {} : { vague: true }) }) }];
   });
   // 有的把旧的放在前面
   if (items.every((x) => x.at !== undefined)) items.sort((a, b) => b.at! - a.at!);

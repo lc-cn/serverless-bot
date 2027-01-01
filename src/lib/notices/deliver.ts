@@ -254,7 +254,9 @@ export const outcomeOf = (targets: readonly OutgoingTarget[]) => {
   if (sent === due) return 'ok' as const;
   if (count('late') === due) return 'late' as const;
   if (sent || count('partial')) return 'partial' as const;
-  return count('unknown') === due ? ('unsure' as const) : ('error' as const);
+  // 剩下的是停了以后没轮到发的，不能说成都没送到
+  const waiting = targets.filter((t) => t.state === 'skipped' && t.error !== 'optedOut').length;
+  return count('unknown') && count('unknown') + waiting === due ? ('unsure' as const) : ('error' as const);
 };
 
 /** 全部收件人都有结果以后，记下来；没发成的告诉主人。先记再改状态，中途断了会再来一遍 */

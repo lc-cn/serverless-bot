@@ -5,6 +5,7 @@ import { writeAuditLog } from '@/lib/audit';
 import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { connectDiscord, discordConnection } from '@/lib/bots/discord-connect';
 import { setLive } from '@/lib/bots/discord-socket';
+import { isWebhookSeen, markWebhookSeen } from '@/lib/bots/webhook-seen';
 import { connectTelegram, telegramConnection } from '@/lib/bots/telegram-connect';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { allowBotAction } from '@/lib/security/rate-limit';
@@ -34,7 +35,10 @@ const stateOf = (bot: BotConfig) => (bot.platform === 'discord' ? discordConnect
 export async function GET(_request: NextRequest, route: RouteParams) {
   const { error, bot } = await gate(route, 'read');
   if (error) return error;
-  return NextResponse.json({ connection: await stateOf(bot) });
+  const connection = await stateOf(bot);
+  // 平台说已经接通了，列表里就不用再催他去填地址
+  if (connection.state === 'connected' && !(await isWebhookSeen(bot.id))) await markWebhookSeen(bot.id);
+  return NextResponse.json({ connection });
 }
 
 /** 重新接通 */

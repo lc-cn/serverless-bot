@@ -1,12 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { writeAuditLog } from '@/lib/audit';
 import { apiRequireWrite } from '@/lib/auth/permissions';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+import { checkSoon } from '@/lib/notices/feed/poll';
 import { checkConfig, checkTargets, failed, NoticeInputSchema, ownBot, refuse } from '@/lib/notices/input';
 import { isNoticeReady, NOTICE_KINDS } from '@/lib/notices/settings';
 import { deleteNotice, insertNotice, newNoticeId, publicNotice, setSigning, type Notice } from '@/lib/notices/store';
+import { allowFeedLook } from '@/lib/security/rate-limit';
 import { createWithinLimit } from '@/lib/security/resource-limits';
+
+/** 保存以后马上看一次网站，有新的就发 */
+export const maxDuration = 300;
 
 const Body = NoticeInputSchema.extend({ kind: z.enum(NOTICE_KINDS) });
 
@@ -33,6 +38,7 @@ export async function POST(req: NextRequest) {
     }, undo: () => deleteNotice(notice.id) });
     if (limited) return limited;
     await writeAuditLog({ actorUserId: userId, action: 'notice.create', entityType: 'notice', entityId: notice.id, payload: { kind, botId: bot.id }, request: req });
+    if (kind === 'feed' && notice.enabled && (await allowFeedLook(userId))) after(() => checkSoon(notice.id));
     return NextResponse.json({ success: true, notice: publicNotice(notice) });
   } catch (e) {
     return failed('notices POST', e);

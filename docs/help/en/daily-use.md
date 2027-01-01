@@ -75,7 +75,7 @@ On Discord you can only send to channels, because its rules don’t let bots mes
 
 ## Automatic messages
 
-These used to be called “scheduled messages”; the ones you set up are still there. Under “Automatic” on the left, choose “New automatic message”, then pick when to send:
+These used to be called “scheduled messages”; the ones you set up are still there. Open a bot, go to “Auto messages” and choose “New automatic message”, then pick when to send:
 
 - **At a set time**: daily, weekly, monthly or just once. For example, remind everyone about the daily report at 9 every morning. Times use your local time zone, and you can change it.
 - **A website posts something new**: paste an address and we tell you when a new notice or article appears. You can also paste a public GitHub project to follow its releases. The site needs to have a feed, as most blogs and news sites do; press “Check” to find out. We look about every 30 minutes, or every 5 minutes on the paid plan.
@@ -84,7 +84,7 @@ These used to be called “scheduled messages”; the ones you set up are still 
   - **Jinshuju** (Professional plan) and **Feishu Base**: submit one yourself first. Every field we received is listed for you to tick and name. Until you choose and save, nothing is sent.
   - **Other software**: use the receiving address in place of a Feishu, WeCom, DingTalk or Slack bot address. Your own program can send `title`, `text` and `url`. Up to 60 messages a minute, 256 KB each.
 
-The “Replies” tab of a bot also shows how many automatic messages it has, and opens a list with only those.
+If you have several bots, “See all bots” there lists the automatic messages of all of them.
 
 ### Who gets it
 
@@ -150,4 +150,4 @@ Common causes:
 
 ## See how it’s going
 
-“Activity” on the bot page shows, for today or the last 7 or 30 days, how many people wrote, how much the bot handled alone, how many sets of details it collected and how many messages needed you. Below that is each recent message, whether the bot replied, and which setting it used. Open one to see the whole chat.
+A bot opens on its “Overview”: what it is doing and, for today or the last 7 or 30 days, how many people wrote, how much the bot handled alone, how many sets of details it collected and how many messages needed you. Below that is each recent message, whether the bot replied, and which setting it used. Open one to see the whole chat.

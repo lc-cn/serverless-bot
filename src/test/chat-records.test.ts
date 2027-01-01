@@ -140,6 +140,14 @@ it('保存别的设置时不带保留天数，就不会改掉它，也不会删�
   expect(await texts()).toEqual(['旧的']);
 });
 
+it('只发改过的几项，别的都不动，也不会被补成默认值', async () => {
+  const put = (body: object) => save(new NextRequest('http://t/api', { method: 'PUT', body: JSON.stringify(body) }), params());
+  await put({ ...defaults, welcome: '你好', groupMentionOnly: true });
+  expect((await put({ failureReply: '稍后再试' })).status).toBe(200);
+  expect((await put({})).status).toBe(200);
+  expect(await settings.getBotSettings('shop')).toMatchObject({ welcome: '你好', groupMentionOnly: true, failureReply: '稍后再试' });
+});
+
 it('页面上的保留时间已经过时，不会按它改', async () => {
   await add('1', '旧的', 200);
   later.length = 0;

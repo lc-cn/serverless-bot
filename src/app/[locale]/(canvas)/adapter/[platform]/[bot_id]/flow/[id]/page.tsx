@@ -8,8 +8,7 @@ import { listAutoReplies } from '@/lib/bots/auto-reply';
 import { DEFAULT_BOT_SETTINGS, getBotSettings } from '@/lib/bots/bot-settings';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { getCanvas } from '@/lib/canvas/store';
-import { cardOfTemplate } from '@/lib/groups/cards';
-import { isAnyOn } from '@/lib/groups/settings';
+import { canManageGroups, cardOfTemplate } from '@/lib/groups/cards';
 import { hasAnyPermission } from '@/lib/persistence';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
@@ -37,9 +36,9 @@ export default async function FlowPage({ params, searchParams }: FlowPageProps) 
   if (id !== 'new' && canvas?.ownerId !== user.id) return <BotNotFound />;
 
   const settings = await getBotSettings(bot.id).catch(() => DEFAULT_BOT_SETTINGS);
-  const managesGroups = settings.uses.includes('groups') || (await isAnyOn(bot.id));
+  const managesGroups = canManageGroups(platform);
   const { use } = await searchParams;
-  // 管理群的机器人，这几件事在群管理的卡片里做
+  // 这几件事在群管理的卡片里做
   const card = !canvas && managesGroups && use ? cardOfTemplate(platform, use) : undefined;
   if (card) redirect({ href: `/adapter/${platform}/${bot.id}?tab=groups&card=${card}`, locale: await getLocale() });
 

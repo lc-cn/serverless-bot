@@ -85,6 +85,8 @@ export interface SendResult {
   error?: string;
   /** 分几条发、中途失败时，已经发出和还没发出的部分 */
   partial?: { sent: string; unsent: string };
+  /** 对方退订了，其实没有发 */
+  skipped?: boolean;
 }
 
 // ==================== 事件相关类型 ====================

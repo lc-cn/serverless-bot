@@ -53,13 +53,13 @@ function Row({
   onOpen?: () => void;
 }) {
   return (
-    <li className="relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
+    <li className="relative flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-muted">
       {onOpen ? <button type="button" tabIndex={-1} aria-hidden className="absolute inset-0 rounded-xl" onClick={onOpen} /> : null}
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-brand" aria-hidden>
         <Icon className="size-4" />
       </span>
-      <div className="pointer-events-none relative min-w-0 flex-1 space-y-0.5 [&_a]:pointer-events-auto">{children}</div>
-      <div className="relative flex shrink-0 items-center gap-1 pointer-coarse:gap-2.5">{actions}</div>
+      <div className="pointer-events-none relative min-w-0 flex-1 basis-32 space-y-0.5 [&_a]:pointer-events-auto">{children}</div>
+      <div className="relative ml-auto flex shrink-0 items-center gap-1 pointer-coarse:gap-2.5">{actions}</div>
     </li>
   );
 }
@@ -440,11 +440,21 @@ export function SpecialCases({
             })}
             <div className="flex flex-wrap gap-2">
               {canGreet(bot.platform) ? (
-                <Button asChild variant="outline">
-                  <Link href={`/adapter/${bot.platform}/${bot.id}?tab=settings`}>
-                    <Hand aria-hidden />
-                    {t('greet')}
-                  </Link>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setDialog(null);
+                    // 等对话框关上，把焦点还回来以后再跳
+                    setTimeout(() => {
+                      const welcome = document.getElementById('set-welcome');
+                      welcome?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                      welcome?.focus({ preventScroll: true });
+                    }, 200);
+                  }}
+                >
+                  <Hand aria-hidden />
+                  {t('greet')}
                 </Button>
               ) : null}
             </div>
