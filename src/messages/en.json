@@ -2625,7 +2625,7 @@
       }
     },
     "existed": "“{name}” was already connected, so we opened it. It now uses the key you just entered, and your settings are unchanged.",
-    "existedOff": "“{name}” was already connected, so we opened it with the key you just entered. It is turned off right now. Turn it on to use it."
+    "existedOff": "“{name}” was already connected, so we opened it with the key you just entered. It isn’t running right now. This page shows why."
   },
   "DeleteBot": {
     "title": "Delete bot",
