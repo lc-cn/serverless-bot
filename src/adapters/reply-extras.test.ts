@@ -258,3 +258,10 @@ it('认出转来的消息，带上原来的时间；自己写的没有这一项'
   const about = { id: 'i', type: 2, user: { id: '5' }, data: { type: 3, name: 'Ask the bot', target_id: '8', resolved: { messages: { '8': { id: '8', content: '周五交', timestamp: '2026-12-28T01:00:00Z' } } } } };
   expect(await discord(about)).toMatchObject({ forwarded: { at } });
 });
+
+it('Discord：撤掉“正在思考”时它还没显示出来，等一下再撤', async () => {
+  const event = await new DiscordAdapter().parseEvent('b', { id: 'i2', token: 'k', application_id: 'a', type: 3, user: { id: '5' }, data: { custom_id: '#tap:x' } }, {});
+  respond = () => (calls.length === 1 ? Response.json({ code: 10008 }, { status: 404 }) : new Response(null, { status: 204 }));
+  await new DiscordAdapter().createBot(config('discord', { token: 't' })).finishEvent(event!);
+  expect(methods()).toEqual(['@original', '@original']);
+});
