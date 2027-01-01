@@ -3,10 +3,11 @@ import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/c
 import type { FlowAction, Message, MessageEvent, SendResult } from '@/types';
 import type { JobContext } from '../types';
 import { buildMessage } from '../step-message-build';
+import { takeFlowRequest } from '../flow-rate';
 import { interpolate } from '../step-template';
 import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { addExtras } from '@/lib/bots/reply-images';
-import { sendHook } from '@/lib/bots/owner-notice';
+import { sendToHook } from '@/lib/bots/owner-notice';
 import { messageText } from '@/lib/chat/message-text';
 import { openAddress, targetsOf, type Target } from '@/lib/notices/targets';
 
@@ -28,7 +29,7 @@ function byOwner(message: Message, config: Content, context: JobContext): Messag
 function sendTo({ bot }: JobContext, target: Target, message: Message): Promise<SendResult> {
   // 试运行时只看会发什么，不真的发到群里
   if (target.type === 'hook' && bot.platform === 'sandbox') return bot.sendMessage({ type: 'group', groupId: target.name || target.id }, message);
-  if (target.type === 'hook') return sendHook(openAddress(target), messageText(message)).then(() => ({ success: true }));
+  if (target.type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
   return bot.sendMessage(target.type === 'group' ? { type: 'group', groupId: target.id } : { type: 'private', userId: target.id }, message);
 }
 
@@ -73,8 +74,9 @@ export async function executeSendMessage(
   if (targets.length > 1 || targets[0]?.type === 'hook') {
     // 一个没发成不耽误别的，最后再说哪几个没成
     const failed: string[] = [];
-    for (const target of targets) {
-      const result = await sendTo(context, target, message).catch((e) => ({ success: false, error: String(e) }));
+    for (const [i, target] of targets.entries()) {
+      // 执行这一步时只算了一次，多发的每一个也要算
+      const result = await (i ? takeFlowRequest('bot', context) : Promise.resolve()).then(() => sendTo(context, target, message)).catch((e) => ({ success: false, error: String(e) }));
       if (result.success) sendResult ??= result;
       else failed.push(`${target.name || target.id}: ${result.error || 'send failed'}`);
     }

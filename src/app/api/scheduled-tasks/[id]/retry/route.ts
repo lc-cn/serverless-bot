@@ -29,7 +29,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const done = await resend({ kind: task ? 'schedule' : 'canvas', id }, LATE_MS);
     if (!done) return NextResponse.json({ error: await apiMessage('schedule.nothingToResend') }, { status: 409 });
     if (done === 'queued') after(deliverOutgoing);
-    else if (task) after(() => runPipelines([task]));
+    else if (task) after(() => runPipelines([{ task }]));
     else after(() => runTimed(canvas!).catch((e) => console.error('[canvas] resend failed', { id }, errorForLog(e))));
 
     await writeAuditLog({ actorUserId: userId, action: 'scheduled_task.resend', entityType: 'scheduled_task', entityId: id, request: req });

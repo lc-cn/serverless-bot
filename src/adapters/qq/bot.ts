@@ -389,10 +389,11 @@ export class QQBot extends Bot {
         }
       }
       // 收的人要知道少了东西
-      if (lost.length) parts.push(`（有 ${lost.length} 个文件没能发过来）`);
+      const note = lost.length ? `（有 ${lost.length} 个文件没能发过来）` : '';
+      if (note) parts.push(note);
       for (const part of parts) {
         await post({ content: part, ...(v2 ? { msg_type: 0 } : {}) });
-        done?.push(part);
+        if (part !== note) done?.push(part);
       }
       if (ways.length) messageId = await firstAccepted(ways);
       return { success: true, messageId };

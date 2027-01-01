@@ -57,7 +57,9 @@ export function buildMessageJob(ownerId: string, { text, targets }: ScheduledMes
 /** 取出定时消息的内容；用户在流水线页面改复杂了就不再当成定时消息 */
 export function readMessageJob(job: Job | null | undefined): ScheduledMessage | null {
   if (!job?.id.startsWith(JOB_PREFIX) || job.steps.length !== 1 || job.steps[0].type !== 'send_message') return null;
-  const config = job.steps[0].config as { target?: unknown; targets?: unknown; content?: unknown; messageType?: unknown };
+  const config = job.steps[0].config as { target?: unknown; targets?: unknown; content?: unknown; messageType?: unknown; image?: unknown; buttons?: unknown[] };
+  // 改成了模板、加了图片或按钮的，照原来的样子由流程引擎来发
+  if ((config.messageType ?? 'text') !== 'text' || config.image || config.buttons?.length) return null;
   const text = TextSchema.safeParse(config.content).data;
   const targets = targetsOf(config);
   return text && targets.length ? { text, targets } : null;

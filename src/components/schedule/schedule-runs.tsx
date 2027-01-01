@@ -15,7 +15,7 @@ import { RunError } from './run-error';
 const VARIANT: Record<ScheduledTaskRun['outcome'], 'success' | 'destructive' | 'warning' | 'secondary'> = { ok: 'success', error: 'destructive', partial: 'destructive', unsure: 'warning', late: 'destructive', skipped: 'secondary', running: 'secondary' };
 type Run = ScheduledTaskRun & { targets?: { name: string; state: TargetState; error: string | null }[] };
 
-export function ScheduleRuns({ taskId }: { taskId: string }) {
+export function ScheduleRuns({ taskId, zone }: { taskId: string; zone: string }) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const [runs, setRuns] = useState<Run[] | null>(null);
@@ -49,9 +49,9 @@ export function ScheduleRuns({ taskId }: { taskId: string }) {
             <li key={run.id} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={VARIANT[run.outcome] ?? 'secondary'}>{t(`outcome.${run.outcome}`)}</Badge>
-                <LocalTime value={run.startedAt} seconds />
+                <LocalTime value={run.startedAt} seconds zone={zone} />
               </div>
-              {run.targets && run.targets.length && run.outcome !== 'ok' ? (
+              {run.targets?.length && run.outcome !== 'ok' && run.outcome !== 'skipped' ? (
                 <ul className="space-y-0.5 text-muted-foreground">
                   {run.targets.map((x, i) => (
                     <li key={i} className="break-words">

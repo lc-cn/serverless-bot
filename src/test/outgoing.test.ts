@@ -27,6 +27,8 @@ let sent: { to: string; text: string }[] = [];
 /** 平台怎么回答；返回 Error 表示连接断了 */
 let respond: (to: string, text: string) => object | Error;
 const ok = { ok: true, result: { message_id: 1 } };
+/** 说成功了，回应却没收完 */
+const cut = {};
 const refuse = (description: string) => ({ ok: false, description });
 
 let db: typeof import('@/lib/data-layer').db;
@@ -100,6 +102,7 @@ beforeAll(async () => {
     const answer = respond(to, text);
     if (answer instanceof Error) throw answer;
     if (to === 'feishu' || (answer as typeof ok).ok) sent.push({ to, text });
+    if (answer === cut) return new Response('{"code":');
     return Response.json(to === 'feishu' ? { code: 0 } : answer);
   });
 });
@@ -385,6 +388,91 @@ it('试发只发给选中的一个，不算进发送记录，别人的机器人�
   expect((await tryOut(req({ botId: 'mp', to: { type: 'hook', name: '', address: FEISHU }, text: '早' }))).status).toBe(200);
   session.id = 'bob';
   expect((await tryOut(req({ botId: 'tg', to: group('1'), text: '早' }))).status).toBe(403);
+});
+
+it('改过内容以后，不能再按旧内容补发', async () => {
+  const id = await create({ message: { targets: [group('1'), group('2')], text: '旧的' } });
+  respond = (to) => (to === '2' ? refuse('Forbidden: bot was kicked from the group chat') : ok);
+  await minute(NINE);
+  expect(await outcomes(id)).toEqual(['partial']);
+  respond = () => ok;
+  await one.PATCH(req({ message: { targets: [group('1'), group('2')], text: '新的' } }, 'PATCH'), on(id));
+  sent = [];
+  expect((await retry(req(), on(id))).status).toBe(409);
+  await flush();
+  expect(sent).toEqual([]);
+});
+
+it('补发时机器人正好停着，恢复以后还能再补', async () => {
+  const id = await create();
+  await minute(NINE + 2 * 3600_000);
+  const notifyTo = { type: 'private' as const, id: OWNER, name: '我' };
+  at(NINE + 2 * 3600_000 + 5000);
+  expect((await retry(req(), on(id))).status).toBe(200);
+  await saveBotSettings('tg', { ...defaults, notifyTo, paused: true });
+  await flush();
+  expect(toOthers()).toEqual([]);
+  await saveBotSettings('tg', { ...defaults, notifyTo });
+  at(NINE + 2 * 3600_000 + 10_000);
+  expect((await retry(req(), on(id))).status).toBe(200);
+  await flush();
+  expect(toOthers()).toHaveLength(1);
+});
+
+it('改成了图片或模板的，由流程照原样发', async () => {
+  const id = await create();
+  const [job] = await data.listJobsForUser('alice');
+  await data.saveJob({ ...job, steps: job.steps.map((s) => ({ ...s, config: { ...s.config, buttons: [{ text: '打开', url: 'https://a.test' }] } })) });
+  expect(await minute(NINE)).toMatchObject({ queued: 0, pipelines: 1 });
+  expect(toOthers()).toHaveLength(1);
+  expect(await outcomes(id)).toEqual(['ok']);
+});
+
+it('群机器人说收到了却没说完，不再发第二遍', async () => {
+  const id = await create({ message: { targets: [{ type: 'hook', name: '值班群', address: FEISHU }], text: '早' } });
+  respond = (to) => (to === 'feishu' ? cut : ok);
+  let calls = 0;
+  const before = respond;
+  respond = (to, text) => (to === 'feishu' && calls++, before(to, text));
+  for (let i = 0; i < 4; i++) await minute(NINE + i * MINUTE);
+  expect(calls).toBe(1);
+  expect(await outcomes(id)).toEqual(['unsure']);
+});
+
+it('发给企业微信的长内容按字节分开', async () => {
+  const { hookParts } = await import('@/lib/bots/owner-notice');
+  const text = '今天的事情很多。'.repeat(300);
+  const parts = hookParts('wecom', text);
+  expect(parts.length).toBeGreaterThan(1);
+  expect(parts.every((x) => Buffer.byteLength(x) <= 2048)).toBe(true);
+  expect(parts.join('').replace(/\s/g, '')).toBe(text);
+});
+
+it('每分钟的次数用完了，等下一分钟再发', async () => {
+  const limits = await import('@/lib/security/rate-limit');
+  const id = await create();
+  const spy = vi.spyOn(limits, 'allowBotAction').mockResolvedValue(false);
+  await minute(NINE);
+  expect(toOthers()).toEqual([]);
+  expect(await outcomes(id)).toEqual(['running']);
+  spy.mockRestore();
+  await minute(NINE + MINUTE);
+  expect(toOthers()).toHaveLength(1);
+  expect(await outcomes(id)).toEqual(['ok']);
+});
+
+it('流程还没轮到就停了，下一分钟还会运行', async () => {
+  await create();
+  const [job] = await data.listJobsForUser('alice');
+  await data.saveJob({ ...job, id: 'mine2', steps: job.steps.map((s) => ({ ...s, id: 'mine2-step' })) });
+  const id = await create({ message: undefined, jobId: 'mine2', name: '日报' });
+  await db.execute('DELETE FROM scheduled_tasks WHERE id <> ?', [id]);
+  at(NINE);
+  await tick(new NextRequest('http://t/tick', { method: 'POST', headers: { 'x-cron-tick-secret': 'cron' } }));
+  later.length = 0;
+  await minute(NINE + MINUTE);
+  expect(toOthers()).toHaveLength(1);
+  expect(await outcomes(id)).toEqual(['ok']);
 });
 
 it('旧的排队记录会清掉，还没结束的留着', async () => {

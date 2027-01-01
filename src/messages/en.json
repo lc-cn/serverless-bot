@@ -1639,7 +1639,8 @@
         "unknown": "No answer from the platform",
         "job_missing_or_disabled": "The pipeline is off or missing",
         "bot_missing_or_disabled": "The bot is off",
-        "bot_owner_mismatch": "No access to this bot anymore"
+        "bot_owner_mismatch": "No access to this bot anymore",
+        "keyword": "This group bot requires a keyword or signature and refused the message. Change its security settings and try again"
       }
     }
   },
@@ -2677,7 +2678,7 @@
     "cancel": "Cancel",
     "hookName": "A name for it, such as On-call group",
     "hookUrl": "Paste the group bot’s URL",
-    "hookHint": "Add a custom bot in the group settings and paste its URL here. Text only. The URL works as a key and is not shown again after saving.",
+    "hookHint": "Add a custom bot in the group settings and paste its URL here. Leave signature verification off; in DingTalk choose custom keywords and enter 机器人. Text only. The URL is not shown again after saving, so keep it private.",
     "hookBad": "That is not a group bot URL. Paste the full address",
     "dingtalk": "In DingTalk’s security settings choose custom keywords and enter 机器人.",
     "test": "Test",

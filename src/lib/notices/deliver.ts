@@ -5,15 +5,15 @@ import { userCanAccessBot } from '@/lib/auth/permissions';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { fillName, hasName } from '@/lib/bots/fill-name';
 import { canHoldSockets } from '@/lib/bots/gateway-socket';
-import { hookKind } from '@/lib/bots/hook-notice';
 import { isBotOn } from '@/lib/bots/is-bot-on';
-import { sendHook } from '@/lib/bots/owner-notice';
+import { sendToHook } from '@/lib/bots/owner-notice';
 import { messageText } from '@/lib/chat/message-text';
 import { platformName } from '@/lib/chat/peer-name';
 import { recordBotMessage } from '@/lib/chat/record-history';
 import { db } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { storage } from '@/lib/persistence';
+import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
 import { notePaced, paceWait } from './pace';
@@ -31,6 +31,7 @@ const BUDGET_MS = 230_000;
 /** QQ 排队可能等几分钟，发的时候一直续 */
 const LEASE_MS = 2 * 60_000;
 const RENEW_MS = 30_000;
+const MINUTE_MS = 60_000;
 /** 确定没发出去的，隔这么久再试，一共再试三次 */
 const RETRY_MS = [30_000, 2 * 60_000, 4 * 60_000];
 const MAX_LANES = 10;
@@ -111,17 +112,25 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   if (typeof ready === 'string') return cancelOne(row.id, row.source.kind, ready);
   const target = row.body.targets[position];
   const wait = paceWait(row.botId, ready.platform, target);
-  if (wait > 0) return void (await db.execute("UPDATE outgoing_targets SET next_at = ? WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [Date.now() + wait, row.id, position]));
+  const postpone = (ms: number) => db.execute("UPDATE outgoing_targets SET next_at = ? WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [Date.now() + ms, row.id, position]);
+  if (wait > 0) return void (await postpone(wait));
+
+  // 和自动回复共用每分钟的次数，用完了等下一分钟
+  if (!(await allowBotAction(ready.ownerId || row.botId))) return void (await postpone(MINUTE_MS));
 
   const token = randomUUID();
+  let lost: unknown;
   await db.execute(
     `UPDATE outgoing_targets SET state = 'sending', attempts = attempts + 1, lease_until = ?, lease_token = ?
      WHERE outgoing_id = ? AND position = ? AND state = 'todo' AND EXISTS (SELECT 1 FROM outgoing o WHERE o.id = ? AND o.status = 'ready')`,
     [Date.now() + LEASE_MS, token, row.id, position, row.id],
-  );
-  // 看编号而不是改了几行：网络断开后重试过的写入，第二次会说没有改到
+  ).catch((e) => (lost = e));
+  // 看编号而不是改了几行：可能写进去了，只是没收到数据库的回应
   const mine = await db.queryOne<{ attempts: number }>("SELECT attempts FROM outgoing_targets WHERE outgoing_id = ? AND position = ? AND state = 'sending' AND lease_token = ?", [row.id, position, token]);
-  if (!mine) return;
+  if (!mine) {
+    if (lost) throw lost;
+    return;
+  }
 
   const mark = (next: TargetState, error: string | null, nextAt: number | null = null) =>
     db.execute(
@@ -181,13 +190,6 @@ async function sourceOf({ source }: Outgoing): Promise<SourceRow | null> {
   return row && { ownerId: String(row.owner_id), botId: String(row.bot_id), enabled: Number(row.enabled) === 1, name: String(row.name) };
 }
 
-/** 钉钉的群机器人要求内容里有设好的关键词，我们让主人填的是“机器人” */
-function hookText(address: string, bot: Bot, text: string): string {
-  const signed = hookKind(address) === 'dingtalk' && !text.includes('机器人') ? `\n（来自机器人「${bot.name}」）` : '';
-  const room = 1800 - signed.length;
-  return (text.length > room ? `${text.slice(0, room - 1)}…` : text) + signed;
-}
-
 /** 发一次。试发也用它 */
 export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'byOwner' | 'note'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
   const { type, id } = target;
@@ -196,11 +198,7 @@ export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message
   const message: Message = body.byOwner
     ? body.message.map((s) => (s.type === 'text' ? { ...s, data: { ...s.data, text: fillName(String(s.data.text), name), ...(type === 'group' && !body.quiet ? { mentionAll: true } : {}) } } : s))
     : body.message;
-  if (type === 'hook') {
-    const address = openAddress(target);
-    await sendHook(address, hookText(address, bot, messageText(message)));
-    return { success: true };
-  }
+  if (type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
   const result = await bot.sendMessage(type === 'group' ? { type, groupId: id } : { type, userId: id }, message);
   if (result.success) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
   return result;
@@ -225,7 +223,8 @@ async function settle(id: string): Promise<void> {
   const missed = targets.filter((t) => t.state !== 'sent' && t.state !== 'skipped');
   if (row.status === 'cancelled') {
     // 取消时正在发的那个，现在有结果了
-    if (row.source.kind === 'schedule' && missed.length < targets.length) await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome: missed.length ? 'partial' : 'ok' });
+    const sent = targets.filter((t) => t.state === 'sent').length;
+    if (row.source.kind === 'schedule' && sent) await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome: sent < targets.length ? 'partial' : 'ok', errorMessage: row.reason ?? undefined });
     return;
   }
   const outcome = outcomeOf(targets);

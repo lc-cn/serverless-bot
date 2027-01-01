@@ -14,6 +14,9 @@ import { buildCronSyntheticNotice, runScheduledTaskExecution } from './scheduled
 /** 一次最多同时运行几个用户自己写的流程 */
 const MAX_RUNNING = 5;
 
+/** claim：轮到它时才占住，等着的时候程序停了，下一分钟还会再来 */
+export type Pipeline = { task: ScheduledTask; claim?: () => Promise<boolean> };
+
 export type DueTasks = {
   checked: number;
   /** 排好了，由 deliver.ts 发 */
@@ -22,14 +25,16 @@ export type DueTasks = {
   /** 机器人停着，这次不发也不补 */
   skipped: string[];
   errors: { id: string; error: string }[];
-  /** 到点的流程，已经占住，响应之后再运行 */
-  pipelines: ScheduledTask[];
+  /** 到点的流程，响应之后再占住、运行 */
+  pipelines: Pipeline[];
+  /** 响应之后再告诉主人，平台慢时不耽误到点的消息 */
+  notices: (() => Promise<void>)[];
 };
 
 /** 每分钟检查一次到点的定时消息。这里只排队，发送和运行流程都在响应之后，一个慢的不会拖住别的 */
 export async function startDueTasks(now = Date.now()): Promise<DueTasks> {
   const tasks = await storage.listEnabledScheduledTasks();
-  const out: DueTasks = { checked: tasks.length, queued: [], late: [], skipped: [], errors: [], pipelines: [] };
+  const out: DueTasks = { checked: tasks.length, queued: [], late: [], skipped: [], errors: [], pipelines: [], notices: [] };
   for (const task of tasks) {
     const dueAt = latestDueAt(task.cronExpr, task.timezone, task.lastRunAt ?? task.createdAt, now);
     if (dueAt === null) continue;
@@ -64,13 +69,14 @@ async function startOne(task: ScheduledTask, dueAt: number, now: number, out: Du
 
   const message = readMessageJob(job);
   const entry = { botId: task.botId, source: { kind: 'schedule' as const, id: task.id }, key: String(dueAt), expiresAt: dueAt + LATE_MS };
+  const tellLate = () => tellTrouble({ botId: task.botId, ownerId: task.ownerId, source: entry.source, name: task.name, trouble: 'late' });
   const body = message && bodyOf(task, job, message.text, message.targets, bot, now);
   try {
     if (now - dueAt > LATE_MS) {
       const row = await saveLate({ ...entry, body });
       if (!(await pass())) return;
       out.late.push(task.id);
-      if (row) await tellTrouble({ botId: task.botId, ownerId: task.ownerId, source: entry.source, name: task.name, trouble: 'late' });
+      if (row) out.notices.push(tellLate);
       return;
     }
     if (body) {
@@ -83,18 +89,25 @@ async function startOne(task: ScheduledTask, dueAt: number, now: number, out: Du
     // 刚升级、还没执行数据库迁移时没有这张表，照以前的办法直接发
     if (!isMissingTable(e)) throw e;
     if (now - dueAt > LATE_MS) {
-      if (await pass()) await tellTrouble({ botId: task.botId, ownerId: task.ownerId, source: entry.source, name: task.name, trouble: 'late' });
+      if (await pass()) out.notices.push(tellLate);
       return;
     }
   }
-  if (await pass()) out.pipelines.push(task);
+  out.pipelines.push({ task, claim: pass });
 }
 
 /** 运行用户自己写的流程，写发送记录，出错时告诉主人 */
-export async function runPipelines(tasks: readonly ScheduledTask[]): Promise<void> {
-  const rest = [...tasks];
+export async function runPipelines(pipelines: readonly Pipeline[]): Promise<void> {
+  const rest = [...pipelines];
   const work = async () => {
-    for (let task = rest.shift(); task; task = rest.shift()) await runPipeline(task).catch((e) => console.error('[cron] pipeline failed', { taskId: task!.id }, errorForLog(e)));
+    for (let next = rest.shift(); next; next = rest.shift()) {
+      const { task, claim } = next;
+      try {
+        if (!claim || (await claim())) await runPipeline(task);
+      } catch (e) {
+        console.error('[cron] pipeline failed', { taskId: task.id }, errorForLog(e));
+      }
+    }
   };
   await Promise.all(Array.from({ length: MAX_RUNNING }, work));
 }

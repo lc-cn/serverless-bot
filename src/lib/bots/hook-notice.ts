@@ -9,8 +9,8 @@ export type HookKind = (typeof HOOKS)[number]['kind'];
 /** 认不出来时返回 null */
 export function hookKind(address: string): HookKind | null {
   try {
-    const { protocol, hostname, port, pathname, username } = new URL(address.trim());
-    if (protocol !== 'https:' || port || username) return null;
+    const { protocol, hostname, port, pathname, username, password } = new URL(address.trim());
+    if (protocol !== 'https:' || port || username || password) return null;
     return HOOKS.find((x) => x.host.test(hostname) && x.path.test(pathname))?.kind ?? null;
   } catch {
     return null;

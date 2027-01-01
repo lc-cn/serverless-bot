@@ -37,6 +37,7 @@ export type Outgoing = {
   sendAfter: number;
   expiresAt: number;
   status: OutgoingStatus;
+  reason: string | null;
   createdAt: number;
 };
 
@@ -72,6 +73,7 @@ export function toOutgoing(row: Record<string, unknown>): Outgoing {
     sendAfter: Number(row.send_after),
     expiresAt: Number(row.expires_at),
     status: row.status as OutgoingStatus,
+    reason: row.reason == null ? null : String(row.reason),
     createdAt: Number(row.created_at),
   };
 }
@@ -96,8 +98,13 @@ async function insert({ botId, source, key, body, sendAfter, expiresAt }: NewOut
   return { row: toOutgoing(row), isNew: row.id === id };
 }
 
+let bothTables = false;
+
 /** 排好要发的一条，返回编号。中途断了再调一次会接着做，不会多发 */
 export async function enqueue(input: NewOutgoing & { body: Body }): Promise<string> {
+  // 数据库迁移执行到一半时可能只有第一张表：那时抛出，由调用的人直接发，不能两边都发
+  if (!bothTables) await db.queryOne('SELECT position FROM outgoing_targets LIMIT 1');
+  bothTables = true;
   const { row } = await insert(input, 'filling');
   await fillTargets(row);
   return row.id;
@@ -161,13 +168,16 @@ export async function listTargets(outgoingIds: string[]): Promise<Map<string, Ou
 
 /** 来源改了、停用了或删了：还没发的不再发，晚了没发的也不能再补 */
 export async function cancelOutgoing({ kind, id }: Source, reason: string): Promise<void> {
-  const rows = await db.query<{ id: string; status: OutgoingStatus }>("SELECT id, status FROM outgoing WHERE source_kind = ? AND source_id = ? AND status IN ('open', 'filling', 'ready', 'late')", [kind, id]);
+  // 已经有结果的也改：里面没收到的那几个，不能再按改之前的内容补发
+  const rows = await db.query<{ id: string; status: OutgoingStatus }>("SELECT id, status FROM outgoing WHERE source_kind = ? AND source_id = ? AND status <> 'cancelled'", [kind, id]);
   for (const row of rows) await cancelOne(row.id, kind, reason);
 }
 
 export async function cancelOne(id: string, kind: SourceKind, reason: string): Promise<void> {
-  const { changes } = await db.execute("UPDATE outgoing SET status = 'cancelled', reason = ? WHERE id = ? AND status IN ('open', 'filling', 'ready', 'late')", [reason, id]);
-  if (!changes || kind !== 'schedule') return;
+  const { changes } = await db.execute("UPDATE outgoing SET status = 'cancelled', reason = ? WHERE id = ? AND status <> 'cancelled'", [reason, id]);
+  if (!changes) return;
+  await db.execute("UPDATE outgoing_targets SET state = 'skipped' WHERE outgoing_id = ? AND state = 'todo'", [id]);
+  if (kind !== 'schedule') return;
   // 已经发出去几个的，照实写；正在发的那个，发完以后 deliver.ts 再改一次
   const targets = (await listTargets([id])).get(id) ?? [];
   const sent = targets.filter((t) => t.state === 'sent').length;
@@ -183,7 +193,7 @@ export async function deleteOutgoing({ kind, id }: Source): Promise<void> {
 const RESENDABLE: TargetState[] = ['failed', 'blocked', 'late'];
 
 async function latestOf({ kind, id }: Source): Promise<Outgoing | null> {
-  const row = await db.queryOne<Record<string, unknown>>("SELECT * FROM outgoing WHERE source_kind = ? AND source_id = ? AND status <> 'cancelled' ORDER BY created_at DESC, id DESC LIMIT 1", [kind, id]);
+  const row = await db.queryOne<Record<string, unknown>>("SELECT * FROM outgoing WHERE source_kind = ? AND source_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", [kind, id]);
   return row && toOutgoing(row);
 }
 
@@ -193,13 +203,15 @@ async function latestOf({ kind, id }: Source): Promise<Outgoing | null> {
  */
 export async function resend(source: Source, lifeMs: number): Promise<'queued' | 'run' | null> {
   const last = await latestOf(source);
-  if (!last || (last.status !== 'late' && last.status !== 'done')) return null;
+  // 补发排上以后机器人又停了：这次没补成，还能再补。主人改过内容的不行
+  const dropped = last?.status === 'cancelled' && isRetry(last) && last.reason !== 'edited';
+  if (!last || (last.status !== 'late' && last.status !== 'done' && !dropped)) return null;
   if (!last.body) {
     const { changes } = await db.execute("UPDATE outgoing SET status = 'done', reason = 'retried' WHERE id = ? AND status = 'late'", [last.id]);
     return changes ? 'run' : null;
   }
   const states = (await listTargets([last.id])).get(last.id);
-  const targets = last.status === 'late' && !states ? last.body.targets : (states ?? []).filter((t) => RESENDABLE.includes(t.state)).map((t) => t.target);
+  const targets = last.status === 'late' && !states ? last.body.targets : (states ?? []).filter((t) => RESENDABLE.includes(t.state) || (dropped && t.state === 'skipped')).map((t) => t.target);
   if (!targets.length) return null;
   await enqueue({ botId: last.botId, source, key: `${RETRY}${last.id}`, body: { ...last.body, targets }, expiresAt: Date.now() + lifeMs });
   return 'queued';
@@ -211,14 +223,15 @@ export async function resendable(kind: SourceKind, botIds: string[]): Promise<Ma
   if (!botIds.length) return out;
   const some = botIds.map(() => '?').join(', ');
   const rows = await db.query<Record<string, unknown>>(
-    `SELECT o.source_id, o.status, o.created_at, (SELECT COUNT(*) FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state IN ('failed', 'blocked', 'late')) AS missed
-     FROM outgoing o WHERE o.source_kind = ? AND o.bot_id IN (${some}) AND o.status <> 'cancelled'
-       AND NOT EXISTS (SELECT 1 FROM outgoing n WHERE n.source_kind = o.source_kind AND n.source_id = o.source_id AND n.status <> 'cancelled' AND n.created_at > o.created_at)`,
+    `SELECT o.source_id, o.status, o.reason, o.dedupe_key, o.created_at, (SELECT COUNT(*) FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state IN ('failed', 'blocked', 'late', 'skipped')) AS missed
+     FROM outgoing o WHERE o.source_kind = ? AND o.bot_id IN (${some})
+       AND NOT EXISTS (SELECT 1 FROM outgoing n WHERE n.source_kind = o.source_kind AND n.source_id = o.source_id AND n.created_at > o.created_at)`,
     [kind, ...botIds],
   );
   for (const row of rows) {
     const status = row.status as OutgoingStatus;
-    if (status === 'late' || (status === 'done' && Number(row.missed) > 0)) out.set(String(row.source_id), { at: Number(row.created_at), status });
+    const dropped = status === 'cancelled' && String(row.dedupe_key).startsWith(RETRY) && row.reason !== 'edited';
+    if (status === 'late' || ((status === 'done' || dropped) && Number(row.missed) > 0)) out.set(String(row.source_id), { at: Number(row.created_at), status });
   }
   return out;
 }

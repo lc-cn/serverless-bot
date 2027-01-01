@@ -36,9 +36,10 @@ export async function POST(request: NextRequest) {
   after(() => sendSummariesIfDue().catch((e) => console.error('[groups] summaries failed', e)));
   after(runCanvases);
   const billing = runBilling();
-  const { checked, queued, late, skipped, errors, pipelines } = await startDueTasks();
+  const { checked, queued, late, skipped, errors, pipelines, notices } = await startDueTasks();
   after(deliverOutgoing);
   if (pipelines.length) after(() => runPipelines(pipelines));
+  for (const tell of notices) after(tell);
   await billing;
 
   return NextResponse.json({ ok: true, checked, queued: queued.length, late: late.length, skipped: skipped.length, pipelines: pipelines.length, errors });

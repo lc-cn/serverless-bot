@@ -26,7 +26,7 @@ export default async function EditSchedulePage({ params }: { params: Promise<{ i
         jobName={job?.name}
         bots={usable.map(({ id: botId, name, platform }) => ({ id: botId, name, platform }))}
       />
-      <ScheduleRuns taskId={task.id} />
+      <ScheduleRuns taskId={task.id} zone={task.timezone} />
     </div>
   );
 }
