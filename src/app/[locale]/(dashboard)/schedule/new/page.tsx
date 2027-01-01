@@ -1,4 +1,5 @@
 import { getTranslations } from 'next-intl/server';
+import { PageCrumb } from '@/components/layout/page-crumb';
 import { NewMessage } from '@/components/notices/new-message';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -22,9 +23,12 @@ export default async function NewSchedulePage({ searchParams }: { searchParams: 
   const n = await getTranslations('Notices.examples');
   /** 从停用的机器人那里点进来的，不能悄悄换成别的机器人 */
   const off = all.find((b) => b.id === bot && !isBotOn(b));
+  /** 从哪个机器人里点进来的 */
+  const from = all.find((b) => b.id === bot) ?? (all.length === 1 ? all[0] : undefined);
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
-      <PageHeader title={t('newTask')} />
+      {from ? <PageCrumb label={from.name} href={`/adapter/${from.platform}/${from.id}`} /> : null}
+      <PageHeader title={t('newTask')} description={from && bots.length > 1 ? t('usingBot', { name: from.name }) : undefined} />
       {off ? (
         <Card className="p-5">
           <EmptyState

@@ -128,7 +128,7 @@ function Details({ bot, scope, settings, communities, notify, canEdit, busy, sav
       {report && !report.ai ? (
         <Warning>
           <p>{t('noAi')}</p>
-          <Link href={`/adapter/${bot.platform}/${bot.id}`} className="font-medium text-brand underline underline-offset-4">
+          <Link href={`/adapter/${bot.platform}/${bot.id}?tab=reply`} className="font-medium text-brand underline underline-offset-4">
             {t('addAi')}
           </Link>
         </Warning>

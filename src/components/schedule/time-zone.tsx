@@ -47,7 +47,7 @@ export function TimeZoneSelect({ value, onChange }: { value: string; onChange: (
   const zones = COMMON.includes(value) || !value ? COMMON : [value, ...COMMON];
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-fit max-w-full gap-2" aria-label={t('timezone')}>
+      <SelectTrigger className="w-fit min-w-0 max-w-full gap-2" aria-label={t('timezone')}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent className="max-h-72 w-auto min-w-(--radix-select-trigger-width)">

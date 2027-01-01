@@ -69,7 +69,7 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
     if (!saved) return setSaving(false);
     toast.success(t('saved'));
     // 外部消息保存后才有接收地址，留在这一页接着填
-    router.push(kind === 'hook' && !notice ? `/schedule/${saved.notice.id}` : '/schedule');
+    router.push(kind === 'hook' && !notice ? `/schedule/${saved.notice.id}` : `/schedule?bot=${encodeURIComponent(botId)}`);
     router.refresh();
     if (notice) setSaving(false);
   };
@@ -87,7 +87,9 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
       <Card className="p-5">
         <form onSubmit={submit} className="space-y-6">
           {children}
-          <div className="space-y-2">
+          <div className="space-y-2 empty:hidden">
+            {bots.length > 1 && !firstBot ? (
+              <>
             <Label htmlFor="notice-bot">{s('bot')}</Label>
             <Select
               value={botId}
@@ -108,6 +110,8 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
                 ))}
               </SelectContent>
             </Select>
+              </>
+            ) : null}
             {bot && !canPush(bot.platform) ? <p className="text-sm text-warning">{s('hookOnly')}</p> : null}
           </div>
           {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} saved={notice?.config as HookConfig | undefined} value={config as HookConfig} onChange={setConfig} />}
@@ -124,7 +128,7 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
           </div>
           <div className="flex justify-end gap-2">
             <Button asChild variant="outline">
-              <Link href="/schedule">{ui('cancel')}</Link>
+              <Link href={`/schedule?bot=${encodeURIComponent(botId)}`}>{ui('cancel')}</Link>
             </Button>
             <Button type="submit" disabled={saving || !botId}>
               {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}

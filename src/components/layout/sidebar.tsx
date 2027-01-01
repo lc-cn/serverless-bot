@@ -9,7 +9,6 @@ import {
   Briefcase,
   ChevronRight,
   CircleHelp,
-  Clock,
   Contact,
   CreditCard,
   FlaskConical,
@@ -46,7 +45,6 @@ type NavItem = {
 const MAIN: NavItem[] = [
   { href: '/dashboard', labelKey: 'navBots', icon: Bot },
   { href: '/customers', labelKey: 'navCustomers', icon: Contact },
-  { href: '/schedule', labelKey: 'navSchedule', icon: Clock },
   { href: '/billing', labelKey: 'navUsage', icon: Gauge },
   { href: '/help', labelKey: 'navHelp', icon: CircleHelp },
 ];
@@ -75,9 +73,9 @@ const DEVELOPER: NavItem[] = [
 ];
 
 const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
-/** 机器人的页面都在 /adapter 下，列表就是首页 */
+/** 机器人的页面都在 /adapter 下，列表就是首页；自动消息也是机器人的 */
 const isActive = (pathname: string, href: string) =>
-  isUnder(pathname, href) || (href === '/dashboard' && isUnder(pathname, '/adapter'));
+  isUnder(pathname, href) || (href === '/dashboard' && (isUnder(pathname, '/adapter') || isUnder(pathname, '/schedule')));
 
 export function SidebarNav({
   collapsed,
@@ -187,8 +185,15 @@ export function Breadcrumb() {
     segments[0] === 'adapter'
       ? [
           { href: '/dashboard', label: t('dashboard') },
-          { href: pathname, label: segments[1] === 'new' ? t('addBot') : (page ?? '') },
+          { href: pathname, label: segments[1] === 'new' ? t('addBot') : (page?.label ?? '') },
         ]
+      : segments[0] === 'schedule'
+        ? [
+            { href: '/dashboard', label: t('dashboard') },
+            ...(page?.href ? [{ href: page.href, label: page.label }] : []),
+            { href: page?.href ? `${page.href}?tab=auto` : '/schedule', label: t('schedule') },
+            ...(segments[1] ? [{ href: pathname, label: t(segments[1] === 'new' ? 'new' : 'edit') }] : []),
+          ]
       : segments.map((segment, i) => ({
           href: `/${segments.slice(0, i + 1).join('/')}`,
           // 其余是记录的 id，对用户没有意义

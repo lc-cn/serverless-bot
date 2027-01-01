@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellRing, CalendarClock, MessageSquareText, Pause, Trash2, Users } from 'lucide-react';
+import { BellRing, Pause, Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Overlay } from '@/components/ui/overlay';
 import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Link } from '@/i18n/navigation';
 import { hasCard, needsOf, type Card as CardName, type GroupSettings } from '@/lib/groups/cards';
 import { ownFlows } from '@/lib/groups/own-flows';
 import type { GroupsOverview } from '@/lib/groups/overview';
@@ -250,17 +249,6 @@ export function GroupsTab({
           </ul>
         </Card>
       ) : null}
-
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <Link href={`/adapter/${bot.platform}/${bot.id}`} className="inline-flex items-center gap-1.5 text-brand underline-offset-4 hover:underline">
-          <MessageSquareText className="size-4" aria-hidden />
-          {t('links.answer')}
-        </Link>
-        <Link href={`/schedule?bot=${encodeURIComponent(bot.id)}`} className="inline-flex items-center gap-1.5 text-brand underline-offset-4 hover:underline">
-          <CalendarClock className="size-4" aria-hidden />
-          {t('links.schedule')}
-        </Link>
-      </div>
 
       {step?.type === 'notify' ? (
         <NotifyStep

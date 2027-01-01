@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Copy, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Label } from '@/components/ui/label';
@@ -148,7 +149,7 @@ function CopyDialog({ botId, sources, onState, onClose }: { botId: string; sourc
   );
 }
 
-export function CopySetup({ botId, sources, onCopied, size }: { botId: string; sources: CopySource[]; /** 带过来了，页面要重新载入 */ onCopied: () => void; size?: 'sm' }) {
+export function CopySetup({ botId, sources, onCopied, size, blocked }: { botId: string; sources: CopySource[]; /** 有没保存的修改：带过来会重新载入，修改就没了 */ blocked?: boolean; /** 带过来了，页面要重新载入 */ onCopied: () => void; size?: 'sm' }) {
   const t = useTranslations('CopySetup');
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
@@ -161,7 +162,7 @@ export function CopySetup({ botId, sources, onCopied, size }: { botId: string; s
   };
   return (
     <>
-      <Button type="button" variant="outline" size={size} className="shrink-0" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size={size} className="shrink-0" onClick={() => (blocked ? toast.error(t('blocked')) : setOpen(true))}>
         <Copy aria-hidden />
         {t('open')}
       </Button>

@@ -267,9 +267,16 @@ describe('保存和运行', () => {
     const telegram = (await data.getBot('alice-telegram'))!;
     await markWebhookSeen(telegram.id);
     const welcome = await create({ graph: graph([start({ event: 'join' }), reply('欢迎')], 'n0 n1') });
-    expect((await listBotItems([telegram], 'zh-CN'))[0].state).toBe('on');
+    expect((await listBotItems([telegram], 'zh-CN'))[0]).toMatchObject({ state: 'on', does: { groups: [], auto: { on: 0, all: 0 } } });
     await remove(welcome.body.canvas.id);
     await remove(body.canvas.id);
+    // 只开了群管理的也算
+    const { saveGroupSettings } = await import('@/lib/groups/settings');
+    const does = async () => (await listBotItems([telegram], 'zh-CN'))[0];
+    expect(await does()).toMatchObject({ does: { groups: [] } });
+    await saveGroupSettings(telegram.id, '', 'cleanup', { enabled: true });
+    expect(await does()).toMatchObject({ state: 'on', ready: 'on', does: { groups: ['cleanup'], cleanupTrial: true } });
+    await saveGroupSettings(telegram.id, '', 'cleanup', { enabled: false });
   });
 
   it('新人进群时欢迎，机器人自己进群不算', async () => {
@@ -294,6 +301,8 @@ describe('保存和运行', () => {
     const { body } = await create({ graph: at(minute(3)) });
     const { runDueCanvases } = await import('@/lib/canvas/run');
     expect((await runDueCanvases()).ran).toEqual([]);
+    const { listBotItems } = await import('@/lib/bots/bot-list');
+    expect((await listBotItems([(await data.getBot('alice-telegram'))!], 'zh-CN'))[0]).toMatchObject({ state: 'on', does: { auto: { on: 1, all: 1 } } });
     const yesterday = Date.now() - 25 * 3600_000;
     await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [yesterday, body.canvas.id]);
     const both = await Promise.all([runDueCanvases(), runDueCanvases()]);

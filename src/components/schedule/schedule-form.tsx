@@ -69,6 +69,8 @@ export function ScheduleForm({
   /** 不能主动发的平台只能发到飞书这些群，那边只收文字 */
   const canExtra = Boolean(bot && canPush(bot.platform));
   const sending = (canExtra && cleanExtras(extras)) || undefined;
+  /** 从一个机器人里点进来的，就用它，不用再选 */
+  const choosesBot = bots.length > 1 && !firstBot;
   const whenText = useWhenText();
   const f = useTranslations('ReplyFields');
 
@@ -93,7 +95,7 @@ export function ScheduleForm({
     };
     const saved = await sendJson(task ? `/api/scheduled-tasks/${task.id}` : '/api/scheduled-tasks', task ? 'PATCH' : 'POST', body, ui('saveFailed'));
     if (saved) {
-      router.push('/schedule');
+      router.push(`/schedule?bot=${encodeURIComponent(botId)}`);
       router.refresh();
     } else {
       setSaving(false);
@@ -106,7 +108,9 @@ export function ScheduleForm({
       <form onSubmit={submit} className="space-y-6">
         {children}
         {isJob ? <p className="text-sm text-muted-foreground">{t('jobNote', { name: jobName ?? '' })}</p> : null}
-        <div className="space-y-2">
+        <div className="space-y-2 empty:hidden">
+          {choosesBot ? (
+          <>
           <Label htmlFor="task-bot">{t('bot')}</Label>
           <Select
             value={botId}
@@ -140,6 +144,8 @@ export function ScheduleForm({
               ))}
             </SelectContent>
           </Select>
+          </>
+          ) : null}
           {bot && !isJob && !canPush(bot.platform) ? <p className="text-sm text-warning">{t('hookOnly')}</p> : null}
         </div>
 
@@ -163,7 +169,7 @@ export function ScheduleForm({
           </>
         )}
 
-        <fieldset className="space-y-2">
+        <fieldset className="min-w-0 space-y-2">
           <Label htmlFor="task-repeat">{t('when')}</Label>
           <TimeFields timezone={timezone} at={at} onChange={setAt} custom={{ on: custom, cron, setOn: setCustom, setCron }}>
             <TimeZoneSelect value={timezone} onChange={setTimezone} />
@@ -172,7 +178,7 @@ export function ScheduleForm({
 
         <div className="flex justify-end gap-2">
           <Button asChild variant="outline">
-            <Link href="/schedule">{ui('cancel')}</Link>
+            <Link href={`/schedule?bot=${encodeURIComponent(botId)}`}>{ui('cancel')}</Link>
           </Button>
           <Button type="submit" disabled={saving || !botId}>
             {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}

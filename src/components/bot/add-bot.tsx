@@ -122,8 +122,8 @@ export function AddBot({
     const next = (uses: BotUse[]) => {
       // 只拿来自动发消息的，直接去建第一条
       if (uses.length === 1 && uses[0] === 'notices') return router.push(`/schedule/new?bot=${encodeURIComponent(added)}`);
-      // 要回答客户的先看回复，其余的直接到选的那一页
-      show(added, uses.includes('answer') ? undefined : uses.includes('groups') ? 'groups' : uses.includes('self') ? 'assistant' : undefined);
+      // 只做一件事的直接去设置它；好几件的先看概览
+      show(added, uses.length !== 1 ? undefined : uses[0] === 'groups' ? 'groups' : uses[0] === 'self' ? 'assistant' : 'reply');
     };
     return <AskUses botId={added} platform={platformId} onDone={next} />;
   }

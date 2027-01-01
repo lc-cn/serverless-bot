@@ -28,6 +28,17 @@
   }
 }
 
+/* 机器人页面里，导航能在左边单独成一栏。和 bot-card.css 里的宽度一致 */
+@custom-variant side (@media (width >= 75rem) and (height >= 31.25rem));
+@custom-variant max-side {
+  @media (width < 75rem) {
+    @slot;
+  }
+  @media (height < 31.25rem) {
+    @slot;
+  }
+}
+
 /* 会话列表、对话和客户资料能并排三列 */
 @custom-variant wide (@media (width >= 85rem) and (height >= 31.25rem));
 

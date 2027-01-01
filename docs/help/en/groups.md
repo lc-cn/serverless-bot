@@ -1,6 +1,6 @@
 # Managing groups
 
-Your bot can help look after QQ groups, Telegram groups and Discord servers. Choose “Manage groups” when you connect a bot, or turn it on in the bot’s Settings, and a “Groups” tab appears on its page.
+Your bot can help look after QQ groups, Telegram groups and Discord servers. Open the bot and choose “Groups” on the left (at the top on a phone).
 
 WeChat Official Accounts and web chat have no groups, and LINE isn’t supported yet.
 
@@ -33,7 +33,7 @@ By default, the 1st time the message is deleted with a reminder, the 2nd time me
 
 If the bot got something wrong, choose “Mistake” in the log. That takes back the strike and lifts the mute, but the deleted message can’t be restored.
 
-Cleanup keeps working when auto reply is off for the bot.
+Cleanup keeps working while the bot is paused.
 
 ## Welcoming new members
 
@@ -44,7 +44,7 @@ When someone joins, the bot mentions them and posts your message. You can put th
 - If several people join within a minute, only one message is sent.
 - If there are more than 20 joins within ten minutes, they are probably spam accounts. The bot stops welcoming people for an hour and tells you.
 - People whose name looks like an ad (a link, a banned word, a phone number and so on) are just called “new member”.
-- When auto reply is off for the bot, no welcome message is sent. Join requests are still handled.
+- While the bot is paused, no welcome message is sent. Join requests are still handled.
 - On Discord the message goes to the system messages channel, which you pick in Server Settings › Overview.
 - “Send it to a group” really posts the message, and everyone in the group sees it.
 

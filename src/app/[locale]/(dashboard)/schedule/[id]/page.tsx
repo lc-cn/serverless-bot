@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { PageCrumb } from '@/components/layout/page-crumb';
 import { NoticeEvents } from '@/components/notices/notice-events';
 import { NoticeForm } from '@/components/notices/notice-form';
 import { ScheduleForm } from '@/components/schedule/schedule-form';
@@ -13,6 +14,8 @@ import { getNoticeForUser, publicNotice } from '@/lib/notices/store';
 import { storage } from '@/lib/persistence';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
+const BotCrumb = ({ bot }: { bot?: { id: string; platform: string; name: string } }) => (bot ? <PageCrumb label={bot.name} href={`/adapter/${bot.platform}/${bot.id}`} /> : null);
+
 /** 自动消息和定时消息在同一个地方改 */
 async function EditNotice({ id, userId }: { id: string; userId: string }) {
   const notice = await getNoticeForUser(id, userId).catch(() => null);
@@ -21,6 +24,7 @@ async function EditNotice({ id, userId }: { id: string; userId: string }) {
   const bots = (await storage.getBots(userId)).filter((b) => b.ownerId === userId && (isBotOn(b) || b.id === notice.botId));
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
+      <BotCrumb bot={bots.find((b) => b.id === notice.botId)} />
       <PageHeader title={t('edit')} />
       <NoticeForm kind={notice.kind} notice={publicNotice(notice)} bots={bots.map(({ id: botId, name, platform }) => ({ id: botId, name, platform }))} />
       <NoticeEvents noticeId={id} />
@@ -41,6 +45,7 @@ export default async function EditSchedulePage({ params }: { params: Promise<{ i
   const usable = bots.filter((b) => isBotOn(b) || b.id === task.botId);
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
+      <BotCrumb bot={bots.find((b) => b.id === task.botId)} />
       <PageHeader title={t('editTask')} />
       <ScheduleForm
         task={{ ...task, message: publicMessage(readMessageJob(job)) }}

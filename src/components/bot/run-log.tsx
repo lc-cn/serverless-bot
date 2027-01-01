@@ -38,12 +38,15 @@ export function RunLog({
   query,
   initialShow,
   waiting,
+  active = true,
   onOpenChat,
 }: {
   query: string;
   initialShow: RunLogShow;
   /** 还在等主人回的会话，写成 contact:编号 */
   waiting: readonly string[];
+  /** 现在看得到；看不到时不用一直查 */
+  active?: boolean;
   /** 打开这条消息所在的会话 */
   onOpenChat: (peer: NonNullable<RunLogEntry['peer']>) => void;
 }) {
@@ -65,9 +68,9 @@ export function RunLog({
     [query, t],
   );
   useEffect(() => {
-    void load();
-  }, [load]);
-  usePoll(load, POLL_MS);
+    if (active) void load();
+  }, [active, load]);
+  usePoll(load, POLL_MS, !active);
 
   /** 自动起的名称里有机器人名，这里不用再写一遍 */
   const shortName = (name: string) =>
@@ -76,7 +79,9 @@ export function RunLog({
   const isLeft = ({ peer }: RunLogEntry) => Boolean(peer && waiting.includes(`${peer.type}:${peer.id}`));
   /** 每个在等的会话只列最近一条，和“会话”里的数字一致 */
   const latest = new Set(waiting.map((key) => entries?.find(({ peer }) => peer && `${peer.type}:${peer.id}` === key)));
-  const list = entries?.filter((entry) => show === 'all' || (show === 'waiting' ? latest.has(entry) : outcomeOf(entry) === show));
+  // 进群、退群这样的事没人要它回，也没有内容可看
+  const worth = (entry: RunLogEntry) => Boolean(entry.text) || entry.type !== 'notice' || outcomeOf(entry) !== 'unanswered';
+  const list = entries?.filter((entry) => worth(entry) && (show === 'all' || (show === 'waiting' ? latest.has(entry) : outcomeOf(entry) === show)));
 
   return (
     <Card className="gap-0 p-0">
@@ -125,7 +130,7 @@ export function RunLog({
                         ? t('repliedBy', { name: shortName(by) })
                         : outcome === 'replied' && peer && latest.has(entry)
                         ? t('outcome.waiting')
-                        : t(outcome === 'manual' && !isLeft(entry) ? 'outcome.handled' : `outcome.${outcome}`)}
+                        : t(outcome === 'manual' && !isLeft(entry) ? (peer?.type === 'group' ? 'outcome.stopped' : 'outcome.handled') : `outcome.${outcome}`)}
                   </span>
                 </span>
               </>
