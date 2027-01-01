@@ -62,7 +62,8 @@ export async function deleteCommunityRecords(bot: BotRef, communityId: string): 
   await deleteContactsOf(bot, communityId);
   await deleteMessages(bot, communityId, Date.now() + DAY_MS);
   await db.execute('DELETE FROM community_actions WHERE bot_id = ? AND community_id = ?', where);
-  await db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ?', where);
+  // state 只记总结到了哪里，删了会在群里把说明再发一遍
+  await db.execute("DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ? AND day <> 'state'", where);
   await db.execute('DELETE FROM community_members WHERE bot_id = ? AND community_id = ? AND trusted = 0 AND no_summary = 0', where);
   await db.execute('UPDATE community_members SET joined_at = NULL, strikes = 0, last_strike_at = NULL WHERE bot_id = ? AND community_id = ?', where);
   await db.execute('UPDATE community_members SET name = NULL WHERE bot_id = ? AND community_id = ? AND trusted = 0', where);

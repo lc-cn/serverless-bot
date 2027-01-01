@@ -216,6 +216,57 @@ describe('到点', () => {
   });
 });
 
+it('邮箱里的 @ 留着，能提到人的都去掉', async () => {
+  const { tidy } = await import('@/lib/groups/summary-write');
+  const said = tidy('写信给 a.b@c.com，@all x@everyone x@everyone.com x@here x@bob', { sites: [], words: [] });
+  expect(said.replace('a.b@c.com', '')).not.toContain('@');
+  expect(said).toContain('a.b@c.com');
+});
+
+describe('改设置和删记录', () => {
+  it('发到别处、留得更久时重新说明，别的不说；没说出去以前不发', async () => {
+    await start({ keepDays: 7 });
+    await chat(12, NINE_PM - 3 * HOUR);
+    await settings.saveGroupSettings('t1', '', 'summary', { time: '20:00', keepDays: 7 });
+    await settings.saveGroupSettings('t1', '', 'summary', { time: '21:00' });
+    await run(NINE_PM - 3 * HOUR + 60_000);
+    expect(sent).toEqual([]);
+    await settings.saveGroupSettings('t1', '', 'summary', { to: 'group', keepDays: 30 });
+    refuse = () => true;
+    await run(NINE_PM);
+    expect(ai.asked).toEqual([]);
+    expect((await summary.summaryReport(TG)).places).toMatchObject([{ since: null, tried: true }]);
+    refuse = () => false;
+    await (await import('@/lib/data-layer')).getKvRedis().del('groups:summary-notice:t1:-100');
+    await run(NINE_PM + 60_000);
+    expect(sent).toHaveLength(1);
+    for (const x of ['设置改了', '发在这里', '30 天']) expect(sent[0].text).toContain(x);
+    await run(NINE_PM + 120_000);
+    expect(sent[1]).toMatchObject({ to: '-100' });
+    expect(ai.asked[0].material).toContain('第0句');
+  });
+
+  it('删掉整个群的记录后不重新说明', async () => {
+    await start();
+    await (await import('@/lib/groups/purge')).deleteCommunityRecords(TG, '-100');
+    await run(NINE_PM - HOUR);
+    expect(sent).toEqual([]);
+  });
+
+  it('到点以后才添加 AI，几分钟内就补上', async () => {
+    await start();
+    await chat(12, NINE_PM - 3 * HOUR);
+    ai.has = false;
+    await run(NINE_PM);
+    await run(NINE_PM + 60_000);
+    expect(sent).toHaveLength(1);
+    expect((await summary.summaryReport(TG)).places).toMatchObject([{ outcome: 'noAi' }]);
+    ai.has = true;
+    await run(NINE_PM + 5 * 60_000);
+    expect(sent[1].text).toContain('爬山');
+  });
+});
+
 describe('很多消息', () => {
   it('满 300 条先写一段，到点时合起来；每条只看一遍', async () => {
     await start();
@@ -233,6 +284,19 @@ describe('很多消息', () => {
     expect(ai.asked[1].material).toContain('第319句');
     expect(ai.asked[1].material).not.toContain('第299句');
     expect(sent).toHaveLength(1);
+  });
+
+  it('到点时补写的小结也算进一天的次数，用完了只看最后一段', async () => {
+    await start();
+    await chat(700, NINE_PM - 5 * HOUR);
+    const kv = (await import('@/lib/data-layer')).getKvRedis();
+    const key = `groups:summary-rolls:t1:${Math.floor(NINE_PM / (24 * HOUR))}`;
+    await kv.set(key, 99);
+    await run(NINE_PM);
+    expect(Number(await kv.get(key))).toBe(100);
+    expect(ai.asked).toHaveLength(2);
+    expect(ai.asked[1].material).toContain('第699句');
+    expect(sent[0].text).toContain('中间有一部分没有看');
   });
 });
 
@@ -350,5 +414,28 @@ describe('Discord', () => {
     await run(NINE_PM + 24 * HOUR);
     expect(sent.map((x) => x.to).sort()).toEqual(['c1', 'c2']);
     live.mockRestore();
+  });
+
+  it('分成几条发给主人时，重试只发没送到的', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const live = vi.spyOn(await import('@/lib/groups/overview'), 'withLive').mockImplementation((_b, a) => a);
+    await join_('d1', 'g1', '工作室');
+    const channels = ['c1', 'c2', 'c3'];
+    for (const id of channels) await db.execute('INSERT INTO community_channels (bot_id, channel_id, community_id, name) VALUES (?, ?, ?, ?)', ['d1', id, 'g1', id]);
+    await turnOn('d1', { channels });
+    await run(NINE_PM - 11 * HOUR);
+    for (const peer of channels) await chat(12, NINE_PM - 3 * HOUR, { peer, bot: DC });
+    ai.answer = () => '长'.repeat(880);
+    sent.length = 0;
+    let tried = 0;
+    refuse = () => ++tried === 2;
+    await run(NINE_PM);
+    expect(sent).toHaveLength(2);
+    await (await import('@/lib/data-layer')).getKvRedis().del(`groups:summary:d1:g1:${NINE_PM}:wait`);
+    await run(NINE_PM + 60_000);
+    expect(sent.map((x) => /#(c\d)/.exec(x.text)![1])).toEqual(['c1', 'c3', 'c2']);
+    expect(ai.asked).toHaveLength(3);
+    live.mockRestore();
+    warn.mockRestore();
   });
 });

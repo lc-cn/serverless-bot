@@ -4212,22 +4212,23 @@
       "keepHint": "Older messages of these groups are deleted from Chats for good.",
       "status": {
         "starting": "Posting the notice. It starts right after that.",
-        "blocked": "The notice could not be posted in “{name}”, so it has not started. Let the bot send messages there. It tries again within ten minutes.",
+        "blocked": "The notice could not be posted in “{name}”, so nothing is summarized there for now. Let the bot send messages there. It tries again within ten minutes.",
         "next": "Messages from now on go into the next summary. Quiet days are skipped.",
         "sent": "Last summary sent, covering up to <time></time>.",
         "quiet": "Up to <time></time> there was too little to summarize.",
         "unsent": "The last summary was written but could not be sent. You can read it below.",
         "failed": "The AI did not answer last time. The next summary will cover it.",
         "quota": "The AI quota has run out, so summaries are paused. They resume once there is quota again.",
-        "noAi": "There was no AI to write the last summary.",
-        "ask": "The place for alerts changed, so the last summary was not sent."
+        "noAi": "There was no AI to write it. Add one within three hours and it is still written. Otherwise the next summary covers it.",
+        "ask": "The place for alerts changed, so summaries are paused. Confirm above within three hours and this one is still sent."
       },
       "recent": "See the last 7 days",
       "recentTitle": "Summaries of the last 7 days",
       "until": "Up to <time></time>",
       "byAi": "Written by AI. It may contain mistakes.",
       "limit": "One bot summarizes up to {count} groups or channels, earliest joined first.",
-      "loadFailed": "Could not load the summary status. Please refresh"
+      "loadFailed": "Could not load the summary status. Please refresh",
+      "again": "If you change where it goes, or keep messages longer, the bot posts a new notice in the group."
     }
   }
 }

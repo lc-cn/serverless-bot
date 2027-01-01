@@ -28,10 +28,10 @@ type Notify = { notifyTo: { type: 'private' | 'group'; id: string } | null; noti
 export const seenByOthers = ({ notifyTo, notifyUrl }: Notify) => [notifyTo?.type === 'group' ? `group:${notifyTo.id}` : '', notifyUrl].filter(Boolean).join('|');
 
 /** 发在群里的说明：记录什么、保存多久、怎么退出。打开以前页面上先给主人看 */
-export function noticeText({ time, keepDays, to }: SummarySettings, zh: boolean): string {
+export function noticeText({ time, keepDays, to }: SummarySettings, zh: boolean, again = false): string {
   return zh
-    ? `📝 这里打开了群聊总结。每天 ${time}，AI 会把大家聊的内容写成一小段，${to === 'group' ? '发在这里' : '发给管理机器人的人'}，不写是谁说的。聊天记录最多保存 ${keepDays} 天，总结 7 天后删除。不想被总结，就在这里说「不总结我」。`
-    : `📝 Chat summaries are on here. Every day at ${time}, AI turns the conversation into a short summary and ${to === 'group' ? 'posts it here' : 'sends it to whoever manages this bot'}, without naming anyone. Messages are kept for up to ${keepDays} days and summaries for 7. To be left out, say “don’t summarize me” here.`;
+    ? `📝 ${again ? '群聊总结的设置改了' : '这里打开了群聊总结'}。每天 ${time}，AI 会把大家聊的内容写成一小段，${to === 'group' ? '发在这里' : '发给管理机器人的人'}，不写是谁说的。聊天记录最多保存 ${keepDays} 天，总结 7 天后删除。不想被总结，就在这里说「不总结我」。`
+    : `📝 ${again ? 'The chat summary settings have changed' : 'Chat summaries are on here'}. Every day at ${time}, AI turns the conversation into a short summary and ${to === 'group' ? 'posts it here' : 'sends it to whoever manages this bot'}, without naming anyone. Messages are kept for up to ${keepDays} days and summaries for 7. To be left out, say “don’t summarize me” here.`;
 }
 
 /** 上一次总结怎么样了 */
@@ -42,7 +42,7 @@ export type SummaryOutcome = (typeof SUMMARY_OUTCOMES)[number];
 export type SummaryReport = {
   /** 有没有能用的 AI */
   ai: boolean;
-  /** id 是群，Discord 是频道。since 为 null：说明还没发出去，没有开始 */
+  /** id 是群，Discord 是频道。since 为 null：说明还没发出去，没有开始。tried：发过，没发出去 */
   places: { id: string; communityId: string; since: number | null; tried: boolean; outcome?: SummaryOutcome; at?: number }[];
   /** 最近 7 天写好的，新的在前 */
   recent: { id: string; communityId: string; at: number; text: string }[];

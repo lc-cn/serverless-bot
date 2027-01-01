@@ -1,6 +1,6 @@
 import { openString, sealString } from '@/lib/crypto/secret-box';
 import { db } from '@/lib/data-layer';
-import type { SummaryOutcome } from './summary-settings';
+import type { SummaryOutcome, SummarySettings } from './summary-settings';
 
 /**
  * community_summaries 里有三种行：
@@ -20,7 +20,12 @@ export type SummaryState = {
   /** 哪个时间点的已经办完，不管有没有写成 */
   handled?: number;
   outcome?: SummaryOutcome;
+  /** outcome 说的是哪个时间点的 */
   at?: number;
+  /** 在群里说过的：发到哪里、记录留几天。改得和说过的不一样时要重新说 */
+  told?: Pick<SummarySettings, 'to' | 'keepDays'>;
+  /** 最近一次说明没发出去 */
+  refused?: boolean;
 };
 
 const sealedFor = (botId: string) => `community_summaries:${botId}`;
@@ -35,7 +40,7 @@ export async function listStates(botId: string): Promise<Map<string, SummaryStat
   return new Map(rows.map((r) => [r.channel_id, { ...(JSON.parse(r.text) as Omit<SummaryState, 'since'>), since: Number(r.up_to), communityId: r.community_id }]));
 }
 
-export const saveState = (place: Place, { since, handled, outcome, at }: SummaryState) => put(place, STATE, 0, JSON.stringify({ handled, outcome, at }), since, FOREVER);
+export const saveState = (place: Place, { since, handled, outcome, at, told, refused }: SummaryState) => put(place, STATE, 0, JSON.stringify({ handled, outcome, at, told, refused }), since, FOREVER);
 
 /** 关掉了总结：再打开时从那时重新开始，说明也重新发 */
 export const dropState = (botId: string, id: string) => db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND channel_id = ? AND day = ?', [botId, id, STATE]);

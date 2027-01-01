@@ -127,23 +127,27 @@ async function tellWhy({ bot, botSettings }: Run, outcome: SummaryOutcome): Prom
   if (!(await tellOwner(bot, botSettings, zh ? `⚠️ 机器人「${bot.name}」：${why.zh}` : `⚠️ Your bot (机器人) “${bot.name}”: ${why.en}`))) await getKvRedis().del(key);
 }
 
+/** 说明发出去了，而且和现在的设置对得上：发到别处、记录留得更久都要重新说 */
+const isTold = (state: SummaryState | undefined, { summary: { to, keepDays } }: Target) => Boolean(state?.since && state.told?.to === to && state.told.keepDays >= keepDays);
+
 /** 说明发出去了才开始总结，只总结这以后说的话 */
-async function announce({ config, bot, now, botSettings }: Run, target: Target, tried: boolean): Promise<void> {
+async function announce({ config, bot, now, botSettings }: Run, target: Target, state: SummaryState | undefined): Promise<void> {
   let { access } = target.community;
   if (!access) access = await recheckAccess(bot, target.communityId);
   // 看不到大家说的话，就没什么可总结的，先不说
   if (access.state === 'out' || withLive(config, access).can.hear === false) return;
   const claim = `groups:summary-notice:${bot.id}:${target.id}`;
   if ((await getKvRedis().set(claim, 1, { nx: true, ex: NOTICE_RETRY_SEC })) == null) return;
-  const text = noticeText(target.summary, isChinese(target.name + target.community.name) || ownerReadsChinese(bot.name, botSettings));
+  const text = noticeText(target.summary, isChinese(target.name + target.community.name) || ownerReadsChinese(bot.name, botSettings), Boolean(state?.since));
   const sent = await withHistory(bot).sendMessage({ type: 'group', groupId: target.id }, textOf(text)).catch((e) => ({ success: false, error: String(e) }));
   if (sent.success) {
-    await saveState(target, { since: now });
-    // 关掉再打开时要马上能重新发
-    await getKvRedis().del(claim);
+    const { to, keepDays } = target.summary;
+    await saveState(target, { ...state, since: state?.since || now, told: { to, keepDays }, refused: false });
+    // 关掉再打开时要马上能重新发；来回改设置的，隔一会儿才再说一次
+    if (!state?.since) await getKvRedis().del(claim);
   } else {
     console.warn('[groups] summary notice failed', { botId: bot.id }, String(sent.error).slice(0, 200));
-    if (!tried) await saveState(target, { since: 0 });
+    if (!state?.refused) await saveState(target, { since: 0, ...state, refused: true });
   }
 }
 
@@ -152,17 +156,15 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
   const { bot, botSettings, now, config, brain, deadline } = run;
   const kv = getKvRedis();
   const [{ community, communityId, summary, cleanup }] = due;
-  const settle = (x: (typeof due)[number], outcome: SummaryOutcome, covered: boolean) => saveState(x, { since: covered ? until : x.state.since, handled: until, outcome, at: now });
-  const all = (outcome: SummaryOutcome, covered: boolean) => Promise.all(due.map((x) => settle(x, outcome, covered)));
+  const settle = (x: (typeof due)[number], outcome: SummaryOutcome, covered: boolean) => saveState(x, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until });
+  /** 等主人来办的：先记下原因，办好了就接着写，不用等到明天 */
+  const wait = async (outcome: SummaryOutcome) => {
+    for (const x of due) if (x.state.outcome !== outcome || x.state.at !== until) await saveState(x, { ...x.state, outcome, at: until });
+    await tellWhy(run, outcome);
+  };
   const others = summary.to === 'owner' ? seenByOthers(botSettings) : '';
-  if (others && others !== summary.seenOk) {
-    await all('ask', false);
-    return tellWhy(run, 'ask');
-  }
-  if (!brain) {
-    await all('noAi', false);
-    return tellWhy(run, 'noAi');
-  }
+  if (others && others !== summary.seenOk) return wait('ask');
+  if (!brain) return wait('noAi');
   const key = `groups:summary:${bot.id}:${communityId}:${until}`;
   if (await kv.get(`${key}:wait`)) return;
   const tryAgain = async () => {
@@ -178,7 +180,7 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
       const from = Math.max(x.state.since, until - LONGEST_MS);
       let text = await getFinal(x, until);
       if (text === null) {
-        text = await writeSummary({ bot: config, modelRef: brain.modelRef, place: x, now, deadline }, from, until, cleanup);
+        text = await writeSummary({ bot: config, modelRef: brain.modelRef, place: x, now, deadline, ...rollLimit(bot.id, now) }, from, until, cleanup);
         // 聊得少的也记下，重试时不用再看一遍
         await saveFinal(x, text ?? '', until, now);
       }
@@ -223,21 +225,31 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
 
   const head = zh ? `📝「${where(community)}」的群聊总结（到 ${stamp}）` : `📝 Chat summary of “${where(community)}” (up to ${stamp})`;
   const discord = config.platform === 'discord';
-  const messages: string[] = [];
-  let text = head;
+  /** 每条通知里有哪几段：发出去一条就记好一条，重试时不再发 */
+  const messages: { text: string; some: typeof parts }[] = [{ text: head, some: [] }];
   for (const p of parts) {
     const section = `${discord ? `#${where(p.x)}\n` : ''}${p.text}`;
-    if (text !== head && text.length + section.length > MAX_NOTICE - foot.length) {
-      messages.push(text);
-      text = head;
-    }
-    text += `\n\n${section}`;
+    if (messages.at(-1)!.some.length && messages.at(-1)!.text.length + section.length > MAX_NOTICE - foot.length) messages.push({ text: head, some: [] });
+    const last = messages.at(-1)!;
+    last.text += `\n\n${section}`;
+    last.some.push(p);
   }
-  messages.push(`${text}\n\n${foot}`);
-  let sent = true;
-  for (const message of messages) sent = (await tellOwner(bot, botSettings, message)) && sent;
-  if (sent || !(await tryAgain())) for (const { x } of parts) await settle(x, sent ? 'sent' : 'unsent', true);
+  const unsent: typeof parts = [];
+  for (const { text, some } of messages) {
+    if (await tellOwner(bot, botSettings, `${text}\n\n${foot}`)) for (const { x } of some) await settle(x, 'sent', true);
+    else unsent.push(...some);
+  }
+  if (unsent.length && !(await tryAgain())) for (const { x } of unsent) await settle(x, 'unsent', true);
 }
+
+/** 今天还能不能再写小结，写好一段记一次 */
+const rollLimit = (botId: string, now: number) => {
+  const key = `groups:summary-rolls:${botId}:${Math.floor(now / (24 * HOUR_MS))}`;
+  return {
+    mayRoll: async () => ((await getKvRedis().get<number>(key)) ?? 0) < ROLLS_PER_DAY,
+    rolled: () => getKvRedis().incr(key, 48 * 60 * 60),
+  };
+};
 
 async function runBot(config: BotConfig, rolls: boolean, now: number, deadline: number): Promise<void> {
   const targets = await findTargets(config);
@@ -252,8 +264,8 @@ async function runBot(config: BotConfig, rolls: boolean, now: number, deadline: 
   const due = new Map<string, { until: number; some: (Target & { state: SummaryState })[] }>();
   for (const x of targets) {
     const state = states.get(x.id);
-    if (!state?.since) {
-      await announce(run, x, Boolean(state)).catch((e) => console.warn('[groups] summary notice failed', { botId: bot.id }, String(e).slice(0, 200)));
+    if (!state || !isTold(state, x)) {
+      await announce(run, x, state).catch((e) => console.warn('[groups] summary notice failed', { botId: bot.id }, String(e).slice(0, 200)));
       continue;
     }
     const until = lastTime(x.summary.time, x.summary.timezone || botSettings.timezone, now);
@@ -274,12 +286,9 @@ async function runBot(config: BotConfig, rolls: boolean, now: number, deadline: 
   if (!rolls || !brain || (await kv.get(stopped))) return;
   for (const x of targets) {
     const state = states.get(x.id);
-    if (!state?.since || late.has(x.id) || Date.now() > deadline) continue;
-    const count = `groups:summary-rolls:${bot.id}:${Math.floor(now / (24 * HOUR_MS))}`;
-    if (((await kv.get<number>(count)) ?? 0) >= ROLLS_PER_DAY) return;
+    if (!state || !isTold(state, x) || late.has(x.id) || Date.now() > deadline) continue;
     try {
-      const wrote = await rollIfMany({ bot: config, modelRef: brain.modelRef, place: x, now, deadline }, Math.max(state.since, now - LONGEST_MS));
-      if (wrote) await kv.incr(count, 48 * 60 * 60);
+      await rollIfMany({ bot: config, modelRef: brain.modelRef, place: x, now, deadline, ...rollLimit(bot.id, now) }, Math.max(state.since, now - LONGEST_MS));
     } catch (e) {
       if (e instanceof SummaryBusy) return;
       console.warn('[groups] part of summary failed', { botId: bot.id }, String(e).slice(0, 200));
@@ -296,9 +305,9 @@ export async function summaryReport(config: BotConfig): Promise<SummaryReport> {
   const [targets, states, recent, brain] = await Promise.all([findTargets(config), listStates(config.id), listFinals(config.id), findBrain(config)]);
   return {
     ai: brain !== null,
-    places: targets.map(({ id, communityId }) => {
-      const state = states.get(id);
-      return { id, communityId, since: state?.since || null, tried: Boolean(state), outcome: state?.outcome, at: state?.handled };
+    places: targets.map((x) => {
+      const state = states.get(x.id);
+      return { id: x.id, communityId: x.communityId, since: state && isTold(state, x) ? state.since : null, tried: Boolean(state?.refused), outcome: state?.outcome, at: state?.at };
     }),
     recent,
   };

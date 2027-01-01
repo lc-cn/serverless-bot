@@ -217,6 +217,8 @@ function Details({ bot, scope, settings, communities, notify, canEdit, busy, sav
         ) : null}
       </div>
 
+      <p className="text-xs text-muted-foreground">{t('again')}</p>
+
       {stuck ? <Warning>{t('status.blocked', { name: placeName(stuck) })}</Warning> : null}
       {trouble ? <Warning>{t(`status.${trouble}`)}</Warning> : null}
       {places.length && !trouble && !stuck ? (

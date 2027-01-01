@@ -43,7 +43,7 @@ type Talk = { text: string; count: number; people: number; /** 看到了哪里 *
 /** 群里谁提到谁都写成“某人”，总结不点名 */
 const unnamed = (text: string) => text.replace(/<@[!&]?\d+>|(?<![\w.])[@＠][^\s@＠,，。!！?？:：]+/g, '某人');
 
-/** rows 里能放下多少写多少；旧的在前 */
+/** rows 里能放下多少写多少，按 rows 的顺序 */
 function toTalk(rows: Row[], skip: ReadonlySet<string>): Talk {
   const labels = new Map<string, number>();
   const said = new Map<string, number>();
@@ -95,7 +95,7 @@ ${RULES}
 
 /** 主人的 AI 每分钟的次数用完了，过一会儿再来 */
 export class SummaryBusy extends Error {}
-export type SummaryJob = { bot: BotConfig; modelRef: string; place: Place; /** 现在是几点，测试用 */ now: number; /** 到这时还没做完就下次再来 */ deadline: number };
+export type SummaryJob = { bot: BotConfig; modelRef: string; place: Place; /** 现在是几点，测试用 */ now: number; /** 到这时还没做完就下次再来 */ deadline: number; /** 今天还能不能再写小结。每写一段都要问 */ mayRoll: () => Promise<boolean>; /** 写好了一段 */ rolled: () => Promise<unknown> };
 
 async function askAi({ bot, modelRef, deadline }: SummaryJob, system: string, material: string): Promise<string | null> {
   if (Date.now() > deadline || !(await allowAiRequest(bot.ownerId!))) throw new SummaryBusy();
@@ -111,6 +111,7 @@ const cursorOf = (from: number, parts: { upTo: number }[]) => Math.max(from, ...
 
 async function roll(job: SummaryJob, talk: Talk): Promise<void> {
   const said = talk.count ? await askAi(job, PART_PROMPT, `聊天记录：\n${talk.text}`) : null;
+  if (talk.count) await job.rolled();
   // 没有值得记的也要存，下次从这后面接着看
   await addPart(job.place, said ? Array.from(said).slice(0, MAX_PART).join('') : '', talk.upTo, job.now);
 }
@@ -123,15 +124,19 @@ export async function rollIfMany(job: SummaryJob, from: number): Promise<boolean
   if (parts.length >= MAX_PARTS) return false;
   const cursor = cursorOf(from, parts);
   if ((await countRows(bot, place, cursor, to)) < ROLL_AT) return false;
+  if (!(await job.mayRoll())) return false;
   const talk = toTalk(await readRows(bot, place, cursor, to), await listNoSummary(bot.id, place.communityId));
   await roll(job, talk);
   return true;
 }
 
+/** 除了邮箱里的 @。“a@everyone”在 Discord 里也会提到所有人 */
+const MENTION = /(?<![\w.+-])[@＠]|[@＠](?=everyone|here)|[@＠](?![\w-]+\.[a-z])/gi;
+
 /** AI 写的话，发出去以前去掉 @、没放行的网址和违禁词 */
 export function tidy(text: string, { sites, words }: Pick<CleanupSettings, 'sites' | 'words'>): string {
   const [seg] = cleaned([{ type: 'text', data: { text: withoutMarks(text) } }], { links: true, sites, words });
-  const plain = String(seg.data.text ?? '').replace(/[@＠]/g, '').replace(/成员\s*\d+(?![\d人名个位])/g, '有人').replace(/\n{3,}/g, '\n\n').trim();
+  const plain = String(seg.data.text ?? '').replace(MENTION, '').replace(/成员\s*\d+(?![\d人名个位])/g, '有人').replace(/\n{3,}/g, '\n\n').trim();
   return Array.from(plain).slice(0, MAX_FINAL).join('');
 }
 
@@ -147,10 +152,11 @@ export async function writeSummary(job: SummaryJob, from: number, to: number, cl
     const left = await countRows(bot, place, cursor, to);
     talk = toTalk(await readRows(bot, place, cursor, to), skip);
     if (!talk.more && left <= ROLL_AT) break;
-    if (parts.length >= MAX_PARTS) {
+    if (parts.length >= MAX_PARTS || !(await job.mayRoll())) {
       // 太多了，只看最后这些
-      const newest = (await readRows(bot, place, cursor, to, true)).reverse();
-      talk = toTalk(newest, skip);
+      // 从最新的往回挑，放不下时丢的是旧的，再按先后排好
+      talk = toTalk(await readRows(bot, place, cursor, to, true), skip);
+      talk.text = talk.text.split('\n').reverse().join('\n');
       missed = true;
       break;
     }
