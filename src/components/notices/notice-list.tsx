@@ -62,7 +62,7 @@ export function NoticeList({ notices }: { notices: NoticeRow[] }) {
                 <p className="break-words text-xs text-muted-foreground">
                   {t('fromTo', { bot: notice.botName, to: to.length > 3 ? s('toMany', { names: to.slice(0, 3).join(s('comma')), count: to.length }) : to.join(s('comma')) })}
                   {notice.enabled || notice.stopped ? null : ` · ${t('off')}`}
-                  {notice.enabled && state?.lastOkAt ? <> · {t.rich('checked', { datetime: () => <LocalTime value={state.lastOkAt!} /> })}</> : null}
+                  {notice.kind === 'feed' && notice.enabled && state?.lastOkAt ? <> · {t.rich('checked', { datetime: () => <LocalTime value={state.lastOkAt!} /> })}</> : null}
                 </p>
                 {notice.stopped ? <p className="text-xs text-warning">{t('stopped')}</p> : notice.enabled && notice.botOff ? <p className="text-xs text-warning">{s('botOff')}</p> : null}
                 {notice.enabled && state?.problem ? <p className="break-words text-xs font-medium text-destructive">{t('problem', { reason: state.problem })}</p> : null}

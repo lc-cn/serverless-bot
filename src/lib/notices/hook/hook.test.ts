@@ -67,7 +67,9 @@ it('表单：一题一项，照选好的发', () => {
   expect(of('field_15')).toBe('教材 2；画笔 1');
   expect(of('field_21')).toBe('陕西省 西安市 雁塔区 高新路 1 号');
   const pick = (...keys: [string, string, boolean?][]) => pickItems(fields, keys.map(([key, label, personal]) => ({ key, label, personal })), true);
-  expect(pick(['field_1', '姓名'], ['field_2', '电话', true], ['field_5', '备注'], ['field_10', '照片'])).toEqual([{ title: '姓名：小明', lines: [{ label: '电话', value: '13812345678', personal: true }, { label: '照片', value: '（文件或网址，到原来的地方看）' }] }]);
+  expect(pick(['field_1', '姓名'], ['field_2', '电话', true], ['field_5', '备注'], ['field_10', '照片'])).toEqual([{ title: '姓名：小明', lines: [{ label: '电话', value: '13812345678', personal: true }, { label: '备注', value: '没填' }, { label: '照片', value: '（文件或网址，到原来的地方看）' }] }]);
+  // 第一项没填也留着，看得出是哪一份；换上的提示不再遮
+  expect(pick(['field_5', '备注', true], ['field_10', '照片', true], ['field_99', '没有'], ['field_5', ''])).toEqual([{ title: '备注：没填', lines: [{ label: '照片', value: '（文件或网址，到原来的地方看）' }, { label: '没有', value: '没收到这一项' }] }]);
   // 第一项是个人信息时不能当标题，标题不会整个遮住
   expect(pick(['field_2', '电话', true])).toEqual([{ title: '新的一份', lines: [{ label: '电话', value: '13812345678', personal: true }] }]);
   expect(pick(['field_5', '备注'])).toEqual([{ title: '选好的几项都没有填' }]);

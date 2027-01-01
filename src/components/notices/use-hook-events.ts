@@ -6,10 +6,12 @@ import { readRaw } from '@/lib/notices/hook/fields';
 import type { NoticeItem } from '@/lib/notices/settings';
 
 export type HookEvent = { id: string; at: number; raw?: string; items: NoticeItem[] };
-export type Received = { events: HookEvent[] | null; waiting: boolean; /** 还在选要发哪几项 */ choosing: boolean; /** 换地址以前收到的不算接通 */ since: number; setSince: (at: number) => void; reload: () => void };
+export type Received = { events: HookEvent[] | null; /** 最近一次收到。记录删了也还在 */ lastAt: number; /** 收不下的原因 */ problem: string | null; waiting: boolean; /** 还在选要发哪几项 */ choosing: boolean; /** 换地址以前收到的不算接通 */ since: number; setSince: (at: number) => void; reload: () => void };
 
 export const RECEIVED = 'notice-received';
 const EVERY_MS = 4_000;
+/** 接通以后也看着，新出了问题能马上看到 */
+const SETTLED_MS = 15_000;
 /** 一直开着页面也不会一直问 */
 const MAX_TRIES = 150;
 
@@ -20,10 +22,12 @@ export function useHookEvents(noticeId: string | undefined, config: HookConfig):
   const [round, setRound] = useState(0);
   const [waiting, setWaiting] = useState(true);
   const [since, setSince] = useState(0);
+  const [{ problem, receivedAt }, setState] = useState<{ problem: string | null; receivedAt: number }>({ problem: null, receivedAt: 0 });
+  const lastAt = Math.max(receivedAt, events?.[0]?.at ?? 0);
   // 认不出的格式，也要等主人选好
   const latest = readRaw(events?.[0]?.raw);
   const choosing = needsFields(config) || (config.app === 'other' && !config.fields.length && latest?.known === false);
-  const watch = !events?.some((x) => x.at > since) || choosing;
+  const watch = lastAt <= since || choosing || Boolean(problem);
 
   useEffect(() => {
     if (!noticeId) return;
@@ -34,24 +38,24 @@ export function useHookEvents(noticeId: string | undefined, config: HookConfig):
       const data = res?.ok ? await res.json().catch(() => null) : null;
       if (stale || !Array.isArray(data?.events)) return;
       setEvents(data.events);
+      setState({ problem: data.problem ?? null, receivedAt: data.receivedAt ?? 0 });
       // 下面的“最近收到”跟着更新
       if (data.events[0]?.id !== newest.current) window.dispatchEvent(new Event(RECEIVED));
       newest.current = data.events[0]?.id;
     };
     void load();
-    if (!watch) return () => void (stale = true);
     setWaiting(true);
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       if (++tries <= MAX_TRIES) return void load();
       setWaiting(false);
       clearInterval(timer);
-    }, EVERY_MS);
+    }, watch ? EVERY_MS : SETTLED_MS);
     return () => {
       stale = true;
       clearInterval(timer);
     };
   }, [noticeId, watch, round]);
 
-  return { events, waiting, choosing, since, setSince, reload: useCallback(() => setRound((n) => n + 1), []) };
+  return { events, lastAt, problem, waiting, choosing, since, setSince, reload: useCallback(() => setRound((n) => n + 1), []) };
 }

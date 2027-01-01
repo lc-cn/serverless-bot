@@ -4818,7 +4818,8 @@
     },
     "connected": "接通了，最近一次收到是 <datetime></datetime>",
     "waiting": "等着收第一条，收到后这里会自己变。",
-    "stillWaiting": "最近七天还没有收到。看看地址是不是贴全了，对方那里有没有启用。",
+    "recheck": "再看一次",
+    "stillWaiting": "还没有收到。看看地址是不是贴全了，对方那里有没有启用。",
     "waitMore": "接着等",
     "pick": {
       "title": "要发哪几项",

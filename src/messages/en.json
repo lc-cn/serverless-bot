@@ -4818,7 +4818,8 @@
     },
     "connected": "Connected. Last received <datetime></datetime>",
     "waiting": "Waiting for the first one. This updates by itself.",
-    "stillWaiting": "Nothing in the last seven days. Check that the whole address was pasted and that it is turned on over there.",
+    "recheck": "Check again",
+    "stillWaiting": "Nothing yet. Check that the whole address was pasted and that it is turned on over there.",
     "waitMore": "Keep waiting",
     "pick": {
       "title": "What to send",

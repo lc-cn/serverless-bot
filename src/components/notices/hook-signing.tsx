@@ -14,7 +14,7 @@ import type { PublicNotice } from '@/lib/notices/store';
 const random = () => [...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 /** 可选：设一个只有两边知道的密钥，光有地址的人发不进来 */
-export function HookSigning({ noticeId, app }: { noticeId: string; app: 'github' | 'gitee' }) {
+export function HookSigning({ noticeId, app, onSaved }: { noticeId: string; app: 'github' | 'gitee'; onSaved: () => void }) {
   const t = useTranslations('HookNotice.signing');
   const ui = useTranslations('Ui');
   const [signed, setSigned] = useState<boolean | null>(null);
@@ -39,6 +39,7 @@ export function HookSigning({ noticeId, app }: { noticeId: string; app: 'github'
     setBusy(false);
     if (!saved) return;
     setSigned(saved.notice.signed);
+    onSaved();
     toast.success(t(signing ? 'done' : 'removed'));
   };
 

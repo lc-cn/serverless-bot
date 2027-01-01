@@ -12,14 +12,17 @@ import '@/adapters';
 
 /** 同一条每小时最多说一次；邮件每人每小时最多一封 */
 const EVERY_SEC = 60 * 60;
+/** 照样在发、只是请主人看一眼的，一天最多说一次 */
+const CHECK_EVERY_SEC = 24 * 60 * 60;
 const MAX_LISTED = 5;
 
-/** source：网站读不到了这类来源自己的问题，原因写在 reason 里 */
-export type Trouble = 'late' | 'error' | 'partial' | 'unsure' | 'source';
+/** source：网站读不到了这类来源自己的问题，原因写在 reason 里。check：能收能发，但内容可能不对 */
+export type Trouble = 'late' | 'error' | 'partial' | 'unsure' | 'source' | 'check';
 
 const HEAD: Record<Trouble, { zh: string; en: string }> = {
   late: { zh: '到点时服务器没能处理，晚了太久就没有发。要发的话，点「现在补发」。', en: 'The server could not handle it on time, and it was too late to send. Use “Send now” if you still want it out.' },
   source: { zh: '现在收不到新内容，请去看一下。', en: 'We cannot get new content right now. Please take a look.' },
+  check: { zh: '请去看一下。', en: 'Please take a look.' },
   error: { zh: '没发出去。', en: 'It was not sent.' },
   partial: { zh: '只发出了一部分。', en: 'Only part of it was sent.' },
   unsure: { zh: '不确定有没有送到，没有再发，免得对方收到两遍。', en: 'We cannot tell if it arrived, and did not send it again to avoid duplicates.' },
@@ -46,7 +49,7 @@ export async function tellTrouble(about: { botId: string; ownerId: string; sourc
     const adapter = config && adapterRegistry.get(config.platform);
     if (!config || !adapter) return;
     // 来源的问题另外算，不能盖过真的没发出去
-    if ((await getKvRedis().set(`notices:told:${source.kind}:${source.id}${trouble === 'source' ? ':source' : ''}`, 1, { nx: true, ex: EVERY_SEC })) == null) return;
+    if ((await getKvRedis().set(`notices:told:${source.kind}:${source.id}${trouble === 'source' || trouble === 'check' ? `:${trouble}` : ''}`, 1, { nx: true, ex: trouble === 'check' ? CHECK_EVERY_SEC : EVERY_SEC })) == null) return;
     const settings = await getBotSettings(botId).catch(() => DEFAULT_BOT_SETTINGS);
     const zh = ownerReadsChinese(config.name + name, settings);
     const lines = missed.slice(0, MAX_LISTED).map((t) => (zh ? `· ${t.target.name || t.target.id}：${whyMissed(t, zh)}` : `· ${t.target.name || t.target.id}: ${whyMissed(t, zh)}`));

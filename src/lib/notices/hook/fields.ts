@@ -87,13 +87,16 @@ export function pickItems(fields: readonly Field[], chosen: readonly ChosenField
   const values = new Map(fields.map(({ key, value }) => [key, value]));
   const found = chosen.filter(({ key }) => values.has(key));
   if (!found.length) return null;
-  const rows = found.flatMap(({ key, label, personal }) => {
-    const value = values.get(key)!;
-    if (!value) return [];
-    return [{ ...(label ? { label } : {}), value: onlyLinks(value) ? (zh ? '（文件或网址，到原来的地方看）' : '(a file or link, see the original)') : value, ...(personal ? { personal: true } : {}) }];
+  if (found.every(({ key }) => !values.get(key))) return [{ title: zh ? '选好的几项都没有填' : 'The chosen fields are all empty' }];
+  const rows = chosen.flatMap(({ key, label, personal }) => {
+    const value = values.get(key);
+    // 空着的也写出来，不然分不清是谁的、少了哪一项。没起名字的写了也看不懂
+    if (!value) return label ? [{ label, value: value === undefined ? (zh ? '没收到这一项' : 'not received') : zh ? '没填' : 'left blank' }] : [];
+    // 换上的这句不是填的内容，不用遮
+    if (onlyLinks(value)) return [{ ...(label ? { label } : {}), value: zh ? '（文件或网址，到原来的地方看）' : '(a file or link, see the original)' }];
+    return [{ ...(label ? { label } : {}), value, ...(personal ? { personal: true } : {}) }];
   });
-  if (!rows.length) return [{ title: zh ? '选好的几项都没有填' : 'The chosen fields are all empty' }];
   const [first, ...rest] = rows;
-  if (first.personal) return [{ title: zh ? '新的一份' : 'New entry', lines: rows }];
+  if ('personal' in first) return [{ title: zh ? '新的一份' : 'New entry', lines: rows }];
   return [{ title: first.label ? `${first.label}：${first.value}` : first.value, ...(rest.length ? { lines: rest } : {}) }];
 }

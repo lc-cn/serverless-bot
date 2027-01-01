@@ -27,6 +27,7 @@ let store: typeof import('@/lib/notices/store');
 let receive: typeof import('@/app/api/hook/[id]/[token]/route').POST;
 let create: typeof import('@/app/api/notices/route').POST;
 let one: typeof import('@/app/api/notices/[id]/route');
+let events: typeof import('@/app/api/notices/[id]/events/route');
 let address: typeof import('@/app/api/notices/[id]/address/route');
 let tryOut: typeof import('@/app/api/notices/test/route').POST;
 let settings: typeof import('@/lib/bots/bot-settings');
@@ -70,6 +71,7 @@ beforeAll(async () => {
   receive = (await import('@/app/api/hook/[id]/[token]/route')).POST;
   create = (await import('@/app/api/notices/route')).POST;
   one = await import('@/app/api/notices/[id]/route');
+  events = await import('@/app/api/notices/[id]/events/route');
   address = await import('@/app/api/notices/[id]/address/route');
   tryOut = (await import('@/app/api/notices/test/route')).POST;
   const data = await import('@/lib/persistence/data');
@@ -190,6 +192,20 @@ it('表单：没选好之前只收不发，选好以后照选的发；个人信�
   expect(sent).toHaveLength(1);
   expect(sent[0].text).toMatch(/^【报名】\n姓名：小3\n电话：138\*+678$/);
 
+  // 选好的都空着：照样发，顺便提醒主人；勾了“手机号这类”的填了网址，提示不遮
+  at(now + 4 * 60 * MINUTE);
+  sent = [];
+  await post(to, entry(4, { field_1: '', field_2: '' }));
+  await flush();
+  expect(sent.find((x) => x.to === '1')!.text).toContain('都没有填');
+  expect(toOwner()[0].text).toContain('改了题');
+  await post(to, entry(5, { field_1: '', field_2: 'https://a.test/1.jpg' }));
+  at(now + 4.5 * 60 * MINUTE);
+  await flush();
+  await (await import('@/lib/notices/deliver')).deliverOutgoing();
+  expect(sent.at(-1)!.text).toContain('姓名：没填\n电话：（文件或网址，到原来的地方看）');
+  expect((await store.noticeState(to.id))!.problem).toBeNull();
+
   // 表单改过，选好的都没有了
   at(now + 5 * 60 * MINUTE);
   sent = [];
@@ -197,6 +213,27 @@ it('表单：没选好之前只收不发，选好以后照选的发；个人信�
   await flush();
   expect(sent.map((x) => x.to)).toEqual([OWNER]);
   expect(sent[0].text).toContain('请重新选一次');
+});
+
+it('编辑页：说得出问题；删掉记录也还是接通的；换了地址重新等', async () => {
+  const to = await add({ app: 'github' }, { signing: 's' });
+  const look = async () => (await (await events.GET(new NextRequest('http://t/api?raw=1'), on(to.id))).json()) as { events: unknown[]; problem: string | null; receivedAt: number | null };
+  expect(await look()).toEqual({ events: [], problem: null, receivedAt: null });
+  await github(to, 'ping', {});
+  await flush();
+  expect(await look()).toMatchObject({ problem: expect.stringContaining('密钥对不上'), receivedAt: null });
+  await one.PATCH(req({ signing: null }, 'PATCH'), on(to.id));
+  await github(to, 'ping', {});
+  await flush();
+  await events.DELETE(req(), on(to.id));
+  expect(await look()).toEqual({ events: [], problem: null, receivedAt: now });
+  await post(to, 'x{', { 'X-GitHub-Event': 'push' });
+  await flush();
+  expect((await look()).problem).toContain('格式不对');
+  const { since } = await (await address.POST(req(), on(to.id))).json();
+  const after = await look();
+  expect(after.problem).toBeNull();
+  expect(after.receivedAt!).toBeLessThanOrEqual(since);
 });
 
 it('其他软件：认得出的直接发，认不出的先收下；一分钟内一样的算重复', async () => {

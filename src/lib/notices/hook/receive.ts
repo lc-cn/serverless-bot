@@ -7,7 +7,7 @@ import { readsChinese } from '../compose';
 import { assertConnected, deliverOutgoing } from '../deliver';
 import { enqueueNotice, whyInactive } from '../inbox';
 import type { NoticeItem } from '../settings';
-import { clearProblem, getNotice, hasEvent, listEvents, noteDropped, noteProblem, noticeSecret, noticeSigning, type Notice } from '../store';
+import { getNotice, hasEvent, listEvents, noteDropped, noteProblem, noteReceived, noticeSecret, noticeSigning, type Notice } from '../store';
 import { tellTrouble } from '../tell';
 import { parseBody, readBody } from './body';
 import { HOOK_READY, isRepo, needsFields, type HookApp, type HookConfig } from './config';
@@ -63,8 +63,8 @@ async function keyOf(notice: Notice, headers: Headers, body: unknown, bytes: Buf
   return (await hasEvent(notice.id, `${digest}:${minute - 1}`, Date.now() - MINUTE)) ? null : `${digest}:${minute}`;
 }
 
-/** reason：要告诉主人的。没说要告诉的，主人在这一条的页面上看得到 */
-type Reading = { items: NoticeItem[]; raw?: string; hold?: boolean; reason?: string } | null;
+/** reason：没法发，要告诉主人的。check：照样发，顺便提醒主人。没说要告诉的，主人在这一条的页面上看得到 */
+type Reading = { items: NoticeItem[]; raw?: string; hold?: boolean; reason?: string; check?: string } | null;
 
 function readRepo(app: 'github' | 'gitee', event: string, headers: Headers, body: unknown, config: HookConfig, zh: boolean): Reading {
   const news = app === 'github' ? readGitHub(event, body, zh) : headers.get('x-gitee-ping') === 'true' ? { ping: true as const } : readGitee(event, body, zh);
@@ -80,7 +80,10 @@ function readOther(body: unknown, config: HookConfig, zh: boolean): NonNullable<
   const all = [{ title: zh ? '收到一份' : 'Received', lines: fields.filter((x) => x.value).slice(0, 30).map(({ key, value }) => ({ label: key, value })) }];
   if (config.fields.length) {
     const items = pickItems(fields, config.fields, zh);
-    return items ? { items, raw } : { items: all, raw, hold: true, reason: zh ? '收到的内容变了，选好要发的几项一项都没有。请重新选一次。' : 'What we receive has changed and none of the chosen fields are in it. Please choose again.' };
+    const blank = !fields.some((x) => x.value && config.fields.some((y) => y.key === x.key));
+    return items
+      ? { items, raw, ...(blank ? { check: zh ? '有一份里，选好的几项都是空的。可能是表单改了题，请看看要不要重新选。' : 'One entry had nothing in the chosen fields. The form may have changed, so check whether to choose again.' } : {}) }
+      : { items: all, raw, hold: true, reason: zh ? '收到的内容变了，选好要发的几项一项都没有。请重新选一次。' : 'What we receive has changed and none of the chosen fields are in it. Please choose again.' };
   }
   if (known && !needsFields(config)) return { items: [known], raw };
   return { items: all, raw, hold: true };
@@ -120,13 +123,14 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
   const config = notice.config as HookConfig;
   const zh = readsChinese(name);
   const say = (x: { zh: string; en: string }) => (zh ? x.zh : x.en);
+  const remind = (trouble: 'source' | 'check', reason: string) => tellTrouble({ botId, ownerId, source: { kind: 'notice', id }, name, trouble, reason });
   const tell = (reason: string) =>
     after(async () => {
       await noteProblem(id, reason).catch(() => undefined);
-      await tellTrouble({ botId, ownerId, source: { kind: 'notice', id }, name, trouble: 'source', reason });
+      await remind('source', reason);
     });
-  /** 密钥对得上、也读得懂，以前说的问题就不在了 */
-  const solved = () => after(() => clearProblem(id).catch(() => undefined));
+  /** 密钥对得上、也读得懂。solved：以前说的问题不在了 */
+  const arrived = (solved: boolean) => after(() => noteReceived(id, solved).catch(() => undefined));
   if (!bytes) {
     tell(say({ zh: '有一条内容超过 256 KB，没有收。', en: 'One message was over 256 KB and was not accepted.' }));
     return refuse(413, 'too large');
@@ -155,7 +159,7 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
   if (!read) {
     // 没选的事不发。一件都没收到过时留下来，让主人知道接通了
     if ((await listEvents(id, 1)).some((x) => x.at > (notice.addressAt ?? 0))) {
-      solved();
+      arrived(true);
       return received();
     }
     placeholder = true;
@@ -166,7 +170,7 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
   const unchosen = Boolean(read.hold && read.raw);
   const key = await keyOf(notice, headers, body, bytes);
   if (!key) {
-    if (!unchosen) solved();
+    arrived(!unchosen && !read.reason);
     return received();
   }
   // 占位的用另一个编号：以后勾上了，对方重发时还能发
@@ -179,9 +183,11 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): P
         await deliverOutgoing();
       }),
   });
+  arrived(!read.reason && (got === 'held' || !unchosen));
+  const { check } = read;
+  if (got === 'queued' && check) after(() => remind('check', check));
   if (got === 'held' && read.reason) tell(read.reason);
   // 刚建好时主人就在页面上，不用另外提醒
   else if (got === 'held' && unchosen && Date.now() - notice.updatedAt > 60 * MINUTE) tell(say(NOT_CHOSEN));
-  else if (got === 'held' || !unchosen) solved();
   return received();
 }

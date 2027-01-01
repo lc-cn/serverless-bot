@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { cleanUrl } from '@/lib/notices/clean';
 import { failed, loadNotice } from '@/lib/notices/input';
-import { forgetEvents, listEvents } from '@/lib/notices/store';
+import { forgetEvents, listEvents, noticeState } from '@/lib/notices/store';
 
 type Route = { params: Promise<{ id: string }> };
 
@@ -14,7 +14,9 @@ export async function GET(req: NextRequest, { params }: Route) {
     // 原文只在认字段时要，平时不带
     const withRaw = req.nextUrl.searchParams.get('raw') === '1';
     const events = (await listEvents(found.notice.id)).map(({ id, at, items, more = 0, raw }) => ({ id, at, more, ...(withRaw ? { raw } : {}), items: items.map(({ url, ...item }) => ({ ...item, url: cleanUrl(url) })) }));
-    return NextResponse.json({ events }, { headers: { 'Cache-Control': 'no-store' } });
+    // 接收地址的页面上要说接通了没有、出了什么问题
+    const state = withRaw ? await noticeState(found.notice.id) : null;
+    return NextResponse.json({ events, ...(state ? { problem: state.problem, receivedAt: state.lastOkAt } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return failed('notices events', e);
   }
