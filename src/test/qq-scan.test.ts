@@ -198,5 +198,5 @@ it('没扫成时可以重新开始；不是一直运行的服务器上没有扫�
   vi.stubEnv('LONG_RUNNING', '');
   expect((await route.POST()).status).toBe(404);
   const { listAddBotPlatforms } = await import('@/lib/bots/add-bot-platforms');
-  expect(listAddBotPlatforms().find((p) => p.platform === 'qq')).toMatchObject({ scan: false, guide: expect.anything() });
+  expect((await listAddBotPlatforms()).find((p) => p.platform === 'qq')).toMatchObject({ scan: false, guide: expect.anything() });
 });

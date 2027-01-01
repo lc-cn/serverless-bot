@@ -3,6 +3,7 @@ import { Link } from '@/i18n/navigation';
 import { ServerOverviewSection } from '@/components/dashboard/server-overview-section';
 import { requirePermission } from '@/lib/auth/permissions';
 import { PlatformSettingsClient } from './platform-settings-client';
+import { TelegramManagerCard } from './telegram-manager-card';
 
 export default async function PlatformSettingsPage() {
   await requirePermission('system:platform_settings');
@@ -15,6 +16,7 @@ export default async function PlatformSettingsPage() {
         <p className="text-muted-foreground">{t('description')}</p>
       </div>
       <PlatformSettingsClient />
+      <TelegramManagerCard />
       <ServerOverviewSection />
       <p className="text-sm text-muted-foreground">
         <Link href="/settings/auth" className="text-primary underline-offset-4 hover:underline">

@@ -6,6 +6,7 @@ import {
   managedLlmSettingsSchema,
   mapManagedLlmSecrets,
 } from '@/lib/billing/managed-llm-settings';
+import { TELEGRAM_MANAGER_ID, mapManagerSecrets, telegramManagerSchema } from '@/lib/bots/telegram-manager';
 import { decryptAgentApiKey, encryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { openJson, openString, sealJson, sealString } from '@/lib/crypto/secret-box';
 
@@ -51,6 +52,10 @@ const COLUMNS: Column[] = [
       if (id === BILLING_SETTINGS_ID) {
         const settings = billingSettingsSchema.parse(JSON.parse(stored));
         return JSON.stringify(mapBillingSecrets(mapBillingSecrets(settings, openString), sealString));
+      }
+      if (id === TELEGRAM_MANAGER_ID) {
+        const manager = telegramManagerSchema.parse(JSON.parse(stored));
+        return JSON.stringify(mapManagerSecrets(mapManagerSecrets(manager, openString), sealString));
       }
       if (id !== MANAGED_LLM_SETTINGS_ID) return stored;
       const settings = managedLlmSettingsSchema.parse(JSON.parse(stored));

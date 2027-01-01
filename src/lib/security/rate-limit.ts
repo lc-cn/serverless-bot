@@ -125,6 +125,10 @@ export async function allowPersonalReply(chat: string): Promise<boolean> {
   return hit([{ name: 'personal-reply', subject: chat, limit: 40, windowSec: 3600 }]);
 }
 
+/** 建机器人用的那个 Telegram 账号谁都能找到，同一个人发得太多就不理 */
+export const allowManagerReply = (telegramUserId: number): Promise<boolean> =>
+  hit([{ name: 'telegram-manager', subject: String(telegramUserId), limit: 20, windowSec: 600 }]);
+
 /** 控制台代用户调用大模型时，与流程里的大模型请求共用次数 */
 export async function allowAiRequest(ownerId: string): Promise<boolean> {
   const limits = (await getPaidRateLimits(ownerId)) ?? (await getPlatformSettings());
