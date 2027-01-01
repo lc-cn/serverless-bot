@@ -21,6 +21,8 @@ vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefi
 vi.mock('@/lib/http/outbound-fetch', () => ({
   outboundFetch: async () => Response.json({ ok: true, result: { first_name: 'b', url: '' } }),
 }));
+// 不连真的平台
+vi.mock('@/lib/http/platform-fetch', async (original) => ({ ...(await original<object>()), platformFetch: async () => Promise.reject(new TypeError('fetch failed')) }));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 const safeFetch = vi.hoisted(() => vi.fn(async () => new Response('ok')));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
