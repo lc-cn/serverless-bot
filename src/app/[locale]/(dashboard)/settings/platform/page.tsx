@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { ServerOverviewSection } from '@/components/dashboard/server-overview-section';
 import { requirePermission } from '@/lib/auth/permissions';
+import { NoticesCard } from './notices-card';
 import { PlatformSettingsClient } from './platform-settings-client';
 
 export default async function PlatformSettingsPage() {
@@ -15,6 +16,7 @@ export default async function PlatformSettingsPage() {
         <p className="text-muted-foreground">{t('description')}</p>
       </div>
       <PlatformSettingsClient />
+      <NoticesCard />
       <ServerOverviewSection />
       <p className="text-sm text-muted-foreground">
         <Link href="/settings/auth" className="text-primary underline-offset-4 hover:underline">

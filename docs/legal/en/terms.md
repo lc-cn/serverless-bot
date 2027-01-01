@@ -10,6 +10,8 @@ This site connects your chat bots and replies to messages automatically or with 
 
 - Keep your account safe. You are responsible for what is done with it.
 - You must have the right to use the bot accounts you connect and the material you upload, and follow each chat platform's rules.
+- If you collect other people's information with a form or other software and pass it on, tell them first and get their consent. Keep your receiving address private.
+- You must have the right to use a website's content this way when a bot follows it, and follow that site's rules.
 - Tell your own customers that a bot or AI handles the chat, and treat their information as your local law requires.
 
 ## What is not allowed
@@ -18,7 +20,7 @@ This site connects your chat bots and replies to messages automatically or with 
 - Attacking the site, bypassing limits, or disrupting other people's use.
 - Reselling the built-in AI or using it as a public API.
 
-If you break these rules, we may turn off your bots or account.
+If you break these rules, we may turn off your automatic messages, bots or account.
 
 ## AI answers
 

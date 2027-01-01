@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { ChevronRight, Plus } from 'lucide-react';
 import { ScheduleList, type ScheduleRow } from '@/components/schedule/schedule-list';
+import { NoticeList, type NoticeRow } from '@/components/notices/notice-list';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/page';
@@ -13,6 +14,8 @@ import { storage } from '@/lib/persistence';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { resendable } from '@/lib/notices/outbox';
+import { listResults } from '@/lib/notices/results';
+import { listNotices, listStates, publicNotice } from '@/lib/notices/store';
 import type { ScheduledTaskRun } from '@/types';
 import { nextRunAt } from '@/lib/runtime/cron-due';
 import { toCron } from '@/lib/shared/schedule-time';
@@ -32,7 +35,10 @@ export default async function SchedulePage() {
   ]);
   const botIds = bots.map((b) => b.id);
   // 刚升级、还没执行数据库迁移时没有这张表
-  const [resend, lateCanvases, paused] = await Promise.all([
+  const [notices, results, states, resend, lateCanvases, paused] = await Promise.all([
+    listNotices(user.id).catch(() => []),
+    listResults(botIds).catch(() => null),
+    listStates(user.id).catch(() => null),
     resendable('schedule', botIds).catch(() => null),
     resendable('canvas', botIds).catch(() => null),
     Promise.all(bots.map(async (b) => (!isBotOn(b) || (await isBotPaused(b.id)) ? b.id : ''))).then((ids) => new Set(ids)),
@@ -78,6 +84,7 @@ export default async function SchedulePage() {
       botOff: paused.has(botId),
     });
   }
+  const noticeRows: NoticeRow[] = notices.map((n) => ({ ...publicNotice(n), botName: botOf.get(n.botId)?.name ?? n.botId, botOff: paused.has(n.botId), last: results?.get(n.id), state: states?.get(n.id) }));
   const newTask = (
     <Button asChild>
       <Link href="/schedule/new">
@@ -89,9 +96,10 @@ export default async function SchedulePage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} description={t('description')} actions={bots.length > 0 ? newTask : undefined} />
+      {noticeRows.length > 0 ? <NoticeList notices={noticeRows} /> : null}
       {rows.length > 0 ? (
         <ScheduleList tasks={rows} />
-      ) : bots.length === 0 ? (
+      ) : noticeRows.length > 0 ? null : bots.length === 0 ? (
         <Card className="p-5">
           <EmptyState
             illustration="tasks"
