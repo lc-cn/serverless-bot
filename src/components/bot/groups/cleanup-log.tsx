@@ -11,13 +11,14 @@ import { ErrorAlert } from '@/components/ui/page';
 import { ShortTime } from '@/components/ui/short-time';
 import { Switch } from '@/components/ui/switch';
 import type { CleanupLog as Log, LogItem } from '@/lib/groups/cleanup-log';
-import { findLinks, isAllowedHost, toSite } from '@/lib/groups/text';
+import { findPosted, isAllowedHost, toSite } from '@/lib/groups/text';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import type { GroupCardProps } from './group-card';
 import { useCommunityName } from './community-name';
 
 const SHOWN = 3;
+const REFRESH_MS = 15_000;
 const REASONS = ['no_permission', 'is_admin', 'too_late', 'gone', 'needs_supergroup', 'too_fast'] as const;
 
 /** 处理记录：做了什么、没做成是为什么；弄错了可以撤销，也可以把人移出群 */
@@ -49,7 +50,19 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [base, scope],
   );
-  useEffect(() => void load(), [load]);
+  // 重新检查、正式开始以后 communities 会换成新的，记录也跟着读一遍
+  useEffect(() => void load(), [load, communities]);
+  // 新的处理自己出现。翻看更早的时候不动，免得跳回开头
+  useEffect(() => {
+    if (all) return;
+    const look = () => void (document.visibilityState === 'visible' && load());
+    const timer = setInterval(look, REFRESH_MS);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [all, load]);
 
   const why = (x: string) => t(`why.${REASONS.find((y) => y === x) ?? 'other'}`);
   const outcome = (x: LogItem) => {
@@ -59,11 +72,12 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
     if (x.deleteResult === null) return t('working');
     if (x.deleteResult === 'interrupted') return t('interrupted');
     const deleted = x.deleteResult === 'ok' ? t('deleted') : t('notDeleted', { why: why(x.deleteResult) });
+    if (x.muteResult === 'removed') return t('both', { first: deleted, second: t('removed') });
     return x.muteResult === null ? deleted : t('both', { first: deleted, second: x.muteResult === 'ok' ? t('muted') : t('notMuted', { why: why(x.muteResult) }) });
   };
   /** 因为哪个网站，放行了以后就不再拦 */
   const siteOf = ({ rule, excerpt }: LogItem) => {
-    const link = rule === 'link' && excerpt ? findLinks(excerpt).find((x) => !isAllowedHost(x.host, settings.sites)) : undefined;
+    const link = rule === 'link' && excerpt ? findPosted(excerpt).find((x) => !isAllowedHost(x.host, settings.sites)) : undefined;
     return link ? toSite(link.host) : null;
   };
   const who = (x: LogItem) => x.name || t('someone', { tail: x.userId.slice(-4) });
@@ -76,7 +90,7 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
     if (!step) return;
     setBusy(true);
     const site = allow ? siteOf(step.item) : null;
-    const done = await sendJson<{ unmuted?: boolean | null }>(`${base}/${encodeURIComponent(step.item.id)}`, 'POST', step.do === 'undo' ? { do: 'undo', trust, ...(site ? { site } : {}) } : { do: 'remove' }, t('failed'));
+    const done = await sendJson<{ unmuted?: boolean | null }>(`${base}/${encodeURIComponent(step.item.id)}`, 'POST', step.do === 'undo' ? { do: 'undo', trust, ...(site ? { site, here: Boolean(scope) } : {}) } : { do: 'remove' }, t('failed'));
     setBusy(false);
     if (!done) return;
     if (step.do === 'remove') toast.success(t('removed'));
@@ -114,9 +128,11 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
                     <Button type="button" variant="ghost" size="sm" aria-label={t('undoNamed', { name: who(x) })} onClick={() => ask('undo', x)}>
                       {t('undo')}
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" aria-label={t('removeNamed', { name: who(x) })} onClick={() => ask('remove', x)}>
-                      {t('remove')}
-                    </Button>
+                    {x.muteResult === 'removed' ? null : (
+                      <Button type="button" variant="ghost" size="sm" aria-label={t('removeNamed', { name: who(x) })} onClick={() => ask('remove', x)}>
+                        {t('remove')}
+                      </Button>
+                    )}
                   </span>
                 ) : null}
               </div>
@@ -148,7 +164,7 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
                 {site ? (
                   <div className="flex items-center justify-between gap-4">
                     <Label htmlFor="cleanup-allow" className="min-w-0 break-all">
-                      {t('allow', { site })}
+                      {t(scope ? 'allowHere' : 'allow', { site })}
                     </Label>
                     <Switch id="cleanup-allow" checked={allow} onCheckedChange={setAllow} />
                   </div>

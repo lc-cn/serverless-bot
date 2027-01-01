@@ -185,9 +185,10 @@ const lasting = (seconds: number, zh: boolean) => {
 const REMIND_SEC = 60;
 type Reminder = { rule: CleanupRule; deleted: boolean; mutedFor: number; warn: boolean; words: readonly string[]; name?: string; chat: string; communityId: string; zh: boolean };
 
-/** 在群里说一声为什么。每个群每分钟最多一条；不念原文，名字像广告的也不念 */
+/** 在群里说一声为什么。只删没禁言的，每个群每分钟最多说一条；禁言了的每次都说，不然他不知道怎么了。不念原文，名字像广告的也不念 */
 async function remind(bot: Bot, event: MessageEvent, { rule, deleted, mutedFor, warn, words, name = '', chat, communityId, zh }: Reminder): Promise<void> {
-  if ((await getKvRedis().set(`groups:remind:${bot.id}:${communityId}`, 1, { nx: true, ex: REMIND_SEC })) == null) return;
+  const first = (await getKvRedis().set(`groups:remind:${bot.id}:${communityId}`, 1, { nx: true, ex: REMIND_SEC })) != null;
+  if (!first && !mutedFor) return;
   const ad = name !== '' && isAdName(name, words);
   const why = WHY[rule][zh ? 'zh' : 'en'];
   const done = zh

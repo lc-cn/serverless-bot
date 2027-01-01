@@ -1,6 +1,6 @@
 import type { CleanupRule, CleanupSettings } from './cleanup-settings';
 import type { Spoken } from './spoken';
-import { findLinks, findWord, hostOf, isAllowedHost } from './text';
+import { findPosted, findWord, hostOf, isAllowedHost } from './text';
 
 /** 只看内容就知道违没违规的两条：广告链接、违禁词。不查库，长连接挑消息时也用 */
 
@@ -10,15 +10,15 @@ type Words = Pick<Spoken, 'text'> & Partial<Pick<Spoken, 'hidden' | 'names'>>;
 /** 排版符号显示不出来，夹在中间也认得出 */
 const MARKS = /[*_~`|\\]/;
 const PLAIN_MARKS = /[*_~`|\\]/g;
-/** “加 微 信”：中文字之间的空格 */
-const GAPS = /(?<=\p{Script=Han})[^\S\n]+(?=\p{Script=Han})/gu;
+/** “加 微 信”“赌.博”“刷(单)”“赌🎲博”：中文字之间的空格、换行、符号和表情。逗号、句号这些多半真的在断句，不跳过 */
+const GAPS = /(?<=\p{Script=Han})(?:(?![，。！？；：,!?;:])[\s\p{P}\p{S}\p{M}\p{Cf}丶丨])+(?=\p{Script=Han})/gu;
 
 /** 第一个没放行的网址 */
 export function badLink({ text, hidden = [] }: Words, sites: readonly string[]): string | undefined {
   const covered = hidden.find((x) => !isAllowedHost(hostOf(x), sites));
   if (covered) return covered;
   for (const skip of [undefined, MARKS]) {
-    const bad = findLinks(text, skip).find((x) => !isAllowedHost(x.host, sites));
+    const bad = findPosted(text, skip).find((x) => !isAllowedHost(x.host, sites));
     if (bad) return bad.text;
   }
   return undefined;

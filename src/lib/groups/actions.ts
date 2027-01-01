@@ -22,6 +22,7 @@ export type GroupAction = {
   rule: string;
   trial: boolean;
   deleteResult: string | null;
+  /** removed 是后来被主人移出群了 */
   muteResult: string | null;
   excerpt: string | null;
   counted: boolean;
@@ -83,6 +84,10 @@ export async function getAction(botId: string, id: string): Promise<GroupAction 
   const row = await db.queryOne('SELECT * FROM community_actions WHERE bot_id = ? AND id = ?', [botId, id]);
   return row && toAction(botId, row);
 }
+
+/** 主人把他移出群了：这个群里他的记录都标上，不再显示“移出”。以后再进来违规的是新的记录 */
+export const noteRemoved = (botId: string, { communityId, userId }: Pick<GroupAction, 'communityId' | 'userId'>) =>
+  db.execute("UPDATE community_actions SET mute_result = 'removed' WHERE bot_id = ? AND community_id = ? AND user_id = ? AND undone_at IS NULL", [botId, communityId, userId]);
 
 /** “弄错了”：只改记录和次数，解除禁言要另外调平台。点两次只扣一次 */
 export async function undoAction(botId: string, action: GroupAction, trust: boolean): Promise<void> {

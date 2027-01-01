@@ -100,6 +100,24 @@ export function findLinks(text: string, skip?: RegExp): Link[] {
   return links;
 }
 
+/** 也是常见单词、姓名的结尾，英文句号后面没空格时很像网址 */
+const WORDY = 'so|to|in|us|be|la|im|one|run|wang|world|work|life|name|today|group|chat|page|plus|red|art|zone|rest|space';
+/** 单独写出来、点不开也看得懂的：“test.sh”“ok.so 我们走吧”“Dr.Wang”“v1.0.cc”。带 https://、www. 或路径的不算 */
+const LIKE_WORDS = new RegExp(`^(?!www\\.)(?:[a-z0-9.-]+\\.(?:sh|md|py|rs)|[a-z0-9-]+\\.(?:${WORDY})|v\\d+(?:\\.\\d+)*\\.[a-z]+|\\d{1,2}(?:\\.\\d{1,2})+\\.[a-z]+)$`);
+export const looksLikeWords = (link: string) => LIKE_WORDS.test(normalize(link).replace(/[*_~`|\\]/g, ''));
+
+/** 把点藏起来的写法：evil。cn、evil . cn、evil[.]cn。只认广告常用的结尾，免得把正常的断句当成网址 */
+const HIDDEN_DOT = /(?<=[a-z0-9]{2})(?:[^\S\n]*[[(（【][^\S\n]*[.。．][^\S\n]*[\])）】][^\S\n]*|[^\S\n]*[。｡][^\S\n]*|[^\S\n]+\.[^\S\n]+)(?=(?:com|cn|net|org|xyz|top|vip|cc|icu|shop|ru)(?![a-z0-9]))/gi;
+/** 带端口或路径的 IP。内网的不算 */
+const IP = /(?<![\w.])(?!(?:0|10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.)(?:\d{1,3}\.){3}\d{1,3}(?::\d{2,5}(?!\d)(?:\/[^\s，。！？]*)?|\/[a-z][^\s，。！？]*)/gi;
+
+/** 群友发的话里，多半真的是网址的那些。机器人自己说话时查得更严，直接用 findLinks */
+export function findPosted(text: string, skip?: RegExp): { text: string; host: string }[] {
+  const links = (x: string) => findLinks(x, skip).filter((y) => !looksLikeWords(y.text));
+  const shown = text.replace(HIDDEN_DOT, '.');
+  return [...links(text), ...(shown === text ? [] : links(shown)), ...[...text.normalize('NFKC').matchAll(IP)].map(([x]) => ({ text: x, host: hostOf(x) }))];
+}
+
 /** 放行了 example.com，它下面的 a.example.com 也放行 */
 export const isAllowedHost = (host: string, sites: readonly string[]) => host !== '' && sites.some((site) => host === site || host.endsWith(`.${site}`));
 
