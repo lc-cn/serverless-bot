@@ -47,9 +47,9 @@ function numbersOf(e: Entry, sameDay: boolean, sameTime: boolean) {
 }
 /** “第一次彩排”和“第二次彩排”，form A 和 form B：像，但是两件。两件事同一天、同一刻时，标题里的日子和钟点不算 */
 function numbered(a: Entry, b: Entry): boolean {
-  const [x, y] = [a, b].map((e) => numbersOf(e, meet(a, b), a.time === b.time));
+  const [x, y] = [a, b].map((e) => numbersOf(e, meet(a, b) && (a.time === b.time || !a.time || !b.time), a.time === b.time));
   const differ = (p: Set<string>, q: Set<string>) => p.size > 0 && q.size > 0 && ![...p].every((n) => q.has(n)) && ![...q].every((n) => p.has(n));
-  return differ(x.which, y.which) || differ(x.when, y.when);
+  return differ(x.which, y.which) || differ(x.when, y.when) || differ(new Set([...x.which, ...x.when]), new Set([...y.which, ...y.when]));
 }
 const daysOf = (e: Entry) => (e.day ? [e.day] : (e.ask?.days ?? []));
 const meet = (a: Entry, b: Entry) => daysOf(a).some((d) => daysOf(b).includes(d));
@@ -93,13 +93,14 @@ export function joinEntries(one: Entry[], two: Entry[]): Entry[] {
   // 一遍繁体一遍简体的当同样的字看。件数不一样时不这样：一条可能顶了那边的两条，合起来会少半句
   const plain = base.length === other.length ? simplified : (text: string) => text;
   const scored = other.flatMap((e, j) => base.map((b, i) => ({ i, j, score: match(b, e, plain) }))).filter((s) => s.score > 0);
-  // 一遍用中文、一遍用英文写的，字对不上：同一天同一刻各只有一件，就是同一件。没写钟点的，还要两遍列的件数一样
-  const together = (a: Entry, b: Entry) => a.time === b.time && (meet(a, b) || (!daysOf(a).length && !daysOf(b).length));
+  // 一遍用中文、一遍用英文写的，字对不上：同一天同一刻各只有一件，就是同一件。没写钟点的，还要整遍都是另一种文字、件数也一样
+  const together = (a: Entry, b: Entry) => a.time === b.time && meet(a, b);
   const alone = (list: Entry[], e: Entry) => list.filter((x) => together(x, e)).length === 1;
   const chinese = (e: Entry) => /\p{Script=Han}/u.test(e.what);
+  const translated = base.length === other.length && [[base, other], [other, base]].some(([zh, en]) => zh.every(chinese) && !en.some(chinese));
   for (const [j, e] of other.entries())
     for (const [i, b] of base.entries())
-      if ((e.time || base.length === other.length) && together(b, e) && chinese(b) !== chinese(e) && !numbered(b, e) && alone(base, b) && alone(other, e)) scored.push({ i, j, score: 0.9 });
+      if ((e.time || translated) && together(b, e) && chinese(b) !== chinese(e) && !numbered(b, e) && alone(base, b) && alone(other, e)) scored.push({ i, j, score: 0.9 });
   const out = [...base];
   const taken = new Set<number>();
   const paired = new Set<number>();

@@ -64,7 +64,6 @@ it('考试里真列了两遍的：繁体和简体、题目里的日子和钟点�
   expect(size([moved('项目启动会，地点不变，已从16日改到18日')], [moved('出席项目启动会，地点不变，改到18号下午2点')])).toBe(1);
   expect(size([on('到开户网点办理定期存款支取或转存，携带存单和身份证（50,000元）', d)], [on('携带存单和身份证到开户网点办理支取或转存（5万元定期存款）', d)])).toBe(1);
   expect(size([on('Chip in $10 for the gift', d), on('Farewell lunch', d, { time: '12:15' })], [on('凑份子买礼物，10美元', d), on('欢送午餐', d, { time: '12:15' })])).toBe(2);
-  expect(size([on('清空冰箱', null)], [on('Empty the fridge', null)])).toBe(1);
 });
 
 it('不一样的事不会因此少掉', () => {
@@ -79,6 +78,14 @@ it('不一样的事不会因此少掉', () => {
   expect(size([on('交回执', d)], [on('Pay the fee', d), on('Return the slip', d)])).toBe(3);
   // 一条顶了那边的两条：都留着，不让“参加联欢会”跟着不见
   expect(joinEntries([on('预备一份礼物作交换之用', d), on('穿红色或绿色便服回校，参加圣诞联欢会', d)], [on('帶不超過三十元禮物參加聖誕交換，穿紅或綠色便服回校', d)]).map((e) => e.what).join()).toContain('联欢会');
+  // 两遍都是中文，只是有一件的名字是英文；没写日子的；钟点不同的；另一件写着第几组
+  const t = '2027-03-25';
+  expect(size([on('交实验报告', d), on('小组会议', t)], [on('Quiz 2', d), on('小组会议', t)])).toBe(3);
+  expect(size([on('Email 王老师 the form', d), on('Trip', t)], [on('Return the library book', d), on('Trip', t)])).toBe(3);
+  expect(size([on('清空冰箱', null)], [on('Return the parking pass', null)])).toBe(2);
+  expect(size([on('3月18日期末考试，教学楼', d, { time: '09:00' })], [on('期末考试，教学楼302', d, { time: '15:00' })])).toBe(2);
+  expect(size([on('下午2点面试，带身份证', d, { time: '14:00' })], [on('第3组面试，带身份证', d, { time: '14:00' })])).toBe(2);
+  expect(size([on('3月18日交作业', d), on('买票', t), on('开会', t)], [on('交作业1', d), on('交作业2', d)])).toBe(5);
   expect(size([on('交表1', d)], [on('Submit form 2', d)])).toBe(2);
   expect(size([on('交回执', d)], [on('Pay the fee', '2027-03-19')])).toBe(2);
 });
