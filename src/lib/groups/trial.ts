@@ -4,7 +4,7 @@ import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { claimTrialNotice, listCommunities, type Community } from './communities';
 import { listGroupSettings } from './settings';
-import { plainLabel } from './label';
+import { groupLabel } from './label';
 
 /** 清理违规的试运行：满一天或记下三条，就告诉主人可以正式开始了 */
 
@@ -35,7 +35,7 @@ async function tell(bot: Bot, settings: BotSettings, ready: Community[]): Promis
   const lines = await Promise.all(
     mine.slice(0, SHOWN).map(async (c) => {
       const count = await countTrialHits(bot.id, c);
-      const name = plainLabel(c.name) || c.id;
+      const name = groupLabel(bot.platform, c, zh);
       return zh ? `「${name}」记下 ${count} 条` : `“${name}”: ${count} message(s) noted`;
     }),
   );

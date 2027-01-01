@@ -6,10 +6,10 @@ import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { withHistory } from '@/lib/chat/record-history';
 import { getKvRedis } from '@/lib/data-layer';
 import type { Message, MessageEvent, NoticeEvent, RequestEvent, SendResult } from '@/types';
-import { plainName, recheckAccess } from './access';
+import { recheckAccess } from './access';
 import type { GroupSettings } from './cards';
 import type { GroupContext } from './context';
-import { isAdName } from './label';
+import { groupLabel, isAdName, plainLabel as plainName } from './label';
 import { getGroupMember } from './members';
 import { getGroupSettings } from './settings';
 import { findLinks, findWord, normalize } from './text';
@@ -78,7 +78,7 @@ export async function greetNewcomer({ bot, event, communityId, settings, botSett
   if (await kv.get(quiet)) return true;
   if (count > RUSH) {
     if (await first(quiet, QUIET_SEC)) {
-      const name = plainName((bot.platform === 'discord' ? event.guildName : event.groupName) ?? '') || communityId;
+      const name = groupLabel(bot.platform, { id: communityId, name: bot.platform === 'discord' ? event.guildName : event.groupName }, ownerReadsChinese(bot.name, botSettings));
       await tell(
         bot,
         botSettings,
@@ -228,7 +228,7 @@ const within = async (key: string, communityId: string, seconds: number, max: { 
 async function handOver(bot: Bot, settings: BotSettings, who: { name?: string; groupName?: string; communityId: string }, why: { zh: string; en: string }): Promise<void> {
   if (!(await within(`groups:apply-told:${bot.id}`, who.communityId, DAY_SEC, TELL_PER_DAY))) return;
   const name = plainName(who.name ?? '');
-  const group = plainName(who.groupName ?? '') || who.communityId;
+  const group = groupLabel(bot.platform, { id: who.communityId, name: who.groupName }, ownerReadsChinese(bot.name, settings));
   await tell(bot, settings, `🙋 ${name || '有人'}申请加入「${group}」，${why.zh}。请到群里决定要不要通过。`, `🙋 ${name || 'Someone'} asked to join “${group}”. ${why.en} Please approve or decline in the group. Bot (机器人): ${bot.name}`);
 }
 

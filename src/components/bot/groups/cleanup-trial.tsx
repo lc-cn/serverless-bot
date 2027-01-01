@@ -43,7 +43,11 @@ export function CleanupTrial({ bot, scope, settings, communities, canEdit, reloa
   if (!communities.length) return null;
   if (!trial) {
     // 删不了的群，上面已经说了缺什么，不能又说正在清理
-    if (communities.some((c) => missingIn(c).must.length)) return null;
+    const cannot = communities.some((c) => {
+      const { must, unheard } = missingIn(bot.platform, c);
+      return must.length > 0 || unheard;
+    });
+    if (cannot) return null;
     return (
       <p className="flex items-start gap-2 text-sm">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />

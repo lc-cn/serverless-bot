@@ -12,10 +12,11 @@ import { storage } from '@/lib/persistence';
 import { dateIn, zonedTime } from '@/lib/shared/schedule-time';
 import type { BotConfig, MessageEvent } from '@/types';
 import '@/adapters';
-import { plainName, recheckAccess } from './access';
+import { recheckAccess } from './access';
 import { hasCard } from './cards';
 import { listAllChannels, listCommunities, type Community } from './communities';
 import type { GroupContext } from './context';
+import { groupLabel } from './label';
 import { getGroupMember, setNoSummary } from './members';
 import { noteMissing, tablesMissing } from './missing-tables';
 import { withLive } from './overview';
@@ -121,8 +122,6 @@ async function findTargets(config: BotConfig): Promise<Target[]> {
     })
     .slice(0, SUMMARY_MAX_PLACES);
 }
-
-const where = (x: { name: string; id: string }) => plainName(x.name) || x.id.slice(-4);
 
 type Run = { config: BotConfig; bot: Bot; botSettings: BotSettings; brain: { modelRef: string } | null; now: number; /** now 是从哪一刻算起的 */ started: number; deadline: number };
 
@@ -260,11 +259,12 @@ async function finish(run: Run, all: (Target & { state: SummaryState })[], until
     return;
   }
 
-  const head = zh ? `📝「${where(community)}」的群聊总结（到 ${stamp}）` : `📝 Chat summary of “${where(community)}” (up to ${stamp})`;
+  const name = groupLabel(config.platform, community, zh);
+  const head = zh ? `📝「${name}」的群聊总结（到 ${stamp}）` : `📝 Chat summary of “${name}” (up to ${stamp})`;
   const discord = config.platform === 'discord';
   /** 每条通知里有哪几段：发出去一条就记好一条，重试时不再发 */
   const messages: (typeof parts)[] = [[]];
-  const wordsOf = (some: typeof parts) => [head, ...some.map((p) => `${discord ? `#${where(p.x)}\n` : ''}${p.text}`), foot].join('\n\n');
+  const wordsOf = (some: typeof parts) => [head, ...some.map((p) => `${discord ? `#${groupLabel('discord', p.x, zh, 'channel')}\n` : ''}${p.text}`), foot].join('\n\n');
   for (const p of parts) {
     const last = messages.at(-1)!;
     if (last.length && wordsOf([...last, p]).length > MAX_NOTICE) messages.push([p]);

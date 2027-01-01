@@ -6,7 +6,7 @@ import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { canModerate } from '@/lib/bots/platform-abilities';
 import { inBackground } from '@/lib/shared/in-background';
 import type { BotEvent, GroupAccess, MessageEvent, NoticeEvent } from '@/types';
-import { recheckAccess } from './access';
+import { noteHears, recheckAccess } from './access';
 import { noteMissing, tablesMissing } from './missing-tables';
 import { rememberHome } from './homes';
 import { communityIdOf } from './ids';
@@ -77,6 +77,7 @@ const remember = (key: string, name: string) => {
   known.set(key, { name, at: Date.now() });
 };
 const communityKey = (botId: string, id: string) => `${botId}\n${id}`;
+const hearsKey = (botId: string, id: string) => `${botId}\n!${id}`;
 const channelKey = (botId: string, id: string) => `${botId}\n#${id}`;
 async function noteIn(botId: string, id: string, name: string | undefined, at: number): Promise<void> {
   const key = communityKey(botId, id);
@@ -99,7 +100,8 @@ async function noteChannel(botId: string, channelId: string, communityId: string
 /** 机器人离开了这个群；过后 purge.ts 会删掉它的数据 */
 export async function noteLeft(botId: string, id: string, at = Date.now()): Promise<void> {
   known.delete(communityKey(botId, id));
-  await db.execute('UPDATE communities SET active = 0, left_at = ? WHERE bot_id = ? AND community_id = ? AND active = 1', [at, botId, id]);
+  known.delete(hearsKey(botId, id));
+  await db.execute('UPDATE communities SET access_json = NULL, active = 0, left_at = ? WHERE bot_id = ? AND community_id = ? AND active = 1', [at, botId, id]);
 }
 
 /** Telegram 的普通群升级成超级群时换了编号，设置、记录和聊天都跟着走。新编号的消息可能先到，所以那边可能已经有几行 */
@@ -157,6 +159,19 @@ export async function noteCommunity(bot: Bot, event: BotEvent): Promise<void> {
     const discord = bot.platform === 'discord';
     await noteIn(bot.id, id, discord ? guildName : groupName, event.timestamp);
     if (discord && groupId && event.type === 'message') await noteChannel(bot.id, groupId, id, groupName ?? groupId);
+    if (bot.platform === 'qq') {
+      // 群主打开了“接收全部消息”才有 GROUP_MESSAGE_CREATE，只 @ 机器人的是另一种
+      const { t } = (event.raw ?? {}) as { t?: string };
+      const key = hearsKey(bot.id, id);
+      if (t === 'GROUP_MESSAGE_CREATE' && !isKnown(key, '')) {
+        remember(key, '');
+        // 正在查权限时要等它查完，不耽误回答
+        inBackground(noteHears(bot.id, id, true).catch((e) => (known.delete(key), console.warn('[groups] note hears failed', String(e).slice(0, 200)))));
+      } else if (t === 'GROUP_BOT_RECV_SCOPE_CHANGE') {
+        known.delete(key);
+        inBackground(noteHears(bot.id, id, false).catch((e) => console.warn('[groups] note hears failed', String(e).slice(0, 200))));
+      }
+    }
     if (status) inBackground(recheckAccess(bot, id).catch((e) => console.warn('[groups] check access failed', e)));
   } catch (e) {
     if (!noteMissing(e)) console.warn('[groups] note community failed', { botId: bot.id }, String(e).slice(0, 200));

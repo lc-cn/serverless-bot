@@ -27,6 +27,8 @@ import { WelcomeCard } from './welcome-card';
 
 /** 选择框的值不能是空的 */
 const ALL = 'all';
+/** 权限这么久没查过，打开页面时在后台查一遍：机器人可能已经被移出去了 */
+const STALE_MS = 10 * 60_000;
 
 type Saving = { card: CardName; patch: Record<string, unknown> | null; resolve: (done: boolean) => void };
 type Step = { type: 'notify'; then?: Saving } | { type: 'flow'; flow: BotFlow; then: Saving } | { type: 'data'; community: { id: string; name: string } } | null;
@@ -61,7 +63,7 @@ export function GroupsTab({
   const refresh = useRefresh();
   const [data, setData] = useState<GroupsOverview | null>(null);
   const [error, setError] = useState('');
-  const [scope, setScope] = useState('');
+  const [picked, setScope] = useState('');
   const [busy, setBusy] = useState<CardName | null>(null);
   const [step, setStep] = useState<Step>(null);
   /** 刚停用的流程：页面上的 flows 要等刷新才变 */
@@ -69,7 +71,10 @@ export function GroupsTab({
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   const changed = useRef(onChanged);
   changed.current = onChanged;
+  /** 页面上的内容换过几次 */
+  const shown = useRef(0);
   const show = useCallback((next: GroupsOverview) => {
+    shown.current += 1;
     setData(next);
     setError('');
     changed.current([next.shared, ...next.own.map((x) => x.settings)].some((s) => Object.values(s).some((c) => c.enabled)));
@@ -86,9 +91,27 @@ export function GroupsTab({
   }, [base, show]);
   useEffect(() => void load(), [load]);
 
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!data || !canEdit || checked.current) return;
+    checked.current = true;
+    const on = [data.shared, ...data.own.map((x) => x.settings)].some((s) => Object.values(s).some((c) => c.enabled));
+    if (!on || !data.communities.some((c) => Date.now() - (c.accessAt ?? 0) > STALE_MS)) return;
+    const before = shown.current;
+    // 查的时候主人改了设置，就不用这份旧的了；没查成也不打扰
+    fetch(`${base}/groups/access`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(async (res) => {
+        const next = res.ok && (await res.json());
+        if (next && shown.current === before) show(next);
+      })
+      .catch(() => undefined);
+  }, [data, canEdit, base, show]);
+
   if (!data) return error ? <ErrorAlert error={error} /> : <LoadingBlock label={t('loading')} lines={6} />;
 
   const { communities, shared, own, notify } = data;
+  /** 选着的群已经不在了，就回到共用的一套 */
+  const scope = communities.some((c) => c.id === picked) ? picked : '';
   const hasNotify = Boolean(notify.notifyTo || notify.notifyUrl);
   const mine = own.find((x) => x.communityId === scope);
   const settings = mine?.settings ?? shared;
@@ -246,6 +269,7 @@ export function GroupsTab({
           first={Boolean(step.then)}
           onClose={cancel}
           onDone={(next) => {
+            shown.current += 1;
             setData({ ...data, notify: next });
             onNotify();
             if (step.then) void proceed(step.then, { notify: true });
