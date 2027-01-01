@@ -1,5 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { noteMissing, tablesMissing } from './missing-tables';
+import { dropState, listStates } from './summary-store';
 import { CARD_DEFAULTS, CARD_FIELDS, CARDS, type Card, type GroupSettings } from './cards';
 
 /** 所有群共用的那一套存在这个编号下 */
@@ -75,6 +76,24 @@ export async function isAnyOn(botId: string, card?: Card): Promise<boolean> {
  * 读和写之间被别的请求改过时按新的内容重来。值要先用 CARD_FIELDS 检查过。
  */
 export async function saveGroupSettings(botId: string, communityId: string, card: Card, patch: Record<string, unknown> | null): Promise<void> {
+  await writeSettings(botId, communityId, card, patch);
+  if (card === 'summary') await forgetStopped(botId);
+}
+
+/** 关掉了总结的群、去掉了的频道，马上忘掉进度。等定时检查才忘的话，很快又打开时会把关着时说的也算进去 */
+async function forgetStopped(botId: string): Promise<void> {
+  const states = await listStates(botId);
+  if (!states.size) return;
+  const rows = await db.query<Row>('SELECT community_id, json FROM community_settings WHERE bot_id = ?', [botId]);
+  const json = new Map(rows.map((r) => [r.community_id, r.json]));
+  const discord = (await db.queryOne<{ platform: string }>('SELECT platform FROM bots WHERE id = ?', [botId]))?.platform === 'discord';
+  for (const [id, { communityId }] of states) {
+    const { enabled, channels } = resolveSettings(json.get(SHARED), json.get(communityId)).summary;
+    if (!enabled || (discord && !channels.includes(id))) await dropState(botId, id);
+  }
+}
+
+async function writeSettings(botId: string, communityId: string, card: Card, patch: Record<string, unknown> | null): Promise<void> {
   const where = [botId, communityId];
   const read = () => db.queryOne<{ json: string }>('SELECT json FROM community_settings WHERE bot_id = ? AND community_id = ?', where);
   for (let attempt = 0; attempt < 5; attempt++) {

@@ -32,7 +32,7 @@ export async function findBrain(bot: BotConfig): Promise<Brain | null> {
   return model ? { modelRef: model.id, prompt: '' } : null;
 }
 
-async function ask(bot: BotConfig, modelRef: string, messages: ChatMessage[], maxTokens: number): Promise<string> {
+export async function ask(bot: BotConfig, modelRef: string, messages: ChatMessage[], maxTokens: number): Promise<string> {
   const ownerId = bot.ownerId!;
   const params = { messages, maxTokens, timeoutMs: TIMEOUT_MS };
   if (isManagedModelRef(modelRef)) return (await managedChat(ownerId, modelRef, params, { botId: bot.id })).content;

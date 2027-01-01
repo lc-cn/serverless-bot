@@ -4292,7 +4292,55 @@
     "summary": {
       "title": "Chat summary",
       "hint": "Tells you every day what the group talked about.",
-      "blocked": "In {count} group(s) it can’t read what people say, so it can’t write a summary."
+      "blocked": "In {count} group(s) it can’t read what people say, so it can’t write a summary.",
+      "confirm": {
+        "title": "Turn on chat summary",
+        "text": "The bot first posts this message in the group so everyone knows. Only then does it start.",
+        "textDiscord": "Next, choose the channels to summarize. The bot first posts this message in each of them. Only then does it start.",
+        "cost": "Writing summaries uses your AI quota. Once on, messages of these groups older than {count} days are deleted from Chats for good.",
+        "cancel": "Not now",
+        "ok": "Turn on"
+      },
+      "noAi": "There is no AI to write summaries yet.",
+      "addAi": "Add an AI reply",
+      "channels": "Channels to summarize",
+      "channelsHint": "The bot posts a short notice in each channel you choose. If a channel is missing, say something in it, then refresh.",
+      "noChannels": "No channels seen yet. Say something in a channel, then refresh.",
+      "pick": "No channel chosen, so nothing is summarized yet.",
+      "time": "Write it every day at",
+      "zone": "{zone} time",
+      "to": "Send it to",
+      "ways": {
+        "owner": "Only me",
+        "group": "The group"
+      },
+      "ownerHint": "Goes to the place under “Alerts go to” above.",
+      "groupHint": "Everyone in the group can see it.",
+      "groupHintDiscord": "Each channel’s summary is posted only in that channel.",
+      "others": "Other people can also see the place your alerts go to. Send summaries there?",
+      "othersOk": "Yes, send them there",
+      "keep": "Keep messages for",
+      "days": "{count} days",
+      "keepHint": "Older messages of these groups are deleted from Chats for good.",
+      "status": {
+        "starting": "Posting the notice. It starts right after that.",
+        "blocked": "The notice could not be posted in “{name}”, so nothing is summarized there for now. Let the bot send messages there. It tries again within ten minutes.",
+        "next": "Messages from now on go into the next summary. Quiet days are skipped.",
+        "sent": "Last summary sent, covering up to <time></time>.",
+        "quiet": "Up to <time></time> there was too little to summarize.",
+        "unsent": "The last summary was written but could not be sent. You can read it below.",
+        "failed": "The AI did not answer last time. The next summary will cover it.",
+        "quota": "The AI quota has run out, so summaries are paused. They resume once there is quota again.",
+        "noAi": "There was no AI to write it. Add one within three hours and it is still written. Otherwise the next summary covers it.",
+        "ask": "The place for alerts changed, so summaries are paused. Confirm above within three hours and this one is still sent."
+      },
+      "recent": "See the last 7 days",
+      "recentTitle": "Summaries of the last 7 days",
+      "until": "Up to <time></time>",
+      "byAi": "Written by AI. It may contain mistakes.",
+      "limit": "One bot summarizes up to {count} groups or channels, earliest joined first.",
+      "loadFailed": "Could not load the summary status. Please refresh",
+      "again": "If you change where it goes, or keep messages longer, the bot posts a new notice in the group."
     }
   }
 }

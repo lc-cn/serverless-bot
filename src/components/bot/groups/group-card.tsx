@@ -21,6 +21,8 @@ export type GroupCardProps<C extends CardName = CardName> = {
   changed: string[];
   /** 这个范围里的群，带权限、试运行状态和频道 */
   communities: GroupsOverview['communities'];
+  /** 有事通知哪里 */
+  notify: GroupsOverview['notify'];
   canEdit: boolean;
   busy: boolean;
   /** 从别处点过来要看的就是这张 */

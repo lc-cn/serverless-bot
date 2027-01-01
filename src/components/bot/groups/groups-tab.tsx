@@ -138,6 +138,7 @@ export function GroupsTab({
     changed: mine?.changed[card] ?? [],
     // 共用的一套里，单独关掉了这张卡片的群不用管它缺什么
     communities: inScope.filter((c) => isOn(card, c.id)),
+    notify,
     canEdit,
     busy: busy === card,
     focused: focus === card,

@@ -55,7 +55,7 @@ async function check(bot: Bot, communityId: string, refused?: GroupAbility): Pro
 const DAY_SEC = 24 * 60 * 60;
 const PER_DAY = 10;
 /** 群名是别人起的，里面可能有网址、@ 和排版符号 */
-const plainName = (name: string) => Array.from(name.replace(/[\n\r@＠<>[\]()*_~`|]/g, ' ').replace(/\./g, '·')).slice(0, 40).join('').trim();
+export const plainName = (name: string) => Array.from(name.replace(/[\n\r@＠<>[\]()*_~`|]/g, ' ').replace(/\./g, '·')).slice(0, 40).join('').trim();
 
 /** 谁都能把机器人拉进自己的群，反复改权限来刷通知：一个群的同一件事一天只说一次，还没正式开始清理的群合起来一天最多十次 */
 async function tellLost(bot: Bot, { id, name, liveAt }: Community, lost: GroupAbility[]): Promise<void> {
