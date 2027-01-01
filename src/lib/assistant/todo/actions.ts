@@ -63,7 +63,7 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
       if (isOver(timing.remindAt, now)) return { text: zh ? `这个时间已经过了，没有设：${text}。请再说一次什么时候叫你。` : `That time has passed, so nothing was set: ${text}. Please tell me a new time.` };
       const item = await addItem(person.id, op, { ...timing, kind: 'todo', text: clip(text) });
       if (!item) return { text: zh ? '要做的太多了，存不下了。先做完或删掉几件吧。' : 'You have too many reminders. Finish or delete some first.' };
-      if (ask) await closeAsk(person.id, ask);
+      if (ask) await closeAsk(person.id, ask, op);
       const when = sayWhen(item, zone, now, zh);
       return { text: (zh ? `设好了，${when} 叫你：${named(item, zh)}` : `Done. ${when[0].toUpperCase()}${when.slice(1)}: ${named(item, zh)}`) + (guessed ? guessedNote(item, zone, zh) : '') };
     }
@@ -74,7 +74,7 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
       return { text: zh ? `删掉了：${a.text}` : `Deleted: ${a.text}` };
     case 't.keep':
       if (a.ask) {
-        await closeAsk(person.id, a.ask);
+        await closeAsk(person.id, a.ask, op);
         return { text: zh ? '好，不设了。' : 'OK, I won’t set it.' };
       }
       return { text: zh ? '好，没有动。' : 'OK, nothing changed.' };

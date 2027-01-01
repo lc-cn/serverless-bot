@@ -1,0 +1,121 @@
+// 考“转给它”认日期认得准不准：300 条通知，日期认错或漏掉的合计不超过 1 条才打开 NOTICE_READY。
+// 拿不准来问他的不算错。题目在 questions.json，shot 是 true 的以截图来考（先运行 shots.mjs 生成图片）。
+//
+// 打包：npx esbuild scripts/notice-exam/run.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.mjs
+// 考试：EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.mjs ask 题目.json 图片目录 回答.json
+//       其他厂商再加 EXAM_PROTOCOL=openai、EXAM_URL=…。断了再运行会接着考
+// 打分：node /tmp/notice-exam.mjs score 题目.json 回答.json
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MAX_TOKENS, promptFor, readOutput, type Notice } from '../../src/lib/assistant/notes/prompt';
+import { getLlmAdapterByProtocol } from '../../src/llm/registry';
+import { zonedTime } from '../../src/lib/shared/schedule-time';
+
+type Question = { id: string; now: string; sent: string | null; own: string | null; shot: boolean; text: string; expect: { words: string[]; dates: string[]; time: string | null; kind: 'by' | 'at' }[]; ask: boolean };
+const ZONE = 'Asia/Shanghai';
+const AT_ONCE = 8;
+const at = (x: string) => zonedTime(x.slice(0, 10), x.slice(11, 16), ZONE)!;
+
+function noticeOf(q: Question, images = ''): Notice {
+  const image = q.shot && images ? [{ mediaType: 'image/png' as const, data: readFileSync(join(images, `${q.id}.png`)).toString('base64') }] : [];
+  return { source: image.length ? '' : q.text, images: image, own: q.own ?? '', sentAt: q.sent ? at(q.sent) : null, zone: ZONE, now: at(q.now), zh: true };
+}
+
+async function ask(questions: Question[], images: string, out: string) {
+  const answers: Record<string, string> = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
+  const todo = questions.filter((q) => !(q.id in answers));
+  const { EXAM_KEY, EXAM_MODEL = 'claude-haiku-5-5', EXAM_PROTOCOL = 'anthropic', EXAM_URL = 'https://api.anthropic.com' } = process.env;
+  if (!EXAM_KEY) throw new Error('没有 EXAM_KEY');
+  const used = { inputTokens: 0, outputTokens: 0 };
+  const work = async () => {
+    for (let q = todo.shift(); q; q = todo.shift()) {
+      const notice = noticeOf(q, images);
+      const { system, user } = promptFor(notice);
+      try {
+        const result = await getLlmAdapterByProtocol(EXAM_PROTOCOL as 'anthropic').chat({
+          apiKey: EXAM_KEY, baseUrl: EXAM_URL, model: EXAM_MODEL, maxTokens: MAX_TOKENS, timeoutMs: 60_000, ...(EXAM_PROTOCOL === 'anthropic' ? { reasoningEffort: 'low' as const } : {}),
+          messages: [{ role: 'system', content: system }, { role: 'user', content: user, ...(notice.images.length ? { images: notice.images } : {}) }],
+        });
+        answers[q.id] = result.content;
+        used.inputTokens += result.usage?.inputTokens ?? 0;
+        used.outputTokens += result.usage?.outputTokens ?? 0;
+        writeFileSync(out, JSON.stringify(answers, null, 1));
+      } catch (e) {
+        console.log(q.id, '没问成', e instanceof Error ? e.message.slice(0, 200) : e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  console.log(`答了 ${Object.keys(answers).length} / ${questions.length}`, used);
+}
+
+function score(questions: Question[], answers: Record<string, string>) {
+  const bad: string[] = [];
+  const look: string[] = [];
+  const count = { 题: 0, 事项: 0, 对: 0, 问他: 0, 提到没列: 0, 日期错: 0, 漏: 0, 时间错: 0, 多列: 0, 没答: 0, 该问没问: 0 };
+  for (const q of questions) {
+    if (!(q.id in answers)) {
+      count.没答++;
+      continue;
+    }
+    count.题++;
+    // 打分时有没有图不影响：看图的题不拿原文核对，和真实情况一样
+    const notice = noticeOf(q);
+    const read = readOutput(answers[q.id], q.shot ? { ...notice, source: '' , images: [{ mediaType: 'image/png', data: '' }] } : notice);
+    if (!read) {
+      count.漏 += q.expect.length || 1;
+      bad.push(`${q.id} 不是 JSON：${answers[q.id].slice(0, 100)}`);
+      continue;
+    }
+    const { entries, more, past } = read.list;
+    const free = new Set(entries);
+    const show = () => JSON.stringify(entries.map((e) => [e.what, e.day, e.time, e.ask]));
+    for (const e of q.expect) {
+      count.事项++;
+      const fits = (x: (typeof entries)[number]) => (e.dates.length ? (x.ask ? x.ask.days.length === 0 || x.ask.days.some((d) => e.dates.includes(d)) : e.dates.includes(x.day ?? '')) : true);
+      const named = [...free].filter((x) => e.words.some((w) => `${x.what}${x.ask?.words ?? ''}`.replace(/\s/g, '').toLowerCase().includes(w.replace(/\s/g, '').toLowerCase())));
+      const found = named.find(fits) ?? named[0] ?? [...free].find((x) => e.dates.length > 0 && x.day !== null && fits(x));
+      if (!found) {
+        if (more.length || past.some((p) => e.words.some((w) => p.includes(w)))) {
+          count.提到没列++;
+          look.push(`${q.id} 没列“${e.words[0]}”${e.dates}，只提了 ${[...more, ...past]}`);
+        } else {
+          count.漏++;
+          bad.push(`${q.id} 漏了“${e.words[0]}” ${e.dates}\n     列了 ${show()}`);
+        }
+        continue;
+      }
+      free.delete(found);
+      if (found.ask) count.问他++;
+      else if (!fits(found)) {
+        count.日期错++;
+        bad.push(`${q.id} 日期错“${e.words[0]}” 应是 ${e.dates}，写成 ${found.day}\n     列了 ${show()}`);
+        continue;
+      } else {
+        if (q.ask && e.dates.length > 1) {
+          count.该问没问++;
+          look.push(`${q.id} 有歧义，没问就定了“${found.what}” ${found.day}（可以是 ${e.dates}）`);
+        }
+        count.对++;
+      }
+      const same = (a: string | null) => (a === '24:00' ? '23:59' : a);
+      if (same(found.time) !== same(e.time)) {
+        count.时间错++;
+        look.push(`${q.id} 时间“${found.what}” 应是 ${e.time}，写成 ${found.time}`);
+      }
+    }
+    count.多列 += free.size;
+    if (free.size) look.push(`${q.id} 多列了 ${JSON.stringify([...free].map((x) => [x.what, x.day, x.ask?.words]))}`);
+  }
+  console.log(['【日期错或漏掉】', ...bad, '', '【不影响通过，看一眼】', ...look, ''].join('\n'));
+  console.log(count);
+  console.log(count.没答 ? '没考完' : count.日期错 + count.漏 <= 1 ? '通过' : '没通过');
+}
+
+const [mode, file, ...rest] = process.argv.slice(2);
+const questions: Question[] = JSON.parse(readFileSync(file, 'utf8'));
+if (mode === 'ask') await ask(questions, rest[0], rest[1]);
+else if (mode === 'score') score(questions, JSON.parse(readFileSync(rest[0], 'utf8')));
+// 只看问 AI 的话，不花钱
+else if (mode === 'prompts') writeFileSync(rest[0], JSON.stringify(questions.map((q) => ({ id: q.id, ...promptFor(noticeOf(q)) })), null, 1));
+else console.log('ask、score 或 prompts');

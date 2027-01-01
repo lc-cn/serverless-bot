@@ -14,7 +14,7 @@ export const me: Feature = {
   },
   async execute({ person, op, zh }, action) {
     if (action.do === 'me.askWipe') {
-      const buttons = await createAsk(person.id, op, [{ text: zh ? '全部删掉' : 'Delete all', actions: [{ do: 'me.wipe' }] }, { text: zh ? '不删' : 'Keep', actions: [{ do: 'me.keep' }] }], 10 * 60_000);
+      const buttons = await createAsk(person.id, op, [{ text: zh ? '全部删掉' : 'Delete all', actions: [{ do: 'me.wipe' }] }, { text: zh ? '不删' : 'Keep', actions: [{ do: 'me.keep' }] }], { lifeMs: 10 * 60_000 });
       return { text: zh ? '要做的、记下的和我们的对话都会马上删掉，不能恢复。确定吗？' : 'Your reminders, notes and our chat will be deleted right away. This cannot be undone. Are you sure?', buttons };
     }
     if (action.do === 'me.keep') return { text: zh ? '好，都还在。' : 'OK, everything is still here.' };

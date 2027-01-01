@@ -1,0 +1,5 @@
+/**
+ * “转给它”列出待办。300 条考题里日期认错或漏掉的不超过 1 条才打开，考法见 scripts/notice-exam。
+ * 没打开时，记和找照常能用
+ */
+export const NOTICE_READY: boolean = false;
