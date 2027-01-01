@@ -44,12 +44,12 @@ AI answers work on unverified accounts too. Answers ready within 14 seconds go s
 A chat window on your own website. No other account or keys needed.
 
 1. Choose “Website chat”, give it a name and connect.
-2. On the “Window” tab, copy the code and paste it before `</body>` on your page. A chat button appears in the corner.
+2. On the “Chat window” page, copy the code and paste it before `</body>` on your page. A chat button appears in the corner.
 3. No website? Copy the “Chat link” and send it to customers, or put it in a menu or a QR code.
 
-The same tab sets the colour, icon, position and welcome message, and your business details, opening hours and contacts, with a live preview. Links on your page that point to the chat link open the window.
+The same page sets the colour, icon, position and welcome message, and your business details, opening hours and contacts, with a live preview. Links on your page that point to the chat link open the window.
 
-To put the chat link on your own domain, enter a subdomain such as `chat.example.com` under “Use your own domain” on the same tab, then add the CNAME record it shows where you bought the domain. Once the check passes, a certificate is set up for you, usually within minutes, and the chat link changes to your domain. The old link keeps working. If you don’t see this option, this site hasn’t turned it on.
+To put the chat link on your own domain, enter a subdomain such as `chat.example.com` under “Use your own domain” on the same page, then add the CNAME record it shows where you bought the domain. Once the check passes, a certificate is set up for you, usually within minutes, and the chat link changes to your domain. The old link keeps working. If you don’t see this option, this site hasn’t turned it on.
 
 Visitors don’t sign in. The same browser shows the earlier conversation on the next visit. Another device, or cleared browser data, counts as a new visitor. Pictures from visitors are kept for 3 days. The bot can’t message or broadcast to visitors who haven’t written.
 
@@ -102,6 +102,6 @@ After connecting, the bot page opens. Under “How it usually answers”, choose
 
 “Try it” next to it shows the result right away. Nothing is sent to the chat platform.
 
-It works as soon as you save. Send a message in a real chat to check. To keep the bot quiet for a while, turn off the switch at the top right. You can turn it back on at any time.
+It works as soon as you save. Send a message in a real chat to check. To keep the bot quiet for a while, turn off the switch next to its name. You can turn it back on at any time.
 
 Next, see [Set up auto replies](/docs/help/replies). If the bot is only for you, see [Your own assistant](/docs/help/assistant).

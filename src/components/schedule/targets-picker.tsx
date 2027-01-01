@@ -149,7 +149,7 @@ export function TargetsPicker({
       {push && !full && !adding && peers ? (
         <p className="text-xs text-muted-foreground">
           {people ? null : `${t('discord')} `}
-          {t('missing')}{' '}
+          {t(bot.platform === 'discord' ? 'missingDiscord' : 'missing')}{' '}
           <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => setRound(round + 1)}>
             {t('refresh')}
           </button>

@@ -127,7 +127,7 @@ type Run = { config: BotConfig; bot: Bot; botSettings: BotSettings; brain: { mod
 
 const WHY: Partial<Record<SummaryOutcome, { zh: string; en: string }>> = {
   quota: { zh: 'AI 的额度用完了，群聊总结先停着，有额度了会自己接着写。', en: 'The AI quota has run out, so chat summaries are paused. They resume on their own once there is quota again.' },
-  noAi: { zh: '还没有能用的 AI，群聊总结写不了。到机器人的「回复」里添加一个用 AI 回答的，就会开始写。', en: 'There is no AI to write the chat summaries. Add an AI reply to this bot and they will start.' },
+  noAi: { zh: '还没有能用的 AI，群聊总结写不了。到机器人的「自动回复」里添加一个用 AI 回答的，就会开始写。', en: 'There is no AI to write the chat summaries. Add an AI reply to this bot and they will start.' },
   failed: { zh: 'AI 一直没有回答，这次的群聊总结没有写成。下次会一起补上。', en: 'The AI did not answer, so this chat summary was not written. The next one will cover it.' },
   ask: { zh: '现在「有事通知哪里」那边不只你一个人看得到，群聊总结先停着。到控制台的「群管理」里确认一下，就会接着发。', en: 'Other people can also see where your alerts go, so chat summaries are paused. Confirm under Groups in the console to go on.' },
 };

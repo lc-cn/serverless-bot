@@ -310,8 +310,8 @@
   }
 
   .console-topbar-location {
-    flex: 0 1 auto;
-    max-width: 18rem;
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
   .console-breadcrumb {
@@ -332,6 +332,11 @@
     height: 0.875rem;
     flex-shrink: 0;
     color: hsl(var(--muted-foreground) / 0.5);
+  }
+
+  /* 窄屏上只留最后两级 */
+  @media (width < 48rem) {
+    .console-breadcrumb > :nth-last-child(n + 4) { display: none; }
   }
 
   .console-breadcrumb-link {

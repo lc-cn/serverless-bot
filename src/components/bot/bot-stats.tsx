@@ -160,7 +160,7 @@ export function BotStats({ botId, waiting }: { botId: string; /** 现在有几�
             <StatCard label={t('people')} value={format.number(stats.chatters.active)} sub={t(stats.chatters.new ? 'peopleSub' : 'messages', { count: format.number(stats.chatters.new), total: format.number(received) })} />
             <StatCard label={t('solved')} value={share(total.solved)} sub={t(total.ai > 0 ? 'solvedAi' : 'solvedSub', { count: format.number(total.solved), ai: format.number(total.ai) })} />
             <StatCard label={t('filled')} value={format.number(total.filled)} sub={t('filledSub')} />
-            <StatCard label={t('needed')} value={format.number(total.needed)} sub={waiting ? t('waitingNow', { count: format.number(waiting) }) : t('noneMissed')} />
+            <StatCard label={t('needed')} value={format.number(waiting)} sub={t('neededSub', { count: format.number(total.needed), range: rangeName(loaded.days) })} />
           </StatGrid>
           {total.failed > 0 ? <p className="text-sm text-destructive">{t('failedNow', { count: format.number(total.failed) })}</p> : null}
           {loaded.days > 1 ? (

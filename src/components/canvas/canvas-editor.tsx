@@ -571,7 +571,8 @@ function Editor({
     return true;
   };
   const leave = () => {
-    router.push(home);
+    // 到点开始的列在“自动消息”里，别的在“自动回复”里
+    router.push(`${home}?tab=${startOf(graph).data.event === 'time' ? 'auto' : 'reply'}`);
     router.refresh();
   };
 

@@ -20,14 +20,15 @@ export async function PUT(request: NextRequest, { params }: Route) {
   const parsed = BotSettingsSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
   const result = await updateBotSettings(bot!.id, (old) => {
-    // 没带保留时间就是没改，不能用默认值盖掉
+    // 只改带上的那几项：别的页面刚改过的，不会被这里的旧内容或默认值盖回去
+    const sent = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => key in body));
     const keepDays = 'keepDays' in body ? parsed.data.keepDays : old.keepDays;
     // 会删记录，所以只有主人看到的就是现在的保留时间，才按这次的改
     if (keepDays !== old.keepDays && body.keepDaysWas !== old.keepDays) return null;
     // 暂停和恢复走 auto-reply 接口，这张表单里不改
     // 拿来做什么走 uses 接口；网页聊天的欢迎语和窗口走 web-chat 接口，个人账号走 connection 接口
     const elsewhere = bot!.platform === 'web' ? { welcome: old.welcome } : {};
-    return { ...parsed.data, ...elsewhere, webChat: old.webChat, personalAccounts: old.personalAccounts, replyOrder: old.replyOrder, sharedDocs: old.sharedDocs, uses: old.uses, paused: old.paused, keepDays, ...('welcomeExtras' in body ? {} : { welcomeExtras: old.welcomeExtras }) };
+    return { ...old, ...sent, ...elsewhere, webChat: old.webChat, personalAccounts: old.personalAccounts, replyOrder: old.replyOrder, sharedDocs: old.sharedDocs, uses: old.uses, paused: old.paused, keepDays };
   });
   if (!result) return NextResponse.json({ error: await apiMessage('botSettingsChanged') }, { status: 409 });
   const { old, settings } = result;

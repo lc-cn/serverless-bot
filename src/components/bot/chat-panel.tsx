@@ -77,6 +77,7 @@ function Conversation({
   next,
   phrases,
   botPaused,
+  noReplies = false,
   canSend,
   find,
   byHand,
@@ -95,6 +96,8 @@ function Conversation({
   phrases: Phrases;
   /** 整个机器人都暂停了自动回复 */
   botPaused: boolean;
+  /** 还没设置怎么回答，谁来都不会回 */
+  noReplies?: boolean;
   canSend: boolean;
   /** 正在查的字，打开时停在说到它的那句 */
   find: string;
@@ -285,7 +288,7 @@ function Conversation({
             <span className="truncate">{botPaused
               ? t('botPaused')
               : !mine
-                ? t('autoOn')
+                ? t(noReplies ? 'autoNone' : 'autoOn')
                 : pausedUntil >= PAUSE_FOREVER
                   ? t('autoOff')
                   : t('autoOffUntil', { time: `${day(pausedUntil) === day(Date.now()) ? '' : `${day(pausedUntil)} `}${clock(pausedUntil)}` })}</span>
@@ -463,6 +466,7 @@ export function ChatPanel({
   platform,
   botId,
   botPaused,
+  noReplies,
   canSend,
   selected,
   onSelect,
@@ -474,6 +478,8 @@ export function ChatPanel({
   platform: string;
   botId: string;
   botPaused: boolean;
+  /** 还没设置怎么回答，谁来都不会回 */
+  noReplies?: boolean;
   canSend: boolean;
   /** 是别人请我一起接待的：不能群发 */
   shared?: boolean;
@@ -580,7 +586,7 @@ export function ChatPanel({
   }
 
   return (
-    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:3xl:grid-cols-[24rem_minmax(0,1fr)] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)] pad:h-[max(28rem,calc(100dvh-15.5rem))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
+    <Card className={cn('grid gap-0 overflow-hidden p-0 grid-cols-[minmax(0,1fr)] pad:grid-cols-[17rem_minmax(0,1fr)] pad:xl:grid-cols-[20rem_minmax(0,1fr)] pad:3xl:grid-cols-[24rem_minmax(0,1fr)] pad:min-[140rem]:grid-cols-[30rem_minmax(0,1fr)] pad:h-[max(28rem,calc(100dvh-var(--chat-above,15.5rem)))]', selected ? 'h-[calc(100dvh-6rem)] short:h-[calc(100dvh-1rem)]' : 'h-[max(28rem,calc(100dvh-14.5rem))]')} data-chat-open={selected ? '' : undefined}>
       <div className={cn('flex min-h-0 flex-col border-border pad:flex pad:border-r', selected && 'max-pad:hidden')}>
         <div className="space-y-2 border-b border-border p-3 short:flex short:items-center short:gap-2 short:space-y-0">
           <div className="flex gap-2 short:flex-1">
@@ -663,6 +669,7 @@ export function ChatPanel({
             next={next}
             phrases={phrases}
             botPaused={botPaused}
+            noReplies={noReplies}
             canSend={canSend}
             find={found?.words === words ? words : ''}
             byHand={byHand}

@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslations } from 'next-intl';
-import { Ban, CalendarClock, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
+import { Ban, FlaskConical, MessageSquareText, Sparkles, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,10 +11,11 @@ import { SaveBar } from '@/components/ui/save-bar';
 import { Link } from '@/i18n/navigation';
 import type { AutoReply } from '@/lib/bots/auto-reply';
 import { answersButton } from '@/lib/bots/button-answers';
-import { takesAll } from '@/lib/canvas/graph';
+import { startOf, takesAll } from '@/lib/canvas/graph';
 import { errorText } from '@/lib/http/api-wire-error';
 import { sendJson } from '@/lib/http/send-json';
 import { cn } from '@/lib/shared/utils';
+import type { SettingsHandle } from './bot-settings-form';
 import { Knowledge } from './knowledge';
 import { draftContent, isLocked, ReplyFields, toDraft, type ReplyDraft, type ReplyKind, type ReplyOptions, type SimpleReply } from './reply-fields';
 import { SpecialCases, type BotFlow } from './special-cases';
@@ -37,26 +38,28 @@ const isMain = (r: AutoReply): r is SimpleReply => r.kind !== 'advanced' && r.wo
 /** 平时怎么回答，遇到特定情况怎么做，右边可以马上试 */
 export function ReplyEditor({
   bot,
-  flows,
-  schedules,
+  flows: allFlows,
   options,
   canEdit,
   copy,
   managesGroups = false,
+  more,
 }: {
   bot: { id: string; platform: string; live?: boolean };
   flows: BotFlow[];
-  schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
   /** 从别的机器人带设置过来的按钮，什么都还没设时显示 */
   copy?: ReactNode;
   /** 有“群管理”标签，欢迎新人这些在那边做 */
   managesGroups?: boolean;
+  /** 欢迎语这些放在最下面，和上面的一起保存 */
+  more?: (bind: { ref: Ref<SettingsHandle>; onDirty: (dirty: boolean) => void }) => ReactNode;
 }) {
   const t = useTranslations('ReplyEditor');
+  /** 到点开始的列在“自动消息”里 */
+  const flows = allFlows.filter((flow) => startOf(flow.graph).data.event !== 'time');
   const f = useTranslations('ReplyFields');
-  const auto = useTranslations('AutoMessages');
   const refresh = useRefresh();
   const base = `/api/bots/${encodeURIComponent(bot.id)}/replies`;
   const [order, setOrder] = useState<string[]>([]);
@@ -67,8 +70,11 @@ export function ReplyEditor({
   const [error, setError] = useState('');
   const loaded = useRef(false);
   const [saving, setSaving] = useState(false);
+  const [savingAll, setSavingAll] = useState(false);
   /** 手机上打开了“试一试” */
   const [trying, setTrying] = useState(false);
+  const rest = useRef<SettingsHandle>(null);
+  const [restDirty, setRestDirty] = useState(false);
 
   /** 停用的那条留着原来的内容，切回去时接着用 */
   const mains = (list: AutoReply[]) => list.filter(isMain).sort((a, b) => Number(b.enabled) - Number(a.enabled));
@@ -122,6 +128,13 @@ export function ReplyEditor({
           (edited.draft.prompt !== saved.draft.prompt || JSON.stringify(edited.draft.model) !== JSON.stringify(saved.draft.model)))),
   );
 
+  /** 这一页改过的都保存 */
+  const saveAll = async () => {
+    setSavingAll(true);
+    const done = (await save()) && (!restDirty || (await rest.current!.save()));
+    setSavingAll(false);
+    return done;
+  };
   const save = async (): Promise<boolean> => {
     if (!dirty || !edited || !replies) return true;
     const content = mode === null || mode === 'none' || locked ? {} : draftContent(mode, edited.draft, options.vendors);
@@ -296,25 +309,14 @@ export function ReplyEditor({
           }}
         />
 
-        {schedules > 0 || canEdit ? (
-          <Card className="flex-row flex-wrap items-center gap-x-4 gap-y-3 p-5 3xl:col-span-2">
-            <CalendarClock className="size-5 shrink-0 text-brand" aria-hidden />
-            <div className="min-w-0 flex-1 basis-56">
-              <h2 className="text-base font-semibold">
-                {auto('title')}
-                {schedules > 0 ? <span className="ml-2 text-sm font-normal text-muted-foreground">{auto('count', { count: schedules })}</span> : null}
-              </h2>
-              <p className="text-sm text-muted-foreground">{auto('hint')}</p>
-            </div>
-            <Button asChild variant="outline" size="sm">
-              <Link href={`${schedules > 0 ? '/schedule' : '/schedule/new'}?bot=${encodeURIComponent(bot.id)}`}>{auto(schedules > 0 ? 'open' : 'add')}</Link>
-            </Button>
-          </Card>
-        ) : null}
+        {more ? <div className="min-w-0 3xl:col-span-2">{more({ ref: rest, onDirty: setRestDirty })}</div> : null}
 
-        <SaveBar className="3xl:col-span-2" dirty={dirty} busy={saving} onSave={() => void save()} onDiscard={() => setEdited(saved)} />
+        <SaveBar className="3xl:col-span-2" dirty={dirty || restDirty} busy={saving || savingAll} onSave={() => void saveAll()} onDiscard={() => {
+          setEdited(saved);
+          rest.current?.discard();
+        }} />
       </div>
-      <TryChat bot={bot} dirty={dirty} onSave={save} nameOf={nameOf} ready={mode !== null || rules.length > 0} open={trying} setOpen={setTrying} />
+      <TryChat bot={bot} dirty={dirty || restDirty} onSave={saveAll} nameOf={nameOf} ready={mode !== null || rules.length > 0} open={trying} setOpen={setTrying} />
     </div>
   );
 }
