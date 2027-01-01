@@ -58,5 +58,6 @@ it('按所在时区算下一次发送时间', () => {
 it('只是道谢、应一声的，不算还要回', async () => {
   const { isJustThanks } = await import('@/lib/bots/reply-marks');
   for (const x of ['好的谢谢', '谢谢老板！', 'OK 👍', '嗯嗯，收到～', 'Thank you!']) expect(isJustThanks(x)).toBe(true);
+  expect(isJustThanks(`${'嗯'.repeat(38)}在`)).toBe(false);
   for (const x of ['好的，几点取？', '谢谢，还有草莓的吗', '好贵', '行不行', '8 寸']) expect(isJustThanks(x)).toBe(false);
 });

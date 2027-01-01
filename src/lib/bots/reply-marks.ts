@@ -42,7 +42,8 @@ const ANGRY = /投诉|举报|曝光|骗子|骗人|差评|报警|忍无可忍|太
 export const angryWord = (text: string): string | null => ANGRY.exec(text)?.[0] ?? null;
 
 /** 只是道谢、应一声，不用再回 */
-export const isJustThanks = (text: string): boolean => /^(?:(?:好的?|好呀|好嘞|行|嗯+|哦+|ok(?:ay)?|谢谢(?:你|您|老板)?|多谢|感谢|谢啦|收到|知道了|明白了?|辛苦了|再见|拜拜|thanks?(?: you)?|thx|got it|bye)[\s,，。.!！~～、\p{Extended_Pictographic}\uFE0F]*)+$/iu.test(text.trim());
+const THANKS = /^(?:(?:好的?|好呀|好嘞|行|嗯|哦|ok(?:ay)?|谢谢(?:你|您|老板)?|多谢|感谢|谢啦|收到|知道了|明白了?|辛苦了|再见|拜拜|thanks?(?: you)?|thx|got it|bye)[\s,，。.!！~～、\p{Extended_Pictographic}\uFE0F]*)+$/iu;
+export const isJustThanks = (text: string): boolean => text.length <= 40 && THANKS.test(text.trim());
 
 /** 去掉回答里的标记；text 为 null 表示没有标记，空字符串表示有标记但没写内容 */
 export function takeMark(content: string, name: MarkName): { content: string; text: string | null } {

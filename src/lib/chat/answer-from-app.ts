@@ -160,6 +160,7 @@ export async function peekNudge(bot: Pick<Bot, 'id' | 'platform'>, event: Messag
 const COMMAND = /^(?:回复|回他|回她|reply)(?:\s*[:：]\s*|\s+)([\s\S]+)$/i;
 /** 对助手说“回复 王总的邮件”是让它记事，写了冒号的才是回客人 */
 const STRICT_COMMAND = /^(?:回复|回他|回她|reply)\s*[:：]\s*([\s\S]+)$/i;
+const isRecent = (x: About) => (x.at ?? 0) > Date.now() - CHATTING_SEC * 1000;
 type Held = { text: string; to: About[] };
 
 /** 只有文字才转得过去；只发其中的文字会让人以为图片也发到了 */
@@ -199,8 +200,8 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
     return true;
   }
   if (HAND_BACK.test(said)) {
-    const last = await readKv<About[]>(lastKey(bot.id, chat));
-    if (!last?.length) return false;
+    const last = (await readKv<About[]>(lastKey(bot.id, chat)))?.filter(isRecent) ?? [];
+    if (!last.length) return false;
     await answer(await giveBack(bot, chat, last));
     return true;
   }
@@ -208,7 +209,8 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   // 问发给谁时，直接说了名字也行
   if (nudge === 'held' && said && command === undefined) {
     const held = await readKv<Held>(heldKey(bot.id, chat));
-    const named = held?.to.filter((x) => x.name === said || (said.length > 1 && x.name.includes(said))) ?? [];
+    const word = said.toLowerCase();
+    const named = held?.to.filter((x) => x.name.toLowerCase() === word || (word.length === 4 && tailOf(x.peerId).toLowerCase() === word)) ?? [];
     if (held && named.length === 1) {
       await forgetHeld(bot.id, chat);
       await pass(named[0], held.text);
@@ -220,7 +222,7 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   if (command === undefined && (quiet || nudge !== 'told')) return false;
   const [recent, last] = await Promise.all([readKv<About[]>(recentKey(bot.id, chat)), readKv<About[]>(lastKey(bot.id, chat))]);
   // 刚回过的那位也算：可能还没说完
-  const to = await withNames(bot, [...(recent ?? []), ...(last ?? []).filter((x) => !recent?.some((y) => samePerson(x, y)))].slice(0, 9));
+  const to = await withNames(bot, [...(recent ?? []), ...(last ?? []).filter((x) => isRecent(x) && !recent?.some((y) => samePerson(x, y)))].slice(0, 9));
   if (!to.length) {
     // 提醒过、都回过了或者太久了：写明了“回复：”的，一定要让他知道没发出去
     if (!recent || !STRICT_COMMAND.test(said)) return false;
@@ -286,11 +288,13 @@ export async function nameForOwner(bot: Pick<Bot, 'id' | 'platform'>, peer: Chat
 /** “接着答”：他和客人说完了，机器人不用等满一小时 */
 const HAND_BACK = /^(?:接着答|继续答|交还|交还给?机器人|让机器人(?:接着|继续)?答|resume)[。.!！]?$/i;
 
+/** 交还最近回过的那位，别的还由他回 */
 async function giveBack(bot: Bot, chat: ChatPeer, list: About[]): Promise<string> {
-  const named = await withNames(bot, list);
-  const said: string[] = [];
-  for (const x of named) said.push(await giveOneBack(bot, chat, x));
-  return said.join('\n');
+  const [first, ...rest] = await withNames(bot, list);
+  const said = await giveOneBack(bot, chat, first);
+  if (!rest.length) return said;
+  const zh = /\p{Script=Han}/u.test(said);
+  return said + (zh ? `\n还由你回的：${rest.map((x) => x.name).join('、')}。再发一次“接着答”，就交还下一位。` : `\nStill with you: ${rest.map((x) => x.name).join(', ')}. Send “resume” again for the next one.`);
 }
 
 async function giveOneBack(bot: Bot, chat: ChatPeer, about: About): Promise<string> {
@@ -341,7 +345,7 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
   const going = await kv.get(chattingKey(from.id, about)).catch(() => null);
   await Promise.all([
     kv.set(chattingKey(from.id, about), JSON.stringify({ via: bot.id, to: chat.peerId }), { ex: CHATTING_SEC }),
-    changeList(lastKey(bot.id, chat), CHATTING_SEC, (old) => [{ ...about, botId: from.id, at: Date.now() }, ...old.filter((x) => (x.at ?? 0) > Date.now() - CHATTING_SEC * 1000 && !samePerson(x, { ...about, botId: from.id }))].slice(0, RECENT)),
+    changeList(lastKey(bot.id, chat), CHATTING_SEC, (old) => [{ ...about, botId: from.id, at: Date.now() }, ...old.filter((x) => isRecent(x) && !samePerson(x, { ...about, botId: from.id }))].slice(0, RECENT)),
   ]).catch((e) => console.warn('[Chat] remember chatting failed', e));
   if (going) return done;
   return zh

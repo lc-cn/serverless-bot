@@ -582,9 +582,10 @@ export async function runWebhookFlowPipeline(params: {
         const settled = (await isChatting(botId, peer)) && isJustThanks(messageTextFromMessageEvent(event as MessageEvent)) && !(await getWaiting(botId, peer));
         const marked = !settled && (await markWaiting(botId, peer, angry ? 'upset' : 'missed'));
         // 已经标着急时，AI 写的原因更清楚，不换
-        if (settled) await markHandled(botId, peer);
         if (angry && marked) await saveMood(botId, peer.peerId, `“${angry}”`, Date.now()).catch((e) => console.warn('[Webhook] save mood failed', e));
         forwarded = await passToOwner(params.bot, peer, event.sender?.nickname || peer.peerId, messageTextFromMessageEvent(event as MessageEvent)).catch((e) => (console.warn('[Webhook] tell owner failed', e), false));
+        // 转到了才算说完了：没转到时，那句“好的”可能是在答主人问的事
+        if (settled) await (forwarded ? markHandled(botId, peer) : markWaiting(botId, peer, 'missed')).catch((e) => console.warn('[Webhook] mark handled failed', e));
         const owner = handledBy === 'paused' && !forwarded ? await calledFor(botId, peer) : null;
         if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
           const said = messageTextFromMessageEvent(event as MessageEvent);
