@@ -34,7 +34,7 @@ export function TargetsPicker({
   value: PickedTarget[];
   onChange: (value: PickedTarget[]) => void;
   /** 试发：ready 是内容写好了，body 连同选中的收件人一起交给 url */
-  test?: { url: string; body: object; ready: boolean };
+  test?: { url: string; body: object; ready: boolean; /** 没写好的是什么，不填就是内容 */ why?: string };
 }) {
   const t = useTranslations('TargetsPicker');
   const [peers, setPeers] = useState<PickedTarget[] | null>(null);
@@ -78,7 +78,7 @@ export function TargetsPicker({
     if (!chosen.has(keyOfTarget(target))) onChange([...value, target]);
   };
   const tryOne = async (target: PickedTarget) => {
-    if (!test?.ready) return void toast.error(t('needText'));
+    if (!test?.ready) return void toast.error(test?.why ?? t('needText'));
     setTesting(keyOfTarget(target));
     const { type, id, name, address } = target;
     const to = type === 'hook' && address ? { type, name, address } : { type, id, name };

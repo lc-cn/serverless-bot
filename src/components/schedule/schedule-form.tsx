@@ -115,8 +115,15 @@ export function ScheduleForm({
               setBotId(id);
               // 别的机器人的群和人用不了，飞书这些群照样能发
               setTo((list) => list.filter((x) => x.type === 'hook'));
-              // 图片跟着机器人存，那个机器人删掉以后就打不开了
-              if (extras.image) {
+              const next = bots.find((b) => b.id === id);
+              const links = (extras.buttons ?? []).filter((b) => b.url?.trim()).map((b) => `${b.text.trim()} ${b.url!.trim()}`.trim());
+              if (next && !canPush(next.platform) && (extras.image || extras.buttons?.length)) {
+                // 换成只能发文字的：网址写进内容里，别的去掉
+                if (links.length) setText([text.trimEnd(), ...links].filter(Boolean).join('\n'));
+                setExtras({});
+                toast.info(t('extrasGone'));
+              } else if (extras.image) {
+                // 图片跟着机器人存，那个机器人删掉以后就打不开了
                 setExtras({ ...extras, image: undefined });
                 toast.info(t('imageGone'));
               }
@@ -138,7 +145,7 @@ export function ScheduleForm({
 
         {isJob ? null : (
           <>
-            {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ url: '/api/scheduled-tasks/test', body: { text, extras: sending, taskId: task?.id }, ready: Boolean(text.trim()) && (!canExtra || Boolean(sending)) }} /> : null}
+            {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ url: '/api/scheduled-tasks/test', body: { text, extras: sending, taskId: task?.id }, ready: Boolean(text.trim()) && (!canExtra || Boolean(sending)), why: text.trim() ? f('needButton') : undefined }} /> : null}
             <div className="space-y-2">
               <Label htmlFor="task-text">{t('text')}</Label>
               <Textarea

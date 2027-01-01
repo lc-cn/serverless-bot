@@ -14,15 +14,30 @@ import { NOTICE_EXAMPLES, SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-exampl
 export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string; bot?: string; start?: string }> }) {
   const { user } = await requireAuth();
   const t = await getTranslations('Dashboard.schedule');
-  const bots = (await storage.getBots(user.id)).filter(isBotOn);
+  const all = await storage.getBots(user.id);
+  const bots = all.filter(isBotOn);
   const { example: key, bot, start } = await searchParams;
   const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
   const notice = NOTICE_EXAMPLES.find((e) => e.key === key);
   const n = await getTranslations('Notices.examples');
+  /** 从停用的机器人那里点进来的，不能悄悄换成别的机器人 */
+  const off = all.find((b) => b.id === bot && !isBotOn(b));
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('newTask')} />
-      {bots.length > 0 ? (
+      {off ? (
+        <Card className="p-5">
+          <EmptyState
+            illustration="tasks"
+            title={t('botIsOff', { name: off.name })}
+            action={
+              <Button asChild>
+                <Link href={`/adapter/${off.platform}/${off.id}`}>{t('openBot')}</Link>
+              </Button>
+            }
+          />
+        </Card>
+      ) : bots.length > 0 ? (
         <NewMessage
           start={notice?.kind ?? NOTICE_KINDS.find((x) => x === start)}
           suggestedName={notice && n(`${notice.key}.name`)}

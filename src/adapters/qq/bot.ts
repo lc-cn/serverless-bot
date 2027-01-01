@@ -118,8 +118,8 @@ const URL_REFUSED = /\b40054010\b/;
 const WEB_ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"'，。！？、；：（）【】《》「」]+/gi;
 /** 只留域名，点换成全角的：看得懂去哪看，QQ 不会当成网址 */
 const siteIn = (address: string) => {
-  const url = /^http/i.test(address) ? address : `https://${address}`;
-  return URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '').replaceAll('.', '．') : '';
+  const url = (/^http/i.test(address) ? address : `https://${address}`).replace(/[,)\]}].*$/, '');
+  return URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '').replace(/[^\p{L}\p{N}.-].*$/u, '').replaceAll('.', '．') : '';
 };
 /** 去掉消息里的网址，最后写上到哪个网站看；没有网址、或去掉后什么都不剩时返回 null。bare：连网站也不写 */
 function withoutUrls(body: Record<string, unknown>, bare = false): Record<string, unknown> | null {

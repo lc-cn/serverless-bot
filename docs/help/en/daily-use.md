@@ -92,7 +92,7 @@ One message can go to up to 10 groups or people. To reach many people at once, u
 Platforms differ:
 
 - **WeChat Official Accounts and web chat** cannot send first. They can only send to a Feishu, WeCom or DingTalk group.
-- **QQ** allows up to 1000 messages a day to each person or group, and none once they turn off messages from the bot. QQ sometimes refuses messages with links. We then send the message again without the link and say which website to visit.
+- **QQ** allows up to 1000 messages a day to each person or group, and none once they turn off messages from the bot. QQ sometimes refuses messages with links. We then send the message again without the link and say which website to visit. A button that opens a page may not appear if its address is not registered with QQ.
 - **LINE** counts a message for everyone who gets it, so one message to a group of 100 uses 100 of your monthly allowance. Once you choose the groups, the page shows about how many one message uses and how many are left.
 - **Discord** only allows channels.
 

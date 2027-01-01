@@ -47,6 +47,8 @@ export function ReplyExtrasFields({
   /** 传图片时可能还在改别的 */
   const latest = useRef(value);
   latest.current = value;
+  const botNow = useRef(bot.id);
+  botNow.current = bot.id;
   const buttons = value.buttons ?? [];
   const setButtons = (next: ReplyButton[]) => onChange({ ...value, buttons: next.length ? next : undefined });
   const setButton = (i: number, patch: Partial<ReplyButton>) => setButtons(buttons.with(i, { ...buttons[i], ...patch }));
@@ -58,7 +60,8 @@ export function ReplyExtrasFields({
     setBusy(true);
     try {
       const image = await uploadReplyImage(bot.id, picked, { unreadable: t('unreadable'), failed: t('uploadFailed') });
-      onChange({ ...latest.current, image });
+      // 传的时候换了机器人，这张图片是存在原来那个下面的
+      if (botNow.current === bot.id) onChange({ ...latest.current, image });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('uploadFailed'));
     }

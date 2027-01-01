@@ -94,7 +94,7 @@ describe('QQ', () => {
   it('带网址被拒发时，去掉网址再发一次', async () => {
     const bot = qq.createBot(config('qq'));
     answer = (_url, _method, body) => (JSON.stringify(body).includes('http') ? Response.json({ code: 40054010, message: 'url not allowed' }, { status: 400 }) : Response.json({ id: 'm1' }));
-    const result = await bot.sendMessage({ type: 'group', groupId: 'G' }, [{ type: 'text', data: { text: '看这里 https://example.com/a 谢谢' } }]);
+    const result = await bot.sendMessage({ type: 'group', groupId: 'G' }, [{ type: 'text', data: { text: '看这里 (https://example.com) 谢谢' } }]);
     expect(result.success).toBe(true);
     expect(calls).toHaveLength(2);
     expect(JSON.stringify(calls[1].body)).toContain('谢谢');

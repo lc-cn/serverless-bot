@@ -1672,7 +1672,10 @@
       "showAll": "Show all",
       "botEmpty": "“{name}” has no automatic messages yet. Start from an example",
       "imageGone": "The bot changed, so please add the picture again",
-      "hookTextOnly": "Feishu, WeCom and DingTalk groups only take text: the picture is left out, buttons that open a page become links, and other buttons are dropped."
+      "hookTextOnly": "Feishu, WeCom and DingTalk groups only take text: the picture is left out, buttons that open a page become links, and other buttons are dropped.",
+      "extrasGone": "This bot can only send text. Links from your buttons are now in the message; the picture and other buttons were removed",
+      "botIsOff": "“{name}” is off. Turn it on first, then add an automatic message",
+      "openBot": "Open the bot"
     }
   },
   "FlowTemplateHint": {
