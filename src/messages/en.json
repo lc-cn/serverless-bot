@@ -75,7 +75,8 @@
       "missing": "That bot can’t be found. It may have been deleted.",
       "usual": "Usual answer",
       "settings": "Other settings",
-      "welcome": "Welcome message"
+      "welcome": "Welcome message",
+      "groups": "Groups"
     },
     "knowledge": {
       "invalid": "Enter a name and content. One document can hold up to 100,000 characters.",
@@ -225,7 +226,9 @@
       "invalid": "Something isn’t filled in correctly. Please check and try again",
       "missing": "Group not found. The bot may have left it",
       "needsNotify": "First choose where alerts should go",
-      "ownFlow": "Your flow “{name}” also deletes messages or punishes people. Turn it off first"
+      "ownFlow": "Your flow “{name}” also deletes messages or punishes people. Turn it off first",
+      "noSystemChannel": "This server has no system messages channel, so there is nowhere to post. Pick one in Server Settings › Overview",
+      "sendFailed": "It was not sent: {reason}"
     }
   },
   "Common": {
@@ -1959,14 +1962,16 @@
       "documents": "Documents ({count})",
       "cases": "Special cases ({count})",
       "phrases": "Saved replies ({count})",
-      "settings": "Other settings"
+      "settings": "Other settings",
+      "groups": "Groups ({count, plural, one {# card} other {# cards}})"
     },
     "partHint": {
       "usual": "AI instructions and model, or the fixed text",
       "documents": "Both bots use the same documents. Changes there show up here right away",
       "cases": "Keyword replies and flows. Ones you already have aren’t added again",
       "phrases": "Lines you use when replying yourself. Ones you already have aren’t added again",
-      "settings": "Welcome message, staffed hours, AI limits, the reply for errors, and which Feishu, WeCom or DingTalk group gets alerts"
+      "settings": "Welcome message, staffed hours, AI limits, the reply for errors, and which Feishu, WeCom or DingTalk group gets alerts",
+      "groups": "The rules shared by all groups. Groups, channels and trusted people are not copied, and you turn the cards on here yourself"
     },
     "replaces": "Already set here. Ticking this replaces it",
     "copy": "Copy",
@@ -1977,7 +1982,8 @@
       "documents": "Documents, shared by both bots",
       "cases": "{count, plural, one {# special case} other {# special cases}}",
       "phrases": "{count, plural, one {# saved reply} other {# saved replies}}",
-      "settings": "Other settings"
+      "settings": "Other settings",
+      "groups": "Rules for {count, plural, one {# group card} other {# group cards}}. Turn them on under Groups to use them"
     },
     "copied": "Copied:",
     "nothing": "Nothing new was copied.",
@@ -2101,6 +2107,10 @@
       "daily-use": {
         "title": "Daily use",
         "desc": "Take over a chat, failure notices, stats and scheduled messages"
+      },
+      "groups": {
+        "title": "Managing groups",
+        "desc": "Welcome new members and check join requests"
       },
       "faq": {
         "title": "FAQ",
@@ -2358,6 +2368,21 @@
       "failed": "Couldn’t reach QQ. Get a new code and try again.",
       "manual": "Enter the AppID instead",
       "back": "Scan instead"
+    },
+    "uses": {
+      "title": "Connected. What will you use it for?",
+      "hint": "Pick one or both. This only decides what you see first, and you can change it in Settings.",
+      "answer": {
+        "title": "Answer customers",
+        "hint": "It answers people who write in, and tells you when they need you."
+      },
+      "groups": {
+        "title": "Manage groups",
+        "hint": "Look after your groups and welcome new members."
+      },
+      "next": "Continue",
+      "skip": "Decide later",
+      "failed": "It was not saved. Please try again."
     }
   },
   "DeleteBot": {
@@ -4174,8 +4199,54 @@
     },
     "welcome": {
       "title": "Welcome new members",
-      "hint": "Greets people who join and handles join requests for you.",
-      "blocked": "In {count} group(s) it can’t send a welcome yet."
+      "hint": "Welcome people when they join and check answers when they ask to join.",
+      "blocked": "{count, plural, one {The bot can’t send welcome messages in # group yet.} other {The bot can’t send welcome messages in # groups yet.}}",
+      "comma": ", ",
+      "defaultText": "Welcome! Please read the group rules first, and ask here if you have questions.",
+      "greet": "Send a welcome message",
+      "greetHint": "It mentions the new member first. If several people join within a minute, only one message is sent.",
+      "greetHintDiscord": "Sent to the server’s system messages channel, mentioning the new member first. If several people join within a minute, only one message is sent. Pick the channel in Server Settings › Overview.",
+      "text": "Welcome message",
+      "textPlaceholder": "Say hello. You can put the group rules here too.",
+      "textEmpty": "The message is empty, so nothing is sent when people join.",
+      "preview": "How it looks",
+      "sample": "Alex",
+      "review": "Check join requests",
+      "reviewHint": {
+        "telegram": "When someone asks to join, the bot messages them one question and lets them in if they answer correctly. The invite link must have “Request Admin Approval” on.",
+        "qq": "Requests with a correct answer are approved. People invited by a member are left for you."
+      },
+      "question": "Question",
+      "questionPlaceholder": "e.g. How did you hear about us?",
+      "questionHint": {
+        "telegram": "The bot asks exactly this.",
+        "qq": "Use the same question you set in the QQ group’s join settings. People who answer wrong will see it."
+      },
+      "answers": "Correct answers",
+      "answersPlaceholder": "e.g. newsletter, a friend",
+      "answersHint": "Separate them with commas. Mentioning any one of them is enough.",
+      "answersTooMany": "Up to 20 answers, 50 characters each.",
+      "wrong": {
+        "telegram": "After 3 wrong answers the bot stops asking and hands the request to you.",
+        "qq": "A wrong answer is declined with a note that they can apply again. After 3 wrong answers the request is left for you."
+      },
+      "lacks": {
+        "question": "There is no question yet, so the bot leaves requests alone.",
+        "answers": "There are no answers yet, so the bot leaves requests alone."
+      },
+      "unsaved": "You have unsaved changes",
+      "undo": "Discard",
+      "save": "Save",
+      "try": {
+        "open": "Send it to a group",
+        "title": "Send it to a group",
+        "public": "This really posts to the group, and everyone there will see it.",
+        "where": "Which group",
+        "cancel": "Cancel",
+        "send": "Send",
+        "sent": "Sent. Have a look in the group.",
+        "failed": "It was not sent. Please try again."
+      }
     },
     "summary": {
       "title": "Chat summary",

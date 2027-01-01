@@ -17,6 +17,8 @@ import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
 import { useRouter } from '@/i18n/navigation';
 import { errorText } from '@/lib/http/api-wire-error';
 import { trackOneTrackClient } from '@/components/analytics/onetrack-bridge';
+import { canManageGroups } from '@/lib/groups/cards';
+import { AskUses } from './add-bot-uses';
 import { QQScan } from './qq-scan';
 import { usePlatformText } from './platform-text';
 
@@ -93,19 +95,27 @@ export function AddBot({
   const [error, setError] = useState('');
   const [manual, setManual] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  /** 已经接好，正在问拿来做什么 */
+  const [added, setAdded] = useState<string | null>(null);
   const platform = platforms.find((p) => p.platform === platformId);
   if (!platform) return null;
 
   /** 记下已经看过，之后登录不再自动进来 */
   const complete = () => fetch('/api/onboarding/complete', { method: 'POST' });
 
+  const show = (botId: string, tab?: string) => router.push(`/adapter/${platformId}/${botId}${tab ? `?tab=${tab}` : ''}`);
+
   const open = async (botId: string) => {
     if (skippable) {
       trackOneTrackClient('onboarding_action', { action: 'complete', platform_adapter: platformId });
     }
     await complete().catch(() => undefined);
-    router.push(`/adapter/${platformId}/${botId}${platformId === 'web' ? '?tab=window' : ''}`);
+    // 没有群的平台不用问
+    if (canManageGroups(platformId)) setAdded(botId);
+    else show(botId, platformId === 'web' ? 'window' : undefined);
   };
+
+  if (added) return <AskUses botId={added} onDone={(uses) => show(added, uses.includes('groups') && !uses.includes('answer') ? 'groups' : undefined)} />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
