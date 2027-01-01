@@ -134,8 +134,21 @@ describe('看得出违规', () => {
     const words = { words: ['赌博', '刷单'] };
     for (const text of ['赌.博', '赌——博', '赌🎲博', '赌❤️博', '刷(单)', '刷丶单', '赌\n博', '快来\n赌\n\n博', '赌 . 博', '赌-博']) expect(await hitOf({ text }, words), text).toBe('word');
     expect(await hitOf({ caption: '我们来打赌', document: { file_id: 'd', file_name: '博物馆.pdf' } }, words)).toBeUndefined();
-    for (const text of ['不赌，博客更新了', '我不赌。博物馆几点开门', '别刷！单子在这', '今天去打赌\n博物馆明天开', '打赌、博弈都不行', '别刷（单子在这）']) expect(await hitOf({ text }, words), text).toBeUndefined();
+    for (const text of ['不赌，博客更新了', '我不赌。博物馆几点开门', '别刷！单子在这', '今天去打赌\n博物馆明天开', '打赌、博弈都不行', '别刷（单子在这）', '我不赌～博物馆见']) expect(await hitOf({ text }, words), text).toBeUndefined();
   });
+
+  it('故意写得很怪的长消息也很快看完', async () => {
+    const { contentHit } = await import('@/lib/groups/rules');
+    const rules = { ...CLEANUP_DEFAULTS, enabled: true, words: ['赌博'] };
+    const parts = ['\uFEFF', '\u200B', '\uFE0F', ' ', '\u3000', '\n', '\t', '丶', '赌\n', '赌', '🎲', '-', '。', '. ', '.', '(', '( ', '（赌', '[.', ' .', ' 。', 'a.', 'v1.', '1.', '1.1.1.1:', '1.1.1.1/a', 'ab。', '*', '://', 'www.', '赌\uFEFF'];
+    for (const start of ['赌', 'ab', '(', '1.1.1.1', 'v1']) {
+      for (const x of parts) {
+        const from = performance.now();
+        contentHit({ text: `${start}${x.repeat(Math.ceil(4000 / x.length))}x` }, rules);
+        expect(performance.now() - from, JSON.stringify([start, x])).toBeLessThan(500);
+      }
+    }
+  }, 30_000);
 
   it('像网址的文件名、没空格的英文和版本号不算', async () => {
     for (const text of ['看下 test.sh 和 run.sh', 'Dr.Wang 说要休息', 'ok.so 我们走吧', 'hello.world', 'v1.0.cc', '我用 iPhone。好用', '我用的是iOS。Top 级别的', '学 ASP。NET', '服务器 120.55.1.2:22 连不上', '8.8.8.8:53', '本地 192.168.1.1:8080 打不开', '1.2.3.4 是谁', 'I bought it. Net result', '用 .net 写的']) expect(await hitOf({ text }), text).toBeUndefined();

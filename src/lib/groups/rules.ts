@@ -10,8 +10,9 @@ type Words = Pick<Spoken, 'text'> & Partial<Pick<Spoken, 'hidden' | 'names'>>;
 /** 排版符号显示不出来，夹在中间也认得出 */
 const MARKS = /[*_~`|\\]/;
 const PLAIN_MARKS = /[*_~`|\\]/g;
-/** “加 微 信”“赌.博”“赌🎲博”：中文字之间的空格、符号和表情。逗号、顿号、句号、省略号和括号多半真的在断句，不跳过 */
-const GAPS = /(?<=\p{Script=Han})(?:[^\S\n]|(?![，。！？；：、…,!?;:\p{Ps}\p{Pe}\p{Pi}\p{Pf}])[\p{P}\p{S}\p{M}\p{Cf}丶丨])+(?=\p{Script=Han})/gu;
+/** “加 微 信”“赌.博”“赌🎲博”：中文字之间的空格、符号和表情。逗号、顿号、句号、省略号、波浪号、引号和括号多半真的在断句，不跳过。
+ * 只能写成一个字符集：分成几个分支时，同一个字（例如 U+FEFF）几个分支都认，一长串就会把服务卡死 */
+const GAPS = /(?<=\p{Script=Han})(?:(?![\n，。！？；：、…～〜,!?;:"'\p{Ps}\p{Pe}\p{Pi}\p{Pf}])[\s\p{P}\p{S}\p{M}\p{Cf}丶丨])+(?=\p{Script=Han})/gu;
 /** “刷(单)”：括号、引号里只有一个字 */
 const LONELY = /[\p{Ps}\p{Pi}]\s*(\p{Script=Han})\s*[\p{Pe}\p{Pf}]/gu;
 
