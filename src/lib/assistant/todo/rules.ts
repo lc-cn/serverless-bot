@@ -108,6 +108,9 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
     const verb = /^我?(?:已经)?都?([吃喝打交写买拿取还付发寄关收签])/.exec(text)?.[1];
     const others = verb && ours === null && !mine.some((x) => x.text?.includes(verb)) ? items.filter((x) => x.text?.includes(verb)) : [];
     if (others.length) return pick(zh ? '哪件做完了？' : 'Which one is done?', [...mine, ...others], zh, zone, done);
+    // 一起叫的有好几件，“吃了”只对得上其中一件
+    const fit = verb && ours === null && !all ? mine.filter((x) => x.text?.includes(verb)) : [];
+    if (fit.length === 1) return plan(done(fit[0]));
     if (!mine.length) return isButton(text) ? say(zh ? '现在没有在等你做完的。提前做完的，说一下是哪件，比如“开会做完了”。' : 'Nothing is waiting right now. If you finished something early, mark it done on the website.') : null;
     return mine.length === 1 || all ? plan(...mine.map(done)) : pick(zh ? '哪件做完了？' : 'Which one is done?', mine, zh, zone, done);
   }
@@ -177,7 +180,12 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   const named = (re: RegExp) => {
     const m = re.exec(text);
     const words = m?.slice(1).find((x) => x !== undefined);
-    return words && !NEGATED.test(words) ? searchItems(items, words, true) : [];
+    if (!words || NEGATED.test(words)) return [];
+    // “早上吃药”：同名的几件里，说的是早上那件
+    const part = /^(?:每天)?(早上|早晨|上午|中午|下午|傍晚|晚上|夜里)的?(.{2,})$/.exec(words);
+    const [from, to] = part ? PARTS[part[1]] : [0, 24];
+    const then = part ? searchItems(items, part[2], true).filter((x) => x.occurrenceAt !== null && inPart(Number(localOf(x.occurrenceAt, zone).time.slice(0, 2)), from, to)) : [];
+    return then.length ? then : searchItems(items, words, true);
   };
   const finished = named(DONE_NAMED);
   // the milk is finished 也可能是喝完了：还没叫过、名字又只对上一部分的，先问
@@ -188,6 +196,9 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   if (GOT_IT.test(text) && called().length) return say(zh ? '好。做完了说一声“做完了”，我就不再叫。' : 'OK. Say “done” when it is done and I will stop.');
   return null;
 }
+
+const PARTS: Record<string, [number, number]> = { 早上: [4, 11], 早晨: [4, 11], 上午: [6, 12], 中午: [11, 14], 下午: [12, 19], 傍晚: [16, 20], 晚上: [17, 24], 夜里: [20, 28] };
+const inPart = (hour: number, from: number, to: number) => (hour >= from && hour < to) || hour + 24 < to;
 
 const tooLate = (zh: boolean) => (zh ? '这个时间已经过了。要什么时候叫你？请把整句再说一遍。' : 'That time has already passed. Please say the whole thing again with a later time.');
 /** 时间后面还剩了别的话。“改成四点吧”里的“吧”不算 */

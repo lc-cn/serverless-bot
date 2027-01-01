@@ -46,21 +46,32 @@ const mutedLater = async (botId: string, x: GroupAction) =>
  * “弄错了”：扣回次数、解除禁言，可以顺手信任他、放行那个网站。
  * 返回 unmute：没禁言过、或后来又因为别的禁言了的，是 null
  */
-export async function undo(bot: Bot, id: string, { trust, site, here = false }: { trust: boolean; site?: string; /** 网站只在这个群放行 */ here?: boolean }): Promise<{ unmute: ActionResult | null } | null> {
+export async function undo(bot: Bot, id: string, { trust, site, word, here = false }: { trust: boolean; site?: string; /** 以后不再算违禁的词 */ word?: string; /** 网站、词只在这个群改 */ here?: boolean }): Promise<{ unmute: ActionResult | null } | null> {
   const action = await getAction(bot.id, id);
   if (!action) return null;
   const mine = !action.undoneAt && (action.muteResult === 'ok' || action.muteResult === 'removed') && !(await mutedLater(bot.id, action));
   await undoAction(bot.id, action, trust);
   if (site) await allowSite(bot.id, action.communityId, site, here);
+  if (word) await dropWord(bot.id, action.communityId, word, here);
   const unmute = mine ? await bot.tryMute(action.communityId, action.userId, 0) : null;
   // 已经移出群的，不用解除
   return { unmute: action.muteResult === 'removed' && !unmute?.ok ? null : unmute };
 }
 
-/** 主人在看单独这个群，或者这个群单独改过放行的网站，就加在它那里；不然加在共用的里 */
-async function allowSite(botId: string, communityId: string, site: string, here: boolean): Promise<void> {
+/** 主人在看单独这个群，或者这个群单独改过这一项，就改它那里；不然改共用的 */
+async function placeOf(botId: string, communityId: string, field: 'sites' | 'words', here: boolean): Promise<string> {
   const { own } = await listGroupSettings(botId);
-  const where = here || own.find((x) => x.communityId === communityId)?.changed.cleanup?.includes('sites') ? communityId : SHARED;
+  return here || own.find((x) => x.communityId === communityId)?.changed.cleanup?.includes(field) ? communityId : SHARED;
+}
+
+async function dropWord(botId: string, communityId: string, word: string, here: boolean): Promise<void> {
+  const where = await placeOf(botId, communityId, 'words', here);
+  const { words } = (await getGroupSettings(botId, where)).cleanup;
+  if (words.includes(word)) await saveGroupSettings(botId, where, 'cleanup', { words: words.filter((x) => x !== word) });
+}
+
+async function allowSite(botId: string, communityId: string, site: string, here: boolean): Promise<void> {
+  const where = await placeOf(botId, communityId, 'sites', here);
   const { sites } = (await getGroupSettings(botId, where)).cleanup;
   if (!sites.includes(site)) await saveGroupSettings(botId, where, 'cleanup', { sites: [...sites, site].slice(-200) });
 }

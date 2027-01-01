@@ -67,7 +67,7 @@ export async function HomeLanding({ registrationEnabled }: { registrationEnabled
       <main className="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:space-y-20 sm:py-16">
         <section className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="space-y-5">
-            <h1 className="text-hero text-balance">{t('heroTitle')}</h1>
+            <h1 className="text-hero text-balance break-keep">{t('heroTitle')}</h1>
             <p className="text-hero-sub max-w-xl">{t('heroSubtitle')}</p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button asChild size="lg">

@@ -1,10 +1,11 @@
 import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { closeAsk, createAsk } from '../asks';
-import { addItem, changeItem, deleteItem, getItem, type Change, type Item, type Timing } from '../items';
+import { addItem, changeItem, deleteItem, getItem, itemIdOf, type Change, type Item, type Timing } from '../items';
 import { getPerson, updatePerson, type Person } from '../people';
 import type { Doing, Said } from '../registry';
 import type { Action } from '../turns';
 import { openTodos } from './find';
+import { deadlineIn } from './deadline';
 import { repeatOf, sayRepeat } from './repeat';
 import { isPending, putOffTo, rezoneChange, type When } from './timing';
 import { localOf, MINUTE, sayClock, sayDate, sayTime } from './time';
@@ -75,6 +76,13 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
     case 't.add': {
       const { do: _do, text, guessed, ask, known: _known, ...timing } = a;
       if (isOver(timing.remindAt, now)) return { text: zh ? `这个时间已经过了，没有设：${text}。请再说一次什么时候叫你。` : `That time has passed, so nothing was set: ${text}. Please tell me a new time.` };
+      // 同一件事、同一个时间说了两遍：不多设一条。平台重发的那次照常
+      const same = (await openTodos(person.id)).find((x) => x.text === clip(text) && x.remindAt === timing.remindAt && JSON.stringify(x.repeat ?? null) === JSON.stringify(timing.repeat ?? null));
+      if (same && same.id !== itemIdOf(person.id, op)) {
+        if (ask) await closeAsk(person.id, ask, op);
+        const when = sayWhen(same, zone, now, zh);
+        return { text: zh ? `这条已经设过了，没有再设一遍。${when} 叫你：${named(same, zh)}` : `This is already set, so I did not add it again. ${when[0].toUpperCase()}${when.slice(1)}: ${named(same, zh)}` };
+      }
       const item = await addItem(person.id, op, { ...timing, kind: 'todo', text: clip(text) });
       if (!item) return { text: zh ? '要做的太多了，存不下了。先做完或删掉几件吧。' : 'You have too many reminders. Finish or delete some first.' };
       if (ask) await closeAsk(person.id, ask, op);
@@ -111,6 +119,16 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
   }
 }
 
+/** 推迟到截止那天或更晚：设还是照设，但要说一声 */
+function lateNote(item: Item, zone: string, zh: boolean): string {
+  const last = item.text && item.repeat === null ? deadlineIn(item.text, localOf(item.createdAt, zone).date) : null;
+  if (!last || item.remindAt === null) return '';
+  const { date } = localOf(item.remindAt, zone);
+  if (date < last) return '';
+  const day = sayDate(last, date, zh);
+  return zh ? `\n⚠️ 这件事${day}截止，${date === last ? '那时可能来不及了' : '那时已经过了'}。想早点叫，就直接说几点，比如“晚上九点再叫我”。` : `\n⚠️ This is due ${day}, so that ${date === last ? 'may be too late' : 'is after the deadline'}. To be reminded sooner, tell me a time, such as “remind me at 9pm”.`;
+}
+
 /** 按钮放了很久才点，上面的时间早过了 */
 const isOver = (at: number | null | undefined, now: number) => typeof at === 'number' && at < now - 5 * MINUTE;
 
@@ -136,7 +154,7 @@ async function change({ person, op, zh }: Doing, a: Extract<TodoAction, { do: 't
       return { text: repeats ? (zh ? `好，这次做完了：${name}\n${when}` : `Nice, done for this time: ${name}\n${when}`) : zh ? `好，做完了：${name}` : `Nice, done: ${name}` };
     case 'later': {
       const next = sayTime(item.remindAt ?? now, zone, now, zh);
-      return { text: zh ? `好，${next} 再叫你：${name}` : `OK, I will remind you ${next}: ${name}` };
+      return { text: (zh ? `好，${next} 再叫你：${name}` : `OK, I will remind you ${next}: ${name}`) + lateNote(item, zone, zh) };
     }
     case 'open': {
       const next = sayTime(item.remindAt ?? now, zone, now, zh);

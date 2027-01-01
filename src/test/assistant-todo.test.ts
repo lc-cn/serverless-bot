@@ -616,6 +616,48 @@ describe('接着说', () => {
     expect(ai.asked).toEqual([]);
   });
 
+  it('同一句说两遍只设一条；重复的也一样，时间不同的照设', async () => {
+    await say('明天下午三点提醒我开会');
+    expect((await say('明天下午三点提醒我开会')).text).toBe('这条已经设过了，没有再设一遍。明天（1月5日 周二）下午3:00 叫你：开会');
+    await say('每天早上8点提醒我吃药');
+    expect((await say('每天早上8点提醒我吃药')).text).toContain('已经设过了');
+    await say('明天下午四点提醒我开会');
+    expect(await todos()).toHaveLength(3);
+  });
+
+  it('“早上吃药”说的是早上那件', async () => {
+    await say('每天早上8点提醒我吃药');
+    await say('每天晚上8点提醒我吃药');
+    const asked = await say('取消早上吃药的提醒');
+    expect(asked.buttons.map((b) => b.text)).toEqual(['删掉', '留着']);
+    await tap(asked.buttons[0]);
+    expect((await todos()).map((x) => x.repeat)).toMatchObject([{ time: '20:00' }]);
+  });
+
+  it('一起叫的几件里，“吃了”只对得上一件的就是它', async () => {
+    await say('下午三点提醒我吃药');
+    await say('下午三点提醒我开会');
+    await minute(bj('2027-01-04 15:00'));
+    expect((await say('吃了')).text).toBe('好，做完了：吃药');
+    expect((await todos()).map((x) => x.text)).toEqual(['开会']);
+  });
+
+  it('推迟到截止以后要说一声；来得及的不说', async () => {
+    await items.addItem(person.id, 'x', { kind: 'todo', text: '交回执（1月5日截止）', occurrenceAt: bj('2027-01-04 20:00'), remindAt: bj('2027-01-04 20:00') });
+    const [call] = await minute(bj('2027-01-04 20:00'));
+    expect((await tap(call.buttons[1])).text).not.toContain('截止，');
+    const [again] = await minute(bj('2027-01-04 21:00'));
+    expect((await tap(again.buttons[2])).text).toMatch(/明天（1月5日 周二）晚上8:00 再叫你.*\n⚠️ 这件事.*截止，那时可能来不及了/);
+  });
+
+  it.each([
+    ['周五前交表', '2027-01-08'], ['下周一之前交表', '2027-01-11'], ['15号截止报名', '2027-01-15'], ['3号前还书', '2027-02-03'], ['最晚明天还书', '2027-01-05'],
+    ['1月2日前交税', '2028-01-02'], ['明天下午5点前交作业', '2027-01-05'], ['周五开会', null], ['吃饭前洗手', null], ['提前 3 天订票', null],
+  ])('截止日：%s', async (text, date) => {
+    const { deadlineIn } = await import('@/lib/assistant/todo/deadline');
+    expect(deadlineIn(text, '2027-01-04')).toBe(date);
+  });
+
   it('到点叫，没理会半小时后再叫一次，然后不再叫；“好了”算做完', async () => {
     await say('下午三点提醒我开会');
     const [first] = await minute(bj('2027-01-04 15:00'));

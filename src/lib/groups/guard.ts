@@ -183,12 +183,17 @@ const lasting = (seconds: number, zh: boolean) => {
 };
 
 const REMIND_SEC = 60;
+/** 一个群一分钟最多说几条，免得一波广告引来一波提醒 */
+const REMINDS = 3;
 type Reminder = { rule: CleanupRule; deleted: boolean; mutedFor: number; warn: boolean; words: readonly string[]; name?: string; chat: string; communityId: string; zh: boolean };
 
-/** 在群里说一声为什么。只删没禁言的，每个群每分钟最多说一条；禁言了的每次都说，不然他不知道怎么了。不念原文，名字像广告的也不念 */
+/** 在群里说一声为什么。只删没禁言的，同一个人每分钟只说一次，一个群每分钟最多说三条；禁言了的每次都说，不然他不知道怎么了。不念原文，名字像广告的也不念 */
 async function remind(bot: Bot, event: MessageEvent, { rule, deleted, mutedFor, warn, words, name = '', chat, communityId, zh }: Reminder): Promise<void> {
-  const first = (await getKvRedis().set(`groups:remind:${bot.id}:${communityId}`, 1, { nx: true, ex: REMIND_SEC })) != null;
-  if (!first && !mutedFor) return;
+  if (!mutedFor) {
+    const kv = getKvRedis();
+    if ((await kv.set(`groups:remind:${bot.id}:${communityId}:${event.sender.userId}`, 1, { nx: true, ex: REMIND_SEC })) == null) return;
+    if ((await kv.incr(`groups:reminds:${bot.id}:${communityId}:${Math.floor(Date.now() / 1000 / REMIND_SEC)}`, REMIND_SEC * 2)) > REMINDS) return;
+  }
   const ad = name !== '' && isAdName(name, words);
   const why = WHY[rule][zh ? 'zh' : 'en'];
   const done = zh

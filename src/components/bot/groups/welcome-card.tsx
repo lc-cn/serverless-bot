@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Overlay } from '@/components/ui/overlay';
+import { SaveBar } from '@/components/ui/save-bar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -120,12 +121,6 @@ export function WelcomeCard(props: GroupCardProps<'welcome'>) {
     ...(settings.review && !same(list, settings.answers) ? { answers: list } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
-  useEffect(() => {
-    if (!dirty || !canEdit) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, canEdit]);
   const nameOf = useCommunityName(bot.platform);
   const all = useTranslations('Groups')('all');
   const here = communities.find((c) => c.id === props.scope);
@@ -200,19 +195,7 @@ export function WelcomeCard(props: GroupCardProps<'welcome'>) {
         </Part>
       ) : null}
 
-      {dirty && canEdit ? (
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-          <p className="mr-auto text-[13px] text-muted-foreground" role="status">
-            {t('unsaved')}
-          </p>
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setDraft({})}>
-            {t('undo')}
-          </Button>
-          <Button type="button" size="sm" disabled={busy || tooMany} onClick={() => void store()}>
-            {t('save')}
-          </Button>
-        </div>
-      ) : null}
+      <SaveBar dirty={dirty && canEdit} busy={busy} onSave={() => (tooMany ? void toast.error(t('answersTooMany')) : void store())} onDiscard={() => setDraft({})} />
       {trying ? <TryIt bot={bot} communities={communities} text={text.trim()} onClose={() => setTrying(false)} /> : null}
     </GroupCard>
   );

@@ -211,7 +211,7 @@ export function RuleForm({
             onChange={setWhere}
             options={(['all', 'private', 'group'] as const).map((value) => ({ value, label: t(`where.${value}`) }))}
           />
-          {where === 'private' ? null : <p className="text-xs text-muted-foreground">{t('groupHint')}</p>}
+          {where === 'private' ? null : <p className="text-xs text-muted-foreground">{t(bot.platform === 'qq' ? 'groupHintQQ' : 'groupHint')}</p>}
         </div>
       )}
       <div className="space-y-4">

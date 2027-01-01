@@ -116,6 +116,7 @@ export function GroupsTab({
   const settings = mine?.settings ?? shared;
   const current = communities.find((c) => c.id === scope);
   const inScope = scope ? communities.filter((c) => c.id === scope) : communities;
+  const did = data.week.filter((x) => inScope.some((c) => c.id === x.communityId)).reduce((sum, x) => ({ deleted: sum.deleted + x.deleted, muted: sum.muted + x.muted, joined: sum.joined + x.joined }), { deleted: 0, muted: 0, joined: 0 });
   const settingsOf = (id: string) => own.find((x) => x.communityId === id)?.settings ?? shared;
 
   const recheck = async () => {
@@ -217,6 +218,19 @@ export function GroupsTab({
           ) : null}
         </p>
       </div>
+      {communities.length > 0 && Object.values(settings).some((c) => c.enabled) ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {did.deleted + did.muted + did.joined > 0 ? t('week.did', did) : t('week.none')}
+          {did.deleted + did.muted > 0 && settings.cleanup.enabled ? (
+            <>
+              {' '}
+              <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => document.getElementById('cleanup-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                {t('week.log')}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {current ? <p className="text-sm text-muted-foreground">{t('onlyHere', { name: nameOf(current) })}</p> : null}
 
       {communities.length === 0 ? (

@@ -1,6 +1,7 @@
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { modelErrorKind } from '@/lib/bots/model-error';
+import { troubleOf } from '@/lib/notices/send-errors';
 import { wechatMpErrorKind } from '@/lib/bots/wechat-mp-error';
 
 /** 出错的原因：能看懂的一句话，原文收起来 */
@@ -12,7 +13,7 @@ export function FailureText({ error, href }: { error: string; /** 机器人的�
   const url = /Step 'call_api' failed/.test(error) ? (/failed: HTTP \d/.test(error) ? 'urlStatus' : 'url') : null;
   return (
     <div className="space-y-1 text-[13px]">
-      <p>{wechat ? t(`hint.${wechat.kind}`, { ip: wechat.ip }) : t(`hint.${kind ?? url ?? 'other'}`)}</p>
+      <p>{wechat ? t(`hint.${wechat.kind}`, { ip: wechat.ip }) : t(`hint.${kind ?? url ?? (troubleOf(error) === 'blocked' ? 'blocked' : 'other')}`)}</p>
       {href && kind && kind !== 'busy' ? (
         <Link
           href={href}

@@ -88,6 +88,7 @@ function retime(item: Item, when: When, onlyThis: boolean, zone: string, now: nu
 export const todoPrompt = (ctx: Ctx): string =>
   [
     '提醒：说清了事情和时间就直接设。一句里有几件就调用几次，一天几个时间也分几次设。截止的日子写进 text。“三点”说不清是上午还是下午时先问。',
+    '他要你盯着哪个网页、有新通知就告诉他：你在这里做不到，请他到网页上这个机器人的“自动消息”里设。',
     '只能提醒他自己，不能替他提醒别人。按小时重复的做不到，可以改成一天几个固定的时间。',
     ...(localOf(Date.now(), ctx.person.timezone).time < '05:00' ? ['现在是半夜，他说的“明天”可能是睡醒以后的今天，先问清是几号。'] : []),
   ].join('\n');
