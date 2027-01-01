@@ -24,9 +24,13 @@ export async function countTrialHits(botId: string, { id, trialSince }: Pick<Com
 }
 
 async function tell(bot: Bot, settings: BotSettings, ready: Community[]): Promise<void> {
+  const today = `groups:trial:${bot.id}:${Math.floor(Date.now() / 1000 / DAY_SEC)}`;
+  // 今天说够了的先不占，明天再说
+  if (Number((await getKvRedis().get(today)) ?? 0) >= PER_DAY) return;
   const mine: Community[] = [];
   for (const c of ready) if (await claimTrialNotice(bot.id, c.id)) mine.push(c);
-  if (!mine.length || (await getKvRedis().incr(`groups:trial:${bot.id}:${Math.floor(Date.now() / 1000 / DAY_SEC)}`, DAY_SEC)) > PER_DAY) return;
+  if (!mine.length) return;
+  await getKvRedis().incr(today, DAY_SEC);
   const zh = ownerReadsChinese(bot.name, settings);
   const lines = await Promise.all(
     mine.slice(0, SHOWN).map(async (c) => {

@@ -12,7 +12,7 @@ import { getGroupSettings, listGroupSettings, saveGroupSettings, SHARED } from '
 /** 控制台里的处理记录，和“按现在的设置，最近哪几条会被处理” */
 
 export type LogItem = Omit<GroupAction, 'messageId'> & { name: string | null };
-export type CleanupLog = { items: LogItem[]; /** 还有更早的时，从这个时间往前读 */ next: number | null };
+export type CleanupLog = { items: LogItem[]; /** 还有更早的时，从这一条往前读：时间_编号 */ next: string | null };
 
 export const LOG_PAGE = 20;
 
@@ -29,11 +29,13 @@ async function namesOf(botId: string, actions: GroupAction[]): Promise<(x: Group
   return ({ communityId, userId }) => inGroup.get(`${communityId}\n${userId}`) ?? known.get(userId) ?? null;
 }
 
-export async function readLog(botId: string, { communityId, before }: { communityId?: string; before?: number }): Promise<CleanupLog> {
-  const found = await listActions(botId, { communityId, before, limit: LOG_PAGE + 1 });
+export async function readLog(botId: string, { communityId, before }: { communityId?: string; before?: string }): Promise<CleanupLog> {
+  const from = /^(\d{1,15})_(.+)$/.exec(before ?? '');
+  const found = await listActions(botId, { communityId, before: from ? { at: Number(from[1]), id: from[2] } : undefined, limit: LOG_PAGE + 1 });
   const page = found.slice(0, LOG_PAGE);
   const nameOf = await namesOf(botId, page);
-  return { items: page.map(({ messageId: _, ...x }) => ({ ...x, name: nameOf({ ...x, messageId: '' }) })), next: found.length > LOG_PAGE ? page.at(-1)!.at : null };
+  const last = page.at(-1);
+  return { items: page.map(({ messageId: _, ...x }) => ({ ...x, name: nameOf({ ...x, messageId: '' }) })), next: found.length > LOG_PAGE && last ? `${last.at}_${last.id}` : null };
 }
 
 /** 他后来又被禁言过，没有撤销：解除会把那次也放掉 */

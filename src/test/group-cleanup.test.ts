@@ -116,6 +116,9 @@ describe('看得出违规', () => {
     for (const text of ['看 https://evil.com/a', 'evil．com', 'e\u200Bvil.com', 'ev**il**.com', 't.me/joinchat']) expect(await hitOf({ text }), text).toBe('link');
     expect(await hitOf({ text: '点这里', entities: [{ type: 'text_link', offset: 0, length: 3, url: 'https://evil.com' }] })).toBe('link');
     expect(await hitOf({ text: '点这里', entities: [{ type: 'text_link', offset: 0, length: 3, url: 'tg://resolve?domain=evil' }] })).toBe('link');
+    const clickable = (text: string) => hitOf({ text: `👍 看 ${text}`, entities: [{ type: 'url', offset: 5, length: text.length }] }, { sites: ['ok.casino'] });
+    for (const x of ['lucky.casino', 'free.games/x', 'a.loan']) expect(await clickable(x), x).toBe('link');
+    for (const x of ['www.ok.casino/a', 'README.md', 'main.py']) expect(await clickable(x), x).toBeUndefined();
     expect(await hitOf({ text: '好消息', reply_markup: { inline_keyboard: [[{ text: '领取', url: 'https://evil.com' }]] } })).toBe('link');
     expect(await hitOf({ photo: [{ file_id: 'p' }], caption: '进群 evil.com' })).toBe('link');
     expect(await hitOf({ poll: { question: '去不去 evil.com', options: [{ text: '去' }] } })).toBe('link');
@@ -179,6 +182,20 @@ describe('正式开始以后', () => {
     expect(mutes()).toEqual([10]);
     expect(inGroup()).toHaveLength(1);
     expect((await rows()).filter((r) => Number(r.counted))).toHaveLength(1);
+  });
+
+  it('短的禁言比长的晚办完，再补一次长的', async () => {
+    const { muteLongest } = await import('@/lib/groups/guard');
+    const landed: number[] = [];
+    const bot = { tryMute: async (_chat: string, _user: string, seconds?: number) => {
+      await new Promise((done) => setTimeout(done, seconds === 600 ? 20 : 1));
+      landed.push(seconds!);
+      return { ok: true as const };
+    } };
+    await Promise.all([600, 86400].map((x) => muteLongest(bot, GROUP, '7', `${BOT}-mute`, x)));
+    expect(landed).toEqual([86400, 600, 86400]);
+    await muteLongest(bot, GROUP, '7', `${BOT}-mute`, 600);
+    expect(landed.at(-1)).toBe(600);
   });
 
   it('平台把同一条推送两次，只处罚一次，两次都当违规', async () => {
@@ -295,6 +312,9 @@ describe('刷屏', () => {
     expect(did('deleteMessage')).toEqual([]);
     for (let i = 0; i < 8; i++) await say(`快 ${i}`, 100 + i);
     expect(did('deleteMessage')).toHaveLength(8);
+    // 前 7 条当时已经存下了，也一起去掉
+    expect((await stored()).filter((x) => x.includes('快'))).toEqual([]);
+    expect(await stored()).toHaveLength(12);
     expect((await rows()).map((r) => r.rule)).toEqual(['flood']);
   });
 
@@ -310,10 +330,12 @@ describe('刷屏', () => {
     await openLive();
     const photo = (i: number, more = {}) => receive(tg({ photo: [{ file_id: `p${i}` }], media_group_id: 'A', ...more }, 0));
     for (let i = 0; i < 9; i++) await photo(i);
+    expect(await stored()).toHaveLength(9);
     expect(await rows()).toEqual([]);
     await photo(9, { caption: 'evil.com' });
     await photo(10);
     expect(did('deleteMessage')).toHaveLength(11);
+    expect(await stored()).toEqual([]);
     expect(await rows()).toHaveLength(1);
     expect(mutes()).toEqual([]);
   });
@@ -366,6 +388,21 @@ describe('试运行', () => {
     expect(toOwner()).toHaveLength(1);
     expect(toOwner()[0]).toMatch(/甲群[\s\S]*乙群/);
     expect(toOwner()[0]).not.toContain('关着的');
+  });
+
+  it('今天通知得够多了，留到以后再说', async () => {
+    const { checkTrials } = await import('@/lib/groups/trial');
+    const { getKvRedis } = await import('@/lib/data-layer');
+    await open();
+    await db.execute('INSERT INTO communities (bot_id, community_id, name, active, trial_since, created_at) VALUES (?, ?, ?, 1, ?, 1)', [BOT, '-1', '甲群', Date.now() - 25 * 60 * 60_000]);
+    const today = `groups:trial:${BOT}:${Math.floor(Date.now() / 86_400_000)}`;
+    await getKvRedis().set(today, 10);
+    const botSettings = await (await import('@/lib/bots/bot-settings')).getBotSettings(BOT);
+    await checkTrials(await liveBot(), botSettings);
+    expect(toOwner()).toEqual([]);
+    await getKvRedis().del(today);
+    await checkTrials(await liveBot(), botSettings, Date.now() + 60 * 60_000);
+    expect(toOwner()).toHaveLength(1);
   });
 });
 
@@ -476,11 +513,12 @@ describe('控制台接口', () => {
 
   it('记录一页一页读；加信任的人再去掉', async () => {
     await open();
-    for (let i = 0; i < 23; i++) await db.execute('INSERT INTO community_actions (id, bot_id, community_id, user_id, message_id, rule, trial, at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)', [`${BOT}-${i}`, BOT, GROUP, '7', `x${i}`, 'link', 1000 + i]);
+    for (let i = 0; i < 23; i++) await db.execute('INSERT INTO community_actions (id, bot_id, community_id, user_id, message_id, rule, trial, at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)', [`${BOT}-${i}`, BOT, GROUP, '7', `x${i}`, 'link', 1000 + Math.floor(i / 5)]);
     const first = await (await call('log', 'GET')).json();
-    expect([first.items.length, first.next]).toEqual([20, 1003]);
+    expect(first.items).toHaveLength(20);
     const rest = await (await call('log', 'GET', undefined, { query: `?before=${first.next}&community=${GROUP}` })).json();
-    expect([rest.items.length, rest.next]).toEqual([3, null]);
+    expect(rest.next).toBeNull();
+    expect(new Set([...first.items, ...rest.items].map((x: { id: string }) => x.id)).size).toBe(23);
     await db.execute('INSERT INTO communities (bot_id, community_id, name, active, created_at) VALUES (?, ?, ?, 1, 1)', [BOT, GROUP, '客户群']);
     const put = async (on: boolean) => (await (await call('trusted', 'PUT', { communityId: GROUP, userId: '8', name: '小王', on })).json()).trusted;
     expect(await put(true)).toEqual([{ userId: '8', name: '小王' }]);

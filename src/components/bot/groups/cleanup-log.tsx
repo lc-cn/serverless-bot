@@ -35,8 +35,8 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload 
   const base = `/api/bots/${encodeURIComponent(bot.id)}/groups/cleanup/log`;
 
   const load = useCallback(
-    async (before?: number) => {
-      const query = new URLSearchParams({ ...(scope ? { community: scope } : {}), ...(before ? { before: String(before) } : {}) });
+    async (before?: string) => {
+      const query = new URLSearchParams({ ...(scope ? { community: scope } : {}), ...(before ? { before } : {}) });
       try {
         const page = await getJson<Log>(`${base}?${query}`, t('failed'));
         setLog((old) => (before && old ? { items: [...old.items, ...page.items], next: page.next } : page));

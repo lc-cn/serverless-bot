@@ -3,7 +3,7 @@ import type { BotSettings } from '@/lib/bots/bot-settings';
 import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
 import { withHistory } from '@/lib/chat/record-history';
 import { db, getKvRedis } from '@/lib/data-layer';
-import { storedMessageId } from '@/lib/persistence/chat-store';
+import { chatCacheKey, messageRowId, storedMessageId } from '@/lib/persistence/chat-store';
 import { inBackground } from '@/lib/shared/in-background';
 import type { ActionResult, Message, MessageEvent, SendTarget } from '@/types';
 import { recheckAccess } from './access';
@@ -137,15 +137,37 @@ async function punish({ bot, event, communityId, settings: { cleanup }, botSetti
     if (time) r.mutedAt = at;
     return time;
   });
-  const muted: ActionResult | undefined = seconds ? await bot.tryMute(chat, who.userId, seconds) : undefined;
+  const muted: ActionResult | undefined = seconds ? await muteLongest(bot, chat, who.userId, person, seconds) : undefined;
   await finishAction(id, { deleted, muted, counted });
 
   for (let i = 0; i < burst.along.length; i += AT_ONCE) await Promise.all(burst.along.slice(i, i + AT_ONCE).map((x) => bot.tryRecall(x.chat, x.id)));
+  await forget(bot, burst.along);
   if (!deleted.ok && deleted.reason === 'no_permission') quietly('recheck access', recheckAccess(bot, communityId, 'delete'));
   if (muted && !muted.ok && muted.reason === 'no_permission') quietly('recheck access', recheckAccess(bot, communityId, 'mute'));
   const mutedFor = muted?.ok ? seconds : 0;
   if (counted || mutedFor) await remind(bot, event, { rule: hit.rule, deleted: deleted.ok, mutedFor, warn: strikes === 1 && cleanup.mute2 > 0, words: cleanup.words, name, chat, communityId, zh: ownerReadsChinese(bot.name + community.name, botSettings) });
   if (counted && strikes >= 3) await tellRepeat(bot, botSettings, { community, userId: who.userId, name, strikes, rule: hit.rule, mutedFor });
+}
+
+/** 同时在办的有更长的禁言时，短的可能后到、把长的盖掉，所以短的办完再补一次长的 */
+export async function muteLongest(bot: Pick<Bot, 'tryMute'>, chat: string, userId: string, person: string, seconds: number): Promise<ActionResult> {
+  await withRecent(person, (r) => void (r.muting = { count: (r.muting?.count ?? 0) + 1, longest: Math.max(seconds, r.muting?.longest ?? 0) }));
+  const done = await bot.tryMute(chat, userId, seconds);
+  const longest = await withRecent(person, (r) => {
+    const { count = 1, longest = seconds } = r.muting ?? {};
+    r.muting = count > 1 ? { count: count - 1, longest } : undefined;
+    return longest;
+  });
+  if (longest > seconds) await bot.tryMute(chat, userId, longest);
+  return done;
+}
+
+/** 前面几条当时还不算违规，已经存下了。群里删掉的，聊天记录、AI 的记忆和总结里也不留 */
+async function forget(bot: Bot, said: { id: string; chat: string }[]): Promise<void> {
+  if (!said.length) return;
+  const ids = said.map((x) => messageRowId(bot.platform, bot.id, 'group', x.chat, x.id));
+  await db.execute(`DELETE FROM messages WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
+  await getKvRedis().del(...new Set(said.map((x) => chatCacheKey(bot.platform, bot.id, 'group', x.chat))));
 }
 
 const WHY: Record<CleanupRule, { zh: string; en: string }> = {

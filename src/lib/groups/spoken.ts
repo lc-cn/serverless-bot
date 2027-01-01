@@ -26,13 +26,19 @@ type TelegramSaid = {
   media_group_id?: string;
 };
 
+/** 平台把 readme.md、main.py 也当成网址，说代码的群里很常见 */
+const CODE_FILE = /^[^/:?#]+\.(?:md|py|rs)$/i;
+
 function fromTelegram(event: MessageEvent, raw: TelegramSaid): Pick<Spoken, 'text' | 'hidden' | 'album'> {
-  let text = raw.text ?? raw.caption ?? '';
+  const original = raw.text ?? raw.caption ?? '';
+  let text = original;
   const hidden: string[] = [];
   for (const { type, offset, length, url } of raw.entities ?? raw.caption_entities ?? []) {
     // 没有用户名的人只能用名字提到，名字里有网址也不怪他
     if (type === 'text_mention') text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length);
-    if (type === 'text_link' && url && !/^tg:\/\/user\?/i.test(url)) hidden.push(url);
+    // 平台认出来的网址点得开，结尾少见、我们自己认不出的也要算
+    const link = type === 'text_link' ? url : type === 'url' ? original.slice(offset, offset + length) : undefined;
+    if (link && !/^tg:\/\/user\?/i.test(link) && !(type === 'url' && CODE_FILE.test(link))) hidden.push(link);
   }
   for (const b of raw.reply_markup?.inline_keyboard?.flat() ?? []) hidden.push(...[b.url, b.login_url?.url, b.web_app?.url].filter((x): x is string => Boolean(x)));
   // 投票、清单和地点也能写字

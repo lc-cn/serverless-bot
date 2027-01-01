@@ -11,6 +11,8 @@ export type Recent = {
   hits: number[];
   floodAt?: number;
   mutedAt?: number;
+  /** 正在办的禁言有几次、最长的多久 */
+  muting?: { count: number; longest: number };
   /** 什么时候向平台核对过他不是管理员 */
   checkedAt?: number;
   /** 这几组图片里有一张违规，后到的也一样处理。true 是已经处罚，false 是只记录 */
