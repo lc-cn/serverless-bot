@@ -70,11 +70,11 @@ function toAction(botId: string, r: Record<string, unknown>): GroupAction {
   };
 }
 
-/** 新的在前。before 是上一页最后一条的时间 */
-export async function listActions(botId: string, { communityId, before = Number.MAX_SAFE_INTEGER, limit = 50 }: { communityId?: string; before?: number; limit?: number } = {}): Promise<GroupAction[]> {
+/** 新的在前。before 是上一页最后一条；同一毫秒可能有好几条，所以也比编号 */
+export async function listActions(botId: string, { communityId, before, limit = 50 }: { communityId?: string; before?: Pick<GroupAction, 'at' | 'id'>; limit?: number } = {}): Promise<GroupAction[]> {
   const rows = await db.query(
-    `SELECT * FROM community_actions WHERE bot_id = ? AND at < ?${communityId === undefined ? '' : ' AND community_id = ?'} ORDER BY at DESC LIMIT ?`,
-    [botId, before, ...(communityId === undefined ? [] : [communityId]), limit],
+    `SELECT * FROM community_actions WHERE bot_id = ?${before ? ' AND (at < ? OR (at = ? AND id < ?))' : ''}${communityId === undefined ? '' : ' AND community_id = ?'} ORDER BY at DESC, id DESC LIMIT ?`,
+    [botId, ...(before ? [before.at, before.at, before.id] : []), ...(communityId === undefined ? [] : [communityId]), limit],
   );
   return rows.map((r) => toAction(botId, r));
 }
