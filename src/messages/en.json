@@ -4204,7 +4204,7 @@
       "title": "Cleanup",
       "hint": "Deletes ad links, banned words and spam.",
       "blocked": "In {count} group(s) it can’t delete messages yet.",
-      "live": "Cleanup is on: messages that break the rules are deleted, with the reason posted in the group.",
+      "live": "Cleanup is on: messages that break the rules are deleted and the reason is posted in the group (at most once a minute, but every time someone is muted).",
       "trial": "Trial run. Nothing has been deleted yet.",
       "trialSome": "{count, plural, =1 {“{name}” is} other {“{name}” and others ({count} groups) are}} still in the trial run. Nothing has been deleted there yet.",
       "start": "Start for real",
@@ -4244,7 +4244,7 @@
       "newcomersHint": "Deletes links, pictures and videos in someone’s first 24 hours in the group.",
       "more": "More",
       "levels": "What happens each time",
-      "levelsHint": "Every time, the message is deleted and a reminder is posted. Repeats within a minute count once, but 5 of them mean a 10-minute mute. After 30 days without trouble the count starts over. The bot never removes anyone by itself.",
+      "levelsHint": "Every time, the message is deleted. Repeats within a minute count once, but 5 of them mean a 10-minute mute. After 30 days without trouble the count starts over. The bot never removes anyone by itself.",
       "mute1": "1st time",
       "mute2": "2nd time",
       "mute3": "3rd time on (you’re told)",
@@ -4298,6 +4298,7 @@
         "undoTrial": "Nothing was deleted in the trial run. This only marks it as a mistake.",
         "trust": "Don’t check this person again",
         "allow": "Allow {site}",
+        "allowHere": "Allow {site} in this group only",
         "undoneNow": "Undone",
         "stillMuted": "The strike was taken back, but the mute wasn’t lifted. Please lift it in the group",
         "remove": "Remove",
@@ -4307,7 +4308,7 @@
         "removeTelegram": "They can join again later. In supergroups, their past messages are deleted too.",
         "removed": "Removed",
         "cancel": "Cancel",
-        "undoIt": "Undo"
+        "undoIt": "Yes, it was a mistake"
       }
     },
     "welcome": {

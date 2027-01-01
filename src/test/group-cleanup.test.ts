@@ -114,11 +114,12 @@ describe('看得出违规', () => {
 
   it('换了写法的网址、藏在文字和按钮下面的网址', async () => {
     for (const text of ['看 https://evil.com/a', 'evil．com', 'e\u200Bvil.com', 'ev**il**.com', 't.me/joinchat']) expect(await hitOf({ text }), text).toBe('link');
+    for (const text of ['evil。cn', '进 evil . cn 看', 'evil[.]cn', 'evil(.)com', '1.2.3.4:8080', 'https://evil.run', 'evil.world/a', 'www.evil.so', 'a.evil.world', 'v66.vip 注册', 'v8.com', '18.99.vip', '1.88.com']) expect(await hitOf({ text }), text).toBe('link');
     expect(await hitOf({ text: '点这里', entities: [{ type: 'text_link', offset: 0, length: 3, url: 'https://evil.com' }] })).toBe('link');
     expect(await hitOf({ text: '点这里', entities: [{ type: 'text_link', offset: 0, length: 3, url: 'tg://resolve?domain=evil' }] })).toBe('link');
     const clickable = (text: string) => hitOf({ text: `👍 看 ${text}`, entities: [{ type: 'url', offset: 5, length: text.length }] }, { sites: ['ok.casino'] });
     for (const x of ['lucky.casino', 'free.games/x', 'a.loan']) expect(await clickable(x), x).toBe('link');
-    for (const x of ['www.ok.casino/a', 'README.md', 'main.py']) expect(await clickable(x), x).toBeUndefined();
+    for (const x of ['www.ok.casino/a', 'README.md', 'main.py', 'test.sh', 'ok.so', 'hello.world']) expect(await clickable(x), x).toBeUndefined();
     expect(await hitOf({ text: '好消息', reply_markup: { inline_keyboard: [[{ text: '领取', url: 'https://evil.com' }]] } })).toBe('link');
     expect(await hitOf({ photo: [{ file_id: 'p' }], caption: '进群 evil.com' })).toBe('link');
     expect(await hitOf({ poll: { question: '去不去 evil.com', options: [{ text: '去' }] } })).toBe('link');
@@ -127,6 +128,17 @@ describe('看得出违规', () => {
   it('违禁词夹空格、零宽字符、全角也算', async () => {
     for (const text of ['加 微 信', '加\u200B微信', 'ＢＡＤｗｏｒｄ', 'ba**dwo**rd']) expect(await hitOf({ text }), text).toBe('word');
     expect(await hitOf({ document: { file_id: 'd', file_name: '加微信领资料.pdf' } })).toBe('word');
+  });
+
+  it('违禁词中间夹标点、表情、换行也算；断成两句的不算', async () => {
+    const words = { words: ['赌博', '刷单'] };
+    for (const text of ['赌.博', '赌——博', '赌🎲博', '赌❤️博', '刷(单)', '刷丶单', '赌\n博', '快来\n赌\n\n博', '赌 . 博', '赌-博']) expect(await hitOf({ text }, words), text).toBe('word');
+    expect(await hitOf({ caption: '我们来打赌', document: { file_id: 'd', file_name: '博物馆.pdf' } }, words)).toBeUndefined();
+    for (const text of ['不赌，博客更新了', '我不赌。博物馆几点开门', '别刷！单子在这', '今天去打赌\n博物馆明天开', '打赌、博弈都不行', '别刷（单子在这）']) expect(await hitOf({ text }, words), text).toBeUndefined();
+  });
+
+  it('像网址的文件名、没空格的英文和版本号不算', async () => {
+    for (const text of ['看下 test.sh 和 run.sh', 'Dr.Wang 说要休息', 'ok.so 我们走吧', 'hello.world', 'v1.0.cc', '我用 iPhone。好用', '我用的是iOS。Top 级别的', '学 ASP。NET', '服务器 120.55.1.2:22 连不上', '8.8.8.8:53', '本地 192.168.1.1:8080 打不开', '1.2.3.4 是谁', 'I bought it. Net result', '用 .net 写的']) expect(await hitOf({ text }), text).toBeUndefined();
   });
 
   it('平常的话、放行的网站、文件名、提到的人的名字、引用的话不算', async () => {
@@ -161,8 +173,8 @@ describe('正式开始以后', () => {
     expect(toOwner()[0]).toContain('第 3 次违规');
     expect(did('banChatMember')).toEqual([]);
     expect((await rows()).map((r) => [r.rule, r.delete_result, r.mute_result, Number(r.counted), Number(r.trial)])).toEqual([['link', 'ok', null, 1, 0], ['link', 'ok', 'ok', 1, 0], ['link', 'ok', 'ok', 1, 0]]);
-    // 提醒每分钟最多一条，这几条都在同一分钟里处理
-    expect(inGroup()).toHaveLength(1);
+    // 只删没禁言的每分钟最多说一条，禁言的每次都说
+    expect(inGroup().map((x) => /禁言 (\d+ \S+?)。/.exec(x)?.[1])).toEqual([undefined, '10 分钟', '1 天']);
   });
 
   it('一分钟内连发算一次，满 5 条马上禁言 10 分钟，之后不重复禁言', async () => {
@@ -175,12 +187,12 @@ describe('正式开始以后', () => {
     expect((await db.query('SELECT strikes FROM community_members WHERE bot_id = ?', [BOT]))[0]).toEqual({ strikes: 1 });
   });
 
-  it('同时涌来一波广告，也只加一次、只提醒一次', async () => {
+  it('同时涌来一波广告，也只加一次；提醒一次，禁言时再说一次', async () => {
     await openLive();
     await Promise.all(Array.from({ length: 6 }, (_, i) => say(`https://evil.com/${i}`, 0)));
     expect(did('deleteMessage')).toHaveLength(6);
     expect(mutes()).toEqual([10]);
-    expect(inGroup()).toHaveLength(1);
+    expect(inGroup()).toHaveLength(2);
     expect((await rows()).filter((r) => Number(r.counted))).toHaveLength(1);
   });
 
@@ -196,6 +208,20 @@ describe('正式开始以后', () => {
     expect(landed).toEqual([86400, 600, 86400]);
     await muteLongest(bot, GROUP, '7', `${BOT}-mute`, 600);
     expect(landed.at(-1)).toBe(600);
+  });
+
+  it('别人刚被提醒过，被禁言的人也看得到原因；只删没禁言的一分钟说一次', async () => {
+    await openLive({ mute1: 0, mute2: 600 });
+    const from = (who: number) => ({ from: { id: who, first_name: `人${who}`, is_bot: false } });
+    const { addStrike } = await import('@/lib/groups/members');
+    await addStrike({ botId: BOT, communityId: GROUP, userId: '8' });
+    await db.execute('UPDATE community_members SET last_strike_at = ? WHERE bot_id = ?', [Date.now() - 2 * 60_000, BOT]);
+    await say('https://evil.com');
+    await say('https://evil.com', 1, from(9));
+    expect(inGroup()).toHaveLength(1);
+    await say('https://evil.com', 2, from(8));
+    expect(inGroup()).toHaveLength(2);
+    expect(inGroup()[1]).toMatch(/人8 .*禁言 10 分钟/);
   });
 
   it('平台把同一条推送两次，只处罚一次，两次都当违规', async () => {
@@ -419,7 +445,7 @@ describe('QQ 和 Discord', () => {
     expect(calls.filter((c) => /^DELETE \/v2\/groups\/G1\/messages\//.test(c.method))).toHaveLength(5);
     expect(calls.filter((c) => c.method.endsWith('/restrict_chat_setting'))).toHaveLength(1);
     const reminders = calls.filter((c) => c.method === 'POST /v2/groups/G1/messages');
-    expect(reminders).toHaveLength(1);
+    expect(reminders).toHaveLength(2);
     expect(reminders[0].body.msg_id).toBeTruthy();
     await qq({ content: '', ark_data: { ark_name: '分享', fields: { title: '好文章', jump_url: 'https://evil.com/x' } } });
     expect(await rows()).toHaveLength(6);
@@ -473,6 +499,11 @@ describe('控制台接口', () => {
     const { getGroupMember } = await import('@/lib/groups/members');
     expect(await getGroupMember({ botId: BOT, communityId: GROUP, userId: '7' })).toMatchObject({ strikes: 0, trusted: true });
     expect((await (await import('@/lib/groups/settings')).getGroupSettings(BOT)).cleanup.sites).toEqual(['good.com']);
+    // 在单独一个群的设置里放行的，不影响别的群
+    await call('action', 'POST', { do: 'undo', site: 'here.com', here: true }, { action: items[0].id });
+    const { getGroupSettings } = await import('@/lib/groups/settings');
+    expect((await getGroupSettings(BOT)).cleanup.sites).toEqual(['good.com']);
+    expect((await getGroupSettings(BOT, GROUP)).cleanup.sites).toEqual(['good.com', 'here.com']);
   });
 
   it('后来又被禁言过，撤销前一次不会把他放出来', async () => {
@@ -492,6 +523,7 @@ describe('控制台接口', () => {
     const action = String((await rows())[0].id);
     expect((await call('action', 'POST', { do: 'remove' }, { action })).status).toBe(200);
     expect(did('banChatMember')[0].body).toMatchObject({ user_id: 7 });
+    expect((await (await call('log', 'GET')).json()).items[0]).toMatchObject({ deleteResult: 'ok', muteResult: 'removed' });
     refuse = (m) => (m === 'banChatMember' ? 'Bad Request: user is an administrator of the chat' : undefined);
     const refused = await call('action', 'POST', { do: 'remove' }, { action });
     expect(refused.status).toBe(409);
