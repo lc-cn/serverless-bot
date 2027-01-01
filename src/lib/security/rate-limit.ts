@@ -174,3 +174,6 @@ export const allowLinkTry = (botId: string, peerId: string): Promise<boolean> =>
 
 /** 别人找私人助手，一小时只告诉他一次 */
 export const allowStrangerReply = (botId: string, peerId: string): Promise<boolean> => hit([{ name: 'assistant-stranger', subject: `${botId}\n${peerId}`, limit: 1, windowSec: 3600 }]);
+
+/** 助手替主人读转来的网页 */
+export const allowPageRead = (personId: string): Promise<boolean> => hit([{ name: 'assistant-page', subject: personId, limit: 30, windowSec: 86_400 }]);

@@ -25,6 +25,8 @@ export type Ctx = {
   quoted: { text: string; ours: boolean } | null;
   /** 里面有别人写的内容：只能当资料，由它而起的改动都要他点一下 */
   external: boolean;
+  /** 别人写的内容里夹着证件号、卡号、密码，已经从 text 和 quoted 里去掉；event 里还是原文，要用先过 hideSecrets */
+  masked: boolean;
   /** 用中文回 */
   zh: boolean;
   /** 再等一会儿，把接着来的几条合进来（里面有密码这些时会抛出，由 handle 回话，不要接住），转发和说明常常分成两条。Telegram 要等这条答完才送来下一条，等不到 */
@@ -32,7 +34,7 @@ export type Ctx = {
 };
 
 /** 做完一件事以后要说的。只在真的存好以后才说“设好了” */
-export type Said = { text: string; buttons?: ReplyButton[] };
+export type Said = { text: string; buttons?: ReplyButton[]; /** 里面有别人写的字，不带进后面的对话：那时 AI 手里有会改东西的工具 */ external?: boolean };
 
 /** 做一件事时知道的。op 每件事不同、重来时相同，交给 addItem、changeItem、createAsk，就不会做两遍。一个 Plan 里对同一条只能改一次 */
 export type Doing = Pick<Ctx, 'bot' | 'person' | 'settings' | 'zh'> & { op: string };
@@ -77,7 +79,8 @@ export type Reminding = {
   compose(items: Item[], person: Person, now: number): Said;
 };
 
-export const FEATURES: Feature[] = [me, todo, notes];
+/** 先问前面的。notes 只在清单刚列出来时抢答“好的”“不用了” */
+export const FEATURES: Feature[] = [me, notes, todo];
 export const reminding: Reminding = todo;
 
 export const featureOf = (name: string): Feature | undefined => FEATURES.find((f) => f.key === name);

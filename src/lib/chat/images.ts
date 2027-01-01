@@ -114,9 +114,9 @@ export interface AnswerImages {
 }
 
 /** 取这次回答要看的图片。取不到的跳过，不影响回答 */
-export async function loadImages(bot: Bot, event: BotEvent): Promise<AnswerImages> {
+export async function loadImages(bot: Bot, event: BotEvent, { onlyOwn = false, max = MAX_IMAGES }: { /** 不看前面的消息里发的 */ onlyOwn?: boolean; max?: number } = {}): Promise<AnswerImages> {
   const own = imagesIn(event);
-  const key = rememberKey(event);
+  const key = onlyOwn ? null : rememberKey(event);
   const remembered = (key && (await getKvRedis().get<ImageData[]>(key).catch(() => null))) || [];
   const before = remembered.filter((image) => !own.some(sameImage(image)));
   const wanted = [...before.map((data) => ({ data, own: false })), ...own.map((data) => ({ data, own: true }))];
@@ -128,10 +128,10 @@ export async function loadImages(bot: Bot, event: BotEvent): Promise<AnswerImage
   const signal = AbortSignal.timeout(passive ? PASSIVE_TIMEOUT_MS : TIMEOUT_MS);
   const loaded: { image: LlmImage; own: boolean }[] = [];
   // 没取到前面消息里的图不要紧，除非这条消息没有图，问的就是前面的
-  let missed = own.length > MAX_IMAGES;
+  let missed = own.length > max;
   let left = MAX_BYTES;
   // 先取最新的，放不下时舍弃前面的
-  for (const item of wanted.slice(-MAX_IMAGES).reverse()) {
+  for (const item of wanted.slice(-max).reverse()) {
     try {
       const image = await download(bot, item.data, left, signal);
       left -= Buffer.byteLength(image.data, 'base64');

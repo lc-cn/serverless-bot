@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { changeItem, deleteItem, getItem, type Change } from '@/lib/assistant/items';
+import { changeItem, deleteItem, getItem, type Change, type Item } from '@/lib/assistant/items';
+import { MAX_NOTE } from '@/lib/assistant/notes/keep';
 import { asOwner } from '@/lib/assistant/owner';
 import { personOfOwner } from '@/lib/assistant/people';
 import { findSecret } from '@/lib/assistant/secrets';
@@ -27,13 +28,27 @@ const Edit = z.object({
     .optional(),
 });
 
-/** 改一条要做的，或者做完 */
+/** seq 是页面上看到的那一版，中间在聊天里改过就不改 */
+const NoteEdit = z.object({ text: z.string().trim().min(1).max(MAX_NOTE), seq: z.number().int() });
+
+async function editNote(item: Item, body: unknown) {
+  const parsed = NoteEdit.safeParse(body);
+  if (!parsed.success) return refuse('assistant.incomplete', 400);
+  const { text, seq } = parsed.data;
+  if (findSecret(text)) return refuse('assistant.noteSecret', 400);
+  const { result } = await changeItem(item.personId, item.id, { seq, op: `web:${generateId()}` }, { text });
+  return result === 'ok' ? { ok: true } : refuse(result === 'gone' ? 'assistant.noteGone' : 'assistant.noteChanged', result === 'gone' ? 404 : 409);
+}
+
+/** 改记下的文字；改一条要做的，或者做完 */
 export const PATCH = (request: NextRequest, { params }: Route) =>
   asOwner(params, 'write', async ({ bot, userId }) => {
-    const parsed = Edit.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return refuse('assistant.incomplete', 400);
+    const body: unknown = await request.json().catch(() => null);
     const person = await personOfOwner(bot.id, userId);
     const item = person && (await getItem(person.id, (await params).id));
+    if (item?.kind === 'note') return editNote(item, body);
+    const parsed = Edit.safeParse(body);
+    if (!parsed.success) return refuse('assistant.incomplete', 400);
     if (!person || !item || item.kind !== 'todo') return refuse('assistant.itemGone', 404);
     const { seq, done, text, nag, when } = parsed.data;
     if (seq !== item.seq || item.state === 'done') return refuse('assistant.itemChanged', 409);
