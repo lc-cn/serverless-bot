@@ -77,6 +77,8 @@ it('不一样的事不会因此少掉', () => {
   expect(size([on('参加2点的面试', d, { time: '14:00' })], [on('参加3点的面试', d)])).toBe(2);
   expect(size([on('退18号的票', d)], [on('退19号的票', '2027-03-19')])).toBe(2);
   expect(size([on('交回执', d)], [on('Pay the fee', d), on('Return the slip', d)])).toBe(3);
+  // 一条顶了那边的两条：都留着，不让“参加联欢会”跟着不见
+  expect(joinEntries([on('预备一份礼物作交换之用', d), on('穿红色或绿色便服回校，参加圣诞联欢会', d)], [on('帶不超過三十元禮物參加聖誕交換，穿紅或綠色便服回校', d)]).map((e) => e.what).join()).toContain('联欢会');
   expect(size([on('交表1', d)], [on('Submit form 2', d)])).toBe(2);
   expect(size([on('交回执', d)], [on('Pay the fee', '2027-03-19')])).toBe(2);
 });
