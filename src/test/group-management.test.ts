@@ -392,6 +392,19 @@ describe('流水线', () => {
     expect(state.guard).toHaveBeenCalledTimes(1);
   });
 
+  it('没有地方欢迎的进群也记下时间，机器人自己进群的不算', async () => {
+    await on('cleanup');
+    await on('welcome');
+    const { getGroupMember } = await import('@/lib/groups/members');
+    const who = { botId: BOT, communityId: GROUP, userId: '7' };
+    await run({ ...joined(), ownStatus: 'added', happening: 'added' } as BotEvent);
+    expect(await getGroupMember(who)).toBeNull();
+    const event = { ...joined(), happening: undefined } as BotEvent;
+    await run(event);
+    expect((await getGroupMember(who))?.joinedAt).toBe(event.timestamp);
+    expect(state.greet).not.toHaveBeenCalled();
+  });
+
   it('关了自动回复：照样清理、审批，不再欢迎', async () => {
     await on('cleanup');
     await on('welcome');
