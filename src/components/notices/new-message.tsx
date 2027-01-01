@@ -38,5 +38,5 @@ export function NewMessage({ start: first = 'time', suggestedName, suggestedConf
       </div>
     </fieldset>
   );
-  return start === 'time' ? <ScheduleForm {...form}>{picker}</ScheduleForm> : <NoticeForm key={start} kind={start} bots={form.bots} botId={form.botId} suggestedName={start === first ? suggestedName : undefined}>{picker}</NoticeForm>;
+  return start === 'time' ? <ScheduleForm {...form}>{picker}</ScheduleForm> : <NoticeForm key={start} kind={start} bots={form.bots} botId={form.botId} suggestedName={start === first ? suggestedName : undefined} suggestedConfig={start === first ? suggestedConfig : undefined}>{picker}</NoticeForm>;
 }

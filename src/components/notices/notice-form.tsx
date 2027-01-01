@@ -16,7 +16,7 @@ import { canBroadcastToPeople, canPush } from '@/lib/bots/platform-abilities';
 import { sendJson } from '@/lib/http/send-json';
 import { composeNotice, readsChinese } from '@/lib/notices/compose';
 import type { FeedConfig } from '@/lib/notices/feed/config';
-import { isRepo, type HookConfig } from '@/lib/notices/hook/config';
+import { HOOK_DEFAULTS, isRepo, type HookConfig } from '@/lib/notices/hook/config';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { getJson } from '@/lib/http/get-json';
 import { configDefaults, MAX_WORDS, sampleOf, type NoticeConfig, type NoticeKind } from '@/lib/notices/settings';
@@ -34,7 +34,7 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName 
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [botId, setBotId] = useState(notice?.botId ?? firstBot ?? defaultBot(bots) ?? '');
-  const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? { ...configDefaults(kind), ...(kind === 'hook' ? suggestedConfig : {}) });
+  const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? (kind === 'hook' ? { ...HOOK_DEFAULTS, ...suggestedConfig } : configDefaults(kind)));
   const [to, setTo] = useState<PickedTarget[]>(notice?.targets ?? []);
   const [name, setName] = useState(notice?.name ?? suggestedName);
   const [words, setWords] = useState(notice?.words.join(readsChinese(...notice.words) ? '，' : ', ') ?? '');
