@@ -103,6 +103,7 @@ export function QQScan({ onDone }: { onDone: (botId: string) => void }) {
         <div className="min-w-0 space-y-3 text-sm text-muted-foreground">
           <p>{t('how')}</p>
           <p>{t('after')}</p>
+          <p className="sm:hidden">{t('phone')}</p>
           {code && ended === null ? (
             <Button asChild variant="outline" size="sm" className="sm:hidden">
               <a href={code.url} target="_blank" rel="noopener noreferrer">

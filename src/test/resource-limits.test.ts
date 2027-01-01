@@ -72,7 +72,8 @@ beforeAll(async () => {
   };
   // 流程必须关联一条步骤流水线，用没有归属的，不占用户的数量
   await data.saveJob({ id: 'shared', name: 's', enabled: true, steps: [], ownerId: null, createdAt: 0, updatedAt: 0 });
-  create = async (kind, body = { name: 'x', jobIds: ['shared'], config: { accessToken: 't' } }) => {
+  let made = 0;
+  create = async (kind, body = { name: 'x', jobIds: ['shared'], config: { accessToken: `${++made}:t` } }) => {
     const req = new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) });
     const ctx = { params: Promise.resolve({ platform: 'telegram' }) };
     const res = await (routes[kind].POST as (r: NextRequest, c: object) => Promise<Response>)(req, ctx);
@@ -111,6 +112,18 @@ it('同时创建也不会超过上限，别人的数量不受影响', async () =
   await create('flows');
   expect(await data.countOwned('flows', 'bob')).toBe(2);
   expect(await data.countOwned('flows', 'alice')).toBe(2);
+});
+
+it('同一个 Telegram 机器人再添加一次，打开原来那个，不多出一个', async () => {
+  state.user = { id: 'bob', permissions: member };
+  const { POST } = await import('@/app/api/adapters/[platform]/bots/route');
+  const add = async (accessToken: string) => (await POST(new NextRequest('http://x/', { method: 'POST', body: JSON.stringify({ name: '再来', config: { accessToken } }) }), { params: Promise.resolve({ platform: 'telegram' }) })).json();
+  const first = await add('7777:old');
+  const again = await add('7777:new');
+  expect(again).toMatchObject({ existed: true, bot: { id: first.bot.id, name: first.bot.name } });
+  expect((await data.getBot(first.bot.id))!.config.accessToken).toBe('7777:new');
+  expect(await data.countOwned('bots', 'bob')).toBe(1);
+  await data.deleteBot(first.bot.id);
 });
 
 it('定时任务到上限后不能再创建', async () => {

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "Connect your Telegram, WeChat, QQ, LINE and Discord bots, and answer customers with keywords or AI."
+    "description": "One bot to answer customers, look after groups and remind you on time. Works with QQ, Telegram, WeChat Official Accounts, LINE, Discord and your own website. No code."
   },
   "Api": {
     "unauthorized": "Not signed in or session expired",
@@ -569,9 +569,9 @@
     "ctaSignUp": "Sign up free",
     "ctaDashboard": "Open console",
     "ctaDocs": "Help",
-    "heroTitle": "Customers write, your bot replies",
-    "heroSubtitle": "Connect your Telegram, WeChat, QQ, LINE and Discord bots, or put a chat window on your own website, and answer customers with keywords or AI. Step in from the console when you need to.",
-    "heroNote": "No code. Three steps to get going.",
+    "heroTitle": "One bot to answer customers, run groups and remind you",
+    "heroSubtitle": "Connect the apps you already use, such as QQ, Telegram, WeChat Official Accounts, LINE and Discord, or put it on your own website. It answers customers first, looks after your groups and reminds you on time. When you’re needed, it tells you right away.",
+    "heroNote": "No code. Ready in a few minutes.",
     "closed": "Sign-up is closed for now. If you have an account, you can sign in.",
     "demo": {
       "label": "Sample conversation",
@@ -585,55 +585,55 @@
     },
     "featuresTitle": "What it does",
     "features": {
-      "ai": {
-        "title": "AI that uses your content",
-        "desc": "Add product details and FAQs. The AI looks there first, and says so when it isn’t sure."
+      "answer": {
+        "title": "Answer customers",
+        "desc": "Write down prices, your address and common questions, and it answers from them. When something isn’t covered, it comes to you instead of guessing."
       },
-      "keyword": {
-        "title": "Fixed replies by keyword",
-        "desc": "Opening hours, address, prices: the same answer every time, at no model cost."
+      "groups": {
+        "title": "Look after groups",
+        "desc": "Deletes ads, welcomes new members and sums up each day. It shows you what it would do first, and acts once you’re happy."
+      },
+      "auto": {
+        "title": "Send things on time",
+        "desc": "Weekly events, daily reminders, or a new notice on a website, sent to your group automatically."
+      },
+      "assistant": {
+        "title": "Your own assistant",
+        "desc": "Say “meeting tomorrow at 3 pm” and it messages you in time. Forward a long notice and it lists what you need to do."
       },
       "human": {
-        "title": "Take over when needed",
-        "desc": "See every conversation in the console. When you reply in a private chat, the bot pauses there."
+        "title": "Step in any time",
+        "desc": "When a customer wants a person or the bot can’t answer, you’re told. Reply right from your phone."
       },
-      "alert": {
-        "title": "It tells you when it breaks",
-        "desc": "If your model runs out of credit or a key expires, the console shows the reason and the fix. You can also set a message for the customer."
-      },
-      "stats": {
-        "title": "See the results",
-        "desc": "Messages and automatic replies per day, and how many people wrote in the last 7 or 30 days."
-      },
-      "advanced": {
-        "title": "Room to grow",
-        "desc": "Branch on what people say, send on a schedule, and query your own system, all on a visual canvas."
+      "web": {
+        "title": "On your website, or just a link",
+        "desc": "Put it on your site, or send customers a chat link. They don’t install anything or sign in."
       }
     },
     "stepsTitle": "Three steps",
     "steps": {
       "connect": {
         "title": "Connect a bot",
-        "desc": "Enter the token from your platform. Telegram connects automatically. For other platforms, you copy one address."
+        "desc": "Choose the app you use and follow the steps on the page. Website chat needs no preparation."
       },
       "reply": {
-        "title": "Choose how to reply",
-        "desc": "Write a fixed answer, or add your model API key and let the AI reply."
+        "title": "Tell it what to do",
+        "desc": "Answer customers, manage groups, send messages or help just you. Start with one."
       },
       "try": {
         "title": "Try it",
-        "desc": "Ask it a few questions in the browser first, then use it in real chats."
+        "desc": "Ask it a few questions in the browser first, then let others use it."
       }
     },
     "faqTitle": "Questions",
     "faq": {
       "code": {
         "q": "Do I need to code?",
-        "a": "No. You set up connections, replies and knowledge on web pages."
+        "a": "No. You fill in and choose everything on web pages, on a phone too."
       },
       "cost": {
         "q": "What do AI answers cost?",
-        "a": "They use your own model API key, and the provider bills you directly. If this site offers built-in AI, you can also use that within your allowance. You can cap the questions per person per day."
+        "a": "Fixed replies, deleting ads and scheduled reminders don’t use AI. For AI answers, if this site offers built-in AI, you can use it within your allowance. You can also add your own model API key, and the provider bills you. You can cap the questions per person per day."
       },
       "wechat": {
         "q": "Does it work with personal WeChat?",
@@ -646,7 +646,7 @@
     },
     "moreFaq": "See all help",
     "ctaBandTitle": "Connect your first bot",
-    "footerTagline": "Serverless Bot: automatic replies for chat platforms"
+    "footerTagline": "Serverless Bot: a chat bot that answers customers, runs groups and reminds you"
   },
   "InstallWizard": {
     "title": "Install Serverless Bot",
@@ -1002,7 +1002,7 @@
     "errEmailTaken": "This email is already in use",
     "errSignUpValidation": "Check your input",
     "errSignUpFailed": "Sign-up failed",
-    "profilehub": "Sign in with ProfileHub",
+    "profilehub": "Sign in",
     "errProfilehub": "ProfileHub sign-in failed",
     "installSecretLabel": "Install secret (INSTALL_SECRET)",
     "firstAdminHint": "Enter the install secret set at deployment. This account signs in with a password and stays as the emergency way in. Everyone else uses ProfileHub.",
@@ -1014,16 +1014,19 @@
     "noAdminPrefix": "No admin yet? ",
     "noAdminLink": "Create one",
     "signInTitle": "Sign in",
-    "signInHint": "Let your bot answer every message",
+    "signInHint": "Customers, groups and reminders, handled by your bot",
     "signUpUsernameHint": "Letters, numbers or underscores. You will sign in with it.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "passwordChanged": "Password changed and all devices signed out. Sign in with the new password",
     "errOffline": "No connection. Check your network and sign in again",
-    "signInOrUpHint": "No account yet? The same button lets you create one",
-    "emergency": "Emergency administrator sign-in",
+    "signInOrUpHint": "New here? Use the same button",
+    "emergency": "Site administrator",
     "emergencyHint": "Only for the administrator created during installation, for when ProfileHub is down.",
-    "noProfilehub": "ProfileHub isn’t connected yet, so only the administrator can sign in."
+    "noProfilehub": "ProfileHub isn’t connected yet, so only the administrator can sign in.",
+    "profilehubBoth": "Sign in / Sign up",
+    "profilehubNote": "You’ll sign in or sign up at ProfileHub, our account centre, and then come back here.",
+    "signInOrUpTitle": "Sign in / Sign up"
   },
   "LogoutPage": {
     "signingOut": "Signing out…"
@@ -1965,7 +1968,10 @@
     "goSettings": "Open Settings",
     "untoldTitle": "One step left: who to tell when it can’t answer",
     "untoldText": "Right now you only see who is waiting when you open this page. Set this up and it will message your phone.",
-    "untoldGo": "Set it up"
+    "untoldGo": "Set it up",
+    "answerFirst": "Teach it to answer before you share it",
+    "answerFirstText": "Right now nobody answers when customers open the window. A few common questions are enough to start.",
+    "answerFirstGo": "Set up answers"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -2105,7 +2111,8 @@
       "export": "Export chats",
       "exporting": "Exporting",
       "exportHint": "Downloads a spreadsheet file (CSV) for Excel or similar. It contains what customers wrote, so keep it safe.",
-      "exportFailed": "Could not export. Try again"
+      "exportFailed": "Could not export. Try again",
+      "exported": "Downloaded: {name}"
     },
     "notify": {
       "to": "Who this bot tells",
@@ -2323,7 +2330,7 @@
   },
   "UserBilling": {
     "title": "Plan & usage",
-    "description": "See what is left in your plan and how much AI you used.",
+    "description": "See how much more you can create and how much AI is left this month.",
     "loadFailed": "Couldn’t load this page. Refresh to try again.",
     "unlimited": "Unlimited",
     "viewPlans": "View plans",
@@ -2338,9 +2345,8 @@
     "aiTitle": "Built-in AI usage ({month})",
     "aiDesc": "Your own models don’t count toward this. It starts again on the 1st of each month at 00:00 UTC.",
     "used": "Used this month",
-    "usedCost": "Cost",
     "requests": "AI answers",
-    "ledgerTitle": "Recent AI calls",
+    "ledgerTitle": "Details of each AI call",
     "ledgerDesc": "The last 30, from built-in AI and your own models.",
     "ledgerEmpty": "No AI answers yet",
     "sourceBuiltIn": "Built-in",
@@ -2353,7 +2359,6 @@
     "tokensOf": "{input} in · {output} out tokens",
     "ledgerEmptyHint": "Once a bot answers with AI, each call and its tokens appear here.",
     "titlePlain": "Usage",
-    "thisMonthTokens": "{value} tokens this month",
     "buy": "Get the paid plan",
     "renew": "Renew",
     "ordersTitle": "My orders",
@@ -2370,7 +2375,9 @@
       "takenBack": "Taken back",
       "ignored": "Not activated"
     },
-    "orderNo": "Order {id}"
+    "orderNo": "Order {id}",
+    "thisMonth": "This month",
+    "usedShare": "{used}% used, {left}% left"
   },
   "OrderPage": {
     "title": "Order",
@@ -2507,7 +2514,7 @@
     "how": {
       "telegram": "Send /newbot to @BotFather and pick a name. It replies with a token. Already have a bot? Send /token to see it again.",
       "wechat_mp": "Sign in and open Development > Basic configuration to see the AppID and AppSecret.",
-      "qq": "Sign in, open your bot, and look under Development settings for the AppID and AppSecret.",
+      "qq": "Sign in, open your bot, and look under Development settings for the AppID and AppSecret. If you have no bot yet, register and create one there first. Individuals can too.",
       "discord": "Open the Bot page of your app and choose Reset Token to copy it. No app yet? Choose New Application first.",
       "other": "Copy these values from the platform’s settings.",
       "line": "Open your channel in the LINE Developers Console. The channel secret is under Basic settings, and the channel access token is at the bottom of the Messaging API tab."
@@ -2561,7 +2568,8 @@
       "over": "This code has expired. Get a new one and scan again.",
       "failed": "Couldn’t reach QQ. Get a new code and try again.",
       "manual": "Enter the AppID instead",
-      "back": "Scan instead"
+      "back": "Scan instead",
+      "phone": "On this phone? Use the button below. If it doesn’t open, press and hold the code to save it as a picture, then pick it from your photos in QQ’s scanner."
     },
     "create": {
       "title": "Create it in Telegram with a few taps",
@@ -2600,20 +2608,21 @@
       },
       "groups": {
         "title": "Manage groups",
-        "hint": "Look after your groups and welcome new members."
+        "hint": "Delete ads, welcome new members and sum up each day’s chat."
       },
       "next": "Continue",
       "skip": "Decide later",
       "failed": "It was not saved. Please try again.",
       "notices": {
         "title": "Send automatic messages",
-        "hint": "Tell groups or people at a set time, or when something new happens."
+        "hint": "Weekly events, daily reminders, or new notices on a website, sent to your group."
       },
       "self": {
         "title": "For myself",
-        "hint": "Your personal assistant. It messages you when something is due. If you pick only this, other people cannot use the bot."
+        "hint": "Messages you when something is due and keeps notes. Nobody else sees them. If you pick only this, other people cannot use the bot."
       }
-    }
+    },
+    "existed": "“{name}” was already connected, so we opened it. It now uses the key you just entered, and your settings are unchanged."
   },
   "DeleteBot": {
     "title": "Delete bot",
@@ -4310,7 +4319,8 @@
     "leaveTitle": "Stop answering customers of “{name}”?",
     "leaveHint": "You won’t see these chats anymore. To come back, ask the owner for a new invitation link.",
     "stay": "Stay",
-    "removedLink": "The invitation link was turned off too"
+    "removedLink": "The invitation link was turned off too",
+    "joinSignIn": "Sign in to join"
   },
   "PlanNotice": {
     "soon": "Your paid plan ends on {date}. If you renew early, the time is added to the end.",

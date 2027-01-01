@@ -4,7 +4,9 @@ The first time you sign in, the page for adding a bot opens right away. Later, c
 
 ## Connect a bot
 
-Choose a platform, paste what it gave you, and choose “Connect”.
+Choose a platform, paste what it gave you, and choose “Connect”. Each platform has its own section below, so read only the one you use. Not sure? For your own website, or just a link to send to customers, choose website chat.
+
+Connecting the same bot again doesn’t add a second one. It only updates the key.
 
 ### Telegram
 

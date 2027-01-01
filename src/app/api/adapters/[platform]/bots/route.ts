@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const created = await createBot(session!.user, { platform, name: body.name, enabled: body.enabled, config: body.config });
     if (created instanceof NextResponse) return created;
-    return NextResponse.json({ success: true, bot: toPublicBot(created.bot), connection: created.connection });
+    return NextResponse.json({ success: true, existed: created.existed, bot: toPublicBot(created.bot), connection: created.connection });
   } catch (error) {
     console.error('Failed to create bot:', error);
     return NextResponse.json(

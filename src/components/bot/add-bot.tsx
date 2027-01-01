@@ -4,6 +4,7 @@ import { cn } from '@/lib/shared/utils';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { AdapterSetupGuide } from '@/components/adapter/adapter-setup-guide';
 import { PlatformMark } from '@/components/bot/platform-mark';
 import { Button } from '@/components/ui/button';
@@ -142,6 +143,12 @@ export function AddBot({
       if (!res.ok) {
         setError(errorText(data, t('failed')));
         setBusy(null);
+        return;
+      }
+      if (data.existed) {
+        toast.info(t('existed', { name: data.bot.name }));
+        await complete().catch(() => undefined);
+        show(data.bot.id);
         return;
       }
       await open(data.bot.id);

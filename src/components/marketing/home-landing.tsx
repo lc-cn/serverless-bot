@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { BarChart3, BellRing, BookOpenText, HeartHandshake, KeyRound, UserRound, Workflow } from 'lucide-react';
+import { AlarmClock, BellRing, BookOpenText, HeartHandshake, PanelsTopLeft, UserRound, Users } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/layout/language-switcher';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { LegalLinks } from '@/components/legal/legal-links';
@@ -11,12 +11,12 @@ import { getSponsorPublicPayload } from '@/lib/sponsor-config';
 import { cn } from '@/lib/shared/utils';
 
 const FEATURES = [
-  ['ai', BookOpenText],
-  ['keyword', KeyRound],
+  ['answer', BookOpenText],
+  ['groups', Users],
+  ['auto', BellRing],
+  ['assistant', AlarmClock],
   ['human', UserRound],
-  ['alert', BellRing],
-  ['stats', BarChart3],
-  ['advanced', Workflow],
+  ['web', PanelsTopLeft],
 ] as const;
 const STEPS = ['connect', 'reply', 'try'] as const;
 const FAQ = ['code', 'cost', 'wechat', 'data'] as const;

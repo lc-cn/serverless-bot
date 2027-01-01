@@ -19,7 +19,7 @@ import { isWebhookSeen } from './webhook-seen';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
-type Created = { bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram | typeof connectDiscord>> | null };
+type Created = { /** 以前就接过，没有另外添加一个 */ existed?: boolean; bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram | typeof connectDiscord>> | null };
 
 /** 检查、保存并接通一个新机器人；填的内容不对或超过数量时返回要给浏览器的响应 */
 export async function createBot(
@@ -67,9 +67,13 @@ export async function createBot(
   if (byQQSocket) {
     // 同一个 QQ 机器人连两次会回两遍，所以再添加一次只是换密钥
     const existing = (await getBotsByPlatform('qq', user.id)).find((b) => b.config.appId && b.config.appId === bot.config.appId);
-    if (existing) return { bot: await renewQQ(existing, bot.config.appSecret), connection: null };
+    if (existing) return { existed: true, bot: await renewQQ(existing, bot.config.appSecret), connection: null };
     bot.config.receive = 'socket';
   }
+  // 平台只把消息发到一个地址，同一个机器人接两次，原来那个就收不到了
+  const key = ACCOUNT[platform];
+  const existing = key && bot.config[key] ? (await getBotsByPlatform(platform, user.id)).find((b) => accountIn(b, key) === accountIn(bot, key)) : undefined;
+  if (existing) return renew(existing, bot);
   bot.name ||= adapter.getInfo().name;
   const missing = missingBotFields(bot);
   if (missing.length > 0) {
@@ -113,6 +117,22 @@ export async function createBot(
     },
   });
   return { bot, connection };
+}
+
+/** 哪一项能认出是平台上的哪个机器人 */
+const ACCOUNT: Record<string, string> = { telegram: 'accessToken', discord: 'publicKey', line: 'channelSecret', wechat_mp: 'appId' };
+/** Telegram 的 token 换过以后，冒号前面的编号不变 */
+const accountIn = ({ platform, config }: BotConfig, key: string) => (platform === 'telegram' ? String(config[key] ?? '').split(':')[0] : String(config[key] ?? ''));
+/** 再添加一次只是换成新填的密钥，其他设置都留着 */
+const CREDENTIALS: Record<string, string[]> = { telegram: ['accessToken'], discord: ['token'], line: ['channelSecret', 'accessToken'], wechat_mp: ['appSecret'] };
+
+async function renew(existing: BotConfig, { config: given }: BotConfig): Promise<Created> {
+  const config = { ...existing.config, ...Object.fromEntries(CREDENTIALS[existing.platform].flatMap((key) => (given[key] ? [[key, given[key]]] : []))) };
+  const bot = { ...existing, configUnreadable: undefined, config, updatedAt: Date.now() };
+  await storage.updateBot(bot);
+  if (bot.enabled && bot.platform === 'line') await connectLine(bot);
+  const connection = !bot.enabled ? null : bot.platform === 'telegram' ? await connectTelegram(bot) : bot.platform === 'discord' ? await connectDiscord(bot) : null;
+  return { existed: true, bot, connection };
 }
 
 async function renewQQ(existing: BotConfig, appSecret: unknown): Promise<BotConfig> {
