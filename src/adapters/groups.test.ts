@@ -94,10 +94,17 @@ describe('QQ', () => {
   it('带网址被拒发时，去掉网址再发一次', async () => {
     const bot = qq.createBot(config('qq'));
     answer = (_url, _method, body) => (JSON.stringify(body).includes('http') ? Response.json({ code: 40054010, message: 'url not allowed' }, { status: 400 }) : Response.json({ id: 'm1' }));
-    const result = await bot.sendMessage({ type: 'group', groupId: 'G' }, [{ type: 'text', data: { text: '看这里 https://example.com/a 谢谢' } }]);
+    const result = await bot.sendMessage({ type: 'group', groupId: 'G' }, [{ type: 'text', data: { text: '看这里 (https://example.com) 谢谢' } }]);
     expect(result.success).toBe(true);
     expect(calls).toHaveLength(2);
     expect(JSON.stringify(calls[1].body)).toContain('谢谢');
+    // 写明到哪个网站看；这样还不收的，连网站也不写
+    expect(JSON.stringify(calls[1].body)).toContain('请到 example．com 查看');
+    calls.length = 0;
+    answer = (_url, _method, body) => (/http|．/.test(JSON.stringify(body)) ? Response.json({ code: 40054010, message: 'url not allowed' }, { status: 400 }) : Response.json({ id: 'm1' }));
+    expect((await bot.sendMessage({ type: 'group', groupId: 'G' }, [{ type: 'text', data: { text: '看这里 https://example.com/a 谢谢' } }])).success).toBe(true);
+    expect(calls).toHaveLength(3);
+    expect(JSON.stringify(calls[2].body)).not.toContain('example');
   });
 
   it('主动消息：一个群一分钟 20 条，满了等下一分钟，不耽误别的群；排满了直接说', async () => {

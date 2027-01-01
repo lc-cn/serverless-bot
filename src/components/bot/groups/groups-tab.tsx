@@ -256,7 +256,7 @@ export function GroupsTab({
           <MessageSquareText className="size-4" aria-hidden />
           {t('links.answer')}
         </Link>
-        <Link href="/schedule" className="inline-flex items-center gap-1.5 text-brand underline-offset-4 hover:underline">
+        <Link href={`/schedule?bot=${encodeURIComponent(bot.id)}`} className="inline-flex items-center gap-1.5 text-brand underline-offset-4 hover:underline">
           <CalendarClock className="size-4" aria-hidden />
           {t('links.schedule')}
         </Link>
