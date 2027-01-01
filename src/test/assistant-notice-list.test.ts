@@ -156,7 +156,7 @@ it('通知里的收款卡号、证件号去掉再用，日期不能跟着没了�
   datesIn(plain(`1月${' '.repeat(6000)}x`), MONDAY);
   expect(performance.now() - started).toBeLessThan(1000);
   expect(findSecret('我的支付宝密码是 abcd1234')).toBe('password');
-  for (const x of ['【班级通知】下周三带彩笔', '各位家长，明天带伞', '同学们好', '[Class notice] Bring pens']) expect(isNotice(x), x).toBe(true);
+  for (const x of ['【班级通知】下周三带彩笔', '各位家长，明天带伞', '同学们好，明天的实验课改到三号楼上，请带好报告', '[Class notice] Bring pens']) expect(isNotice(x), x).toBe(true);
   for (const x of ['明天提醒我开会', '通知一下小王明天开会', '老师说的那个快递码多少']) expect(isNotice(x), x).toBe(false);
   expect(textOfHtml('<head><title>放假通知</title><style>x</style></head><body><nav>首页</nav><p>1月<b>6日</b>放假</p><script>bad()</script><p>带伞</p></body>')).toBe('放假通知\n1月6日放假\n带伞');
 });
