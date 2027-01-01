@@ -225,7 +225,14 @@
       "invalid": "Something isn’t filled in correctly. Please check and try again",
       "missing": "Group not found. The bot may have left it",
       "needsNotify": "First choose where alerts should go",
-      "ownFlow": "Your flow “{name}” also deletes messages or punishes people. Turn it off first"
+      "ownFlow": "Your flow “{name}” also deletes messages or punishes people. Turn it off first",
+      "noAction": "This record no longer exists",
+      "remove": {
+        "no_permission": "Not removed: the bot isn’t allowed to remove members",
+        "is_admin": "Not removed: this person is the owner or an admin",
+        "gone": "This person has already left the group",
+        "failed": "Not removed. Please try again later"
+      }
     }
   },
   "Common": {
