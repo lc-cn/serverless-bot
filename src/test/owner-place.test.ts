@@ -215,6 +215,10 @@ it('等了三小时、一天的各再说一次，晚上不说；回过的不说'
     return sent.map((x) => x.text);
   };
   expect(await check(2)).toEqual([]);
+  // 没送到的，过十分钟再试
+  const { TelegramBot } = await import('@/adapters/telegram/bot');
+  vi.mocked(TelegramBot.prototype.sendMessage).mockResolvedValueOnce({ success: false, error: 'HTTP 502' });
+  expect(await check(3.2)).toEqual([]);
   const [text, ...more] = await check(3.5);
   expect(more).toEqual([]);
   expect(text).toMatch(/^⏰ 机器人「site」有 2 位客人还在等你回：\n· 访客 · g\d（等了 3 小时）：g\d 能开发票吗\n/);
@@ -233,12 +237,13 @@ it('资料填到一半没有下文，告诉主人还差什么', async () => {
   const { getKvRedis } = await import('@/lib/data-layer');
   await link();
   const now = Date.now() + 20 * 60_000;
-  await db.execute("INSERT INTO bot_canvases (id, bot_id, owner_id, name, enabled, event, graph, created_at, updated_at) VALUES ('c', 'site', 'alice', 'c', 1, 'message', '{\"nodes\":[{\"data\":{\"kind\":\"ask\"}}]}', 1, 1)");
-  for (const id of ['h1', 'h2']) await db.execute('INSERT INTO bot_chatters (bot_id, chatter_id, first_at, last_at) VALUES (?, ?, ?, ?)', ['site', id, now - 40 * 60_000, now - 40 * 60_000]);
+  const kv = getKvRedis();
   const item = { key: 'custom', label: '电话', question: '电话多少？' };
-  const asking = (got: object[]) => JSON.stringify({ canvasId: 'c', node: 'n', asking: { left: [item], got, said: '我要订房', misses: 0 } });
-  await getKvRedis().set('bots:asking:chat:site:h1', asking([{ key: 'custom', label: '哪天', value: '周六' }]));
-  await getKvRedis().set('bots:asking:chat:site:h2', asking([]));
+  // h2 刚刚又答了一项，h3 已经填完或不填了
+  for (const [id, minutes, last] of [['h1', 40, 40], ['h2', 40, 5], ['h3', 40, 40]] as const) {
+    await kv.rpush('bots:asking-open', { botId: 'site', peerId: id, at: now - minutes * 60_000 });
+    if (id !== 'h3') await kv.set(`bots:asking:chat:site:${id}`, JSON.stringify({ canvasId: 'c', node: 'n', asking: { left: [item], got: [{ key: 'custom', label: '哪天', value: '周六' }], said: '我要订房', misses: 0 }, at: now - last * 60_000 }));
+  }
   await remindWaitingIfDue(now);
   expect(sent.map((x) => x.text)).toEqual([expect.stringMatching(/🔔 访客 · h1的资料填到一半，没有下文了\n我要订房\n哪天：周六\n还没填：电话/)]);
   await remindWaitingIfDue(now + 11 * 60_000);

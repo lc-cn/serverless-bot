@@ -9,6 +9,7 @@ import { allowBotAction } from '@/lib/security/rate-limit';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import type { Message, MessageEvent, NoticeEvent, SendResult, SendTarget } from '@/types';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from './chat-memory-peer';
+import { chattingKey } from './call-owner';
 import { handBack } from './hand-back';
 import { keyOfPeer, lookOfPeers } from './peer-name';
 import { tailOf } from './peer-tail';
@@ -37,8 +38,6 @@ const recentKey = (botId: string, chat: ChatPeer) => `bots:told-about:${botId}:$
 const heldKey = (botId: string, chat: ChatPeer) => `bots:to-pass:${botId}:${chat.peerId}`;
 /** 刚回过的那个人 */
 const lastKey = (botId: string, chat: ChatPeer) => `bots:last-answered:${botId}:${chat.peerId}`;
-/** 客人这一边：他接着说的话转给谁 */
-const chattingKey = (botId: string, peer: ChatPeer) => `bots:chatting:${botId}:${peer.peerId}`;
 const keyOf = (botId: string, chat: ChatPeer, messageId: string) => `bots:notice:${botId}:${chat.peerType}:${chat.peerId}:${messageId}`;
 const samePerson = (a: About, b: About) => a.peerType === b.peerType && a.peerId === b.peerId && a.botId === b.botId;
 const readKv = async <T>(key: string): Promise<T | null> => {
@@ -47,6 +46,22 @@ const readKv = async <T>(key: string): Promise<T | null> => {
 };
 
 const SAID = 40;
+
+/** 两位客人同时说话时排队改：漏了一位，“回复：…”就会直接发给另一位 */
+async function changeRecent(botId: string, chat: ChatPeer, change: (old: About[]) => About[]): Promise<void> {
+  const kv = getKvRedis();
+  const key = recentKey(botId, chat);
+  let mine = false;
+  for (let i = 0; i < 25 && !mine; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 60));
+    mine = (await kv.set(`${key}:lock`, 1, { nx: true, ex: 5 }).catch(() => 1)) != null;
+  }
+  try {
+    await kv.set(key, JSON.stringify(change((await readKv<About[]>(key)) ?? [])), { ex: RECENT_SEC });
+  } finally {
+    if (mine) await kv.del(`${key}:lock`).catch(() => undefined);
+  }
+}
 
 /** 能知道引用了哪条消息的平台 */
 const canQuote = (platform: string) => platform === 'telegram' || platform === 'discord';
@@ -67,8 +82,7 @@ export async function rememberNotice(via: Bot, to: SendTarget, sent: SendResult,
   try {
     const kv = getKvRedis();
     if (canQuote(via.platform) && sent.messageId) await kv.set(keyOf(via.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC });
-    const before = (await readKv<About[]>(recentKey(via.id, chat))) ?? [];
-    await kv.set(recentKey(via.id, chat), JSON.stringify([about, ...before.filter((x) => !samePerson(x, about))].slice(0, RECENT)), { ex: RECENT_SEC });
+    await changeRecent(via.id, chat, (before) => [about, ...before.filter((x) => !samePerson(x, about))].slice(0, RECENT));
     // 正问着他上一句发给谁时不改：他说起别的，那句才会作废
     if ((await kv.get(nudgeKey(via.id, chat))) !== 'held') await kv.set(nudgeKey(via.id, chat), 1, { ex: NUDGE_SEC });
   } catch (e) {
@@ -263,8 +277,10 @@ async function giveBack(bot: Bot, chat: ChatPeer, about: About): Promise<string>
   const from = await botOfAbout(bot, about);
   const zh = /\p{Script=Han}/u.test(about.name + (about.said ?? '')) || !/[a-z]{3}/i.test(about.said ?? '');
   if (!from) return zh ? '没有交还：那个机器人已经停了' : 'Nothing changed: that bot is off';
+  await getKvRedis().del(lastKey(bot.id, chat)).catch(() => undefined);
+  // 一直停着的是有人在网页上点了接手，也可能是同事
+  if ((await getChatPausedUntil(from.id, about)) === PAUSE_FOREVER) return zh ? `没有交还：有人在网页上接手了${about.name}，要交还请到“会话”里点。` : `Nothing changed: someone took over ${about.name} on the website. Hand it back under Chats.`;
   const unanswered = await handBack(from, about);
-  await Promise.all([lastKey(bot.id, chat), chattingKey(from.id, about)].map((key) => getKvRedis().del(key).catch(() => undefined)));
   const rest = unanswered ? (zh ? '他刚才说的那句机器人不会补答，还在等你回。' : ' It won’t answer what they just said, so that still waits for you.') : '';
   return zh ? `好，${about.name}再说话由机器人答。${rest}` : `OK, the bot answers ${about.name} from now on.${rest}`;
 }
@@ -277,7 +293,7 @@ export async function passToOwner(bot: Bot, peer: ChatPeer, name: string, said: 
   if (!via || !(await allowBotAction(bot.ownerId || 'global'))) return false;
   const shown = await nameForOwner(bot, peer, name, said);
   const target: SendTarget = { type: 'private', userId: saved.to };
-  const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: `💬 ${shown}：${said.slice(0, 1200)}` } }]));
+  const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: `💬 ${shown}：${said.slice(0, 1200)}${said.length > 1200 ? '……（太长，剩下的在网页上看）' : ''}` } }]));
   await rememberNotice(via, target, sent, { ...peer, name: shown, said }, bot.id);
   return sent.success;
 }
@@ -294,8 +310,7 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
   if (chat.peerType === 'contact') {
     await forgetHeld(bot.id, chat);
     // 回过的不再问“发给谁”
-    const left = ((await readKv<About[]>(recentKey(bot.id, chat))) ?? []).filter((x) => !samePerson(x, { botId: bot.id, ...about }));
-    await getKvRedis().set(recentKey(bot.id, chat), JSON.stringify(left), { ex: RECENT_SEC }).catch(() => undefined);
+    await changeRecent(bot.id, chat, (old) => old.filter((x) => !samePerson(x, { botId: bot.id, ...about }))).catch(() => undefined);
   }
   if (about.peerType === 'group') return zh ? '已发到那个群里，群里的人都看得到' : 'Sent to that group. Everyone there can see it';
   const done = zh ? `已发给${about.name}` : `Sent to ${about.name}`;

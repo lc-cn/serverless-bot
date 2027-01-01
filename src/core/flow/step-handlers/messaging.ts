@@ -91,7 +91,7 @@ export async function executeSendMessage(
         ? { type: 'group' as const, groupId: targetId }
         : { type: 'private' as const, userId: targetId };
     sendResult = await context.bot.sendMessage(target, message);
-    if (peer) await rememberNotice(context.bot, target, sendResult, { peerType: peer.peerType, peerId: peer.peerId, name: context.event.sender?.nickname || peer.peerId });
+    if (peer) await rememberNotice(context.bot, target, sendResult, { peerType: peer.peerType, peerId: peer.peerId, name: context.event.sender?.nickname || peer.peerId, said: messageTextFromMessageEvent(context.event as MessageEvent) });
   } else {
     sendResult = await context.bot.reply(context.event, message);
   }
