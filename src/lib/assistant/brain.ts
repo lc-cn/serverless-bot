@@ -109,7 +109,7 @@ async function converse(ctx: Ctx, modelRef: string, config: Parameters<typeof ch
       const say = withoutNewLinks(result.content.trim(), known);
       if (actions.length) {
         // 说做好了的那几句去掉，回执由程序写
-        const left = refused ? say.split(/(?<=[。！？!?\n])/).filter((x) => !CLAIMS.test(x)).join('').trim() : '';
+        const left = refused ? say.split(/(?<=[。！？!?\n，,；;])/).filter((x) => !CLAIMS.test(x)).join('').trim() : '';
         return left ? { actions, say: left } : { actions };
       }
       if (!say) break;

@@ -165,6 +165,8 @@ export function todoTools(ctx: Ctx): Tool[] {
               const at = item.remindAt ?? item.occurrenceAt;
               const change: Change = {
                 ...(isNag(args.nag) ? nagChange(item, args.nag, zone, now) : {}),
+                // 时间也改了，已经排上的那次就不发了
+                ...(made ? { keep: undefined } : {}),
                 ...(made?.change ?? (args.no_repeat === true ? { repeat: null, anchorDay: null, nextAt: null, ...(item.remindAt === item.nextAt && item.occurrenceAt !== item.remindAt ? { remindAt: null } : {}) } : {})),
                 ...(renamed ? { text: clip(renamed) } : {}),
               };

@@ -224,7 +224,7 @@ describe('一句话设好，不经过 AI', () => {
 
   it.each([
     '明天下午三点提醒我开会，提前十分钟再叫一次', '明天提醒我妈吃药', '每两周的周三开会，到六月底为止', '每天8点开门吗', '明天下午三点开会', '提醒我下班以前交周报',
-    '每隔两天提醒我浇花', '明天三点半或者四点提醒我', '记一下，快递码5-2-3017', '我明天下午三点叫我妈来', '如果下雨明天提醒我带伞', '好的', '今天好累', '上周五下午三点提醒我交报告', '每晚都睡不好', '每早六点就醒了', '每天都很累', '每周五都开会', '提醒我明天晚饭后吃药', '提醒我明天早起', '订明天下午三点的机票', '每天这个时候提醒我吃药', '提醒我下午五点前交表', '提醒我周五前交报告', '提醒我明天三点左右出门', '每天提醒我三次喝水', '每天早上八点提醒我吃药吃一周', '每周三次健身', '每天早上和晚上吃药', '明早八点别叫我', '明天早点起床', '叫我小王就行', '明天提醒我女朋友吃药', "don't remind me to call mom tomorrow", 'is the shop open every day', '明天要开会吗', '把提醒都说一遍给我听',
+    '每隔两天提醒我浇花', '明天三点半或者四点提醒我', '记一下，快递码5-2-3017', '我明天下午三点叫我妈来', '如果下雨明天提醒我带伞', '好的', '今天好累', '上午九点你没提醒我', '上午不提醒我', '每天开会真烦', '每天早上八点上课好困', '每天几点睡合适', '每天喝多少水', '上周五下午三点提醒我交报告', '每晚都睡不好', '每早六点就醒了', '每天都很累', '每周五都开会', '提醒我明天晚饭后吃药', '提醒我明天早起', '订明天下午三点的机票', '每天这个时候提醒我吃药', '提醒我下午五点前交表', '提醒我周五前交报告', '提醒我明天三点左右出门', '每天提醒我三次喝水', '每天早上八点提醒我吃药吃一周', '每周三次健身', '每天早上和晚上吃药', '明早八点别叫我', '明天早点起床', '叫我小王就行', '明天提醒我女朋友吃药', "don't remind me to call mom tomorrow", 'is the shop open every day', '明天要开会吗', '把提醒都说一遍给我听',
     '明天下午3点提醒我还有后天也提醒', '今晚一点提醒我睡觉', '早一点提醒我', '提醒我下周末去爬山', '25点提醒我', '2月30号提醒我交钱',
   ])('拿不准的交给 AI：%s', async (text) => {
     await say(text);
@@ -311,7 +311,7 @@ describe('答我们问的', () => {
 });
 
 describe('接着说', () => {
-  it.each(['不是五点', '不是后天', '不是每天', '开会没做完', '开会还没搞定了', '明天完成', '开会别取消', '开会不要取消', '先别删了', '别取消开会', '开会完成了吗', '晚两天再看吧'])('不照着改：%s', async (text) => {
+  it.each(['不是五点', '不是后天', '不是每天', '开会没做完', '开会还没搞定了', '明天完成', '开会别取消', '开会不要取消', '先别删了', '别取消开会', '开会完成了吗', '晚两天再看吧', '开会可能取消了', '开会要是做完了'])('不照着改：%s', async (text) => {
     await say('明天下午三点提醒我开会');
     await say(text);
     expect(await one()).toMatchObject({ text: '开会', seq: 1, state: 'open' });
@@ -355,6 +355,8 @@ describe('接着说', () => {
     expect(calls.map((x) => x.text)).toEqual(['⏰ 开会']);
     expect((await one()).remindAt).toBeNull();
     await say('后天下午三点提醒我抢票');
+    await say('改成十二点');
+    expect((await todos())[0].remindAt).toBe(bj('2027-01-06 12:00'));
     await say('改成晚上十二点');
     expect((await todos())[0].remindAt).toBe(bj('2027-01-07 00:00'));
   });
@@ -557,7 +559,7 @@ describe('AI 来填', () => {
     ai.answers = [call('set_timezone', { timezone: 'Asia/Tokyo' }), call('add_reminder', { text: '起床', date: '2027-01-05', time: '08:00' }), { content: '' }];
     expect((await say('我到东京了，明早八点叫我起来')).text).toContain('明天（1月5日 周二）早上8:00');
     expect((await one()).remindAt).toBe(bj('2027-01-05 07:00'));
-    ai.answers = [call('add_reminder', { text: '买牛肉', date: '2027-01-06' }), call('add_reminder', { text: '寄信', date: '2027-01-01' }), { content: '寄信那天已经过了，改到哪天？' }];
+    ai.answers = [call('add_reminder', { text: '买牛肉', date: '2027-01-06' }), call('add_reminder', { text: '寄信', date: '2027-01-01' }), { content: '牛肉设好了，寄信那天已经过了，改到哪天？' }];
     expect((await say('周三买牛肉，一号寄信')).text).toMatch(/买牛肉[\s\S]*\n寄信那天已经过了，改到哪天？$/);
     ai.answers = [call('change_reminder', { which: '买牛奶', do: 'done' }), { content: '' }];
     expect((await say('牛奶已经买回来了')).buttons.map((b) => b.text)).toEqual(['买牛肉']);
@@ -580,6 +582,21 @@ describe('AI 来填', () => {
     expect(await pill()).toMatchObject({ occurrenceAt: bj('2027-01-06 08:00'), remindAt: bj('2027-01-06 08:00'), nextAt: bj('2027-01-07 08:00') });
     await home.PATCH(req('PATCH', { timezone: 'Asia/Tokyo' }), routeOf(''));
     expect(await pill()).toMatchObject({ remindAt: bj('2027-01-06 07:00'), nextAt: bj('2027-01-07 07:00') });
+  });
+
+  it('提前过的那次换了时区也只叫一遍；网页同时改时间和催不催，没发出去的那次不再发', async () => {
+    await say('每天早上8点提醒我吃药');
+    ai.answers = [call('change_reminder', { which: '吃药', do: 'change', date: '2027-01-05', time: '06:00', only_this: true }), { content: '' }];
+    await say('明天吃药那次提前到六点');
+    await home.PATCH(req('PATCH', { timezone: 'Asia/Tokyo' }), routeOf(''));
+    expect(await one()).toMatchObject({ remindAt: bj('2027-01-05 06:00'), nextAt: bj('2027-01-06 07:00') });
+    at(bj('2027-01-05 06:00'));
+    await due.queueDueItems(Date.now());
+    const { id, seq } = await one();
+    expect((await itemRoute.PATCH(req('PATCH', { seq, nag: 'on', when: { date: '2027-01-08', time: '09:00' } }), routeOf(id))).status).toBe(200);
+    calls = [];
+    await deliver();
+    expect(calls).toEqual([]);
   });
 
   it('其实还没做完；换时区；转来的内容拿不到会改东西的工具', async () => {

@@ -41,7 +41,7 @@ export const PATCH = (request: NextRequest, { params }: Route) =>
     const now = Date.now();
     const made = when && schedule(when, person.timezone, now);
     if (typeof made === 'string') return refuse(made === 'past' || made === 'ended' ? 'assistant.past' : 'assistant.incomplete', 400);
-    const change: Change = done ? doneChange(item, person.timezone, now) : { ...(nag ? nagChange(item, nag, person.timezone, now) : {}), ...made?.timing, ...(text ? { text } : {}) };
+    const change: Change = done ? doneChange(item, person.timezone, now) : { ...(nag ? nagChange(item, nag, person.timezone, now) : {}), ...(made ? { keep: undefined, ...made.timing } : {}), ...(text ? { text } : {}) };
     if (!Object.keys(change).length) return refuse('assistant.incomplete', 400);
     const { result } = await changeItem(person.id, item.id, { seq, op: `web:${generateId()}` }, change);
     return result === 'ok' ? { ok: true } : refuse(result === 'gone' ? 'assistant.itemGone' : 'assistant.itemChanged', result === 'gone' ? 404 : 409);

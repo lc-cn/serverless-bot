@@ -160,7 +160,10 @@ export function rezoneChange(item: Item, zone: string, now: number, before: stri
   if (!isPending(item, now)) {
     // 单独挪过这一次的，那个时刻不变
     const at0 = item.occurrenceAt;
-    if (at0 === null || item.remindAt !== at0 || nextOf(r, before, at0 - 1) !== at0) return { nextAt: nextOf(r, zone, Math.max(now, item.remindAt ?? now)) };
+    if (at0 === null || item.remindAt !== at0 || nextOf(r, before, at0 - 1) !== at0) {
+      const day = item.nextAt && atLocal(localOf(item.nextAt, before).date, r.repeat.time, zone);
+      return { nextAt: day && day > Math.max(now, item.remindAt ?? 0) ? day : nextOf(r, zone, Math.max(now, item.remindAt ?? now)) };
+    }
     // 还是那一天：提前做完的，不能又回到今天
     const same = atLocal(localOf(at0, before).date, r.repeat.time, zone);
     const at = same !== null && same > now ? same : nextOf(r, zone, now);

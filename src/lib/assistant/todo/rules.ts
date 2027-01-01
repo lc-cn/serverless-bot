@@ -27,14 +27,14 @@ const CALL = /^(?:再)?(?:(?:提醒|叫|喊|通知|催)(?:一下|一声)?我(?:�
 const CALL_END = /[\s,，]*(?:记得|要|再)?(?:提醒|叫|喊|通知)(?:一下|一声)?我(?:一下|一声)?$/;
 /** 要做的事里有这些字，就可能还有别的意思：时间、条件、第二件事。替别人设的也不认 */
 const UNSURE =
-  /[\n,，。；;.!！?？前后]|早起|早睡|早点|晚点|(?:这个?|同一?个?)时[候间]|提前|之前|以前|为止|直到|截止|\d\s*[点:：]\s*\d?|[一二两三四五六七八九十]点|每|别|甭|勿|早上|上午|中午|下午|傍晚|晚上|夜里|半夜|凌晨|(?:[一二两三四五六七八九十几\d]|半)个?[次遍回顿天周]|再(?:叫|提醒|催|过)|别催|催|今天|明天|后天|今晚|明早|明晚|昨天|[周期][一二三四五六日天末]|星期|礼拜|\d\s*[号日月]|[一二三四五六七八九十][号月]|分钟|小时|钟头|天[后前]|如果|要是|的时候|然后|还有|同时|不用|不要|不是|取消|改成|改到|算了|提醒我|叫我|(?:吗|呢|么|没有|什么)$/;
+  /[\n,，。；;.!！?？前后]|早起|早睡|早点|晚点|(?:这个?|同一?个?)时[候间]|提前|之前|以前|为止|直到|截止|\d\s*[点:：]\s*\d?|[一二两三四五六七八九十]点|每|别|甭|勿|早上|上午|中午|下午|傍晚|晚上|夜里|半夜|凌晨|(?:[一二两三四五六七八九十几\d]|半)个?[次遍回顿天周]|再(?:叫|提醒|催|过)|别催|催|今天|明天|后天|今晚|明早|明晚|昨天|[周期][一二三四五六日天末]|星期|礼拜|\d\s*[号日月]|[一二三四五六七八九十][号月]|分钟|小时|钟头|天[后前]|如果|要是|的时候|然后|还有|同时|不|没|取消|改成|改到|算了|提醒我|叫我|(?:吗|呢|么|没有|什么)$/;
 const OTHERS = /^(?:们|[男女](?:朋友|友)|[室舍]友|同学|婆婆|公公|岳[父母]|对象|[叔舅姑姨伯]|(?:老?[爸妈]|爷|奶|姥|外[公婆]|老[婆公板师]|[儿孙][子女]|女儿|[弟哥姐妹]|家人|家里|朋友|同事|孩子|宝宝|的))/;
 const QUESTION = /(?:吗|呢|么|没有|什么|多少|几)[?？]?$|[?？]$/;
 
 /** “每晚都睡不好”“每早六点就醒了”是在聊天，不是要提醒 */
-const CHAT = /^(?:都|就|也|很|太|才|在|是|有)|[不没]|了$/;
+const CHAT = /^(?:都|就|也|很|太|才|在|是|有)|[不没几真累烦困难]|多少|怎么|好(?!好)|了$/;
 
-const tidy = (text: string) => text.replace(/^[\s,，:：]+/, '').replace(/^(?:记得|别忘了|该|要)(?=.)/, '').replace(/[\s。.!！~～]+$/, '').replace(/(?<=[^酒网贴水清茶冰])[吧哦啊哈]$/, '');
+const tidy = (text: string) => text.replace(/^[\s,，:：]+/, '').replace(/^(?:记得|别忘了|该|要)(?=.)/, '').replace(/[\s。.!！~～]+$/, '').replace(/(?<=[^酒网贴水清茶冰])[吧哦啊哈]$/, '').replace(/(?<=[^花借])呗$/, '');
 const clear = (text: string) => !UNSURE.test(text) && !OTHERS.test(text);
 
 const DONE = /^我?(?:已经)?都?(?:好了|完成了|(?:做|弄|办|搞|处理|吃|喝|打|交|写|买)(?:完|好|定)(?:成)?了|(?:做|吃|喝|打|交|买|办|拿|取|还|付|发|寄|写|关|收|签)(?:过)?了)(?:啦)?$|^(?:搞定|完成|已完成|做完|done|finished|did it)$/i;
@@ -51,7 +51,7 @@ const NEVER_MIND = /^(?:算了|不设了|不用设了|never ?mind)$/i;
 const DROP_NAMED = /^(?:取消|删掉|删除|去掉)(?:掉)?(.{2,20})$|^(?:把)?(.{2,20}?)(?:的提醒|那个|那条)?(?:不要了|不用提醒(?:我)?了|不用叫(?:我)?了|取消(?:掉|了)?|删掉|删了|去掉)吧?$/;
 const DONE_NAMED = /^(.{2,20}?)(?:我)?(?:已经)?(?:做完|搞定|完成|弄好|办好|办完)了$/;
 /** “开会还没做完了”“先别删了”说的是反话 */
-const NEGATED = /没|别|不|未|还|先|快|今天|明天|后天/;
+const NEGATED = /没|别|不|未|还|先|快|可能|应该|要是|如果|万一|今天|明天|后天/;
 /** “好的”不等于做完了 */
 const GOT_IT = /^(?:好的|好|知道了|收到|嗯+|ok|okay|got it)$/i;
 const SHIFT = /^(?:把)?(?:它|这个|那个|这条|那条)?()(推迟|延后|往后推|往后挪|晚|提前|早)(.{2,8}?)(?:再(?:叫|提醒)我|叫我|提醒我)?吧?$/;
@@ -326,7 +326,7 @@ function answerAsk(ctx: Ctx, { id, adds }: Open, said: Said, now: number): Plan 
   if (said.relative && said.timed) return make(ctx, text, said, now, id);
   if (said.part && !said.timed && !said.dated && known.times.length) {
     // 问“上午还是下午”，他说“下午”
-    const [from, to] = { am: [5, 11], noon: [11, 13], pm: [12, 18], night: [18, 28] }[said.part];
+    const [from, to] = { am: [5, 11], noon: [11, 13], pm: [12, 18], night: [18, 25] }[said.part];
     const fits = adds.filter((a) => {
       const hour = Number(localOf(a.remindAt!, zone).time.slice(0, 2));
       return [hour, hour + 24].some((h) => h >= from && h <= to);
@@ -368,7 +368,7 @@ function changeTime(ctx: Ctx, item: Item, said: Said, now: number): Plan | null 
   }
   if (old === null || only.inMinutes) return settle(ctx, said.options, now, set);
   if (!said.timed && !said.part) return settle(ctx, said.options.map((o) => ({ ...o, time: before.time })), now, set);
-  const dates = said.dated ? distinct(said.options.map((o) => o.date)) : old > now ? [only.date ? addDays(before.date, 1) : before.date] : [];
+  const dates = said.dated ? distinct(said.options.map((o) => o.date)) : old > now ? [!said.vague && only.date && only.time === '00:00' ? addDays(before.date, 1) : before.date] : [];
   if (!dates.length) return settle(ctx, said.options, now, set);
   return settle(ctx, dates.flatMap((date) => distinct(like ?? [only.time]).map((time) => ({ date, time }))), now, set);
 }
