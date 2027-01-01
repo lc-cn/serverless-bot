@@ -289,6 +289,11 @@ describe('试用的人碰到的说法', () => {
     ['wake me up at 7', '2027-01-05 07:00', 'Wake up'],
     ['remind me to call mom tommorow at 3pm', '2027-01-05 15:00', 'call mom'],
     ['remind me to pay rent Fri at 5pm', '2027-01-08 17:00', 'pay rent'],
+    ['set an alarm for 6am', '2027-01-05 06:00', 'Time is up'],
+    ['wake me up at seven thirty', '2027-01-05 07:30', 'Wake up'],
+    ['remind me to read for 30 minutes at 9pm', '2027-01-04 21:00', 'read for 30 minutes'],
+    ['remind me to work on the second chapter at 6pm', '2027-01-04 18:00', 'work on the second chapter'],
+    ['提醒我签到，每天早上八点', '2027-01-05 08:00', '签到'],
     ['remind me to go to bed at 11', '2027-01-04 23:00', 'go to bed'],
     ['remind me to go to the gym at 7 in the morning', '2027-01-05 07:00', 'go to the gym'],
     ['set an alarm for 6 tomorrow morning', '2027-01-05 06:00', 'Time is up'],
@@ -316,6 +321,7 @@ describe('试用的人碰到的说法', () => {
   });
 
   it.each([
+    "remind me to call mom on Mother's Day at 9am", 'remind me to call mom Christmas morning at 9am', 'remind me to call mom end of March at 9am', 'remind me to call mom on wensday at 5pm', 'remind me to call mom on Black Friday at 9am', 'set an alarm for 7 and 8',
     'remind me to lift weights Mon-Fri at 7am', 'remind me to call mom sat 3pm', 'remind me to call mom at half past 5 tomorrow', 'remind me to call mom on April 31 at 9am', 'remind me to call mom on March third at 9am', 'remind me to call mom in a few days at 9am', 'remind me to call mom on Christmas at 9am', 'remind me to read every day at 9am for two weeks', 'remind me to take pills starting tomorrow at 9am', 'remind me that the meeting is at 3pm', '提醒我看书看到晚上十点', '提醒我告诉小王会议是下午三点',
     'remind me to read on 1/8', 'remind me to book flights for May 5', 'remind me to call Anna the week after next at 9am', 'remind me to call mom tomorrow at 3pm and then email Bob', 'remind me to drink water every hour', 'remind me to run on the 3rd Friday at 9am',
     '提醒我订周五', '每隔两天提醒我浇花', '提醒我下班以前交周报', '每周五前交周报',
@@ -364,6 +370,23 @@ describe('试用的人碰到的说法', () => {
     await say('remind me to go buy milk tomorrow at 3pm');
     await say(text);
     expect((await todos()).map((x) => clockOf(x.remindAt))).toEqual(['2027-01-05 15:00']);
+  });
+
+  it('说了 am、pm 的不再猜早晚', async () => {
+    at(bj('2027-01-04 14:00'));
+    await say('remind me to call mom at 10am');
+    expect(clockOf((await one()).remindAt)).toBe('2027-01-05 10:00');
+    await say('change it to 8pm');
+    await say('change it to 11am');
+    expect(clockOf((await one()).remindAt)).toBe('2027-01-05 11:00');
+  });
+
+  it('中文里夹的英文词也找得到；只对上一个词、还没叫过的先问', async () => {
+    await say('明天下午三点提醒我开zoom会');
+    expect((await say('取消zoom')).text).toBe('删掉了：开zoom会');
+    await say('remind me to buy milk tomorrow at 3pm');
+    expect((await say('the milk is finished')).buttons.map((b) => b.text)).toEqual(['Yes, done', 'Not yet']);
+    expect(await todos()).toHaveLength(1);
   });
 
   it('叫过以后改到别的日子，还是原来的几点', async () => {

@@ -75,7 +75,7 @@ function hourOf(hour: number, part: string | undefined): number | null {
   }
 }
 
-export function readWhen(text: string, zone: string, now: number): Said | null {
+export function readWhen(text: string, zone: string, now: number, /** 几点是 24 小时的，不用再猜上午下午 */ exact = false): Said | null {
   let at = 0;
   const take = (re: RegExp) => {
     const m = re.exec(text.slice(at));
@@ -198,7 +198,7 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
   const result = (options: When[] | null, vague = false): Said | null => options && { length: trimmed(text, at), options, dated, timed: true, relative: false, ...(vague ? { vague: { hour, minute } } : {}) };
 
   if (BLUR.test(text.slice(at))) return null;
-  const literal = part !== undefined || hour === 0 || hour > 12 || /^0\d/.test(h1 ?? h2);
+  const literal = exact || part !== undefined || hour === 0 || hour > 12 || /^0\d/.test(h1 ?? h2);
   if (literal) {
     const h = hourOf(hour, part);
     return h === null ? null : result(made([h]));

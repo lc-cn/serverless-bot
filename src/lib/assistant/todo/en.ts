@@ -23,7 +23,7 @@ const count = (said: string | undefined) => (said === undefined ? 1 : (COUNT[sai
 const partOf = (said: string | undefined) => (said ? PARTS[said] : '');
 
 const CLOCK = /(?:^|\s)(?:at )?(?:(\d{1,2})(?::(\d{2}))? ?([ap])\.?m\.?|(\d{1,2}):(\d{2})|(noon|midday)|(midnight))(?=\s|$)|(?:^|\s)at (\d{1,2})(?: o.?clock)?(?=\s|$)/;
-/** at 9:45、3pm：换成 9:45、15:00。带了 am、pm 的写成两位，就不会再问上午下午 */
+/** at 9:45、3pm：换成 9:45、15:00。带了 am、pm 的换成 24 小时 */
 function sayClock(m: RegExpExecArray): string | null {
   const [, h, min = '00', half, h24, m24, noon, midnight, bare] = m;
   if (noon) return '中午12点';
@@ -43,7 +43,7 @@ const WHEN: [string, Make][] = [
   [`in ${N} (min|minute|hour|hr|day|week|month)s?|${N} (min|minute|hour|hr|day|week|month)s? from now`, ([, a, b, c, d]) => `${count(a ?? c)}${{ m: (b ?? d).startsWith('mon') ? '个月' : '分钟', h: '小时', d: '天', w: '周' }[(b ?? d)[0]]}后`],
   [`today`, () => '今天'],
   [`tonight`, () => '今天晚上'],
-  [`(?:at )?${PART}`, ([, part]) => partOf(part)],
+  [PART, ([, part]) => partOf(part)],
   [`this ${PART}`, ([, part]) => `今天${partOf(part)}`],
   [`(?:tom+or+ow|tmrw|tmr)(?: ${PART})?`, ([, part]) => `明天${partOf(part)}`],
   [`(?:the )?day after tomorrow(?: ${PART})?`, ([, part]) => `后天${partOf(part)}`],
@@ -80,8 +80,8 @@ export function readWhenEn(text: string, zone: string, now: number): Said | null
   if (at === null) return null;
   const rest = (clock ? `${said.slice(0, clock.index)} ${said.slice(clock.index + clock[0].length)}` : said).replace(/\s+/g, ' ').trim();
   // 单独一个 morning 不算说了时间，at 7 in the morning 才算
-  const whole = rest.replace(/(^| )in the (?=morning|afternoon|evening)/, '$1');
-  if (!clock && whole === rest && /^(?:at )?(?:morning|afternoon|evening|night)$/.test(rest)) return null;
+  if (/^(?:morning|afternoon|evening|night)$/.test(rest) || (!clock && rest === 'at night')) return null;
+  const whole = rest.replace(/(^| )(?:in the|at) (?=morning|afternoon|evening|night)/, '$1');
   let days: string[] = [''];
   if (rest) {
     const made = RULES.flatMap(([re, make]) => {
@@ -93,7 +93,7 @@ export function readWhenEn(text: string, zone: string, now: number): Said | null
   } else if (!at) return null;
   const all = days.map((day) => {
     const zh = `${day}${at}`;
-    const read = readWhen(zh, zone, now);
+    const read = readWhen(zh, zone, now, Boolean(clock?.[3]));
     return read?.length === zh.length ? read : null;
   });
   const [first] = all;
@@ -102,17 +102,22 @@ export function readWhenEn(text: string, zone: string, now: number): Said | null
 }
 
 const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const MINUTES: Record<string, string> = { fifteen: '15', thirty: '30', 'forty five': '45', 'forty-five': '45' };
+const HOURS = new RegExp(`\\bat (${NUMBERS.join('|')})(?: (fifteen|thirty|forty.five))?(?=$|[,.]| (?:[ap]\\.?m|o.?clock|today|tonight|tom+or+ow|in the|at night|on|every|to|${PLAIN})\\b)`, 'gi');
 /** at seven、at 7 30、alarm for 7 写成 at 7、at 7:30；说了睡觉、起床的补上早晚 */
-export function plainTimes(text: string, /** 后面第一个数字就是几点 */ alarm = false): string {
-  const bed = /\b(?:bed|bedtime|sleep)\b/i.test(text);
+export function plainTimes(text: string, /** 一上来的数字就是几点 */ alarm = false): string {
+  const bed = /\b(?:go(?:ing)? to (?:bed|sleep)|bedtime|sleep)\b/i.test(text);
   const up = /\b(?:wake|get up|breakfast)\b/i.test(text);
-  let said = text.replace(new RegExp(`\\bat (${NUMBERS.join('|')})\\b`, 'gi'), (_, n: string) => `at ${NUMBERS.indexOf(n.toLowerCase()) + 1}`);
-  if (alarm) said = said.replace(/^(?:for |at )?(\d{1,2})(?=$|[: ]\d{2}\b| (?!min|hour|hr|day|week|month))/i, 'at $1');
+  let said = text;
+  if (alarm) said = said.replace(new RegExp(`^(?=(?:\\d{1,2}|${NUMBERS.join('|')})\\b)(?!\\w+ (?:min|hour|hr|day|week|month))`, 'i'), 'at ');
+  said = said.replace(HOURS, (_, h: string, m?: string) => `at ${NUMBERS.indexOf(h.toLowerCase()) + 1}${m ? `:${MINUTES[m.toLowerCase()] ?? '45'}` : ''}`);
   said = said.replace(/\bat (\d{1,2}) ([0-5]\d)\b/gi, 'at $1:$2');
   if (!(bed || up) || /\b(?:morning|noon|afternoon|evening|night|tonight)\b/i.test(said)) return said;
   return said.replace(/\bat (\d{1,2})(:\d{2})?(?! ?[ap]\.?m|\d|:)/gi, (all, h: string, m = '') => {
-    if (up) return Number(h) >= 4 && Number(h) <= 11 ? `at ${h}${m}am` : all;
-    return h === '12' && !m ? 'at midnight' : Number(h) >= 8 && Number(h) <= 11 ? `at ${h}${m}pm` : all;
+    const hour = Number(h);
+    if (up) return hour >= 4 && hour <= 11 ? `at ${h}${m}am` : all;
+    if (hour === 12) return m ? `at 12${m}am` : 'at midnight';
+    return hour >= 1 && hour <= 3 ? `at ${h}${m}am` : hour >= 8 && hour <= 11 ? `at ${h}${m}pm` : all;
   });
 }
 
@@ -146,14 +151,17 @@ const LEFT = new RegExp(
     // 星期、月份、几号
     `\\b(?:${DAYS.join('|')})s?\\b|\\b(?:mon|tues?|wed|thu(?:rs?)?|fri)\\b|(?<!\\bthe )\\b(?:sat|sun)$|\\b(?:on|next|this|every|each|until|till|by|before|after|and) ${DAY}\\b`,
     `\\b${MONTH} (?:the )?\\d|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?${MONTH}(?![a-z])|\\b(?:in|early|mid|late|since|until|till|by|before|after|next|this|every|each) (?:early |mid |late )?${MONTH}(?![a-z])`,
-    `\\b(?:on|of|${MONTH}) (?:the )?${ORDINAL}\\b|\\bthe ${ORDINAL} of\\b|\\b\\d+(?:st|nd|rd|th)\\b`,
-    "\\bon (?:\\w+ )?(?:christmas|xmas|easter|thanksgiving|halloween|valentine.?s?|new year.?s?)\\b",
+    `\\b(?:on|of) the ${ORDINAL}(?= of|$)|\\b(?:on|${MONTH}) (?:the )?${ORDINAL}$|\\bon ${ORDINAL}\\b|\\bthe ${ORDINAL}(?: \\w+)? of\\b|\\b\\d+(?:st|nd|rd|th)\\b`,
+    "\\b(?:on|at|by|before|this|next) (?:[\\w'’]+ ){0,2}(?:day|birthday|anniversary|christmas|xmas|easter|thanksgiving|halloween|valentine.?s?|summer|winter|spring|fall|autumn|eve)\\b|\\b(?:black|good|cyber|easter)$",
+    `\\b(?:end|middle|start|beginning|half) of (?:the )?(?:week|month|year|${MONTH})|\\bmid.?${MONTH}|\\b(?:february|march|july|september|october|november|december)$`,
+    // 错拼的和别的写法
+    '\\b(?!holiday|payday)\\w{2,5}[srni]day\\b|\\b(?:to|2)m+or+\\w*|\\bm-f\\b|\\ball (?:day|week|month|year)\\b|\\balternate\\b|\\bat night\\b|^(?:and|early|late|thirty|fifteen|forty|twenty|ten|fifty)\\b',
     // 哪一段、多久一次
     '\\b(?:today|tonight|tom+or+ow|tmrw|tmr|yesterday|mornings?|afternoons?|evenings?|midnight|noon|midday|nightly|weeknights?|nights$|o.?clock|every|each|until|till|before|unless|except|times|twice|once a|weekdays?|weekends?|after next|later|soon|starting|within|fortnight|quarterly|biweekly)\\b',
     `\\b(?:this|next|last|per|a) (?:day|week|month|year|night)\\b|\\b(?:daily|weekly|monthly|yearly|annually)$|\\b${UNIT} (?:before|from now|early|earlier|later)\\b`,
     `\\bin (?:a )?${FEW} (?:of )?${UNIT}\\b|\\bfor (?:the next )?(?:a )?${FEW} (?:of )?(?:day|week|month|year)s?\\b|\\b(?:half|quarter) (?:past|to|after)\\b`,
     // 数字的时间，和后面本来跟着时间的词
-    '\\d[:/-]\\d|\\d ?[ap]\\.?m\\b|\\d+ ?x\\b|\\b(?:at|by|in|around|about|from|for) \\d|^(?:at|for|on|by)\\b|^[\\d\\s]+$',
+    '\\d[:/-]\\d|\\d ?[ap]\\.?m\\b|\\d+ ?x\\b|\\b(?:at|by|in|around|about|from) \\d|^(?:at|by)\\b|^(?:for|on)\\b(?! (?:the|my|our|a|his|her) )|^[\\d\\s]+$',
     '\\b(?:for|by|from|to|until|till|before|after|around|the|and|or|is|are|was|starts?|begins?)$',
   ].join('|'),
   'i',

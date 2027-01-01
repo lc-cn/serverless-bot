@@ -5,7 +5,8 @@ import { eventKey } from '../turns';
 import { setOf, type TodoAction } from './actions';
 import { clearEn, hasTimeEn, readWhenEn, splitEn } from './en';
 import { allFresh, justSetOf, openTodos, searchItems, type Todo } from './find';
-import { addOf, addZh, askDrop, asksEn, CALL, CALL_EN, CHAT, clear, dropOf, LEAD, LEAD_EN, NEVER_MIND, pick, plan, QUESTION, say, tidy, tidyEn, timeFirst, trimSaid } from './rules';
+import { addOf, addZh, askDone, askDrop, asksEn, CALL, CALL_EN, CHAT, clear, DOES, dropOf, LEAD, LEAD_EN, NEVER_MIND, pick, plan, QUESTION, say, tidy, tidyEn, timeFirst, trimSaid } from './rules';
+import { repeatOf, sayRepeat } from './repeat';
 import { doneChange, schedule, single, type Scheduled, type When } from './timing';
 import { addDays, atLocal, HOUR, localOf, MINUTE, sayClock, sayTime } from './time';
 import { hintPart, readSpan, readWhen } from './zh';
@@ -19,9 +20,9 @@ const SETS = /(?:提醒|叫|喊|通知)(?:一下|一声)?我(?:一下|一声)?[^
 const A_DAY = /(?:每天|一天|每日|天天)(?:要|得)?\s*([两二三四2-4])\s*[次遍回顿]|\b(?:(twice)|(two|three|four|[2-4]) times) (?:a|per|every|each) day\b/i;
 const TIMES: Record<string, number> = { 两: 2, 二: 2, 三: 3, 四: 4, twice: 2, two: 2, three: 3, four: 4 };
 const CLOCKS: Record<number, string[]> = { 2: ['08:00', '20:00'], 3: ['08:00', '12:00', '20:00'], 4: ['08:00', '12:00', '16:00', '20:00'] };
-const BEFORE = /\s*(?:之前|以前|前)(?!后|天|台|面|往|门|妻|夫|任)/;
+const BEFORE = /\s*(?:之前|以前|(?<!提)前)(?!后|天|台|面|往|门|妻|夫|任)/;
 const ABOUT = /左右|大概|大约|差不多/g;
-const NOT_DONE = /没|别|不|未|还|先|快|该|要|去了$|怎么|想/;
+const NOT_DONE = /没|别|不|未|还[在差得]|先|快|该|要|去了$|怎么|想/;
 /** 开会，提前十分钟提醒我 */
 const AHEAD = /^(.+?)[\s,，]*(?:要|请)?提前(.{2,8}?)(?:提醒|叫|通知)(?:一下)?我(?:一下)?$/;
 
@@ -32,14 +33,14 @@ export async function guessTodo(ctx: Ctx): Promise<Plan | null> {
   const { text, asked } = trimSaid(ctx.text);
   if (!text) return null;
   const items = await openTodos(person.id);
+  const ahead = AHEAD.exec(text);
 
   if (!asked && zh) {
     const did = finished(text, allFresh(items, now));
     const done = (x: Item) => setOf(x, 'done', doneChange(x, zone, now));
     if (did.sure.length) return did.sure.length === 1 ? plan(done(did.sure[0])) : pick('哪件做完了？', did.sure, zh, zone, done);
-    if (did.maybe.length === 1) return ask(`“${did.maybe[0].text}”做完了吗？`, [{ text: '做完了', actions: [done(did.maybe[0])] as unknown as Action[] }, { text: '还没', actions: [{ do: 't.keep' }] }]);
+    if (did.maybe.length === 1) return askDone(did.maybe[0], done(did.maybe[0]), zh);
     if (did.maybe.length) return pick('哪件做完了？', did.maybe, zh, zone, done);
-    const ahead = AHEAD.exec(text);
     const early = ahead && offerAhead(ctx, ahead[1], ahead[2], now);
     if (early) return early;
   }
@@ -47,7 +48,7 @@ export async function guessTodo(ctx: Ctx): Promise<Plan | null> {
     const mine = await justSetOf(person.id, items, eventKey(event.id), now);
     return mine.length ? askDrop(mine, zh, zone, false) : null;
   }
-  const sets = SETS.test(text);
+  const sets = SETS.test(text) || Boolean(ahead && readWhen(ahead[1], zone, now));
   if (!sets && !asked && DROPS.test(text)) return whichDrop(ctx, text, items);
   if (!sets && !asked && CHANGES.test(text)) {
     if (!items.length) return say(zh ? '现在没有设着的提醒。' : 'You have no reminders set.');
@@ -101,7 +102,9 @@ function offerAt({ zh, person: { timezone: zone } }: Ctx, what: string, good: Sc
   if (!good.length) return null;
   if (good.length === 1) {
     const [found] = good;
-    return ask(zh ? `要我叫你吗？${sayTime(found.timing.remindAt, zone, now, zh)}：${what}` : `Should I remind you ${sayTime(found.timing.remindAt, zone, now, zh)}: ${what}?`, [{ text: zh ? '到点叫我' : 'Remind me', actions: call(found, what) }, keep(zh)]);
+    const r = repeatOf({ repeat: found.timing.repeat, anchorDay: found.timing.anchorDay ?? null });
+    const when = r ? sayRepeat(r, localOf(now, zone).date, zh) : sayTime(found.timing.remindAt, zone, now, zh);
+    return ask(zh ? `要我叫你吗？${when}：${what}` : `Should I remind you ${when}: ${what}?`, [{ text: zh ? '到点叫我' : 'Remind me', actions: call(found, what) }, keep(zh)]);
   }
   return ask(zh ? `要我叫你吗：${what}？` : `Should I remind you: ${what}?`, [...good.slice(0, 4).map((x) => ({ text: sayTime(x.timing.remindAt, zone, now, zh), actions: call(x, what) })), keep(zh)]);
 }
@@ -184,5 +187,5 @@ function guessEn(ctx: Ctx, text: string, now: number): Plan | null {
   if (asksEn(said)) return null;
   const found = splitEn(said, ctx.person.timezone, now);
   const what = found && tidyEn(found.text);
-  return found && what && what.length >= 3 && clearEn(what) && !found.said.relative && !found.said.options[0].repeat ? offer(ctx, what, found.said.options, now) : null;
+  return found && what && what.length >= 3 && clearEn(what) && !found.said.relative && !/\b(?:is|are|was|am)\b/i.test(what) && (!found.said.options[0].repeat || found.said.timed || DOES.test(what)) ? offer(ctx, what, found.said.options, now) : null;
 }

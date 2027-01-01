@@ -83,7 +83,12 @@ export function searchItems<T extends Item>(items: T[], words: string, /** 只�
   return scored.filter((x) => x.score === best).map((x) => x.item);
 }
 
-const wordsOf = (text: string): string[] => text.normalize('NFKC').toLowerCase().replace(/['’]s\b/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+const wordsOf = (text: string): string[] => text.normalize('NFKC').toLowerCase().replace(/['’]s\b/g, '').match(/\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{N}])+/gu) ?? [];
+/** 名字里的每个词他都说到了 */
+export const sameWords = (name: string | null, said: string): boolean => {
+  const mine = wordsOf(said);
+  return wordsOf(name ?? '').every((x) => SMALL.includes(x) || mine.includes(x));
+};
 const SMALL = ['the', 'a', 'an', 'my', 'to', 'it', 'that', 'this', 'he', 'she', 'they', 'i', 'me', 'for', 'of', 'and'];
 /** 没有汉字的按整个词找：rent 不是 parent。sure 时每个词都要有 */
 function searchWords<T extends Item>(items: T[], words: string, sure: boolean): T[] {
