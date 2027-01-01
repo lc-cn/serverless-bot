@@ -14,9 +14,13 @@ import { recordBotMessage } from '@/lib/chat/record-history';
 import { db } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { storage } from '@/lib/persistence';
+import { readPlatformSettings } from '@/lib/platform-settings';
+import { isOptedOut } from '@/lib/broadcast/store';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
+import { fillNotice } from './fill';
+import { getNotice } from './store';
 import { notePaced, paceWait } from './pace';
 import { troubleOf, waitOf } from './send-errors';
 import { openAddress, type Target } from './targets';
@@ -67,7 +71,7 @@ export async function deliverOutgoing(): Promise<void> {
 /** 接着做中途断了的：没写完收件人的、占用过期的、发完了还没记结果的 */
 async function recover(): Promise<void> {
   const now = Date.now();
-  for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => fillTargets(toOutgoing(row)));
+  for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => (row.source_kind === 'notice' ? fillNotice : fillTargets)(toOutgoing(row)));
   await db.execute("UPDATE outgoing_targets SET state = 'unknown', lease_token = NULL WHERE state = 'sending' AND lease_until < ?", [now]);
   const finished = await db.query<{ id: string }>(
     "SELECT id FROM outgoing WHERE status = 'ready' AND total > 0 AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = outgoing.id AND t.state IN ('todo', 'sending')) LIMIT 200",
@@ -112,6 +116,11 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   const ready = await whoSends(row);
   if (typeof ready === 'string') return cancelOne(row.id, row.source.kind, ready);
   const target = row.body.targets[position];
+  // 退订了群发的人，也不给他发自动消息。定时消息是主人约好的，照发
+  if (row.source.kind === 'notice' && target.type === 'private' && (await isOptedOut(row.botId, target.id))) {
+    await db.execute("UPDATE outgoing_targets SET state = 'skipped', error = 'optedOut' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);
+    return settle(row.id);
+  }
   const wait = paceWait(row.botId, ready.platform, target);
   const postpone = (ms: number) => db.execute("UPDATE outgoing_targets SET next_at = ? WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [Date.now() + ms, row.id, position]);
   if (wait > 0) return void (await postpone(wait));
@@ -180,8 +189,11 @@ async function whoSends(row: Outgoing): Promise<Bot | string> {
     if (db.connected?.() === false) throw new Error('database is not connected');
     return 'gone';
   }
+  if (source.stopped) return 'stopped';
   if (!source.enabled && !isRetry(row)) return 'disabled';
   if (source.botId !== row.botId) return 'changed';
+  // 自动消息只有主人能建，机器人归别人以后不再发
+  if (row.source.kind === 'notice' && (await storage.getBot(row.botId))?.ownerId !== source.ownerId) return 'owner';
   return usableBot(await storage.getBot(row.botId), source.ownerId);
 }
 
@@ -194,29 +206,35 @@ export async function usableBot(config: BotConfig | null, ownerId: string): Prom
   return adapterRegistry.get(config.platform)?.getOrCreateBot(config) ?? 'platform';
 }
 
-type SourceRow = { ownerId: string; botId: string; enabled: boolean; name: string };
+type SourceRow = { ownerId: string; botId: string; enabled: boolean; /** 管理员停掉的，补发也不行 */ stopped?: boolean; name: string };
 
 async function sourceOf({ source }: Outgoing): Promise<SourceRow | null> {
+  if (source.kind === 'notice') {
+    const [notice, settings] = await Promise.all([getNotice(source.id), readPlatformSettings()]);
+    return notice && { ...notice, stopped: notice.stopped || !settings.noticesEnabled || settings.noticesStoppedUsers.includes(notice.ownerId) };
+  }
   if (source.kind !== 'schedule') return null;
   const row = await db.queryOne<Record<string, unknown>>('SELECT owner_id, bot_id, enabled, name FROM scheduled_tasks WHERE id = ?', [source.id]);
   return row && { ownerId: String(row.owner_id), botId: String(row.bot_id), enabled: Number(row.enabled) === 1, name: String(row.name) };
 }
 
 /** 发一次。试发也用它 */
-export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'byOwner' | 'note'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
+export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'full' | 'byOwner' | 'note'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
   const { type, id } = target;
   const named = body.byOwner && body.message.some((s) => s.type === 'text' && hasName(String(s.data.text)));
   const name = named && type === 'private' ? await platformName(bot, id).catch(() => '') : '';
   const message: Message = body.byOwner
     ? body.message.map((s) => (s.type === 'text' ? { ...s, data: { ...s.data, text: fillName(String(s.data.text), name), ...(type === 'group' && !body.quiet ? { mentionAll: true } : {}) } } : s))
-    : body.message;
+    : type === 'private' && body.full
+      ? body.full
+      : body.message;
   if (type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
   const result = await bot.sendMessage(type === 'group' ? { type, groupId: id } : { type, userId: id }, message);
   if (result.success) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
   return result;
 }
 
-const outcomeOf = (targets: readonly OutgoingTarget[]) => {
+export const outcomeOf = (targets: readonly OutgoingTarget[]) => {
   const count = (...states: TargetState[]) => targets.filter((t) => states.includes(t.state)).length;
   const sent = count('sent', 'skipped');
   if (sent === targets.length) return 'ok' as const;
@@ -249,5 +267,6 @@ async function settle(id: string): Promise<void> {
     if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: outcome, missed: outcome === 'late' ? [] : missed });
   }
   await db.execute("UPDATE outgoing SET status = ? WHERE id = ? AND status = 'ready'", [outcome === 'late' ? 'late' : 'done', id]);
-  if (outcome === 'late') await dropOldLate(row);
+  // 自动消息每一条说的都是不同的事，不能只留最近一次
+  if (outcome === 'late' && row.source.kind !== 'notice') await dropOldLate(row);
 }

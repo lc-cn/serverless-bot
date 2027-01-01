@@ -50,6 +50,8 @@ function isPublicPath(pathWithoutLocale: string): boolean {
     '/api/webhook',
     '/api/webhooks/oneid',
     '/api/webchat',
+    // 每条自动消息的接收地址，自己核对地址里的钥匙
+    '/api/hook',
     '/api/billing/notify',
     '/api/internal/flow-queue',
     '/api/internal/cron',

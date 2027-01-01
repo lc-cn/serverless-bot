@@ -238,6 +238,12 @@
         "gone": "This person has already left the group",
         "failed": "Not removed. Please try again later"
       }
+    },
+    "notices": {
+      "incomplete": "Fill in the name, the bot and who to send to",
+      "cannotReach": "This platform can’t send to the selected chat first",
+      "stopped": "An administrator stopped this. Contact them if you have questions",
+      "needUpgrade": "The database needs an upgrade. Ask the administrator to run it"
     }
   },
   "Common": {
@@ -745,7 +751,19 @@
     "reload": "Reload",
     "saved": "Saved",
     "saveFailed": "Save failed",
-    "linkToAuth": "→ Authentication (ProfileHub, outgoing email)"
+    "linkToAuth": "→ Authentication (ProfileHub, outgoing email)",
+    "noticesTitle": "Automatic messages",
+    "noticesDesc": "Sent when a website posts something new or other software sends news. Scheduled messages are not affected.",
+    "noticesEnabled": "Allow automatic messages",
+    "noticesList": "Most recent",
+    "noticesNone": "Nobody uses them yet.",
+    "noticeStop": "Stop this one",
+    "noticeAllow": "Allow this one",
+    "noticeStopUser": "Stop all from this user",
+    "noticeAllowUser": "Allow this user",
+    "noticeStopped": "Stopped",
+    "noticeUserStopped": "User stopped",
+    "noticeFailed": "Could not change it"
   },
   "BillingSettingsPage": {
     "title": "Plans and purchases",
@@ -1640,7 +1658,10 @@
         "job_missing_or_disabled": "The pipeline is off or missing",
         "bot_missing_or_disabled": "The bot is off",
         "bot_owner_mismatch": "No access to this bot anymore",
-        "keyword": "This group bot requires a keyword or signature and refused the message. Change its security settings and try again"
+        "keyword": "This group bot requires a keyword or signature and refused the message. Change its security settings and try again",
+        "stopped": "An administrator stopped it",
+        "rotated": "The receiving address was changed",
+        "erased": "What was received has been deleted"
       }
     }
   },
@@ -4503,5 +4524,56 @@
       "loadFailed": "Could not load the summary status. Please refresh",
       "again": "If you change where it goes, or keep messages longer, the bot posts a new notice in the group."
     }
+  },
+  "Notices": {
+    "kind": {
+      "label": "When to send",
+      "time": "At a set time",
+      "timeHint": "Daily, weekly or just once",
+      "feed": "A website posts something new",
+      "feedHint": "School notices, announcements, GitHub releases",
+      "hook": "GitHub, a form or other software has news",
+      "hookHint": "Tell a group about sign-ups or new issues"
+    },
+    "edit": "Edit automatic message",
+    "name": "Name",
+    "namePlaceholder": "For example: School notices",
+    "nameHint": "Shown at the top of each message so people know where it comes from.",
+    "words": "Only send items containing",
+    "wordsPlaceholder": "For example: admission, scholarship",
+    "wordsHint": "Leave empty to send everything. Separate words with commas; any one of them is enough.",
+    "wordsMany": "Up to {max} entries of 40 characters each",
+    "preview": "How it will look",
+    "previewTo": "To {name}",
+    "previewNobody": "nobody yet",
+    "saved": "Saved",
+    "list": {
+      "title": "Sent when something happens",
+      "feed": "Website",
+      "hook": "External",
+      "fromTo": "{bot} to {to}",
+      "off": "Off",
+      "stopped": "An administrator stopped this one. Contact them if you have questions.",
+      "waiting": "Nothing sent yet",
+      "problem": "Can’t get new content right now: {reason}",
+      "checked": "Last checked <datetime></datetime>",
+      "dropped": "{count} arrived too fast within a day and were not accepted",
+      "deleteTitle": "Delete automatic message",
+      "deleteText": "What it received is deleted too, and anything not sent yet won’t go out. Delete it?"
+    },
+    "events": {
+      "title": "Recently received",
+      "empty": "Nothing received yet.",
+      "more": "{count} more",
+      "keep": "Up to 50 items are kept, for 7 days.",
+      "clear": "Delete all",
+      "clearText": "Everything received is deleted now. Anything not sent yet won’t go out and can’t be resent. Delete it?"
+    }
+  },
+  "FeedNotice": {
+    "soon": "Still in the works, check back soon"
+  },
+  "HookNotice": {
+    "soon": "Still in the works, check back soon"
   }
 }

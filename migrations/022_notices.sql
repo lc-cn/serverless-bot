@@ -1,0 +1,49 @@
+-- 自动消息：网站有新内容（feed），GitHub、表单或其他软件发来消息（hook）。只在主人改的时候写
+CREATE TABLE IF NOT EXISTS notices (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  stopped INTEGER NOT NULL DEFAULT 0, -- 管理员停掉的，主人打不开
+  config_json TEXT NOT NULL,
+  targets_json TEXT NOT NULL,
+  secret_enc TEXT, -- 接收地址里的钥匙，加密
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_notices_owner ON notices(owner_id);
+CREATE INDEX IF NOT EXISTS idx_notices_bot ON notices(bot_id);
+
+-- 运行时经常写的，单独放，不影响设置的缓存
+CREATE TABLE IF NOT EXISTS notice_state (
+  notice_id TEXT PRIMARY KEY,
+  next_check_at INTEGER NOT NULL DEFAULT 0,
+  etag TEXT,
+  last_modified TEXT,
+  seen_json TEXT, -- 网站上见过的，只存摘要。空的表示还没记过
+  fail_count INTEGER NOT NULL DEFAULT 0,
+  failing_since INTEGER,
+  problem TEXT, -- 现在读不到的原因
+  last_ok_at INTEGER,
+  dropped INTEGER NOT NULL DEFAULT 0, -- 来得太多，没收下几条
+  dropped_at INTEGER,
+  FOREIGN KEY (notice_id) REFERENCES notices(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_notice_state_next ON notice_state(next_check_at);
+
+-- 收到的每一件事。先存下来，再合并成要发的消息
+CREATE TABLE IF NOT EXISTS notice_events (
+  id TEXT PRIMARY KEY,
+  notice_id TEXT NOT NULL,
+  event_key TEXT NOT NULL,
+  payload_enc TEXT NOT NULL,
+  outgoing_id TEXT, -- 合并进了哪条消息。空的还没排，'-' 不发
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (notice_id) REFERENCES notices(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notice_events_key ON notice_events(notice_id, event_key);
+CREATE INDEX IF NOT EXISTS idx_notice_events_outgoing ON notice_events(outgoing_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_notice_events_created ON notice_events(created_at);

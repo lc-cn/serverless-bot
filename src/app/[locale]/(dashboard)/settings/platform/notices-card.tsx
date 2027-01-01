@@ -1,0 +1,80 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { sendJson } from '@/lib/http/send-json';
+import type { AdminNotice } from '@/lib/notices/store';
+
+type Data = { enabled: boolean; notices: AdminNotice[]; stoppedUsers: string[] };
+
+/** 管理员停掉全部、某个人的或某一条自动消息。点了马上生效 */
+export function NoticesCard() {
+  const t = useTranslations('PlatformSettingsPage');
+  const [data, setData] = useState<Data | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [list, platform] = await Promise.all(['/api/admin/notices', '/api/admin/platform-settings'].map((url) => fetch(url).then((r) => (r.ok ? r.json() : null), () => null)));
+    if (list && platform) setData({ ...list, enabled: platform.settings.noticesEnabled });
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (!data) return null;
+
+  const change = async (url: string, method: 'PATCH' | 'POST', body: object) => {
+    setBusy(true);
+    await sendJson(url, method, body, t('noticeFailed'));
+    await load();
+    setBusy(false);
+  };
+  const set = (body: object) => void change('/api/admin/notices', 'POST', body);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('noticesTitle')}</CardTitle>
+        <CardDescription>{t('noticesDesc')}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="notices-on">{t('noticesEnabled')}</Label>
+          <Switch id="notices-on" checked={data.enabled} disabled={busy} onCheckedChange={(noticesEnabled) => void change('/api/admin/platform-settings', 'PATCH', { noticesEnabled })} />
+        </div>
+        <p className="text-sm font-medium">{t('noticesList')}</p>
+        {data.notices.length ? (
+          <ul className="max-h-96 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+            {data.notices.map((n) => {
+              const userStopped = data.stoppedUsers.includes(n.ownerId);
+              return (
+                <li key={n.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 basis-48">
+                    <span className="block truncate font-medium">{n.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {n.owner} · {n.botName}
+                    </span>
+                  </span>
+                  {n.stopped ? <Badge variant="destructive">{t('noticeStopped')}</Badge> : null}
+                  {userStopped ? <Badge variant="destructive">{t('noticeUserStopped')}</Badge> : null}
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => set({ id: n.id, stopped: !n.stopped })}>
+                    {t(n.stopped ? 'noticeAllow' : 'noticeStop')}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => set({ userId: n.ownerId, stopped: !userStopped })}>
+                    {t(userStopped ? 'noticeAllowUser' : 'noticeStopUser')}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('noticesNone')}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

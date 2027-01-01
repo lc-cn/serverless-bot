@@ -238,6 +238,12 @@
         "gone": "他已经不在群里了",
         "failed": "没能移出，请稍后再试"
       }
+    },
+    "notices": {
+      "incomplete": "请填好名字、机器人和发给谁",
+      "cannotReach": "这个平台不能主动发给选中的人或群",
+      "stopped": "管理员停掉了，不能打开。有疑问请联系管理员",
+      "needUpgrade": "数据库还没有升级，请管理员先升级"
     }
   },
   "Common": {
@@ -745,7 +751,19 @@
     "reload": "重新加载",
     "saved": "已保存",
     "saveFailed": "保存失败",
-    "linkToAuth": "→ 认证设置（ProfileHub、发信邮箱）"
+    "linkToAuth": "→ 认证设置（ProfileHub、发信邮箱）",
+    "noticesTitle": "自动消息",
+    "noticesDesc": "网站有新内容、外部软件发来消息时自动发的。定时消息不受影响。",
+    "noticesEnabled": "允许自动消息",
+    "noticesList": "最近建的",
+    "noticesNone": "还没有人用。",
+    "noticeStop": "停掉这条",
+    "noticeAllow": "恢复这条",
+    "noticeStopUser": "停掉这个人的全部",
+    "noticeAllowUser": "恢复这个人",
+    "noticeStopped": "已停掉",
+    "noticeUserStopped": "这个人已停掉",
+    "noticeFailed": "没有改成"
   },
   "BillingSettingsPage": {
     "title": "套餐与购买",
@@ -1640,7 +1658,10 @@
         "job_missing_or_disabled": "要执行的流程停用了或不存在",
         "bot_missing_or_disabled": "机器人停着",
         "bot_owner_mismatch": "没有这个机器人的权限了",
-        "keyword": "这个群机器人设了关键词或签名校验，没有收下。在群里改掉它的安全设置再试"
+        "keyword": "这个群机器人设了关键词或签名校验，没有收下。在群里改掉它的安全设置再试",
+        "stopped": "管理员停掉了",
+        "rotated": "换了接收地址",
+        "erased": "收到的内容删掉了"
       }
     }
   },
@@ -4503,5 +4524,56 @@
       "loadFailed": "总结的情况没有加载出来，请刷新",
       "again": "改了「发到哪里」，或者改成保存更久，机器人会在群里重新说明。"
     }
+  },
+  "Notices": {
+    "kind": {
+      "label": "什么时候发",
+      "time": "到了某个时间",
+      "timeHint": "每天、每周，或只发一次",
+      "feed": "网站有新内容",
+      "feedHint": "学校通知、公告、GitHub 新版本",
+      "hook": "GitHub、表单或其他软件有新消息",
+      "hookHint": "有人报名、出了新问题，就告诉群里"
+    },
+    "edit": "修改自动消息",
+    "name": "起个名字",
+    "namePlaceholder": "例如：学校通知",
+    "nameHint": "写在每条消息的开头，让人知道是哪来的。",
+    "words": "只发含有这些字的",
+    "wordsPlaceholder": "例如：招生，奖学金",
+    "wordsHint": "不填就都发。写几个时，有其中一个就发，用逗号隔开。",
+    "wordsMany": "最多写 {max} 个，每个最多 40 个字",
+    "preview": "发出去的样子",
+    "previewTo": "发给 {name}",
+    "previewNobody": "还没选的人",
+    "saved": "保存好了",
+    "list": {
+      "title": "有新情况就发",
+      "feed": "网站",
+      "hook": "外部消息",
+      "fromTo": "{bot} 发给 {to}",
+      "off": "已停用",
+      "stopped": "管理员停掉了这一条。有疑问请联系管理员。",
+      "waiting": "还没有发过",
+      "problem": "现在收不到新内容：{reason}",
+      "checked": "上次看过 <datetime></datetime>",
+      "dropped": "一天里有 {count} 条来得太快，没有收",
+      "deleteTitle": "删除自动消息",
+      "deleteText": "收到的内容也会一起删掉，还没发的不再发。确定删除吗？"
+    },
+    "events": {
+      "title": "最近收到",
+      "empty": "还没有收到过。",
+      "more": "还有 {count} 条",
+      "keep": "最多留 50 件、7 天。",
+      "clear": "全部删掉",
+      "clearText": "收到的内容会马上删掉，还没发的不再发，也不能再补发。确定删掉吗？"
+    }
+  },
+  "FeedNotice": {
+    "soon": "还在做，过些天再来看"
+  },
+  "HookNotice": {
+    "soon": "还在做，过些天再来看"
   }
 }

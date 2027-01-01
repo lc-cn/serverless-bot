@@ -35,6 +35,7 @@ const patchSchema = z
     callApiPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
     aiRequestsPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
     botActionsPerMinutePerUser: z.number().int().min(0).max(100_000).optional(),
+    noticesEnabled: z.boolean().optional(),
   })
   .optional();
 

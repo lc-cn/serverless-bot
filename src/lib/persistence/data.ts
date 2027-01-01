@@ -192,18 +192,18 @@ export async function claimUnownedBot(id: string, userId: string): Promise<boole
 export type OwnedResource = 'bots' | 'flows' | 'triggers' | 'jobs' | 'scheduled_tasks';
 
 export async function countOwned(resource: OwnedResource, ownerId: string): Promise<number> {
-  // 画布和流程共用一个上限；刚升级、还没执行数据库迁移时没有画布表
-  const canvases =
-    resource === 'flows'
+  // 画布和流程、自动消息和定时消息各共用一个上限；刚升级、还没执行数据库迁移时没有这些表
+  const sharing =
+    resource === 'flows' || resource === 'scheduled_tasks'
       ? await db
-          .queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM bot_canvases WHERE owner_id = ?', [ownerId])
+          .queryOne<{ n: number }>(`SELECT COUNT(*) AS n FROM ${resource === 'flows' ? 'bot_canvases' : 'notices'} WHERE owner_id = ?`, [ownerId])
           .catch(() => null)
       : null;
   const row = await db.queryOne<{ n: number }>(
     `SELECT COUNT(*) AS n FROM ${resource} WHERE owner_id = ?`,
     [ownerId]
   );
-  return Number(row?.n ?? 0) + Number(canvases?.n ?? 0);
+  return Number(row?.n ?? 0) + Number(sharing?.n ?? 0);
 }
 
 export async function deleteBot(id: string): Promise<void> {

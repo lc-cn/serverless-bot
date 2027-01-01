@@ -20,6 +20,8 @@ export type TargetState = 'todo' | 'sending' | 'sent' | 'failed' | 'blocked' | '
 
 export type Body = {
   message: Message;
+  /** 发给个人的写法，和群里的不一样时才有：群里遮住手机号这些 */
+  full?: Message;
   targets: Target[];
   /** 主人自己写的：@ 全体有效，{名字} 换成对方的名字。外面来的内容不能这样 */
   byOwner?: boolean;
@@ -98,6 +100,16 @@ async function insert({ botId, source, key, body, sendAfter, expiresAt }: NewOut
   return { row: toOutgoing(row), isNew: row.id === id };
 }
 
+/** 开一条还在收内容的，正文和收件人等关上以后再写。isNew 是 false 时是别人开的 */
+export const openOutgoing = (input: Omit<NewOutgoing, 'body'>): Promise<{ row: Outgoing; isNew: boolean }> => insert({ ...input, body: null }, 'open');
+
+/** 不再收新内容 */
+export const closeOutgoing = (id: string) => db.execute("UPDATE outgoing SET status = 'filling' WHERE id = ? AND status = 'open'", [id]);
+
+/** 写上正文。已经写过的不改，几个人同时写也以第一份为准 */
+export const setBody = (id: string, body: Body) =>
+  db.execute("UPDATE outgoing SET body_enc = ?, total = ? WHERE id = ? AND status = 'filling' AND body_enc IS NULL", [sealString(JSON.stringify(body), sealOf(id)), body.targets.length, id]);
+
 let bothTables = false;
 
 /** 排好要发的一条，返回编号。中途断了再调一次会接着做，不会多发 */
@@ -145,6 +157,9 @@ export async function dropOldLate({ id, source }: Outgoing): Promise<void> {
   const old = await db.query<{ id: string }>("SELECT id FROM outgoing WHERE source_kind = ? AND source_id = ? AND status = 'late' AND id <> ?", [source.kind, source.id, id]);
   for (const row of old) await deleteRow(row.id);
 }
+
+/** 里面什么都没有的一条，不留下 */
+export const dropOutgoing = (id: string) => deleteRow(id);
 
 async function deleteRow(id: string): Promise<void> {
   await db.execute('DELETE FROM outgoing_targets WHERE outgoing_id = ?', [id]);
