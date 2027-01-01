@@ -10,7 +10,7 @@ import { Overlay } from '@/components/ui/overlay';
 import { EmptyState, ErrorAlert, LoadingBlock } from '@/components/ui/page';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Link } from '@/i18n/navigation';
-import { hasCard, type Card as CardName, type GroupSettings } from '@/lib/groups/cards';
+import { hasCard, needsOf, type Card as CardName, type GroupSettings } from '@/lib/groups/cards';
 import { ownFlows } from '@/lib/groups/own-flows';
 import type { GroupsOverview } from '@/lib/groups/overview';
 import { getJson, reason } from '@/lib/http/get-json';
@@ -94,7 +94,7 @@ export function GroupsTab({
   const settings = mine?.settings ?? shared;
   const current = communities.find((c) => c.id === scope);
   const inScope = scope ? communities.filter((c) => c.id === scope) : communities;
-  const isOn = (card: CardName, id: string) => (own.find((x) => x.communityId === id)?.settings ?? shared)[card].enabled;
+  const settingsOf = (id: string) => own.find((x) => x.communityId === id)?.settings ?? shared;
 
   const recheck = async () => {
     const next = await sendJson<GroupsOverview>(`${base}/groups/access`, 'POST', scope ? { communityId: scope } : {}, t('checkFailed'));
@@ -137,7 +137,7 @@ export function GroupsTab({
     settings: settings[card] as GroupSettings[C],
     changed: mine?.changed[card] ?? [],
     // 共用的一套里，单独关掉了这张卡片的群不用管它缺什么
-    communities: inScope.filter((c) => isOn(card, c.id)),
+    communities: inScope.filter((c) => settingsOf(c.id)[card].enabled).map((c) => ({ ...c, needs: needsOf(bot.platform, card, settingsOf(c.id)) })),
     notify,
     canEdit,
     busy: busy === card,

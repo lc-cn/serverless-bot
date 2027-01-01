@@ -4125,6 +4125,7 @@
       "unknown": "Permissions haven’t been checked yet.",
       "unknownQq": "QQ doesn’t tell us which permissions are on. We’ll let you know if something can’t be done.",
       "recheck": "Check again",
+      "cantApprove": "{count, plural, one {The bot can’t approve join requests in # group yet.} other {The bot can’t approve join requests in # groups yet.}}",
       "partly": "Working, but a few permissions are missing.",
       "lacks": "{name}: can’t {rights}",
       "showAll": "Show all ({count})",

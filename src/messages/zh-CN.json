@@ -4125,6 +4125,7 @@
       "unknown": "还没查过权限。",
       "unknownQq": "QQ 没有告诉我们权限开没开。做不成时会通知你。",
       "recheck": "重新检查",
+      "cantApprove": "{count} 个群里机器人现在还不能审批入群申请。",
       "partly": "能用，但少了几项权限。",
       "lacks": "{name}：缺{rights}",
       "showAll": "全部显示（{count} 个）",
