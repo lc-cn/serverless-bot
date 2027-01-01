@@ -114,7 +114,7 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
       ) : null}
       {ai ? null : <Warning>{t('noAi')}</Warning>}
       {state.ready.todo && canEdit && !state.paused ? (
-        <TryIt botId={bot.id} url={url} platformName={platformName} chatLink={username ? `https://t.me/${username}` : undefined} notes={state.ready.note} onDone={() => setWiped((n) => n + 1)} />
+        <TryIt botId={bot.id} platformName={platformName} chatLink={username ? `https://t.me/${username}` : undefined} notes={state.ready.note} onDone={() => setWiped((n) => n + 1)} />
       ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <ItemList key={`todo.${wiped}`} url={url} kind="todo" icon={Bell} zone={person.timezone} active={active} canEdit={canEdit} />

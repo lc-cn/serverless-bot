@@ -11,6 +11,7 @@ import type { PublicBot } from '@/lib/bots/bot-secrets';
 import { sendJson } from '@/lib/http/send-json';
 import { qrImage } from '@/lib/shared/qr-image';
 import { Terms, type WhichAi } from './terms';
+import { planTry } from './try-it';
 
 export type Pending = { expiresAt: number; peer: { id: string; name: string } | null };
 
@@ -85,6 +86,7 @@ export function Connect({ url, bot, platformName, username, link, stale, agreed,
       // 条款就写在按钮上面。这一步没成功时，页面会单独再问一次
       if (!agreed) await sendJson(url, 'PATCH', { agree: true }, t('failed'));
       keep(bot.id, null);
+      planTry(bot.id);
       onDone();
     });
 
@@ -114,8 +116,8 @@ export function Connect({ url, bot, platformName, username, link, stale, agreed,
   return (
     <Card className="max-w-2xl gap-4 p-5">
       <div>
-        <h2 className="text-base font-semibold">{t(stale ? 'staleTitle' : 'title')}</h2>
-        <p className="text-sm text-muted-foreground">{t(stale ? 'staleHint' : 'hint')}</p>
+        <h2 className="text-base font-semibold">{t(stale ? 'staleTitle' : onCancel ? 'moveTitle' : 'title')}</h2>
+        <p className="text-sm text-muted-foreground">{t(stale ? 'staleHint' : onCancel ? 'moveHint' : 'hint')}</p>
       </div>
       {code ? (
         <>
@@ -162,6 +164,10 @@ export function Connect({ url, bot, platformName, username, link, stale, agreed,
             {t(chat ? 'waitingStart' : 'waiting')}
           </p>
         </>
+      ) : busy ? null : link ? (
+        <p className="text-sm text-muted-foreground">{t('elsewhere')}</p>
+      ) : kept ? (
+        <p className="text-sm text-muted-foreground">{t('expired')}</p>
       ) : null}
       {code && !onCancel ? null : (
         <div className="flex flex-wrap gap-2">

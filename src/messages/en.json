@@ -2551,7 +2551,7 @@
     },
     "uses": {
       "title": "Connected. What will you use it for?",
-      "hint": "Pick one or more. This only decides what you see first, and you can change your mind any time.",
+      "hint": "Pick one or more. You can change this any time.",
       "answer": {
         "title": "Answer customers",
         "hint": "It answers people who write in, and tells you when they need you."
@@ -2569,7 +2569,7 @@
       },
       "self": {
         "title": "For myself",
-        "hint": "Your personal assistant. It messages you when something is due."
+        "hint": "Your personal assistant. It messages you when something is due. If you pick only this, other people cannot use the bot."
       }
     }
   },
@@ -4883,7 +4883,7 @@
     "more": "{count} more not shown",
     "unreadable": "This one can no longer be read. You can delete it",
     "paused": "The bot is paused, so it will not remind you. Turn on auto reply at the top right and it will catch up.",
-    "trouble": "The latest reminder did not reach you. Check that you have not blocked or removed the bot. Time:",
+    "trouble": "Your latest reminder did not arrive. Check whether you blocked or deleted the bot or, on LINE, used up this month’s free messages. Time:",
     "noAi": "No AI is available, so it only knows common phrases. Add an AI answer under Replies and it will use the same AI.",
     "connected": "Your account is connected",
     "connectedAs": "Connected to {name}",
@@ -4921,8 +4921,12 @@
       "scan": "Scan with your phone camera, or open it on this device:",
       "alt": "QR code that opens the chat with the bot",
       "friend": "If you have not added it as a friend yet, do that first.",
-      "discord": "On Discord, first turn on <link>“Listen to channel messages”</link> so it can receive your direct messages.",
-      "yesAgree": "That’s me, agree and start"
+      "discord": "On Discord, first turn on <link>“Listen to channel messages”</link> so it can receive your direct messages. It will then also record what people say, under Chats, in every channel it can see.",
+      "yesAgree": "That’s me, agree and start",
+      "moveTitle": "Change to another account",
+      "moveHint": "Once the new account is connected, the old one stops working. Your reminders and notes stay.",
+      "elsewhere": "Another window or device is connecting. If you start here, the code there stops working.",
+      "expired": "That code has expired. Please start again."
     },
     "agree": {
       "title": "Before you start",
@@ -4952,18 +4956,20 @@
       "hint": "In {platform}, tell it:",
       "say": "remind me to drink water in 1 minute",
       "open": "Open {platform}",
-      "ask": "Did your phone ring a minute later?",
+      "ask": "Lock your phone after sending it and wait a minute. Did it ring?",
       "rang": "It rang",
       "silent": "It did not",
       "skip": "Skip",
       "silentTitle": "Which one is it?",
       "silentPhone": "The message came without a sound: allow {platform} notifications in your phone settings and turn off Do Not Disturb.",
       "silentChat": "Other chats ring but this one does not: open the chat with it and unmute.",
-      "silentNone": "No message came: refresh this page and look for a notice at the top.",
-      "silentAgain": "Then send the message above again.",
+      "silentNone": "No message came: refresh this page after a few minutes and look for a notice at the top.",
+      "silentAgain": "Then send the message above again. Phones stay quiet while the chat is open, so lock the screen first.",
       "alarm": "Chat messages can be silenced. Use an alarm clock for anything you cannot miss, such as waking up.",
-      "notice": "You can also forward it a notice, or copy this example. It lists what you need to do.",
-      "noticeExample": "[Class notice] Bring colored pens next Wednesday. Pay the $20 materials fee by next Friday."
+      "notice": "Forward a real one, or copy this example. It lists what you need to do.",
+      "noticeExample": "[Class notice] Bring colored pens next Wednesday. Pay the $20 materials fee by next Friday.",
+      "noticeTitle": "Now forward it a notice",
+      "noticeDone": "Got it"
     }
   }
 }

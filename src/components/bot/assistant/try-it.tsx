@@ -1,55 +1,62 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
-import { getJson } from '@/lib/http/get-json';
 
 const keyOf = (botId: string) => `assistant-try:${botId}`;
-const read = (botId: string) => {
+const isPlanned = (botId: string) => {
   try {
-    return localStorage.getItem(keyOf(botId));
+    return localStorage.getItem(keyOf(botId)) !== null;
   } catch {
-    return null;
+    return false;
   }
 };
-const write = (botId: string, step: 'open' | 'done') => {
+/** 刚连上一个账号，接下来要先响一次。null 是试完了 */
+export const planTry = (botId: string, step: 'open' | null = 'open') => {
   try {
-    localStorage.setItem(keyOf(botId), step);
+    if (step) localStorage.setItem(keyOf(botId), step);
+    else localStorage.removeItem(keyOf(botId));
   } catch {
-    // 不能存时只是下次还会看到
+    // 不能存时就不试了
   }
 };
 
-/** 刚连好时先响一次：手机没开通知的话，以后到点也看不到。试过或者早就在用的不再出现 */
-export function TryIt({ botId, url, platformName, chatLink, notes, onDone }: { botId: string; url: string; platformName: string; chatLink?: string; /** 能转通知给它了 */ notes: boolean; onDone: () => void }) {
+/** 刚连好时先响一次：手机没开通知的话，以后到点也看不到 */
+export function TryIt({ botId, platformName, chatLink, notes, onDone }: { botId: string; platformName: string; chatLink?: string; /** 能转通知给它了 */ notes: boolean; onDone: () => void }) {
   const t = useTranslations('Assistant.try');
-  const [shown, setShown] = useState(false);
+  const [step, setStep] = useState<'ring' | 'notice' | null>(() => (isPlanned(botId) ? 'ring' : null));
   const [silent, setSilent] = useState(false);
-  useEffect(() => {
-    const step = read(botId);
-    if (step === 'done') return;
-    let gone = false;
-    void (async () => {
-      // 手机上去聊天软件再回来，页面可能重新打开过，这时已经有一条了
-      const fresh = step === 'open' || (await getJson<{ total: number }>(`${url}/items?kind=todo`, '').then((x) => x.total === 0, () => false));
-      if (gone || !fresh) return;
-      write(botId, 'open');
-      setShown(true);
-    })();
-    return () => {
-      gone = true;
-    };
-  }, [botId, url]);
-  if (!shown) return null;
+  if (!step) return null;
   const finish = () => {
-    write(botId, 'done');
-    setShown(false);
+    planTry(botId, null);
+    setStep(null);
     onDone();
   };
+  const rang = () => {
+    if (!notes) return finish();
+    planTry(botId, null);
+    setStep('notice');
+  };
+  if (step === 'notice') {
+    return (
+      <Card className="max-w-2xl gap-4 p-5">
+        <div>
+          <h2 className="text-base font-semibold">{t('noticeTitle')}</h2>
+          <p className="text-sm text-muted-foreground">{t('notice')}</p>
+        </div>
+        <Phrase text={t('noticeExample')} />
+        <div>
+          <Button type="button" onClick={finish}>
+            {t('noticeDone')}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card className="max-w-2xl gap-4 p-5">
       <div>
@@ -79,7 +86,7 @@ export function TryIt({ botId, url, platformName, chatLink, notes, onDone }: { b
         <p className="text-sm font-medium">{t('ask')}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={finish}>
+        <Button type="button" onClick={rang}>
           {t('rang')}
         </Button>
         {silent ? null : (
@@ -92,12 +99,6 @@ export function TryIt({ botId, url, platformName, chatLink, notes, onDone }: { b
         </Button>
       </div>
       <p className="text-[13px] text-muted-foreground">{t('alarm')}</p>
-      {notes ? (
-        <div className="space-y-2 border-t border-border pt-4">
-          <p className="text-sm">{t('notice')}</p>
-          <Phrase text={t('noticeExample')} />
-        </div>
-      ) : null}
     </Card>
   );
 }

@@ -8,9 +8,9 @@ It works on Telegram, QQ, Discord and LINE. WeChat Official Accounts and website
 
 Choose “For myself” when you connect a bot. For a bot you already have, turn on “Use it myself” in its Settings. An “Assistant” tab then appears.
 
-1. **Connect your account.** On Telegram, scan the code or choose “Open Telegram”, then tap Start. On other platforms, send the 8 digits on the page to the bot in a private chat. On QQ and LINE, add it as a friend first. On Discord, first turn on “Listen to channel messages” in Settings.
-2. **Choose “That’s me”.** The page shows which account sent the code, so check it first. What is stored and which AI is used is written above the button, and choosing it means you agree.
-3. **Make it ring once.** Send it the sentence on the page and see whether your phone rings a minute later.
+1. **Connect your account.** On Telegram, scan the code or choose “Open Telegram”, then tap Start. On other platforms, send the 8 digits on the page to the bot in a private chat. On QQ and LINE, add it as a friend first. On Discord, first turn on “Listen to channel messages” in Settings. The bot then also records what people say, under Chats, in every channel it can see. If Settings has no such option, this site does not support the assistant on Discord yet.
+2. **Choose “That’s me”.** The page shows which account sent the code, so check it first. QQ may not show a name: confirm only if you have just sent the code. What is stored and which AI is used is written above the button, and choosing it means you agree.
+3. **Make it ring once.** Send it the sentence on the page, lock your phone, and see whether it rings a minute later. Phones stay quiet while the chat is open.
 
 A bot has one owner account. To use another, choose “Change account” in the Assistant tab. Your reminders and notes stay.
 
@@ -29,7 +29,7 @@ While the bot is paused it does not message you. It catches up when you turn it 
 ## If your phone did not ring
 
 - **The message came without a sound:** allow notifications for the chat app in your phone settings, turn off Do Not Disturb, and unmute the chat.
-- **No message came:** open the Assistant tab. It shows a notice when a reminder could not be sent, usually because you blocked or deleted the bot, or because the bot is paused.
+- **No message came:** open the Assistant tab. It shows a notice when a reminder could not be sent, usually because you blocked or deleted the bot, or because the bot is paused. On LINE, reminders also fail once this month’s free messages are used up.
 
 Chat messages can be silenced at any time. For anything you cannot miss, such as waking up or taking medicine, set an alarm clock too.
 
