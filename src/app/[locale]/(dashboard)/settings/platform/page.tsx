@@ -4,6 +4,7 @@ import { ServerOverviewSection } from '@/components/dashboard/server-overview-se
 import { requirePermission } from '@/lib/auth/permissions';
 import { NoticesCard } from './notices-card';
 import { PlatformSettingsClient } from './platform-settings-client';
+import { TelegramManagerCard } from './telegram-manager-card';
 
 export default async function PlatformSettingsPage() {
   await requirePermission('system:platform_settings');
@@ -16,6 +17,7 @@ export default async function PlatformSettingsPage() {
         <p className="text-muted-foreground">{t('description')}</p>
       </div>
       <PlatformSettingsClient />
+      <TelegramManagerCard />
       <NoticesCard />
       <ServerOverviewSection />
       <p className="text-sm text-muted-foreground">

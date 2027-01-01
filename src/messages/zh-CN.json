@@ -246,6 +246,19 @@
       "needUpgrade": "数据库还没有升级，请管理员先升级",
       "optedOut": "这个人退订了，不再给他发自动消息",
       "tooManyStopped": "停掉的用户太多，先恢复几个"
+    },
+    "telegramManaged": {
+      "busy": "正在接入，请稍等",
+      "over": "这次的链接或确认码已经失效，请重新开始。刚才建好的机器人还在，不用再建一个",
+      "wrongPin": "确认码不对，请看 Telegram 里最新的那一条",
+      "tokenFailed": "没有从 Telegram 取到这个机器人，请再点一次接入"
+    },
+    "telegramManager": {
+      "noPublicUrl": "要先设置好本站的 https 地址（NEXTAUTH_URL），Telegram 才能把消息发过来",
+      "tokenInvalid": "Telegram 不认可这个 Token，请从 @BotFather 重新复制",
+      "notManager": "这个机器人还不能创建别的机器人。在 @BotFather 的小程序里打开它的设置，开启 Bot Management Mode，再保存一次",
+      "inUse": "这个机器人正用在别的地方，接过来会断开原来的。请在 @BotFather 里新建一个专门用来创建的",
+      "connectFailed": "没有连上 Telegram，请稍后再试"
     }
   },
   "Common": {
@@ -768,7 +781,24 @@
     "noticeFailed": "没有改成",
     "noticesHint": "停掉一条后，对方可以删了重建。要让对方发不了，停掉这个人。",
     "noticesFind": "按用户或名字找",
-    "noticesSearch": "查找"
+    "noticesSearch": "查找",
+    "telegramManager": {
+      "title": "一键创建 Telegram 机器人",
+      "desc": "设置后，用户在 Telegram 里点几下就能建好并接入，不用复制 Token。在 @BotFather 里新建一个专用的机器人，打开 Bot Management Mode，把 Token 填进来。它能取到所有由它创建的机器人的 Token，不要用在别处，也不要给别人。",
+      "token": "管理机器人的 Token",
+      "replace": "换一个 Token",
+      "save": "保存并检查",
+      "remove": "停用",
+      "removeSure": "确定停用吗？已经建好的不受影响",
+      "failed": "没有成功，请重试",
+      "state": {
+        "ready": "@{bot} 已接好，用户可以一键创建",
+        "notManager": "@{bot} 的 Bot Management Mode 关着，现在建不了。请到 @BotFather 里打开",
+        "tokenInvalid": "@{bot} 的 Token 已经失效，请换成新的",
+        "connectFailed": "Telegram 没能把 @{bot} 的消息发到本站。请重新填一次 Token；还是不行时，检查本站能不能从外网打开",
+        "unknown": "暂时查不到 @{bot} 的情况，可能是没有连上 Telegram"
+      }
+    }
   },
   "BillingSettingsPage": {
     "title": "套餐与购买",
@@ -2452,6 +2482,34 @@
       "failed": "没有连上 QQ，请换一个二维码再试",
       "manual": "手动填 AppID",
       "back": "改用扫码"
+    },
+    "create": {
+      "title": "在 Telegram 里点几下就建好",
+      "step1": "打开 Telegram，点“开始”（Start）。",
+      "step2": "点聊天下方的“创建机器人”，取个名字，确认。",
+      "step3": "把收到的 6 位确认码填回这里。",
+      "open": "打开 Telegram",
+      "scan": "Telegram 在手机上时，用手机相机扫左边的码。",
+      "alt": "打开 Telegram 创建机器人的二维码",
+      "loading": "正在准备",
+      "opened": "已经打开，等你建好机器人",
+      "owner": "机器人归你自己所有。本站会取得它的密钥，用来收发消息。",
+      "made": "机器人建好了，就差一步。",
+      "pin": "Telegram 里收到的确认码",
+      "pinHint": "6 位数字",
+      "submit": "接入",
+      "connecting": "正在接入",
+      "over": "链接已经失效，请重新开始。已经建好的机器人还能接着用。",
+      "again": "重新开始",
+      "failed": "没有成功，请检查网络后再试",
+      "manual": "我有 Token，自己填",
+      "back": "改用一键创建",
+      "resend": "没收到？去 Telegram 点“开始”重发",
+      "openApp": "网页打不开？直接打开 App",
+      "renew": "换一个链接",
+      "done": "刚才的机器人已经接好了。",
+      "goOn": "去设置它",
+      "another": "再建一个"
     },
     "uses": {
       "title": "接好了，打算拿它做什么？",
@@ -4580,5 +4638,19 @@
   },
   "HookNotice": {
     "soon": "还在做，过些天再来看"
+  },
+  "TelegramManager": {
+    "create": "点下面的“创建机器人”，取个名字，确认就好。\n\n看不到按钮时，点输入框右边的键盘图标，或更新 Telegram。",
+    "createButton": "创建机器人",
+    "suggestedName": "我的机器人",
+    "pin": "@{bot} 建好了。确认码：{pin}\n\n把它填到你刚才打开的 {site} 页面，就接好了。\n\n只填在你自己打开的页面里，不要告诉任何人。拿到它的人能控制你的机器人。",
+    "copyPin": "复制确认码",
+    "connected": "@{bot} 已经接到 {site}。去和它说句话试试：https://t.me/{bot}",
+    "expired": "这个链接已经失效。回到 {site} 的添加机器人页面，重新打开一次。",
+    "taken": "这个链接已经有别的 Telegram 账号用过了。回到 {site} 的添加机器人页面，点“换一个链接”。",
+    "madeLate": "@{bot} 建好了，还没有接到 {site}。30 分钟内在 {site} 点“添加机器人”，选 Telegram，再打开一次链接，就能接着用它。",
+    "fromWeb": "请先在 {site} 点“添加机器人”，选 Telegram，再从那里打开我。",
+    "unavailable": "现在没法在这里创建。请回到 {site} 的页面，选“我有 Token，自己填”。",
+    "createAnother": "不想用它的话，可以点“创建机器人”再建一个。"
   }
 }

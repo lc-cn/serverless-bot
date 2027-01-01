@@ -8,7 +8,15 @@ Choose a platform, paste what it gave you, and choose “Connect”.
 
 ### Telegram
 
-1. Find `@BotFather` in Telegram, send `/newbot` and follow the prompts.
+If the page shows “Open Telegram”, you don’t need to copy a token:
+
+1. Choose it, or scan the code with your phone, then tap Start in Telegram.
+2. Tap “Create a bot”, pick a name and confirm.
+3. Enter the 6-digit code you receive on the page. Never share it: anyone who has it can control your bot.
+
+If you already have a bot, choose “I have a token”. If you don’t see “Open Telegram”, connect this way too:
+
+1. Find `@BotFather` in Telegram, send `/newbot` and follow the prompts. For an existing bot, send `/token`.
 2. Copy the Bot Token it returns, paste it here and choose “Connect”.
 
 The bot’s name is filled in for you, and you don’t need to enter an address anywhere.
