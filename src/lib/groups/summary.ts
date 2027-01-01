@@ -48,6 +48,8 @@ const AT_ONCE = 4;
 const MAX_NOTICE = 1700;
 /** 来回说“不总结我”时，回话不超过一分钟一次 */
 const REPLY_GAP_SEC = 60;
+/** 一个人一天最多恢复这么多次 */
+const RESUMES_PER_DAY = 3;
 
 const isChinese = (text: string) => /\p{Script=Han}/u.test(text);
 const textOf = (text: string) => [{ type: 'text' as const, data: { text } }];
@@ -59,17 +61,29 @@ export async function hearForSummary({ bot, event, communityId }: GroupContext<M
   const userId = event.sender?.userId;
   if (!wish || !userId) return false;
   const who = { botId: bot.id, communityId, userId, name: event.sender.fullName || event.sender.nickname };
+  const kv = getKvRedis();
   const before = Boolean((await getGroupMember(who))?.noSummary);
   if (wish === 'resume' && !before) return false;
-  await setNoSummary(who, wish === 'stop');
-  // 还没发出的小结里可能有他说的，分不出来，删掉重写
-  if (wish === 'stop' && !before) await forgetWritten(bot.id, communityId, { unsentOnly: true });
+  // 每次退出都要重写小结，来回改会耗主人的额度。所以限制的是“恢复”，退出永远算数
+  const resumed = `groups:resumed:${bot.id}:${communityId}:${userId}`;
+  const tooMany = wish === 'resume' && (await kv.incr(resumed, 24 * 60 * 60)) > RESUMES_PER_DAY;
+  if (!tooMany) await setNoSummary(who, wish === 'stop');
+  const forgotten = `groups:forgotten:${bot.id}:${communityId}:${userId}`;
+  if (wish === 'resume') {
+    if (!tooMany) await kv.del(forgotten);
+  } else if (!before || !(await kv.get(forgotten))) {
+    // 还没发出的小结里可能有他说的，分不出来，删掉重写。上次没删成的，再说一次时补上
+    await forgetWritten(bot.id, communityId, { unsentOnly: true });
+    await kv.set(forgotten, 1, { ex: 48 * 60 * 60 });
+  }
   // 已经记下了，回话没发出去也算数
-  if ((await getKvRedis().set(`groups:no-summary:${bot.id}:${communityId}:${userId}:${wish}`, 1, { nx: true, ex: REPLY_GAP_SEC })) == null) return true;
+  if ((await kv.set(`groups:no-summary:${bot.id}:${communityId}:${userId}:${wish}`, 1, { nx: true, ex: REPLY_GAP_SEC })) == null) return true;
   const zh = isChinese(said);
   const text =
     wish === 'stop'
       ? zh ? '好的，从现在起，群聊总结会跳过你说的话。改主意了，就在群里说「可以总结我」。' : 'OK. From now on, chat summaries will skip what you say. If you change your mind, say “you can summarize me” here.'
+      : tooMany
+        ? zh ? '你今天已经改了好几次，请明天再说一次「可以总结我」。在那以前，群聊总结还是会跳过你说的话。' : 'You have changed this several times today. Please say “you can summarize me” again tomorrow. Until then, chat summaries still skip what you say.'
       : zh ? '好的，从现在起，群聊总结会包括你说的话。' : 'OK. From now on, chat summaries will include what you say.';
   await withHistory(bot).reply(event, textOf(text)).catch((e) => console.warn('[groups] answer no-summary failed', { botId: bot.id }, String(e).slice(0, 200)));
   return true;
@@ -163,18 +177,23 @@ async function finish(run: Run, all: (Target & { state: SummaryState })[], until
   const { bot, botSettings, now, config, brain, deadline } = run;
   const kv = getKvRedis();
   const [{ community, communityId, summary, cleanup }] = all;
-  const settle = (x: (typeof all)[number], outcome: SummaryOutcome, covered: boolean) => moveState(x, x.state, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until });
+  const move = async (x: (typeof all)[number], next: SummaryState) => {
+    const ok = await moveState(x, x.state, next);
+    if (ok) x.state = next;
+    return ok;
+  };
+  const settle = (x: (typeof all)[number], outcome: SummaryOutcome, covered: boolean) => move(x, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until, sending: undefined });
   // 上次发到一半程序停了，可能已经发出去了：宁可少发也不重复，写好的在页面上看得到
-  for (const x of all) if (x.state.sending === until) await settle(x, 'unsent', true);
   const due = all.filter((x) => x.state.sending !== until);
+  for (const x of all) if (x.state.sending === until) await settle(x, 'unsent', true);
   if (!due.length) return;
   /** 发之前先占住。写好以后被删掉、关掉了的占不住，不能发 */
   const claim = async ({ x, text }: { x: (typeof all)[number]; text: string }) =>
-    (await getFinal(x, until)) === text && (await moveState(x, x.state, { ...x.state, sending: until })).changes > 0;
-  const release = (x: (typeof all)[number]) => moveState(x, x.state, x.state);
+    (await getFinal(x, until)) === text && (await move(x, { ...x.state, sending: until }));
+  const release = (x: (typeof all)[number]) => move(x, { ...x.state, sending: undefined });
   /** 等主人来办的：先记下原因，办好了就接着写，不用等到明天 */
   const wait = async (outcome: SummaryOutcome) => {
-    for (const x of due) if (x.state.outcome !== outcome || x.state.at !== until) await moveState(x, x.state, { ...x.state, outcome, at: until });
+    for (const x of due) if (x.state.outcome !== outcome || x.state.at !== until) await move(x, { ...x.state, outcome, at: until });
     await tellWhy(run, outcome);
   };
   const others = summary.to === 'owner' ? seenByOthers(botSettings) : '';

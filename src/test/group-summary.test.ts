@@ -72,13 +72,16 @@ const join_ = (botId: string, id: string, name: string, can: object = { hear: tr
   db.execute('INSERT INTO communities (bot_id, community_id, name, active, access_json, access_at, created_at) VALUES (?, ?, ?, 1, ?, 1, 1)', [botId, id, name, JSON.stringify({ state: 'in', can })]);
 const turnOn = (botId = 't1', more: object = {}) => settings.saveGroupSettings(botId, '', 'summary', { enabled: true, ...more });
 let n = 0;
-const say = async (text: string, at: number, { uid = String(n % 3), peer = '-100', bot = TG }: { uid?: string; peer?: string; bot?: BotConfig } = {}) =>
-  db.execute("INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at) VALUES (?, ?, ?, ?, 'group', 'user', ?, ?, ?)", [
-    `m${++n}`, bot.platform, bot.id, peer, text, JSON.stringify({ from: `名字${uid}`, uid }), new Date(at).toISOString(),
-  ]);
-const chat = async (count: number, from: number, more: Parameters<typeof say>[2] = {}) => {
-  for (let i = 0; i < count; i++) await say(`第${i}句`, from + i * 1000, { uid: String(i % 3), ...more });
-};
+type From = { uid?: string; peer?: string; bot?: BotConfig };
+/** 一次写进去：几百条分开写，磁盘慢时会超时 */
+const sayAll = (rows: { text: string; at: number; from?: From }[]) =>
+  db.execute(
+    `INSERT INTO messages (id, platform, bot_id, peer_id, peer_type, role, content, raw_data, created_at) VALUES ${rows.map(() => "(?, ?, ?, ?, 'group', 'user', ?, ?, ?)").join(', ')}`,
+    rows.flatMap(({ text, at, from: { uid = String(n % 3), peer = '-100', bot = TG } = {} }) => [`m${++n}`, bot.platform, bot.id, peer, text, JSON.stringify({ from: `名字${uid}`, uid }), new Date(at).toISOString()]),
+  );
+const say = (text: string, at: number, from?: From) => sayAll([{ text, at, from }]);
+const chat = (count: number, from: number, more: From = {}) =>
+  sayAll(Array.from({ length: count }, (_, i) => ({ text: `第${i}句`, at: from + i * 1000, from: { uid: String(i % 3), ...more } })));
 const run = (at: number) => summary.sendSummariesIfDue(at);
 /** 打开并发好说明，从早上 10 点开始算 */
 const start = async (more: object = {}) => {
@@ -123,7 +126,7 @@ describe('说明', () => {
     await start();
     await settings.saveGroupSettings('t1', '', 'summary', { enabled: false });
     await run(NINE_PM - 10 * HOUR);
-    expect((await db.query("SELECT * FROM community_summaries WHERE day <> 'promise'"))).toEqual([]);
+    expect((await db.query("SELECT * FROM community_summaries WHERE day NOT LIKE 'promise:%'"))).toEqual([]);
   });
 
   it('设置读不出来时不能当成关掉', async () => {
@@ -228,7 +231,7 @@ describe('写的时候、写好以后反悔', () => {
   const hear = async (text: string) => {
     const { adapterRegistry } = await import('@/core');
     const bot = adapterRegistry.get('telegram')!.getOrCreateBot(TG);
-    const reply = vi.spyOn(bot, 'reply').mockResolvedValue({ success: true });
+    const reply = vi.spyOn((await import('@/adapters/telegram/bot')).TelegramBot.prototype, 'reply').mockResolvedValue({ success: true });
     const event = { id: 'x', type: 'message', subType: 'group', platform: 'telegram', botId: 't1', timestamp: 1, messageId: 'x', groupId: '-100', sender: { userId: '1' }, content: [{ type: 'text', data: { text } }], rawContent: text, raw: {} } as unknown as MessageEvent;
     await summary.hearForSummary({ bot, event, communityId: '-100', settings: await settings.getGroupSettings('t1', '-100'), botSettings: await bots.getBotSettings('t1') });
     reply.mockRestore();
@@ -247,6 +250,46 @@ describe('写的时候、写好以后反悔', () => {
     expect(after).not.toContain('秘密');
     expect(after).not.toContain('第1句');
     expect(after).toContain('第0句');
+  });
+
+  it('来回改时，一天只能恢复几次，退出永远算数；删小结没删成的，再说一次会补上', async () => {
+    await start();
+    const store = await import('@/lib/groups/summary-store');
+    const members = await import('@/lib/groups/members');
+    const out = async () => (await members.getGroupMember({ botId: 't1', communityId: '-100', userId: '1' }))?.noSummary;
+    for (let i = 0; i < 3; i++) {
+      await hear('不总结我');
+      await hear('可以总结我');
+      expect(await out()).toBe(false);
+    }
+    await hear('不总结我');
+    const mark = () => store.markOf({ botId: 't1', communityId: '-100', id: '-100' });
+    const settled = await mark();
+    await hear('可以总结我');
+    await hear('不总结我');
+    expect(await out()).toBe(true);
+    expect(await mark()).toBe(settled);
+
+    const kv = (await import('@/lib/data-layer')).getKvRedis();
+    await kv.del('groups:forgotten:t1:-100:1');
+    const was = await mark();
+    await hear('不总结我');
+    const now = await mark();
+    expect(now).not.toBe(was);
+    await hear('不总结我');
+    expect(await mark()).toBe(now);
+  });
+
+  it('同一分钟里答应过两种天数，都记着；同一份进度只能占住一次', async () => {
+    const store = await import('@/lib/groups/summary-store');
+    const place = { botId: 't1', communityId: '-100', id: '-100' };
+    await store.addPromise(place, 7, NINE_PM);
+    await store.addPromise(place, 30, NINE_PM + 20_000);
+    expect((await store.listPromises()).map((x) => x.keepDays).sort((a, b) => a - b)).toEqual([7, 30]);
+    const state = { since: 1 };
+    await store.saveState(place, state);
+    expect(await store.moveState(place, state, { since: 1, sending: 5 })).toBe(true);
+    expect(await store.moveState(place, state, { since: 1, sending: 5 })).toBe(false);
   });
 
   it('正在写的时候删了记录，写完的不存也不发，下一分钟重写', async () => {
@@ -329,7 +372,7 @@ describe('写的时候、写好以后反悔', () => {
     expect(await left()).toEqual(['关掉以后']);
     await purgeGroups(now + 40 * DAY);
     expect(await left()).toEqual(['关掉以后']);
-    expect(await db.query("SELECT * FROM community_summaries WHERE day = 'promise'")).toEqual([]);
+    expect(await db.query("SELECT * FROM community_summaries WHERE day LIKE 'promise:%'")).toEqual([]);
   });
 });
 

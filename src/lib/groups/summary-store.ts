@@ -8,12 +8,12 @@ import type { SummaryOutcome, SummarySettings } from './summary-settings';
  * - 一天里分几段写的小结，part 从 0 开始
  * - 写好的总结，part 是 FINAL 加上当天的第几分钟
  * - 总结到了哪里（day 是 state），不按 7 天删除，跟着群一起删
- * - 在群里答应过最多留几天（day 是 promise），总结关掉了也要做到，到期删完才去掉
+ * - 在群里答应过最多留几天（day 是 promise 加天数），总结关掉了也要做到，到期删完才去掉
  * - 这个群删过东西（day 是 erased），text 每次都不同，正在写的据此知道手上的作废了
  */
 const FINAL = 1000;
 const STATE = 'state';
-const PROMISE = 'promise';
+const PROMISE = 'promise:';
 const ERASED = 'erased';
 /** 有聊天内容的行：day 是日期，数字排在字母前面 */
 const WRITTEN = "day < 'a'";
@@ -52,9 +52,9 @@ export async function listStates(botId: string): Promise<Map<string, SummaryStat
 const stateText = ({ handled, outcome, at, told, refused, sending }: SummaryState) => JSON.stringify({ handled, outcome, at, told, refused, sending });
 export const saveState = (place: Place, state: SummaryState) => put(place, STATE, 0, stateText(state), state.since, FOREVER);
 
-/** 接着原来的进度往下记。这期间被关掉、重新开始了的不记，免得把旧的进度写回去 */
-export const moveState = (place: Place, was: SummaryState, next: SummaryState) =>
-  db.execute('UPDATE community_summaries SET text = ?, up_to = ? WHERE bot_id = ? AND channel_id = ? AND day = ? AND up_to = ?', [stateText(next), next.since, place.botId, place.id, STATE, was.since]);
+/** 接着原来的进度往下记。这期间被关掉、重新开始、别的进程改过的不记，返回 false */
+export const moveState = async (place: Place, was: SummaryState, next: SummaryState): Promise<boolean> =>
+  (await db.execute('UPDATE community_summaries SET text = ?, up_to = ? WHERE bot_id = ? AND channel_id = ? AND day = ? AND up_to = ? AND text = ?', [stateText(next), next.since, place.botId, place.id, STATE, was.since, stateText(was)])).changes > 0;
 
 /** 关掉了总结：再打开时从那时重新开始，说明也重新发。已经答应过的保存天数记下来 */
 export async function dropState(botId: string, id: string): Promise<void> {
@@ -64,16 +64,16 @@ export async function dropState(botId: string, id: string): Promise<void> {
 }
 
 /** until 以前说的话，最多留 keepDays 天 */
-export const addPromise = (place: Place, keepDays: number, until: number) => put(place, PROMISE, -Math.floor(until / 60_000), String(keepDays), until, FOREVER);
+export const addPromise = (place: Place, keepDays: number, until: number) => put(place, PROMISE + keepDays, -Math.floor(until / 60_000), String(keepDays), until, FOREVER);
 
 export async function listPromises(): Promise<(Place & { platform: string; keepDays: number; until: number; part: number })[]> {
   const rows = await db.query<{ bot_id: string; community_id: string; channel_id: string; part: number; text: string; up_to: number; platform: string }>(
-    'SELECT s.bot_id, s.community_id, s.channel_id, s.part, s.text, s.up_to, b.platform FROM community_summaries s JOIN bots b ON b.id = s.bot_id WHERE s.day = ?',
-    [PROMISE],
+    'SELECT s.bot_id, s.community_id, s.channel_id, s.part, s.text, s.up_to, b.platform FROM community_summaries s JOIN bots b ON b.id = s.bot_id WHERE s.day LIKE ?',
+    [`${PROMISE}%`],
   );
   return rows.map((r) => ({ botId: r.bot_id, communityId: r.community_id, id: r.channel_id, platform: r.platform, keepDays: Number(r.text), until: Number(r.up_to), part: Number(r.part) }));
 }
-export const dropPromise = ({ botId, id, part }: Place & { part: number }) => dropRow(botId, id, PROMISE, part);
+export const dropPromise = ({ botId, id, keepDays, part }: Place & { keepDays: number; part: number }) => dropRow(botId, id, PROMISE + keepDays, part);
 const dropRow = (botId: string, id: string, day: string, part: number) => db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND channel_id = ? AND day = ? AND part = ?', [botId, id, day, part]);
 
 /**
