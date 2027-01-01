@@ -2,6 +2,7 @@ import { QQEd25519 } from '@/lib/crypto/qq-ed25519';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import type { BotConfig } from '@/types';
 import { QQAdapter } from '@/adapters/qq';
+import { INTERACTION, qqSessionKey } from '@/adapters/qq/session';
 import { QuickCheck } from '@/lib/groups/quick-check';
 import { SocketQueue } from './socket-queue';
 import { canHoldSockets, GatewaySocket, holdSockets, type AfterClose, type Payload, type Session } from './gateway-socket';
@@ -19,7 +20,6 @@ export const usesSocket = (bot: BotConfig) => bot.platform === 'qq' && bot.confi
 const API = 'https://api.bot.qq.com';
 
 const GROUP_AND_C2C = 1 << 25;
-const INTERACTION = 1 << 26;
 const GROUP_MEMBER = 1 << 24;
 const DIRECT_MESSAGE = 1 << 12;
 const CHANNEL_MESSAGE = 1 << 30;
@@ -42,7 +42,7 @@ const MAX_QUEUE = 300;
 const MAX_ASIDE = 20;
 const groupOf = ({ d }: Payload) => String(d?.group_openid ?? '');
 
-export const qqSessionKey = (botId: string) => `bots:qq-socket:${botId}`;
+export { qqSessionKey };
 
 class QQSocket extends GatewaySocket {
   protected readonly label = 'QQ';
@@ -103,7 +103,9 @@ class QQSocket extends GatewaySocket {
     return 'retry';
   }
 
-  protected onReady(): void {
+  protected onReady({ t }: Payload): void {
+    // 发按钮时要看能不能收到点击；接着收时沿用登录那次的
+    if (t === 'READY' && this.session) this.session.intents = INTENTS[this.level];
     void markWebhookSeen(this.botId);
   }
 

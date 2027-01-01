@@ -320,6 +320,13 @@ export async function runWebhookFlowPipeline(params: {
     await noteOwnerSaid(params.bot, event.ownerSaid);
     return [];
   }
+  // 点了带编号的按钮：不是对方说的话，没人认领就应答一下、丢掉
+  if (event.type === 'message' && event.tapped !== undefined) {
+    await params.bot.noteIncoming(event).catch((e) => console.warn(`[trace:${traceId}] [Webhook] noteIncoming failed`, e));
+    await params.bot.finishEvent(event);
+    params.onAnswered?.();
+    return [];
+  }
   const startedAt = Date.now();
   let replied = params.replied ?? false;
   /** 这次运行里发到别处的消息都发给了谁 */

@@ -22,7 +22,7 @@ const STEADY_MS = 60_000;
 /** 会话没变化时隔多久续一次有效期 */
 const RENEW_MS = 10 * 60_000;
 
-/** url：接着收时要连的地址，平台给了才有。me、intents：Discord 登录时的编号和权限，接着收时不会再给 */
+/** url：接着收时要连的地址，平台给了才有。me：Discord 登录时给的编号；intents：登录时要到的权限。接着收时都不会再给 */
 export type Session = { id: string; seq: number; url?: string; me?: string; intents?: number };
 export type Payload = { op: number; s?: number | null; t?: string | null; id?: string; d?: any };
 /** retry 过一会儿再连；now 马上换个方式再连；stop 不再连，要等主人处理 */
