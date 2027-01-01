@@ -218,6 +218,15 @@ export async function cancelOne(id: string, kind: SourceKind, reason: string): P
   await db.execute("UPDATE scheduled_task_runs SET finished_at = ?, outcome = ?, error_message = ? WHERE id = ? AND outcome = 'running'", [Date.now(), sent ? 'partial' : 'skipped', reason, id]);
 }
 
+/** 取消了、一个都没发出去的，写上新的正文再发。几处同时来、中途断了都没关系 */
+export async function revive(id: string, body: Body, expiresAt: number): Promise<void> {
+  // 只动取消时跳过的：别处已经重新排上的不会被删掉
+  await db.execute("DELETE FROM outgoing_targets WHERE outgoing_id = ? AND state = 'skipped'", [id]);
+  await db.execute("UPDATE outgoing SET status = 'filling', reason = NULL, body_enc = ?, total = ?, send_after = ?, expires_at = ? WHERE id = ? AND status = 'cancelled'", [sealString(JSON.stringify(body), sealOf(id)), body.targets.length, Date.now(), expiresAt, id]);
+  const row = await getOutgoing(id);
+  if (row) await fillTargets(row);
+}
+
 /** 删掉一个来源排过的全部消息 */
 export async function deleteOutgoing({ kind, id }: Source): Promise<void> {
   await db.execute('DELETE FROM outgoing_targets WHERE outgoing_id IN (SELECT id FROM outgoing WHERE source_kind = ? AND source_id = ?)', [kind, id]);

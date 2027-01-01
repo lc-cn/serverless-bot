@@ -4675,13 +4675,10 @@
     "connected": "Your account is connected",
     "connectedAs": "Connected to {name}",
     "move": "Change account",
-    "unlink": "Disconnect",
+    "unlink": "Delete and disconnect",
     "wipe": "Delete everything",
     "wipeTitle": "Delete everything?",
-    "wipeAbout": "Your reminders, notes and chat with it are deleted right away and cannot be restored. Your account stays connected.",
-    "unlinkTitle": "Disconnect your account?",
-    "unlinkAbout": "Your reminders, notes and chat are deleted too and cannot be restored. To switch accounts and keep them, use “Change account”.",
-    "unlinkSubmit": "Disconnect and delete",
+    "wipeAbout": "Your reminders, notes and chat with it are deleted right away and cannot be restored. If you are done with it, disconnect your account too.",
     "self": {
       "title": "For myself",
       "hint": "Your private assistant, which messages you when something is due.",
@@ -4697,7 +4694,6 @@
       "staleTitle": "Connect your account again",
       "staleHint": "This bot now uses a different account, so the old connection no longer works. Your reminders and notes are still here.",
       "start": "Connect my account",
-      "again": "Connect again",
       "open": "Open Telegram",
       "send": "From your own {platform} account, send this to the bot “{name}” in a private chat:",
       "waitingStart": "Tap Start in Telegram, then come back here. Valid for 10 minutes.",
@@ -4714,8 +4710,8 @@
       "title": "Before you start",
       "hint": "Nothing is saved until you agree.",
       "stored": "What you ask it to remember is encrypted and kept until you delete it. Your chat is kept for 24 hours. The operator can access the database when maintaining the server.",
-      "ai": "Messages it cannot work out by itself go to {model}, the AI you added.",
-      "aiManaged": "Messages it cannot work out by itself go to {model}, the AI built into this site.",
+      "ai": "Messages it cannot work out by itself go, with your recent chat, to {model}, the AI you added.",
+      "aiManaged": "Messages it cannot work out by itself go, with your recent chat, to {model}, the AI built into this site.",
       "aiNone": "No AI is available now, so your messages are not sent to one. If you add one later, messages it cannot work out will go there.",
       "platform": "{platform} also keeps a copy of your chat, which we do not control.",
       "secrets": "Do not send passwords or ID numbers. Those we recognise are not saved or sent to the AI.",
@@ -4731,6 +4727,7 @@
       "title": "Notes",
       "hint": "Things you asked it to remember.",
       "empty": "No notes yet."
-    }
+    },
+    "unsure": "We are not sure the latest reminder reached you. Please check the chat. Time:"
   }
 }

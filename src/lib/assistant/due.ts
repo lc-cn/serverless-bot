@@ -1,7 +1,7 @@
 import { db } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { usableBot } from '@/lib/notices/deliver';
-import { enqueue } from '@/lib/notices/outbox';
+import { enqueue, revive, type Body } from '@/lib/notices/outbox';
 import { storage } from '@/lib/persistence';
 import { errorForLog } from '@/lib/shared/log-privacy';
 import { generateId } from '@/lib/shared/utils';
@@ -21,16 +21,18 @@ const LIFE_MS = 12 * 60 * 60_000;
 const AT_ONCE = 10;
 
 const DUE = "SELECT id, person_id, seq, state, batch, remind_at FROM assistant_items WHERE state IN ('open', 'queued') AND remind_at <= ?";
-type Dropped = { id: string; person_id: string; batch: string };
+type Dropped = { id: string; person_id: string };
 type Row = { id: string; person_id: string; seq: number; state: string; batch: string | null; remind_at: number };
 
 /** 返回排了几条。排完要接着调 deliverOutgoing */
 export async function queueDueItems(now = Date.now()): Promise<number> {
   try {
     const rows = await db.query<Row>(DUE, [now]);
-    // 排上以后机器人停了、被取消的：现在能发了就重新叫
+    // 排上以后机器人停了、换了账号，没发出去的：现在能发了就接着发那一条，不再算一遍下一回
     const dropped = await db.query<Dropped>(
-      "SELECT i.id, i.person_id, i.batch FROM outgoing o JOIN assistant_items i ON i.batch = o.dedupe_key AND i.person_id = o.source_id WHERE o.source_kind = 'assistant' AND o.status = 'cancelled' AND o.reason = 'botOff' AND i.state = 'open'",
+      `SELECT DISTINCT o.id, i.person_id FROM outgoing o JOIN assistant_items i ON i.batch = o.dedupe_key AND i.person_id = o.source_id
+       WHERE o.source_kind = 'assistant' AND o.status = 'cancelled' AND o.reason IN ('botOff', 'changed', 'owner', 'platform') AND i.state = 'open'
+         AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state <> 'skipped')`,
     );
     const people = [...new Set([...rows, ...dropped].map((r) => String(r.person_id)))];
     let queued = 0;
@@ -58,11 +60,9 @@ async function queueFor(personId: string, rows: Row[], dropped: Dropped[], now: 
   // 机器人停着时不排也不往后推，恢复以后补上
   if (!person?.agreedAt || !config || !stillTheirs(person, config) || !(await isOn(config.id)) || typeof (await usableBot(config, person.ownerId)) === 'string') return 0;
 
-  // 改回原来的时间，和别的到点的一起排：晚了多久也写得对
-  for (const x of dropped) await db.execute("UPDATE assistant_items SET remind_at = COALESCE(due_at, ?), batch = NULL, seq = seq + 1 WHERE id = ? AND batch = ? AND state = 'open'", [now, x.id, x.batch]);
-  if (dropped.length) rows = await db.query<Row>(`${DUE} AND person_id = ?`, [now, personId]);
+  for (const { id } of dropped) await revive(id, bodyFor(person), now + LIFE_MS);
   const batches = new Set(rows.filter((r) => r.state === 'queued' && r.batch).map((r) => String(r.batch)));
-  const open = rows.filter((r) => r.state === 'open' );
+  const open = rows.filter((r) => r.state === 'open');
   if (open.some((r) => Number(r.remind_at) <= now - MERGE_MS)) {
     // 一句话全部占住：别处同时来的，看到的要么是全部，要么一件都没有
     const batch = generateId();
@@ -74,10 +74,13 @@ async function queueFor(personId: string, rows: Row[], dropped: Dropped[], now: 
     const { changes } = await db.execute("UPDATE assistant_items SET due_at = remind_at, state = 'queued', batch = ?, seq = seq + 1 WHERE id = ? AND state = 'open' AND seq = ? AND remind_at <= ?", [batch, r.id, r.seq, now]);
     if (changes) batches.add(batch);
   }
-  let queued = 0;
+  let queued = dropped.length;
   for (const batch of batches) if (await send(person, batch, now)) queued++;
   return queued;
 }
+
+/** 真正的内容发的时候才写，这里不存 */
+const bodyFor = (person: Person): Body => ({ message: [{ type: 'text', data: { text: '⏰' } }], targets: [{ type: 'private', id: person.peerId, name: '' }], private: true });
 
 async function send(person: Person, batch: string, now: number): Promise<boolean> {
   const items: Item[] = (await db.query<Record<string, unknown>>("SELECT * FROM assistant_items WHERE batch = ? AND state = 'queued'", [batch])).map(toItem);
@@ -86,8 +89,7 @@ async function send(person: Person, batch: string, now: number): Promise<boolean
     botId: person.botId,
     source: { kind: 'assistant', id: person.id },
     key: batch,
-    // 真正的内容发的时候才写，这里不存
-    body: { message: [{ type: 'text', data: { text: '⏰' } }], targets: [{ type: 'private', id: person.peerId, name: '' }], private: true },
+    body: bodyFor(person),
     expiresAt: now + LIFE_MS,
   });
   for (const item of items) {

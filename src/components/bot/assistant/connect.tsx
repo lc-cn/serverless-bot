@@ -8,14 +8,14 @@ import { Card } from '@/components/ui/card';
 import { CopyButton } from '@/components/ui/copy-button';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import { sendJson } from '@/lib/http/send-json';
-import { usePlatformText } from '../platform-text';
 
 export type Pending = { expiresAt: number; peer: { id: string; name: string } | null };
 
 /** 让网站认得他的聊天账号：发一个码过去，再由他确认是自己 */
-export function Connect({ url, bot, username, link, stale, canEdit, onChanged, onDone, onCancel }: {
+export function Connect({ url, bot, platformName, username, link, stale, canEdit, onChanged, onDone, onCancel }: {
   url: string;
   bot: PublicBot;
+  platformName: string;
   username?: string;
   link: Pending | null;
   /** 机器人换成了别的账号 */
@@ -26,7 +26,6 @@ export function Connect({ url, bot, username, link, stale, canEdit, onChanged, o
   onCancel?: () => void;
 }) {
   const t = useTranslations('Assistant.connect');
-  const platformName = usePlatformText().name(bot.platform, bot.platform);
   /** 只有刚要来的时候知道，刷新页面后要重新要一个 */
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,7 +102,7 @@ export function Connect({ url, bot, username, link, stale, canEdit, onChanged, o
       <div className="flex flex-wrap gap-2">
         {waiting ? null : (
           <Button type="button" disabled={busy || !canEdit} onClick={() => void start()}>
-            {t(link ? 'again' : 'start')}
+            {t('start')}
           </Button>
         )}
         {waiting || onCancel ? (

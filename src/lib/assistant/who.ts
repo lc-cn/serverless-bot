@@ -1,6 +1,7 @@
 import type { Bot } from '@/core/bot';
 import { getBotSettings, type BotSettings } from '@/lib/bots/bot-settings';
 import { canPush } from '@/lib/bots/platform-abilities';
+import { isAnyOn } from '@/lib/groups/settings';
 import { storage } from '@/lib/persistence';
 import type { BotEvent, MessageEvent } from '@/types';
 import { claimLink, codeIn } from './links';
@@ -14,6 +15,8 @@ export type Mine = { settings: BotSettings; event: MessageEvent } & (
   | { who: 'code'; ok: boolean }
   /** 只给主人自己用的机器人，别人来找它 */
   | { who: 'stranger' }
+  /** 是主人，但机器人换成了别的账号，要重新连 */
+  | { who: 'stale' }
   /** 在群里叫它 */
   | { who: 'group' }
 );
@@ -29,7 +32,9 @@ export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | nu
   /** 没说还要回答客户或管理群的，就是私人助手 */
   const onlySelf = settings.uses.every((use) => use === 'self');
   const mine = { settings, event };
-  if (event.subType !== 'private') return onlySelf && !event.edited && event.tapped === undefined && (await bot.isAddressed(event)) ? { ...mine, who: 'group' } : null;
+  /** 群管理开着的，清理违规和入群时的回答还要照常 */
+  const keepsOut = async () => onlySelf && !(await isAnyOn(bot.id));
+  if (event.subType !== 'private') return onlySelf && !event.edited && event.tapped === undefined && (await bot.isAddressed(event)) && (await keepsOut()) ? { ...mine, who: 'group' } : null;
 
   const peerId = event.sender?.userId;
   if (!peerId) return null;
@@ -43,5 +48,7 @@ export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | nu
     if (ok || code.kind === 'start') return { ...mine, who: 'code', ok };
   }
   if (person && stillTheirs(person, config)) return { ...mine, who: 'person', person };
-  return onlySelf ? { ...mine, who: 'stranger' } : null;
+  // 他以为还在对助手说，不能当成客人的话记下来
+  if (person && person.ownerId === config.ownerId) return { ...mine, who: 'stale' };
+  return (await keepsOut()) ? { ...mine, who: 'stranger' } : null;
 }

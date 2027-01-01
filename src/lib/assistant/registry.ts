@@ -27,14 +27,14 @@ export type Ctx = {
   external: boolean;
   /** 用中文回 */
   zh: boolean;
-  /** 再等一会儿，把接着来的几条合进来，转发和说明常常分成两条。Telegram 要等这条答完才送来下一条，等不到 */
+  /** 再等一会儿，把接着来的几条合进来（里面有密码这些时会抛出，由 handle 回话，不要接住），转发和说明常常分成两条。Telegram 要等这条答完才送来下一条，等不到 */
   gather(ms: number): Promise<void>;
 };
 
 /** 做完一件事以后要说的。只在真的存好以后才说“设好了” */
 export type Said = { text: string; buttons?: ReplyButton[] };
 
-/** 做一件事时知道的。op 每件事不同、重来时相同，交给 addItem、changeItem、createAsk，就不会做两遍 */
+/** 做一件事时知道的。op 每件事不同、重来时相同，交给 addItem、changeItem、createAsk，就不会做两遍。一个 Plan 里对同一条只能改一次 */
 export type Doing = Pick<Ctx, 'bot' | 'person' | 'settings' | 'zh'> & { op: string };
 
 export type ToolResult =

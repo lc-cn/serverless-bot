@@ -309,7 +309,7 @@ export function BotHomeClient({
           ) : null}
         </TabsContent>
         <TabsContent value="assistant" {...keep('assistant')}>
-          {opened.includes('assistant') && isMine ? <AssistantTab bot={bot} username={username} active={tab === 'assistant'} canEdit={canEdit} /> : null}
+          {opened.includes('assistant') && isMine ? <AssistantTab bot={bot} platformName={platformName} username={username} active={tab === 'assistant'} canEdit={canEdit} /> : null}
         </TabsContent>
         <TabsContent value="log" className="mt-4 grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_30rem] 3xl:grid-cols-[minmax(0,1fr)_38rem]">
           <div className="min-w-0 2xl:order-last 2xl:sticky 2xl:top-4">

@@ -137,16 +137,16 @@ export async function updatePerson(person: Person, { timezone, prefs }: { timezo
   await db.execute('UPDATE assistant_people SET timezone = ?, prefs_json = ? WHERE id = ?', [timezone ?? person.timezone, JSON.stringify({ ...person.prefs, ...prefs }), person.id]);
 }
 
-const OWNED = ['assistant_asks', 'assistant_turns', 'assistant_items'] as const;
-
-async function forgetTalk(personId: string): Promise<void> {
-  for (const table of ['assistant_asks', 'assistant_turns']) await db.execute(`DELETE FROM ${table} WHERE person_id = ?`, [personId]);
+async function forgetTalk(personId: string, except = ''): Promise<void> {
+  await db.execute('DELETE FROM assistant_asks WHERE person_id = ?', [personId]);
+  await db.execute('DELETE FROM assistant_turns WHERE person_id = ? AND event_id <> ?', [personId, except]);
 }
 
-/** 要做的、记下的、对话和排着没发的都删掉，账号还连着 */
-export async function wipePerson(personId: string): Promise<void> {
-  for (const table of OWNED) await db.execute(`DELETE FROM ${table} WHERE person_id = ?`, [personId]);
+/** 要做的、记下的、对话和排着没发的都删掉，账号还连着。except：正在处理的这条消息先留着，断了才能接着删完 */
+export async function wipePerson(personId: string, except = ''): Promise<void> {
+  await db.execute('DELETE FROM assistant_items WHERE person_id = ?', [personId]);
   await deleteOutgoing({ kind: 'assistant', id: personId });
+  await forgetTalk(personId, except);
 }
 
 /** 不靠数据库的级联删除：有的数据库没打开外键 */

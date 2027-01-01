@@ -12,7 +12,6 @@ import type { PublicBot } from '@/lib/bots/bot-secrets';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { TimeZoneSelect } from '../../schedule/time-zone';
-import { usePlatformText } from '../platform-text';
 import { Connect, type Pending } from './connect';
 import { ItemList } from './item-list';
 
@@ -23,20 +22,20 @@ export type AssistantState = {
   link: Pending | null;
   ai: { model: string; vendor: string | null; managed: boolean } | null;
   /** 最近一条提醒没发出去 */
-  trouble: number | null;
+  trouble: { at: number; unsure: boolean } | null;
 };
 
 const POLL_MS = 3_000;
 
 /** 主人自己用的助手：连账号、同意，然后是要做的和记下的 */
-export function AssistantTab({ bot, username, active, canEdit }: { bot: PublicBot; /** Telegram 机器人的用户名，知道了才能直接打开 */ username?: string; active: boolean; canEdit: boolean }) {
+export function AssistantTab({ bot, platformName, username, active, canEdit }: { bot: PublicBot; platformName: string; /** Telegram 机器人的用户名，知道了才能直接打开 */ username?: string; active: boolean; canEdit: boolean }) {
   const t = useTranslations('Assistant');
   const url = `/api/bots/${encodeURIComponent(bot.id)}/assistant`;
   const [state, setState] = useState<AssistantState | null>(null);
   const [error, setError] = useState('');
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<'wipe' | 'unlink' | null>(null);
+  const [asking, setAsking] = useState(false);
   /** 删过几次：两块内容要重新读 */
   const [wiped, setWiped] = useState(0);
 
@@ -75,6 +74,7 @@ export function AssistantTab({ bot, username, active, canEdit }: { bot: PublicBo
       <Connect
         url={url}
         bot={bot}
+        platformName={platformName}
         username={username}
         link={link}
         stale={Boolean(person?.stale)}
@@ -85,11 +85,11 @@ export function AssistantTab({ bot, username, active, canEdit }: { bot: PublicBo
       />
     );
   }
-  if (!person.agreed) return <Agree ai={ai} platform={bot.platform} busy={busy || !canEdit} onAgree={() => void change('PATCH', { agree: true })} />;
+  if (!person.agreed) return <Agree ai={ai} platformName={platformName} platform={bot.platform} busy={busy || !canEdit} onAgree={() => void change('PATCH', { agree: true })} />;
 
-  const remove = async () => {
-    if (!(await change('DELETE', undefined, asking === 'unlink' ? '?unlink=1' : ''))) return;
-    setAsking(null);
+  const remove = async (unlink: boolean) => {
+    if (!(await change('DELETE', undefined, unlink ? '?unlink=1' : ''))) return;
+    setAsking(false);
     setWiped((n) => n + 1);
   };
   return (
@@ -97,7 +97,7 @@ export function AssistantTab({ bot, username, active, canEdit }: { bot: PublicBo
       {state.paused ? <Warning>{t('paused')}</Warning> : null}
       {state.trouble ? (
         <Warning>
-          {t('trouble')} <LocalTime value={state.trouble} zone={person.timezone} />
+          {t(state.trouble.unsure ? 'unsure' : 'trouble')} <LocalTime value={state.trouble.at} zone={person.timezone} />
         </Warning>
       ) : null}
       {ai ? null : <Warning>{t('noAi')}</Warning>}
@@ -114,25 +114,25 @@ export function AssistantTab({ bot, username, active, canEdit }: { bot: PublicBo
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setMoving(true)}>
                 {t('move')}
               </Button>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAsking('unlink')}>
-                {t('unlink')}
-              </Button>
-              <Button type="button" size="sm" variant="danger-text" disabled={busy} onClick={() => setAsking('wipe')}>
+              <Button type="button" size="sm" variant="danger-text" disabled={busy} onClick={() => setAsking(true)}>
                 {t('wipe')}
               </Button>
             </div>
           </>
         ) : null}
       </Card>
-      <Overlay isOpen={asking !== null} onClose={() => setAsking(null)} title={t(asking === 'unlink' ? 'unlinkTitle' : 'wipeTitle')}>
+      <Overlay isOpen={asking} onClose={() => setAsking(false)} title={t('wipeTitle')}>
         <div className="space-y-5">
-          <p className="text-sm">{t(asking === 'unlink' ? 'unlinkAbout' : 'wipeAbout')}</p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setAsking(null)}>
+          <p className="text-sm">{t('wipeAbout')}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setAsking(false)}>
               {t('cancel')}
             </Button>
-            <Button type="button" variant="destructive" disabled={busy} onClick={() => void remove()}>
-              {t(asking === 'unlink' ? 'unlinkSubmit' : 'wipe')}
+            <Button type="button" variant="danger-text" disabled={busy} onClick={() => void remove(true)}>
+              {t('unlink')}
+            </Button>
+            <Button type="button" variant="destructive" disabled={busy} onClick={() => void remove(false)}>
+              {t('wipe')}
             </Button>
           </div>
         </div>
@@ -149,9 +149,8 @@ const Warning = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** 用之前说清楚存什么、发给谁 */
-function Agree({ ai, platform, busy, onAgree }: Pick<AssistantState, 'ai'> & { platform: string; busy: boolean; onAgree: () => void }) {
+function Agree({ ai, platform, platformName, busy, onAgree }: Pick<AssistantState, 'ai'> & { platform: string; platformName: string; busy: boolean; onAgree: () => void }) {
   const t = useTranslations('Assistant.agree');
-  const platformName = usePlatformText().name(platform, platform);
   const points = [
     t('stored'),
     !ai ? t('aiNone') : ai.managed ? t('aiManaged', { model: ai.model }) : t('ai', { model: ai.vendor ? `${ai.vendor} · ${ai.model}` : ai.model }),

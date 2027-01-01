@@ -104,14 +104,25 @@ export type Change = Timing & { text?: string; /** done 做完了，open 又要�
 /** ok 改好了，或者同一件事上次已经改过；changed 中间被改过或又叫了一次；gone 已经删了 */
 export type Changed = { result: 'ok' | 'changed' | 'gone'; item: Item | null };
 
-/** 改一条：排着没发的那条消息不再带它。op 同 addItem，重来时不会做两遍 */
+const WHEN = ['repeat', 'occurrenceAt', 'remindAt', 'nextAt'] as const;
+
+/**
+ * 改一条。改了时间、做完了，排着没发的那条消息不再带它；只改文字和催不催，照样叫。
+ * op 同 addItem，重来时不会做两遍。只记得住最后一个 op：一条消息里对同一条只能改一次，几样改动合在一起
+ */
 export async function changeItem(personId: string, id: string, { seq, op }: { seq: number; op: string }, change: Change): Promise<Changed> {
   const sets = timingOf(change);
   if (change.text !== undefined) sets.push({ column: 'text_enc', value: seal(change.text, sealOf(id, 'text')) });
-  const state = change.state ?? 'open';
+  const retimed = WHEN.some((k) => change[k] !== undefined);
+  if (change.state || retimed) {
+    sets.push({ column: 'batch', value: null }, { column: 'due_at', value: null });
+    // 没说做没做完时，正在排的退回去重新排，做完的还是做完
+    if (change.state) sets.push({ column: 'state', value: change.state }, { column: 'done_at', value: change.state === 'done' ? Date.now() : null });
+  }
+  const requeue = retimed && !change.state ? "state = CASE WHEN state = 'queued' THEN 'open' ELSE state END, " : '';
   const { changes } = await db.execute(
-    `UPDATE assistant_items SET ${sets.map((s) => `${s.column} = ?, `).join('')}state = ${change.state ? '?' : "CASE WHEN state = 'queued' THEN ? ELSE state END"}, done_at = ${change.state ? '?' : 'COALESCE(done_at, ?)'}, batch = NULL, due_at = NULL, last_op = ?, seq = seq + 1 WHERE id = ? AND person_id = ? AND seq = ?`,
-    [...sets.map((s) => s.value), state, state === 'done' ? Date.now() : null, op, id, personId, seq],
+    `UPDATE assistant_items SET ${sets.map((s) => `${s.column} = ?, `).join('')}${requeue}last_op = ?, seq = seq + 1 WHERE id = ? AND person_id = ? AND seq = ?`,
+    [...sets.map((s) => s.value), op, id, personId, seq],
   );
   const item = await getItem(personId, id);
   if (!item) return { result: 'gone', item };

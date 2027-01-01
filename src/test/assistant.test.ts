@@ -37,7 +37,9 @@ const ME = 7;
 
 type Sent = { to: string; text: string; buttons: { text: string; callback_data: string }[] };
 let sent: Sent[] = [];
-let respond: () => object | Error;
+/** 处理到一半时发生的事 */
+let during: (() => Promise<unknown>) | undefined;
+let respond: (text: string) => object | Error;
 const ok = { ok: true, result: { message_id: 1 } };
 
 let db: typeof import('@/lib/data-layer').db;
@@ -148,7 +150,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = JSON.parse(String(init.body ?? '{}'));
     if (!url.endsWith('/sendMessage')) return Response.json({ ok: true, result: {} });
-    const answer = respond();
+    const answer = respond(body.text);
     if (answer instanceof Error) throw answer;
     if ((answer as typeof ok).ok) sent.push({ to: String(body.chat_id), text: body.text, buttons: body.reply_markup?.inline_keyboard?.flat() ?? [] });
     return Response.json(answer);
@@ -157,7 +159,15 @@ beforeAll(async () => {
   const add = (text: string) => ({ do: 'x.add', text });
   registry.FEATURES.push({
     key: 'x',
-    read: async ({ text }) => (text.startsWith('记 ') ? { actions: [add(text.slice(2))] } : null),
+    read: async (ctx) => {
+      if (ctx.text === '等') {
+        await ctx.gather(50);
+        return null;
+      }
+      await during?.();
+      const { text } = ctx;
+      return text.startsWith('记 ') ? { actions: [add(text.slice(2))] } : null;
+    },
     tap: async (_ctx, id) => ({ actions: [{ do: 'x.done', id }] }),
     tools: () => [
       { name: 'save', description: '', parameters: {}, kind: 'write', run: async (_ctx, { text }) => ({ actions: [add(String(text))] }) },
@@ -186,6 +196,7 @@ beforeEach(async () => {
   ai.asked = [];
   ai.answers = [];
   respond = () => ok;
+  during = undefined;
   (globalThis as { __noticePace?: Map<string, unknown> }).__noticePace?.clear();
   // 每个人试码的次数也从头算
   const { getKvRedis } = await import('@/lib/kv/kv-runtime');
@@ -500,6 +511,10 @@ it('换账号告诉旧的那个，内容还在；机器人换了 token、换了�
   await minute(NINE + HOUR);
   expect(sent).toEqual([]);
   expect((await state()).person).toMatchObject({ stale: true });
+  await settings.updateBotSettings('tg', (old) => ({ ...old, uses: ['answer', 'self'] }));
+  await say(`记 ${MARK}`, 70);
+  expect(texts().at(-1)).toContain('重新连');
+  expect(await db.query('SELECT * FROM messages')).toEqual([]);
   // 新主人连上时，以前的主人留下的整个删掉
   await db.execute("UPDATE bots SET owner_id = 'bob' WHERE id = 'tg'");
   await data.saveBot(config({ ownerId: 'bob' }));
@@ -515,7 +530,11 @@ it('提醒没送到，网页上看得到；删机器人、断开时一行都不�
   await todo(person.id, MARK, NINE);
   respond = () => ({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' });
   await minute(NINE);
-  expect((await state()).trouble).toBeGreaterThan(0);
+  expect((await state()).trouble).toMatchObject({ unsure: false });
+  respond = () => new Error('fetch failed');
+  await todo(person.id, '乙', NINE + HOUR);
+  await minute(NINE + HOUR);
+  expect((await state()).trouble).toMatchObject({ unsure: true });
   respond = () => ok;
   await say('记 甲');
   await home.DELETE(req('DELETE', undefined, '?unlink=1'), params);
@@ -555,4 +574,104 @@ it('对话留一天，做完的留三十天；接着来的几条可以合成一�
   const all = await Promise.allSettled([work('甲', true), work('乙'), work('按钮'), work('丙')]);
   expect(order).toEqual(['甲+乙+丙', '按钮']);
   expect(all.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'fulfilled']);
+});
+
+it('处理到一半断开了账号：不让平台重发，这句话不会变成客人的聊天记录', async () => {
+  await ready();
+  await settings.updateBotSettings('tg', (old) => ({ ...old, uses: ['answer', 'self'] }));
+  during = () => home.DELETE(req('DELETE', undefined, '?unlink=1'), params);
+  const body = message(`记 ${MARK}`);
+  expect(await post(body, ++n)).toBe(200);
+  expect(await everything()).not.toContain(MARK);
+});
+
+it('一直处理不成的，五分钟后不再让平台重发，说一声；点按钮也一样', async () => {
+  await ready();
+  await say('记 甲');
+  const tap = tapOn(sent[0].buttons[0]);
+  sent = [];
+  respond = (text) => (text.startsWith('做完') ? { ok: false, error_code: 400, description: 'Bad Request: message is too long' } : ok);
+  const id = ++n;
+  const start = Date.now();
+  expect(await post(tap, id)).toBe(500);
+  at(start + 2 * MINUTE);
+  expect(await post(tap, id)).toBe(500);
+  at(start + 6 * MINUTE);
+  expect(await post(tap, id)).toBe(200);
+  expect(texts()).toEqual([expect.stringContaining('没处理好')]);
+});
+
+it('全部删掉时断在哪一步，重发以后都删干净，也照实说', async () => {
+  for (let k = 1; ; k++) {
+    await home.DELETE(req('DELETE', undefined, '?unlink=1'), params);
+    const { getKvRedis } = await import('@/lib/kv/kv-runtime');
+    (getKvRedis() as unknown as { kv: Map<string, unknown> }).kv.clear();
+    const person = await ready();
+    await say('记 甲');
+    await say('全部删掉');
+    const tap = tapOn(sent[1].buttons[0]);
+    sent = [];
+    const id = ++n;
+    const broken = breakAt(k);
+    await post(tap, id);
+    broken.end();
+    if (!broken.broke()) break;
+    await post(tap, id);
+    expect(await items.listItems(person.id, 'note'), `第 ${k} 次写断掉`).toEqual([]);
+    expect(new Set(texts()), `第 ${k} 次写断掉`).toEqual(new Set([expect.stringContaining('都删掉了')]));
+    expect(k).toBeLessThan(20);
+  }
+});
+
+it('排上以后换了账号，发给新账号，不丢；只改文字的照样叫', async () => {
+  const person = await ready();
+  const { queueDueItems } = await import('@/lib/assistant/due');
+  const item = (await todo(person.id, '开会', NINE))!;
+  at(NINE);
+  await queueDueItems(NINE);
+  const queued = (await items.getItem(person.id, item.id))!;
+  expect((await items.changeItem(person.id, item.id, { seq: queued.seq, op: 'text' }, { text: '开大会', nag: 'off' })).result).toBe('ok');
+  await connect(70);
+  sent = [];
+  await minute(NINE + MINUTE);
+  await Promise.all([minute(NINE + 2 * MINUTE), minute(NINE + 2 * MINUTE)]);
+  await minute(NINE + 3 * MINUTE);
+  expect(sent.map((x) => [x.to, x.text])).toEqual([['70', '⏰ 开大会']]);
+});
+
+it('合进来的那条里有密码，也不发给 AI、不存', async () => {
+  const person = await ready();
+  const { handleMine } = await import('@/lib/assistant/handle');
+  const { adapterRegistry } = await import('@/core');
+  const bot = adapterRegistry.get('telegram')!.getOrCreateBot(config());
+  const event = async (text: string) => (await adapterRegistry.get('telegram')!.parseEvent('tg', { update_id: ++n, ...message(text) } as never, {})) as import('@/types').MessageEvent;
+  const mine = { who: 'person' as const, person, settings: await settings.getBotSettings('tg') };
+  await Promise.all([handleMine(bot, { ...mine, event: await event('等') }), handleMine(bot, { ...mine, event: await event('家里密码是 abcd1234') })]);
+  expect(ai.asked).toEqual([]);
+  expect(texts()).toEqual([expect.stringContaining('没有存')]);
+});
+
+it('群管理开着的，群里叫它、私聊它都照常走，不抢走', async () => {
+  const { whoseMessage } = await import('@/lib/assistant/who');
+  const groups = await import('@/lib/groups/settings');
+  const { adapterRegistry } = await import('@/core');
+  const bot = adapterRegistry.get('telegram')!.getOrCreateBot(config());
+  const event = (await adapterRegistry.get('telegram')!.parseEvent('tg', { update_id: ++n, ...message('你好', 8) } as never, {}))!;
+  expect(await whoseMessage(bot, event)).toMatchObject({ who: 'stranger' });
+  const on = vi.spyOn(groups, 'isAnyOn').mockResolvedValue(true);
+  expect(await whoseMessage(bot, event)).toBeNull();
+  on.mockRestore();
+});
+
+it('Discord 里点“继续说”写的是自己的话，不算转来的', async () => {
+  const person = await ready();
+  const { handleMine } = await import('@/lib/assistant/handle');
+  const event = { id: 'd1', type: 'message', subType: 'private', platform: 'discord', botId: 'tg', timestamp: Date.now(), sender: { userId: '7' }, content: [{ type: 'reply', data: { messageId: '1' } }, { type: 'text', data: { text: '记 买牛奶' } }], rawContent: '记 买牛奶', inForm: true } as unknown as import('@/types').MessageEvent;
+  const said: string[] = [];
+  let fail = 1;
+  const bot = { id: 'tg', platform: 'discord', name: '小助手', reply: async (_e: unknown, m: { data: { text: string } }[]) => (fail-- > 0 ? { success: false, error: 'Bad Request: nope' } : (said.push(m[0].data.text), { success: true })) } as never;
+  // Discord 不会重发，在这里再试
+  await handleMine(bot, { who: 'person', person, settings: await settings.getBotSettings('tg'), event });
+  expect(said).toEqual(['记好了：买牛奶']);
+  expect(await items.listItems(person.id, 'note')).toHaveLength(1);
 });

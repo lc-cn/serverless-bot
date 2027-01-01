@@ -18,7 +18,7 @@ export const me: Feature = {
       return { text: zh ? '要做的、记下的和我们的对话都会马上删掉，不能恢复。确定吗？' : 'Your reminders, notes and our chat will be deleted right away. This cannot be undone. Are you sure?', buttons };
     }
     if (action.do === 'me.keep') return { text: zh ? '好，都还在。' : 'OK, everything is still here.' };
-    await wipePerson(person.id);
+    await wipePerson(person.id, op.split(':')[0]);
     return { text: zh ? '都删掉了。聊天软件里和 AI 厂商那边的副本不归我们管。' : 'All deleted. Copies in this chat app and at the AI provider are not ours to delete.' };
   },
 };
