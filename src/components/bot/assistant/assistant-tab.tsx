@@ -98,7 +98,7 @@ export function AssistantTab({ bot, platformName, username, on, active, canEdit 
   if (!on) {
     return person && kept ? (
       <>
-        <Stopped key={wiped} url={url} zone={person.timezone} kept={kept} active={active} canEdit={canEdit} busy={busy} onWipe={() => setAsking(true)} onHide={() => void load()} />
+        <Stopped key={wiped} url={url} zone={person.timezone} stale={person.stale} kept={kept} active={active} canEdit={canEdit} busy={busy} onWipe={() => setAsking(true)} onHide={() => void load()} />
         {dialog}
       </>
     ) : null;

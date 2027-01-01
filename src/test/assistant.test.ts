@@ -799,6 +799,7 @@ it('网页是英文的，连账号、点按钮、发数字都回英文；说过�
   await say('帮我看看这个');
   expect(texts().at(-1)).toContain('没看懂');
   await say('ok');
+  expect(texts().at(-1)).toContain('没看懂');
   await post(tapOn(old));
   expect(texts().at(-1)).toContain('过期');
   await say('明天下午三点提醒我开会', ME, { forward_origin: { type: 'user' } });

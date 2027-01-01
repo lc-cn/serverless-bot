@@ -5051,12 +5051,13 @@
     "zoneHint": "If you change the time zone, repeating reminders keep their clock time. One-time reminders stay at the same moment, so the time shown changes.",
     "stopped": {
       "title": "Turned off, so it won’t message you",
-      "kept": "{todo, plural, =0 {} one {# reminder is on hold. } other {# reminders are on hold. }}{note, plural, =0 {} one {# note is kept. } other {# notes are kept. }}",
+      "kept": "{todo, plural, =0 {} one {# unfinished item is on hold. } other {# unfinished items are on hold. }}{note, plural, =0 {} one {# note is kept. } other {# notes are kept. }}",
       "back": "Choose “Turn on” below to continue. Missed reminders will catch up.",
-      "none": "Nothing is kept, but your account is still connected.",
+      "none": "No unfinished reminders and no notes. Finished ones are kept for 30 days and your chat for 24 hours, or you can delete them now.",
       "show": "Show content",
       "hide": "Hide",
-      "unlink": "Disconnect account"
+      "reconnect": "Choose “Turn on” below, then connect your account again to continue.",
+      "asCustomer": "Anything you send the bot now is treated like a customer’s message and recorded under Chats, so don’t send it private things."
     }
   }
 }
