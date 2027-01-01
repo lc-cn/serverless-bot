@@ -116,6 +116,13 @@ export function doneChange(item: Item, zone: string, now: number): Change {
 /** 晚点再叫。到那时已经该下一次了，就并到下一次 */
 export const laterChange = (item: Item, at: number): Change => ({ remindAt: sooner(at, item.nextAt), nagCount: 0 });
 
+/** 晚点叫。还没到点的，从原定的时间往后推；不能变成现在就开始叫 */
+export function putOff(item: Item, zone: string, now: number, by: number): Change {
+  if (isPending(item, now)) return laterChange(item, now + by);
+  const at = (item.remindAt ?? now) + by;
+  return repeatOf(item) ? onceChange(item, at) : single(at);
+}
+
 /** 明天的这个时候：按原定的几点，不按点按钮的时间 */
 export function tomorrowOf(item: Item, zone: string, now: number): number {
   const { time } = localOf(item.occurrenceAt ?? now, zone);
@@ -133,7 +140,8 @@ export function reopenChange(item: Item, zone: string, now: number, at = now + N
 
 /** 催不催。已经叫过、在等他做完的，排好的那次再叫也跟着改 */
 export function nagChange(item: Item, nag: Item['nag'], zone: string, now: number): Change {
-  // 他自己说的晚一小时还没到，不动
+  // 正在发的那次照发。他自己说的晚一小时还没到，不动
+  if (item.state === 'queued') return { nag };
   const waiting = item.remindAt === null || item.remindAt === item.nextAt || item.nagCount > 0;
   if (!isPending(item, now) || !waiting) return { nag };
   const next = nag === 'off' ? null : nagAfter(nag, 0, zone, now);
@@ -141,11 +149,12 @@ export function nagChange(item: Item, nag: Item['nag'], zone: string, now: numbe
 }
 
 /** 换了时区：重复的照新时区重算，只叫一次的那个时刻不变。没有要改的返回 null */
-export function rezoneChange(item: Item, zone: string, now: number): Change | null {
+export function rezoneChange(item: Item, zone: string, now: number, before: string): Change | null {
   const r = repeatOf(item);
-  if (!r || item.state === 'done') return null;
+  if (!r || item.state !== 'open') return null;
   if (!isPending(item, now)) {
-    if (item.remindAt !== item.occurrenceAt) return { nextAt: nextOf(r, zone, Math.max(now, item.remindAt ?? now)) };
+    // 单独挪过这一次的，那个时刻不变
+    if (item.remindAt !== item.occurrenceAt || (item.remindAt !== null && localOf(item.remindAt, before).time !== r.repeat.time)) return { nextAt: nextOf(r, zone, Math.max(now, item.remindAt ?? now)) };
     const at = nextOf(r, zone, now);
     return at === null || at === item.remindAt ? null : { occurrenceAt: at, remindAt: at, nextAt: nextOf(r, zone, at) };
   }

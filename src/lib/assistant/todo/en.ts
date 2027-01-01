@@ -23,7 +23,7 @@ const WHEN: [RegExp, (m: RegExpExecArray, today: string) => When | null][] = [
   [/^every day$/, () => ({ repeat: { unit: 'day' } })],
   [/^every weekday$/, () => ({ repeat: { unit: 'week', weekdays: [1, 2, 3, 4, 5] } })],
   [new RegExp(`^every (${DAY})$`), ([, day]) => ({ repeat: { unit: 'week', weekdays: [DAYS.indexOf(day)] } })],
-  [/^every month on the (\d{1,2})(?:st|nd|rd|th)$/, ([, day]) => ({ repeat: { unit: 'month', monthDay: Number(day) } })],
+  [/^(?:every month on the|on the) (\d{1,2})(?:st|nd|rd|th)(?: of every month| of each month)?$/, ([said, day]) => (!/every|each/.test(said) ? null : { repeat: { unit: 'month', monthDay: Number(day) } })],
 ];
 
 /** 整段都是时间才认 */

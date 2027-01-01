@@ -1,5 +1,5 @@
 import type { When } from './timing';
-import { addDays, daysBetween, isDate, localOf, makeDate, makeTime, weekdayOf } from './time';
+import { addDays, daysBetween, isDate, lastDayOf, localOf, makeDate, makeTime, weekdayOf } from './time';
 
 /** 认中文里常见的时间说法。只管开头这一段，认到哪里由 length 说；认不准的一律返回 null，交给 AI */
 
@@ -21,19 +21,26 @@ export function toNumber(said: string): number | null {
   return tens && ones ? null : tens ? DIGITS[tens] : one;
 }
 
+/** 时间后面跟着这些，说的就不是这个时刻：三点前、三点左右、早上和晚上、每周三次 */
+const BLUR = /^\s*(?:前|后|左右|之|以|到|至|和|跟|或|、|[-—~]|多|来钟|次|个|遍|回)/;
+
 const WEEK = '(?:周|星期|礼拜)';
 const RE = {
   relative: new RegExp(`^(再?过|再等)?\\s*(?:(半)个?(?:小时|钟头)|(${N})\\s*个半(?:小时|钟头)|(${N})\\s*个?(?:小时|钟头)(?:(${N})\\s*分钟?)?|(${N})\\s*分钟|(一刻钟)|(${N})\\s*天)\\s*(后|以后|之后)?`),
-  day: /^(今天|今日|今儿|明天|明日|明儿|大后天|后天|今(?=[早晚])|明(?=[早晚]))/,
-  weekday: new RegExp(`^(这个?|本|下下个?|下个?)?${WEEK}([一二三四五六日天])(?![一二三四五六日天])`),
+  day: /^(今天|今日|今儿|明天|明日|明儿|大后天|后天|今(?=[早晚](?![点饭餐]))|明(?=[早晚](?![点饭餐])))/,
+  weekday: new RegExp(`^(这个?|本|下下个?|下个?)?${WEEK}([一二三四五六日天])(?![一二三四五六日天到至—~-])`),
   monthDay: new RegExp(`^(${N})\\s*月\\s*(${N})\\s*[号日](?![楼线门院店机])`),
+  /** 一周后、两个月后 */
+  farther: new RegExp(`^(?:再?过)?(${N})(?:个?(周|星期|礼拜)|个(月))(?:后|以后|之后)`),
+  nextMonth: new RegExp(`^(下个?月|这个?月|本月)的?(?:(${N})\\s*[号日](?![楼线门院店机])|(月?底|最后一天))`),
+  monthEnd: /^月底/,
   dayOfMonth: new RegExp(`^(${N})\\s*[号日](?![楼线门院店机])`),
-  daily: new RegExp(`^(?:每(?:隔)?(${N})天|每天|每日|天天)`),
-  workdays: /^(?:每个?)?工作日/,
-  weekly: new RegExp(`^每(?:隔)?(${N})?个?${WEEK}的?${WEEK}?([一二三四五六日天](?:[、和跟,，]?${WEEK}?[一二三四五六日天])*)`),
+  daily: new RegExp(`^(?:每(?:隔)?(${N})天|每天|每日|天天|每(?=[早晚](?![点饭餐])))`),
+  workdays: /^(?:(?:每个?)?工作日|每?(?:周|星期|礼拜)一(?:到|至|[-—~])(?:周|星期|礼拜)?五)/,
+  weekly: new RegExp(`^每(?:隔)?(${N})?个?${WEEK}的?${WEEK}?([一二三四五六日天](?:[、和跟,，]?${WEEK}?[一二三四五六日天])*)(?![次个遍回])`),
   monthly: new RegExp(`^每(?:隔)?(${N})?个?月的?(?:(${N})\\s*[号日]|(最后一天|月底))(?![楼线门院店机])`),
   yearly: new RegExp(`^每年的?(${N})\\s*月\\s*(${N})\\s*[号日]`),
-  part: /^(凌晨|清晨|早上|早晨|上午|早|中午|下午|午后|傍晚|晚上|晚)/,
+  part: /^(凌晨|清晨|早上|早晨|上午|早(?![点饭餐])|中午|下午|午后|傍晚|晚上|晚(?![点饭餐]))/,
   clock: new RegExp(`^(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${N})\\s*[点时](?:钟|整|(半)|(一刻|三刻)|过?(${N})分|((?:[零〇][一二三四五六七八九]|[二三四五]?十[一二三四五六七八九]?|[二三四五]十|\\d{2})(?![\\d个人块元件本号天年月点])))?)`),
 };
 
@@ -59,7 +66,7 @@ function hourOf(hour: number, part: string | undefined): number | null {
     case '中午':
       return hour >= 11 && hour <= 13 ? hour : hour === 1 || hour === 2 ? hour + 12 : null;
     case '下午': case '午后':
-      return hour === 12 ? 12 : afternoon(1, 7);
+      return hour === 12 ? 12 : afternoon(1, 8);
     case '傍晚':
       return afternoon(4, 8);
     default:
@@ -83,7 +90,8 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
   let from: string | undefined;
 
   const rel = RE.relative.exec(text);
-  if (rel && (rel[1] || rel[9])) {
+  // “十分钟叫我”也是十分钟以后
+  if (rel && (rel[1] || rel[9] || /^\s*(?:提醒|叫|喊)/.test(text.slice(rel[0].length)))) {
     const [, , half, andHalf, hours, more, minutes, quarter, ahead] = rel;
     const n = (x: string | undefined) => (x === undefined ? 0 : (toNumber(x) ?? NaN));
     at = rel[0].length;
@@ -109,6 +117,17 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
       if (ahead) days = [addDays(day, ahead)];
       else if (m[1]) days = [day];
       else days = day > today ? [day] : day < today ? [addDays(day, 7)] : [day, addDays(day, 7)];
+    } else if ((m = take(RE.farther))) {
+      const n = toNumber(m[1]);
+      if (!n || n > 99) return null;
+      const [year, month, day] = today.split('-').map(Number);
+      days = [m[2] ? addDays(today, n * 7) : monthAhead(year, month + n, day)];
+    } else if ((m = take(RE.nextMonth) ?? take(RE.monthEnd))) {
+      const [year, month] = today.split('-').map(Number);
+      const day = m[2] ? toNumber(m[2]) : 31;
+      if (!day) return null;
+      const target = month + (m[1]?.startsWith('下') ? 1 : 0);
+      days = [m[2] ? makeDate(target > 12 ? year + 1 : year, ((target - 1) % 12) + 1, day) : monthAhead(year, target, 31)];
     } else if ((m = take(RE.monthDay))) {
       const [month, day] = [toNumber(m[1]), toNumber(m[2])];
       if (!month || !day || month > 12) return null;
@@ -156,7 +175,7 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
 
   if (!clock) {
     if (!dated && !part) return null;
-    if (part === '凌晨') return null;
+    if (part === '凌晨' || BLUR.test(text.slice(at))) return null;
     const kind = part ? PARTS[part] : undefined;
     const time = part === '傍晚' ? '18:00' : kind && PART_TIME[kind];
     return { length: trimmed(text, at), options: stillAhead(all.map((d) => ({ ...base(d), ...(time ? { time } : {}) })), today, clockNow), part: kind, dated, timed: false, relative: false };
@@ -168,8 +187,9 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
   if (hour === null || minute === null || hour > 24 || minute > 59) return null;
   const on = (h: number, date: string | undefined): When | null => {
     if (h < 24) return { ...base(date), time: makeTime(h, minute) };
-    // 晚上十二点是第二天零点，重复的和没说哪天的说不准
-    return repeat ? null : { date: addDays(date ?? today, 1), time: makeTime(0, minute) };
+    // 晚上十二点是第二天零点。每周几、每月几号的说不准是哪天
+    if (repeat) return repeat.unit === 'day' && repeat.every === 1 ? { ...base(date), time: makeTime(0, minute) } : null;
+    return { date: addDays(date ?? today, 1), time: makeTime(0, minute) };
   };
   const made = (hours: number[]) => {
     const list = all.flatMap((d) => hours.map((h) => on(h, d)));
@@ -177,17 +197,19 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
   };
   const result = (options: When[] | null, vague = false): Said | null => options && { length: trimmed(text, at), options, dated, timed: true, relative: false, ...(vague ? { vague: { hour, minute } } : {}) };
 
+  if (BLUR.test(text.slice(at))) return null;
   const literal = part !== undefined || hour === 0 || hour > 12 || /^0\d/.test(h1 ?? h2);
   if (literal) {
     const h = hourOf(hour, part);
     return h === null ? null : result(made([h]));
   }
-  if (hour === 12) return result(made([12]), true);
+  // 过了中午说的十二点，可能是半夜
+  if (hour === 12) return result(!dated && clockNow >= '12:00' ? made([24, 12]) : made([12]), true);
   if (dated) {
     const options = made([hour, hour + 12])!;
     const early = (o: When) => Number(o.time!.slice(0, 2)) === hour;
-    // 七点到十一点照字面当早上；一点到六点两种都常见，问
-    return result(hour >= 7 && options.some(early) ? options.filter(early) : options, true);
+    // 八点到十一点照字面当早上；一点到七点两种都常见，问
+    return result(hour >= 8 && options.some(early) ? options.filter(early) : options, true);
   }
   // 只说了几点：最近的那个
   const now24 = clockNow;
@@ -201,6 +223,29 @@ function stillAhead(options: When[], today: string, clock: string): When[] {
   const ahead = options.filter((o) => o.repeat || !o.date || o.date > today || (o.date === today && (o.time ?? '09:00') > clock));
   return ahead.length ? ahead : options.slice(0, 1);
 }
+
+const monthAhead = (year: number, month: number, day: number) => {
+  const [y, m] = [year + Math.floor((month - 1) / 12), ((month - 1) % 12) + 1];
+  return makeDate(y, m, Math.min(day, lastDayOf(y, m)));
+};
+
+/** 半小时、十分钟、一天：多长时间，整段都是才认 */
+export function readSpan(text: string): number | null {
+  const m = RE.relative.exec(text);
+  if (!m || m[0].length !== text.length || m[1] || m[9]) return null;
+  const [, , half, andHalf, hours, more, minutes, quarter, days] = m;
+  const n = (x: string | undefined) => (x === undefined ? 0 : (toNumber(x) ?? NaN));
+  const total = half ? 30 : andHalf ? n(andHalf) * 60 + 30 : quarter ? 15 : n(hours) * 60 + n(more) + n(minutes) + n(days) * 1440;
+  return total > 0 ? total : null;
+}
+
+/** 睡觉、起床这些，没说早晚也知道是哪头 */
+export const hintPart = (text: string): string =>
+  /(?:起床|早饭|早餐|晨跑|早读)/.test(text)
+    ? text.replace(/(?<![上午晚夜早晨二十\d])(?=(?:十一?|[四五六七八九4-9]|1[01])\s*[点:])/, '早上')
+    : /(?<!午)(?:睡觉|休息|上床|睡了)/.test(text)
+      ? text.replace(/(?<![上午晚夜早晨二十\d])(?=(?:十[一二]?|[八九89]|1[0-2])\s*[点:])/, '晚上')
+      : text;
 
 /** 后面没有跟着时间时，“的”留给后面的话 */
 const trimmed = (text: string, at: number) => text.slice(0, at).replace(/[\s的]+$/, '').length;

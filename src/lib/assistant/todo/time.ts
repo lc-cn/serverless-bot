@@ -49,7 +49,7 @@ export function sayClock(time: string, zh: boolean): string {
   const h12 = `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`;
   if (!zh) return `${h12} ${hour < 12 ? 'AM' : 'PM'}`;
   if (hour === 0) return `凌晨0:${String(minute).padStart(2, '0')}`;
-  return `${hour < 6 ? '凌晨' : hour < 12 ? '早上' : hour < 13 ? '中午' : hour < 18 ? '下午' : '晚上'}${h12}`;
+  return `${hour < 6 ? '凌晨' : hour < 10 ? '早上' : hour < 12 ? '上午' : hour < 13 ? '中午' : hour < 18 ? '下午' : '晚上'}${h12}`;
 }
 
 /** 1月5日 周二；不是今年的带上年份 */

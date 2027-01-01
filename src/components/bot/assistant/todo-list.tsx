@@ -34,13 +34,15 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
   const [busy, setBusy] = useState('');
   const [editing, setEditing] = useState<Todo | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<Todo[] | null> => {
     try {
       const read = await getJson<{ items: Todo[]; total: number }>(`${url}/items?kind=todo`, c('loadFailed'));
       setData({ ...read, now: Date.now() });
       setError('');
+      return read.items;
     } catch (e) {
       setError(reason(e, c('loadFailed')));
+      return null;
     }
   }, [url, c]);
   // 每次切回来都重新读：刚才可能在聊天里加了
@@ -56,7 +58,9 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
   const change = async (id: string, method: 'PATCH' | 'DELETE', body?: object) => {
     setBusy(id);
     const ok = await sendJson(`${url}/items/${encodeURIComponent(id)}`, method, body, c('failed'));
-    await load();
+    const fresh = await load();
+    // 没存成的留着填好的内容，照最新的再存一次；已经没有了就关上
+    if (ok === null && fresh) setEditing((old) => old && (fresh.find((x) => x.id === old.id) ?? null));
     setBusy('');
     return ok !== null;
   };
@@ -107,8 +111,7 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
             busy={busy !== ''}
             onCancel={() => setEditing(null)}
             onSave={async (body) => {
-              await change(editing.id, 'PATCH', { seq: editing.seq, ...body });
-              return setEditing(null);
+              if (await change(editing.id, 'PATCH', { seq: editing.seq, ...body })) setEditing(null);
             }}
           />
         ) : null}
@@ -161,7 +164,9 @@ function Edit({ item, zone, zh, busy, onSave, onCancel }: { item: Todo; zone: st
   const [at, setAt] = useState(first);
   const [time, setTime] = useState(r?.repeat.time ?? '09:00');
   const [nag, setNag] = useState(item.nag);
-  const when = at ? (JSON.stringify(at) === JSON.stringify(first) ? null : toWhen(at)) : r && time !== r.repeat.time ? { date: r.repeat.from, time, repeat: { unit: r.repeat.unit, every: r.repeat.every, weekdays: r.repeat.weekdays, monthDay: r.anchorDay ?? undefined, until: r.repeat.until } } : null;
+  /** 到点叫过的，框里的时间是新填的，保存就照它再叫 */
+  const [called] = useState(() => !r && (item.at === null || item.at <= Date.now()) && item.occurrenceAt !== null);
+  const when = at ? (!called && JSON.stringify(at) === JSON.stringify(first) ? null : toWhen(at)) : r && time !== r.repeat.time ? { date: r.repeat.from, time, repeat: { unit: r.repeat.unit, every: r.repeat.every, weekdays: r.repeat.weekdays, monthDay: r.anchorDay ?? undefined, until: r.repeat.until } } : null;
   const body = { ...(text.trim() !== item.text ? { text: text.trim() } : {}), ...(nag !== item.nag ? { nag } : {}), ...(when ? { when } : {}) };
   return (
     <form

@@ -4,7 +4,7 @@ import type { Plan } from '../turns';
 import { callButtons, execute, setOf, staleText, type TodoAction } from './actions';
 import { openTodos } from './find';
 import { readTodo } from './rules';
-import { afterCall, doneChange, laterChange, nagChange, tomorrowOf } from './timing';
+import { afterCall, doneChange, laterChange, nagChange, putOff, tomorrowOf } from './timing';
 import { HOUR, MINUTE } from './time';
 import { todoPrompt, todoTools } from './tools';
 
@@ -23,7 +23,7 @@ async function tap(ctx: Ctx, data: string): Promise<Plan> {
   const [what, id, occ] = data.split(':');
   if (what === 'a') {
     const items = (await openTodos(person.id)).filter((x) => x.batch === id);
-    return items.length ? plan(...items.map(done)) : say(zh ? '这几件都已经做完，或者改过了。' : 'These are already done or have changed.');
+    return items.length ? plan(...items.map(done)) : say(zh ? '这条消息后面又叫过或改过了。请点最新那条，或者直接说“都做完了”。' : 'These have been called again or changed since. Use the latest message, or say “all done”.');
   }
   const item = id ? await getItem(person.id, id) : null;
   if (!item) return say(zh ? '这条已经删掉了。' : 'This one was already deleted.');
@@ -32,7 +32,7 @@ async function tap(ctx: Ctx, data: string): Promise<Plan> {
     case 'd':
       return plan(done(item));
     case 'h':
-      return plan(setOf(item, 'later', laterChange(item, now + HOUR)));
+      return plan(setOf(item, 'later', putOff(item, zone, now, HOUR)));
     case 'm':
       return plan(setOf(item, 'later', laterChange(item, tomorrowOf(item, zone, now))));
     case 'q':

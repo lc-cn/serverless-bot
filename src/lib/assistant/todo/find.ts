@@ -10,17 +10,21 @@ const plain = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\
 /** calledAt：最近一次真的叫他是什么时候。推迟、改过以后没有了 */
 export type Todo = Item & { calledAt: number | null };
 
+const TOGETHER_MS = 10 * 60_000;
 const atOf = (x: Todo) => x.calledAt ?? x.occurrenceAt ?? 0;
 
-/** 原定的时间到了、还没做完的，最近叫的那一批。一起叫的几件算一批 */
+/** 原定的时间到了、还没做完的，最近叫的那一批。前后脚叫的几件算一批 */
 export function calledOf(items: Todo[], now: number): Todo[] {
   const pending = items.filter((x) => isPending(x, now)).sort((a, b) => atOf(b) - atOf(a));
   const [last] = pending;
-  return last ? (last.batch ? pending.filter((x) => x.batch === last.batch) : [last]) : [];
+  return last ? pending.filter((x) => atOf(last) - atOf(x) <= TOGETHER_MS) : [];
 }
 
 /** 同上，只算一天以内的。很久以前没做完的，不能因为一句“好了”就算做完 */
 export const freshCalled = (items: Todo[], now: number): Todo[] => calledOf(items, now).filter((x) => now - atOf(x) < 24 * HOUR);
+
+/** 一天以内叫过、还没做完的全部 */
+export const allFresh = (items: Todo[], now: number): Todo[] => items.filter((x) => isPending(x, now) && now - atOf(x) < 24 * HOUR);
 
 /** 引用了我们说过的话：里面提到的那几条 */
 export function quotedIn<T extends Item>(items: T[], quote: string): T[] {
@@ -31,7 +35,7 @@ export function quotedIn<T extends Item>(items: T[], quote: string): T[] {
 }
 
 /** 最近设的、改的那几条，和到点叫过的比，哪个更近算哪个 */
-export async function lastOf(personId: string, items: Todo[], event: string, now: number): Promise<Todo[]> {
+export async function lastOf(personId: string, items: Todo[], event: string, now: number, /** 只看上一句，中间说过别的就不猜 */ strict = false): Promise<Todo[]> {
   const [turns, ops] = await Promise.all([
     db.query<{ event_id: string; created_at: number }>("SELECT event_id, created_at FROM assistant_turns WHERE person_id = ? AND role = 'user' AND event_id <> ? ORDER BY created_at DESC, id DESC LIMIT 10", [personId, event]),
     db.query<{ id: string; last_op: string | null }>("SELECT id, last_op FROM assistant_items WHERE person_id = ? AND kind = 'todo'", [personId]),
@@ -42,7 +46,7 @@ export async function lastOf(personId: string, items: Todo[], event: string, now
     if (calledAt > Number(turn.created_at)) return called;
     const ids = ops.filter((x) => x.last_op?.startsWith(`${turn.event_id}:`)).map((x) => x.id);
     const found = items.filter((x) => ids.includes(x.id));
-    if (found.length) return found;
+    if (found.length || strict) return found;
   }
   return called;
 }
@@ -56,8 +60,8 @@ export function searchItems<T extends Item>(items: T[], words: string, /** 只�
     const text = plain(item.text ?? '');
     if (!text) return [];
     const mine = pairs(wanted);
-    const score = text === wanted ? 3 : text.includes(wanted) || wanted.includes(text) ? 2 : inOrder(wanted, text) ? 1.5 : mine.filter((p) => text.includes(p)).length / mine.length;
-    return score >= (sure ? 2 : 0.5) ? [{ item, score }] : [];
+    const score = text === wanted ? 3 : text.includes(wanted) || (wanted.includes(text) && (!sure || wanted.length - text.length <= 2)) ? 2 : inOrder(wanted, text) ? 1.5 : mine.filter((p) => text.includes(p)).length / mine.length;
+    return score >= (sure ? 1.5 : 0.5) ? [{ item, score }] : [];
   });
   const best = Math.max(0, ...scored.map((x) => x.score));
   return scored.filter((x) => x.score === best).map((x) => x.item);

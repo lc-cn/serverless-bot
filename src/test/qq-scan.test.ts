@@ -114,7 +114,7 @@ it('扫码后自动接好，密钥不经过浏览器，接着就能收到消息�
   scan.callbacks.onQrDisplayed('https://q.qq.com/scan?x=1');
   const waiting = await ask(id);
   expect(waiting).toMatchObject({ state: 'waiting', url: 'https://q.qq.com/scan?x=1' });
-  expect(Buffer.from(waiting.image.split(',')[1], 'base64').toString()).toContain('<svg');
+  expect(decodeURIComponent(waiting.image.split(',')[1])).toContain('<svg');
 
   // 别人拿到编号也看不到
   me.id = 'bob';

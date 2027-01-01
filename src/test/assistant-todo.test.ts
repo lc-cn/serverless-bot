@@ -167,6 +167,22 @@ describe('一句话设好，不经过 AI', () => {
     ['后天提醒我还书', '01-06 09:00', '还书'],
     ['明天中午提醒我订餐', '01-05 12:00', '订餐'],
     ['明天上午８：３０提醒我打针', '01-05 08:30', '打针'],
+    ['1 分钟后提醒我喝水', '01-04 10:01', '喝水'],
+    ['remind me to drink water in 1 minute', '01-04 10:01', 'drink water'],
+    ['remind me to call Mom at 3 pm tomorrow', '01-05 15:00', 'call Mom'],
+    ['帮我设个闹钟明天早上六点', '01-05 06:00', '时间到了'],
+    ['明早七点的闹钟', '01-05 07:00', '时间到了'],
+    ['别忘了提醒我明天下午3点去面试，谢谢', '01-05 15:00', '去面试'],
+    ['提醒：明天下午3点面试', '01-05 15:00', '面试'],
+    ['十分钟叫我', '01-04 10:10', '时间到了'],
+    ['一周后提醒我复查', '01-11 09:00', '复查'],
+    ['一个月后提醒我复查', '02-04 09:00', '复查'],
+    ['下个月5号提醒我交房租', '02-05 09:00', '交房租'],
+    ['月底提醒我对账', '01-31 09:00', '对账'],
+    ['下午8点提醒我关店', '01-04 20:00', '关店'],
+    ['六点叫我起床', '01-05 06:00', '起床'],
+    ['明天十一点提醒我睡觉', '01-05 23:00', '睡觉'],
+    ['明天下午三点提醒我开会可以吗', '01-05 15:00', '开会'],
     ['remind me to call mom tomorrow at 3pm', '01-05 15:00', 'call mom'],
     ['Remind me in 20 minutes to check the oven', '01-04 10:20', 'check the oven'],
     ['tomorrow at 15:00 remind me to call mom', '01-05 15:00', 'call mom'],
@@ -182,18 +198,18 @@ describe('一句话设好，不经过 AI', () => {
     ['每月10号还信用卡', '每月10号早上9:00', '01-10 09:00'],
     ['每天早上8点提醒我吃药', '每天早上8:00', '01-05 08:00'],
     ['每周一三五晚上七点提醒我健身', '每周一、三、五晚上7:00', '01-04 19:00'],
-    ['工作日下午六点提醒我打卡', '每个工作日下午6:00', null],
     ['每个工作日下午六点提醒我打卡', '每个工作日晚上6:00', '01-04 18:00'],
     ['每两周的周三下午两点提醒我开会', '每两周的周三下午2:00', '01-06 14:00'],
     ['每月最后一天提醒我对账', '每月最后一天早上9:00', '01-31 09:00'],
-    ['每年3月5日提醒我妈妈生日', null, null],
     ['每年3月5日提醒我订蛋糕', '每年3月5日早上9:00', '03-05 09:00'],
+    ['周一到周五早上七点叫我起床', '每个工作日早上7:00', '01-05 07:00'],
+    ['每晚十点提醒我吃药', '每天晚上10:00', '01-04 22:00'],
+    ['每天十一点提醒我睡觉', '每天晚上11:00', '01-04 23:00'],
+    ['pay the credit card on the 10th of every month', 'Every month on day 10', '01-10 09:00'],
     ['every weekday at 9am remind me to check in', 'Every weekday at 9:00 AM', '01-05 09:00'],
   ])('%s', async (text, rule, first) => {
     const { text: said } = await say(text);
     const item = await one();
-    if (rule === null) return expect(item).toBeUndefined();
-    if (first === null) return;
     expect(ai.asked).toEqual([]);
     expect(said).toContain(rule);
     expect(new Date(item.remindAt! + 8 * HOUR).toISOString().slice(5, 16).replace('T', ' ')).toBe(first);
@@ -202,7 +218,7 @@ describe('一句话设好，不经过 AI', () => {
 
   it.each([
     '明天下午三点提醒我开会，提前十分钟再叫一次', '明天提醒我妈吃药', '每两周的周三开会，到六月底为止', '每天8点开门吗', '明天下午三点开会', '提醒我下班以前交周报',
-    '每隔两天提醒我浇花', '每周一到周五提醒我打卡', '明天三点半或者四点提醒我', '记一下，快递码5-2-3017', '我明天下午三点叫我妈来', '如果下雨明天提醒我带伞', '好的', '今天好累', '明天要开会吗', '把提醒都说一遍给我听',
+    '每隔两天提醒我浇花', '明天三点半或者四点提醒我', '记一下，快递码5-2-3017', '我明天下午三点叫我妈来', '如果下雨明天提醒我带伞', '好的', '今天好累', '提醒我下午五点前交表', '提醒我周五前交报告', '提醒我明天三点左右出门', '每天提醒我三次喝水', '每天早上八点提醒我吃药吃一周', '每周三次健身', '每天早上和晚上吃药', '明早八点别叫我', '明天早点起床', '叫我小王就行', '明天提醒我女朋友吃药', "don't remind me to call mom tomorrow", 'is the shop open every day', '明天要开会吗', '把提醒都说一遍给我听',
     '明天下午3点提醒我还有后天也提醒', '今晚一点提醒我睡觉', '早一点提醒我', '提醒我下周末去爬山', '25点提醒我', '2月30号提醒我交钱',
   ])('拿不准的交给 AI：%s', async (text) => {
     await say(text);
@@ -222,14 +238,14 @@ describe('一句话设好，不经过 AI', () => {
 
     const { buttons, text } = await say('提醒我买牛奶');
     expect(text).toContain('什么时候');
-    expect(buttons.map((b) => b.text)).toEqual(['一小时后', '今晚8:00', '明早9:00']);
+    expect(buttons.map((b) => b.text)).toEqual(['上午11:00', '晚上8:00', '明早9:00']);
     await tap(buttons[1]);
     expect((await todos())[0]).toMatchObject({ text: '买牛奶', remindAt: bj('2027-01-04 20:00') });
     await say('提醒我寄快递');
     await say('明天下午五点');
     expect((await todos()).map((x) => x.text)).toEqual(['买牛奶', '开会', '寄快递']);
     expect((await say('今天早上八点提醒我开会')).text).toContain('已经过了');
-    expect((await say('今天提醒我交电费')).buttons.map((b) => b.text)).toEqual(['一小时后', '今晚8:00']);
+    expect((await say('今天提醒我交电费')).buttons.map((b) => b.text)).toEqual(['上午11:00', '晚上8:00']);
   });
 
   it('半夜说的“明天”先问是哪天；没说几点的写明替他定的', async () => {
@@ -242,7 +258,95 @@ describe('一句话设好，不经过 AI', () => {
   });
 });
 
+describe('答我们问的', () => {
+  const TEN_AM = '2027-01-04 10:00';
+  const ONE_AM = '2027-01-06 01:00';
+  it.each([
+    [TEN_AM, '每天6点提醒我跑步', '早上六点', '01-05 06:00', true],
+    [TEN_AM, '明天三点提醒我开会', '下午三点', '01-05 15:00', false],
+    [ONE_AM, '明天下午三点提醒我开会', '今天', '01-06 15:00', false],
+    [ONE_AM, '明天八点提醒我出门', '今天', '01-06 08:00', false],
+    [TEN_AM, '提醒我买牛奶', '四点', '01-04 16:00', false],
+    [TEN_AM, '提醒我买牛奶', '改成明天下午四点吧', '01-05 16:00', false],
+    [TEN_AM, '提醒我买牛奶', '半小时后', '01-04 10:30', false],
+    [TEN_AM, '十二点提醒我睡觉', '', '01-05 00:00', false],
+    [TEN_AM, '提醒我买牛奶', '算了', null, false],
+  ])('%s %s / %s', async (now, ask, reply, when, repeats) => {
+    at(bj(now));
+    const { buttons } = await say(ask);
+    if (reply) {
+      expect(buttons.length).toBeGreaterThan(1);
+      await say(reply);
+    }
+    const [item] = await todos();
+    expect(item && [new Date(item.remindAt! + 8 * HOUR).toISOString().slice(5, 16).replace('T', ' '), item.repeat !== null]).toEqual(when === null ? undefined : [when, repeats]);
+  });
+
+  it('正在问新的一件时，“刚才那个不要了”“改成四点”说的不是以前那条；中间说过别的也不猜', async () => {
+    await say('明天下午三点提醒我开会');
+    await say('提醒我买牛奶');
+    expect((await say('刚才那个不要了')).text).toBe('好，不设了。');
+    expect((await say('刚才那个不要了')).text).toBe('AI 来答');
+    expect((await todos()).map((x) => x.text)).toEqual(['开会']);
+    await say('提醒我买牛奶');
+    await say('改成四点');
+    expect((await todos()).map((x) => [x.text, x.remindAt])).toEqual([['买牛奶', bj('2027-01-04 16:00')], ['开会', bj('2027-01-05 15:00')]]);
+  });
+
+  it('按钮放久了才点：时间已经过了就不设', async () => {
+    const { buttons } = await say('提醒我买牛奶');
+    at(bj('2027-01-04 21:00'));
+    expect((await tap(buttons[1])).text).toContain('已经过了，没有设');
+    expect(await todos()).toEqual([]);
+  });
+});
+
 describe('接着说', () => {
+  it('引用的那条已经做完，不会算到别的头上', async () => {
+    await say('下午三点提醒我开会');
+    await minute(bj('2027-01-04 15:00'));
+    await say('好了');
+    await say('下午四点提醒我接孩子');
+    await minute(bj('2027-01-04 16:00'));
+    await quote('做完了', '⏰ 开会');
+    await quote('这条不要了', '⏰ 开会');
+    expect((await todos()).map((x) => x.text)).toEqual(['接孩子']);
+  });
+
+  it('还没到点的说晚一小时，从原来的时间往后推；推迟、提前、说出名字的改和删', async () => {
+    const { text } = await say('明天下午三点提醒我开会');
+    await quote('晚一小时', text);
+    expect((await one()).remindAt).toBe(bj('2027-01-05 16:00'));
+    await say('提前半小时');
+    expect((await one()).remindAt).toBe(bj('2027-01-05 15:30'));
+    await say('不对，是四点');
+    expect((await one()).remindAt).toBe(bj('2027-01-05 16:00'));
+    await say('改成每天');
+    expect(await one()).toMatchObject({ remindAt: bj('2027-01-05 16:00'), nextAt: bj('2027-01-06 16:00') });
+    const { buttons } = await say('取消开会');
+    expect(await todos()).toHaveLength(1);
+    await tap(buttons[0]);
+    expect(await todos()).toEqual([]);
+    await say('明天下午三点提醒我交表');
+    expect((await say('改成十点')).buttons.map((b) => b.text)).toEqual(['上午10:00', '晚上10:00']);
+    expect((await say('交表做完了')).text).toBe('好，做完了：交表');
+    await say('明天下午三点提醒我交表');
+    expect((await say('交表不要了')).text).toBe('删掉了：交表');
+    expect(ai.asked).toEqual([]);
+  });
+
+  it('先后两条同时到点，只说“做完了”要问是哪件；“好的”不算做完', async () => {
+    await say('下午三点提醒我开会');
+    await say('下午三点提醒我接孩子');
+    await minute(bj('2027-01-04 15:00'));
+    expect((await say('好的')).text).toContain('做完了说一声');
+    expect((await say('做完了')).buttons).toHaveLength(2);
+    await say('半小时后');
+    expect((await todos()).map((x) => Math.round((x.remindAt! - bj('2027-01-04 15:30')) / MINUTE))).toEqual([0, 0]);
+    await say('都做完了');
+    expect(await todos()).toEqual([]);
+  });
+
   it('改成六点、刚才那个不要了、我还有什么事', async () => {
     await say('明天下午三点提醒我开会');
     expect((await say('改成六点')).text).toBe('改好了，明天（1月5日 周二）晚上6:00 叫你：开会');
@@ -250,10 +354,12 @@ describe('接着说', () => {
     expect((await one()).remindAt).toBe(bj('2027-01-06 18:00'));
     await say('每月10号还信用卡');
     await say('把开会改到周五上午十点');
-    expect((await say('我还有什么事')).text).toBe('· 开会：1月8日 周五早上10:00\n· 还信用卡：每月10号早上9:00（下次 1月10日 周日）'.replace('周五早上', '周五 早上'));
-    expect((await say('明天有什么安排')).text).toContain('没有要做的');
-    // 刚才那个是最近动过的开会
+    expect((await say('我还有什么事')).text).toBe('· 开会：1月8日 周五 上午10:00\n· 还信用卡：每月10号早上9:00（下次 1月10日 周日）');
+    expect((await say('刚才那个不要了')).text).toBe('AI 来答');
+    await say('把开会改到周五上午九点');
     expect((await say('刚才那个不要了')).text).toBe('删掉了：开会');
+    expect((await say('明天有什么安排')).text).toContain('没有要做的');
+    ai.asked = [];
     await say('每天早上8点提醒我吃药');
     await say('改成九点');
     expect((await todos()).find((x) => x.text === '吃药')).toMatchObject({ remindAt: bj('2027-01-05 09:00'), nextAt: bj('2027-01-06 09:00'), repeat: { time: '09:00' } });
@@ -387,6 +493,21 @@ describe('AI 来填', () => {
     expect(await todos()).toHaveLength(2);
     ai.answers = [call('change_reminder', { which: '游泳', do: 'delete' }), { content: '没有游泳这个提醒。' }];
     expect((await say('游泳那个帮我去掉')).text).toBe('没有游泳这个提醒。');
+  });
+
+  it('一句话里换时区又设提醒按新时区；一件没设成时带上它问的；一次删两件合成一问；只有几分像的先问', async () => {
+    ai.answers = [call('set_timezone', { timezone: 'Asia/Tokyo' }), call('add_reminder', { text: '起床', date: '2027-01-05', time: '08:00' }), { content: '' }];
+    expect((await say('我到东京了，明早八点叫我起来')).text).toContain('明天（1月5日 周二）早上8:00');
+    expect((await one()).remindAt).toBe(bj('2027-01-05 07:00'));
+    ai.answers = [call('add_reminder', { text: '买牛肉', date: '2027-01-06' }), call('add_reminder', { text: '寄信', date: '2027-01-01' }), { content: '寄信那天已经过了，改到哪天？' }];
+    expect((await say('周三买牛肉，一号寄信')).text).toMatch(/买牛肉[\s\S]*\n寄信那天已经过了，改到哪天？$/);
+    ai.answers = [call('change_reminder', { which: '买牛奶', do: 'done' }), { content: '' }];
+    expect((await say('牛奶已经买回来了')).buttons.map((b) => b.text)).toEqual(['买牛肉']);
+    ai.answers = [call('change_reminder', { which: '起床', do: 'delete' }), call('change_reminder', { which: '买牛肉', do: 'delete' }), { content: '' }];
+    const { text, buttons } = await say('起床和牛肉那两个都帮我去掉');
+    expect([text, buttons.length]).toEqual(['要删掉这 2 件吗？\n· 起床\n· 买牛肉', 2]);
+    await say('删掉');
+    expect(await todos()).toEqual([]);
   });
 
   it('其实还没做完；换时区；转来的内容拿不到会改东西的工具', async () => {

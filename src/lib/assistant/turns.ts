@@ -6,7 +6,7 @@ import { digest, open, openJson, seal } from './seal';
 
 /** 要做的一件事，用绝对时间。do 是“谁.做什么”，例如 t.add，点前面是 registry 里那一家的 key */
 export type Action = { do: string } & Record<string, unknown>;
-/** 先做 actions，回执由做的人写；没有要做的事时才说 say */
+/** 先做 actions，回执由做的人写；say 接在后面，没有要做的事时只说 say */
 export type Plan = { actions: Action[]; say?: string };
 
 export const TALK_MS = 24 * 60 * 60_000;

@@ -6,8 +6,8 @@ import { clip, setOf, type TodoAction } from './actions';
 import { calledOf, lastOf, openTodos, quotedIn, searchItems, withCalled, type Todo } from './find';
 import { listItems } from '../items';
 import { repeatOf } from './repeat';
-import { addOf, dropOf, pick } from './rules';
-import { doneChange, laterChange, nagChange, onceChange, reopenChange, schedule, type Problem, type Scheduled, type When } from './timing';
+import { addOf, askDrop, dropOf, pick } from './rules';
+import { doneChange, isPending, laterChange, nagChange, onceChange, putOff, reopenChange, schedule, type Problem, type Scheduled, type When } from './timing';
 import { HOUR, isDate, localOf } from './time';
 
 /** 给 AI 用的。它只填他当地的日期和时间，换算、核对、找是哪一条都由程序做；提醒的内容不交给它 */
@@ -68,7 +68,8 @@ function retime(item: Item, when: When, onlyThis: boolean, zone: string, now: nu
   const old = localOf(item.remindAt ?? item.occurrenceAt ?? now, zone);
   if (when.repeat) {
     // 规律没变、只改了一部分时，起点照旧，“每两周”才不会错开
-    const made = schedule({ ...when, time: when.time ?? (r?.repeat.time ?? (item.occurrenceAt === null ? undefined : old.time)) }, zone, now);
+    const same = r && r.repeat.unit === when.repeat.unit && r.repeat.every === (when.repeat.every ?? 1);
+    const made = schedule({ ...when, date: when.date ?? (same ? r.repeat.from : !r && item.remindAt !== null && item.remindAt > now ? old.date : undefined), time: when.time ?? (r?.repeat.time ?? (item.occurrenceAt === null ? undefined : old.time)) }, zone, now);
     return typeof made === 'string' ? made : { change: made.timing, guessed: made.guessed };
   }
   const moving = when.date === undefined && when.deadline === undefined && when.inMinutes === undefined;
@@ -92,7 +93,10 @@ export const todoPrompt = (ctx: Ctx): string =>
 
 export function todoTools(ctx: Ctx): Tool[] {
   const { person, zh, event } = ctx;
-  const zone = person.timezone;
+  let zone = person.timezone;
+  let acted = false;
+  /** 一句话里要删好几件，合成一问：没有编号的平台只认得最近的一组按钮 */
+  let asking: { items: Item[]; ask: Extract<TodoAction, { do: 't.ask' }> } | null = null;
   return [
     {
       name: 'add_reminder',
@@ -104,7 +108,9 @@ export function todoTools(ctx: Ctx): Tool[] {
         const when = whenOf(args);
         if (!what) return { say: '没有写要做什么。' };
         const made: Scheduled | Problem = when ? schedule(when, zone, Date.now()) : 'none';
-        return typeof made === 'string' ? { say: WHY[made] } : acts({ ...addOf(what, made), ...(isNag(args.nag) ? { nag: args.nag } : {}) } as TodoAction);
+        if (typeof made === 'string') return { say: WHY[made] };
+        acted = true;
+        return acts({ ...addOf(what, made), ...(isNag(args.nag) ? { nag: args.nag } : {}) } as TodoAction);
       },
     },
     {
@@ -131,9 +137,11 @@ export function todoTools(ctx: Ctx): Tool[] {
         const open = await openTodos(person.id);
         // 做完的也可能是点错了
         const items = what === 'undone' ? [...(await withCalled(person.id, (await listItems(person.id, 'todo', { done: true })).filter((x) => now - (x.doneAt ?? 0) < 48 * HOUR))), ...open] : open;
-        const quoted = ctx.quoted?.ours ? quotedIn(items, ctx.quoted.text) : [];
+        acted = true;
+        const ours = ctx.quoted?.ours ?? false;
+        const quoted = ours ? quotedIn(items, ctx.quoted!.text) : [];
         const last = /^(?:last|最后|最近|刚才|刚刚|这条|这个|那条|那个)/i.test(which);
-        const found = !last ? searchItems(items, which) : quoted.length ? quoted : what === 'done' || what === 'later' ? orElse(calledOf(items, now), await lastOf(person.id, items, eventKey(event.id), now)) : await lastOf(person.id, items, eventKey(event.id), now);
+        const found = !last ? searchItems(items, which) : ours ? quoted : what === 'done' || what === 'later' ? orElse(calledOf(items, now), await lastOf(person.id, items, eventKey(event.id), now)) : await lastOf(person.id, items, eventKey(event.id), now);
         if (!found.length) return { say: last ? '没有找到他说的是哪一条，问他是哪件事。' : '没有找到这件事。告诉他没有这个提醒，不要新设。' };
         const when = whenOf(args);
         const problems: string[] = [];
@@ -144,7 +152,12 @@ export function todoTools(ctx: Ctx): Tool[] {
             case 'done':
               return setOf(item, 'done', doneChange(item, zone, now));
             case 'later':
-              return setOf(item, 'later', laterChange(item, (when && laterAt(when, zone, now)) ?? now + HOUR));
+{
+              const at = when && laterAt(when, zone, now);
+              if (when && !at) return problems.push(WHY.past), null;
+              const put = !at ? putOff(item, zone, now, HOUR) : isPending(item, now) ? laterChange(item, at) : retime(item, when!, true, zone, now);
+              return typeof put === 'string' ? (problems.push(WHY[put]), null) : setOf(item, 'later', 'guessed' in put ? put.change : put);
+            }
             case 'undone':
               return setOf(item, 'open', reopenChange(item, zone, now, made?.change.remindAt ?? undefined));
             case 'change': {
@@ -163,12 +176,25 @@ export function todoTools(ctx: Ctx): Tool[] {
           }
         };
         if (what === 'delete') {
-          const buttons = (item: Item) => ({ actions: [{ do: 't.ask', say: zh ? `要删掉“${item.text ?? '这条提醒'}”吗？` : `Delete “${item.text ?? 'this reminder'}”?`, choices: [{ text: zh ? '删掉' : 'Delete', actions: [dropOf(item, zh)] }, { text: zh ? '留着' : 'Keep', actions: [{ do: 't.keep' }] }] }] }) as unknown as ToolResult;
-          return found.length === 1 ? buttons(found[0]) : pick(zh ? '删掉哪一件？' : 'Which one should I delete?', found, zh, (x) => dropOf(x, zh));
+          if (found.length > 1) return pick(zh ? '删掉哪一件？' : 'Which one should I delete?', found, zh, (x) => dropOf(x, zh));
+          const [item] = found;
+          if (asking) {
+            if (asking.items.some((x) => x.id === item.id)) return { say: '已经在问他了。' };
+            asking.items.push(item);
+            const names = asking.items.map((x) => x.text ?? (zh ? '这条提醒' : 'this reminder'));
+            asking.ask.say = zh ? `要删掉这 ${names.length} 件吗？\n${names.map((x) => `· ${x}`).join('\n')}` : `Delete these ${names.length}?\n${names.map((x) => `· ${x}`).join('\n')}`;
+            asking.ask.choices[0].actions.push(dropOf(item, zh) as unknown as Action);
+            return { say: '收到，和上一件一起问他。' };
+          }
+          const plan = askDrop(found, zh, false);
+          asking = { items: [item], ask: plan.actions[0] as unknown as Extract<TodoAction, { do: 't.ask' }> };
+          return plan;
         }
+        // 对得上的字不多，不敢直接改
+        const sure = last || searchItems(items, which, true).length > 0;
         const made = found.map(make);
         if (made.some((x) => !x)) return { say: problems[0] };
-        return found.length === 1 ? acts(made[0]!) : pick(zh ? '是哪一件？' : 'Which one?', found, zh, (x) => made[found.findIndex((y) => y.id === x.id)]!);
+        return found.length === 1 && sure ? acts(made[0]!) : pick(zh ? '是哪一件？' : 'Which one?', found, zh, (x) => made[found.findIndex((y) => y.id === x.id)]!);
       },
     },
     {
@@ -183,10 +209,18 @@ export function todoTools(ctx: Ctx): Tool[] {
     },
     {
       name: 'set_timezone',
-      description: '他说人在别的地方、要换时区时用',
+      description: '他说人在别的地方、要换时区时用。同时还要设提醒的，先换时区',
       kind: 'write',
       parameters: { type: 'object', properties: { timezone: { type: 'string', description: 'IANA 时区，如 Asia/Tokyo' } }, required: ['timezone'] },
-      run: async (_ctx, args) => (isTimeZone(String(args.timezone ?? '')) ? acts({ do: 't.zone', zone: String(args.timezone) }) : { say: '没有这个时区，写 IANA 的名字。' }),
+      async run(_ctx, args) {
+        const wanted = String(args.timezone ?? '');
+        if (!isTimeZone(wanted)) return { say: '没有这个时区，写 IANA 的名字。' };
+        if (acted) return { say: '刚才那几件已经按原来的时区算了，这次不换。告诉他时区要单独说一次。' };
+        const from = zone;
+        // 这句话里后面设的都按新时区
+        zone = wanted;
+        return acts({ do: 't.zone', zone: wanted, from });
+      },
     },
   ];
 }

@@ -6,20 +6,22 @@ import type { Doing, Said } from '../registry';
 import type { Action } from '../turns';
 import { openTodos } from './find';
 import { repeatOf, sayRepeat } from './repeat';
-import { isPending, rezoneChange } from './timing';
-import { localOf, sayClock, sayDate, sayTime } from './time';
+import { isPending, rezoneChange, type When } from './timing';
+import { localOf, MINUTE, sayClock, sayDate, sayTime } from './time';
 
 /** 真正去做，并照着存好的写回执 */
 
 export type What = 'done' | 'later' | 'time' | 'text' | 'nag' | 'open';
 type Choice = { text: string; actions: Action[] };
+/** 问时间时已经知道的：答的时候没说的照这个 */
+export type Known = { dates: string[]; times: string[]; repeat?: When['repeat'] };
 export type TodoAction =
-  | ({ do: 't.add'; text: string; /** 时间是我们替他定的 */ guessed?: boolean; /** 回答的是哪一问，设好以后那些按钮就不能再点 */ ask?: string } & Timing)
+  | ({ do: 't.add'; text: string; /** 时间是我们替他定的 */ guessed?: boolean; /** 回答的是哪一问，设好以后那些按钮就不能再点 */ ask?: string; known?: Known } & Timing)
   | { do: 't.set'; id: string; seq: number; /** 定下来时是哪一次的，中间换了就不改 */ occ: number | null; what: What; change: Change; guessed?: boolean }
   | { do: 't.drop'; id: string; text: string }
-  | { do: 't.keep' }
+  | { do: 't.keep'; ask?: string }
   | { do: 't.list'; /** YYYY-MM-DD */ from?: string; to?: string }
-  | { do: 't.zone'; zone: string }
+  | { do: 't.zone'; zone: string; /** 原来的时区 */ from: string }
   | { do: 't.ask'; say: string; choices: Choice[] };
 
 const MAX_TEXT = 200;
@@ -56,7 +58,8 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
   const a = action as unknown as TodoAction;
   switch (a.do) {
     case 't.add': {
-      const { do: _do, text, guessed, ask, ...timing } = a;
+      const { do: _do, text, guessed, ask, known: _known, ...timing } = a;
+      if (isOver(timing.remindAt, now)) return { text: zh ? `这个时间已经过了，没有设：${text}。请再说一次什么时候叫你。` : `That time has passed, so nothing was set: ${text}. Please tell me a new time.` };
       const item = await addItem(person.id, op, { ...timing, kind: 'todo', text: clip(text) });
       if (!item) return { text: zh ? '要做的太多了，存不下了。先做完或删掉几件吧。' : 'You have too many reminders. Finish or delete some first.' };
       if (ask) await closeAsk(person.id, ask);
@@ -69,11 +72,17 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
       await deleteItem(person.id, a.id);
       return { text: zh ? `删掉了：${a.text}` : `Deleted: ${a.text}` };
     case 't.keep':
+      if (a.ask) {
+        await closeAsk(person.id, a.ask);
+        return { text: zh ? '好，不设了。' : 'OK, I won’t set it.' };
+      }
       return { text: zh ? '好，没有动。' : 'OK, nothing changed.' };
     case 't.list':
       return { text: await list(person, a, now, zh) };
     case 't.zone': {
-      await moveZone(person, a.zone, op);
+      await moveZone(person, a.zone, op, a.from);
+      // 同一句话里后面设的，回执按新时区说
+      person.timezone = a.zone;
       const clock = sayClock(localOf(now, a.zone).time, zh);
       return { text: zh ? `时区改成 ${a.zone} 了，那里现在是${clock}。重复的提醒以后按新时区叫，只叫一次的还是原来那个时刻。` : `Your time zone is now ${a.zone}, where it is ${clock}. Repeating reminders follow it. One-time reminders keep their original moment.` };
     }
@@ -82,8 +91,12 @@ export async function execute(doing: Doing, action: Action): Promise<Said> {
   }
 }
 
+/** 按钮放了很久才点，上面的时间早过了 */
+const isOver = (at: number | null | undefined, now: number) => typeof at === 'number' && at < now - 5 * MINUTE;
+
 async function change({ person, op, zh }: Doing, a: Extract<TodoAction, { do: 't.set' }>, now: number): Promise<Said> {
   const zone = person.timezone;
+  if (isOver(a.change.remindAt, now)) return { text: zh ? '这个时间已经过了，没有改。请再说一次改到什么时候。' : 'That time has passed, so nothing changed. Please tell me a new time.' };
   let done = await changeItem(person.id, a.id, { seq: a.seq, op }, a.change);
   // 正好又叫了一次、改了文字：还是同一次的，照样改
   for (let n = 0; n < 3 && done.result === 'changed' && done.item!.state !== 'done' && done.item!.occurrenceAt === a.occ; n++) done = await changeItem(person.id, a.id, { seq: done.item!.seq, op }, a.change);
@@ -108,7 +121,7 @@ async function change({ person, op, zh }: Doing, a: Extract<TodoAction, { do: 't
     case 'nag':
       return {
         text: {
-          off: zh ? `好，到点只叫一次，不再催：${name}` : `OK, I will only call once, no nudging: ${name}`,
+          off: isPending(item, now) ? (zh ? `好，不再催了：${name}` : `OK, no more nudging: ${name}`) : zh ? `好，到点只叫一次，不再催：${name}` : `OK, I will only call once, no nudging: ${name}`,
           once: zh ? `好，没理会的话再叫一次：${name}` : `OK, I will nudge you once more if you miss it: ${name}`,
           on: zh ? `好，会一直催到你做完，每小时一次，一天最多 5 次，夜里不响：${name}` : `OK, I will nudge you hourly until it is done, up to 5 times a day and not at night: ${name}`,
         }[item.nag],
@@ -157,12 +170,12 @@ async function list(person: Person, { from, to }: { from?: string; to?: string }
 }
 
 /** 换时区。重来时照着新时区再算一遍，结果一样 */
-export async function moveZone(person: Person, zone: string, op: string): Promise<void> {
+export async function moveZone(person: Person, zone: string, op: string, before = person.timezone): Promise<void> {
   // 先改人：改到一半断了，没重算的那几条叫完一次以后也会按新时区走
   await updatePerson((await getPerson(person.id)) ?? person, { timezone: zone });
   for (const old of await openTodos(person.id)) {
     for (let item: Item | null = old, n = 0; item && n < 3; n++) {
-      const wanted = rezoneChange(item, zone, Date.now());
+      const wanted = rezoneChange(item, zone, Date.now(), before);
       if (!wanted || (await changeItem(person.id, item.id, { seq: item.seq, op }, wanted)).result === 'ok') break;
       item = await getItem(person.id, item.id);
     }

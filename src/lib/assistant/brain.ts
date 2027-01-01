@@ -96,6 +96,8 @@ async function converse(ctx: Ctx, modelRef: string, config: Parameters<typeof ch
   const actions: Action[] = [];
   let known = text + quoted;
   let looked = false;
+  /** 有一件没设成：做好的照做，它问的那句也要带上 */
+  let refused = false;
   let external = ctx.external;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     if (!(await allowAiRequest(config.ownerId!))) return words(zh, 'AI 这会儿有点忙，过一分钟再说一次。', 'The AI is busy. Please say it again in a minute.');
@@ -104,8 +106,8 @@ async function converse(ctx: Ctx, modelRef: string, config: Parameters<typeof ch
     const calls = result.toolCalls ?? [];
     if (!calls.length) {
       if (external) ctx.external = true;
-      if (actions.length) return { actions };
       const say = withoutNewLinks(result.content.trim(), known);
+      if (actions.length) return refused && say && !CLAIMS.test(say) ? { actions, say } : { actions };
       if (!say) break;
       // 查过他自己的东西以后，“你记下的是…”是实话
       return !looked && CLAIMS.test(say) ? words(zh, '这件事还没做成，请换个说法再说一次。', 'Nothing has been done yet. Please say it another way.') : { actions, say };
@@ -121,6 +123,7 @@ async function converse(ctx: Ctx, modelRef: string, config: Parameters<typeof ch
       if ('actions' in answer) actions.push(...answer.actions);
       else {
         looked ||= tool?.kind === 'look';
+        refused ||= tool?.kind === 'write';
         known += `\n${answer.say}`;
         if (answer.external) external = true;
       }
