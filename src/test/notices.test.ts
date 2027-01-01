@@ -464,8 +464,14 @@ it('一条一直发不成，别的没发成的照样看得到、能补', async (
     await arrive(busy, `b${i}`, `第 ${i} 件`);
   }
   expect(await results(quiet)).toMatchObject({ outcome: 'error', canResend: true });
-  respond = () => ok;
+  // 第一条补了还是没成，后面的都成了：没成的不能被挤掉
+  let first = true;
+  respond = (to) => (to === '1' && first ? ((first = false), kicked) : ok);
   sent = [];
+  await retry(req(), on(busy));
+  await flush();
+  expect(toOthers()).toHaveLength(14);
+  expect(await results(busy)).toMatchObject({ outcome: 'error', canResend: true });
   await retry(req(), on(busy));
   await flush();
   expect(toOthers()).toHaveLength(15);

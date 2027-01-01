@@ -257,22 +257,21 @@ async function resendRow(last: Outgoing, lifeMs: number): Promise<'queued' | 'ru
 const DAY_MS = 24 * 60 * 60_000;
 /**
  * 一天里没发成、也没补过的，新的在前。自动消息每一条说的都是不同的事，后来的发成了，前面没成的也要说。
- * each：每个来源最多看最近几条，一个来源一直发不成也不会挤掉别的。补发的总比原来那条新，不会漏看
+ * each：每个来源最多看最近几条，一个来源一直发不成也不会挤掉别的
  */
 export async function listUnsent(kind: SourceKind, botIds: string[], { sourceId, each = 10 }: { sourceId?: string; each?: number } = {}): Promise<Outgoing[]> {
   if (!botIds.length) return [];
-  const rows = (
-    await db.query<Record<string, unknown>>(
-      `SELECT * FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.source_id ORDER BY o.created_at DESC, o.id DESC) AS nth FROM outgoing o
-         WHERE o.source_kind = ? AND o.bot_id IN (${botIds.map(() => '?').join(', ')}) AND o.created_at > ?${sourceId ? ' AND o.source_id = ?' : ''}
-           AND (o.dedupe_key LIKE 'retry:%' OR (o.status IN ('done', 'late') AND EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state IN ('failed', 'blocked', 'late'))))) x
-       WHERE nth <= ? ORDER BY created_at DESC, id DESC`,
-      [kind, ...botIds, Date.now() - DAY_MS, ...(sourceId ? [sourceId] : []), each],
-    )
-  ).map(toOutgoing);
-  const retried = new Set(rows.filter(isRetry).map((r) => r.key.slice(RETRY.length)));
-  const targets = await listTargets(rows.map((r) => r.id));
-  return rows.filter((r) => !retried.has(r.id) && (isDropped(r) || ((r.status === 'done' || r.status === 'late') && (targets.get(r.id) ?? []).some((t) => RESENDABLE.includes(t.state)))));
+  // 先去掉补过的再数最近几条，不然补成的会把没补成的挤掉。retry: 后面是原来那条的编号
+  const rows = await db.query<Record<string, unknown>>(
+    `SELECT * FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.source_id ORDER BY o.created_at DESC, o.id DESC) AS nth FROM outgoing o
+       WHERE o.source_kind = ? AND o.bot_id IN (${botIds.map(() => '?').join(', ')}) AND o.created_at > ?${sourceId ? ' AND o.source_id = ?' : ''}
+         AND ((o.status = 'cancelled' AND o.reason = 'botOff' AND o.dedupe_key LIKE 'retry:%')
+           OR (o.status IN ('done', 'late') AND EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state IN ('failed', 'blocked', 'late'))))
+         AND NOT EXISTS (SELECT 1 FROM outgoing r WHERE r.source_kind = o.source_kind AND r.source_id = o.source_id AND r.dedupe_key LIKE 'retry:%' AND SUBSTR(r.dedupe_key, 7) = o.id)) x
+     WHERE nth <= ? ORDER BY created_at DESC, id DESC`,
+    [kind, ...botIds, Date.now() - DAY_MS, ...(sourceId ? [sourceId] : []), each],
+  );
+  return rows.map(toOutgoing);
 }
 
 /** 补发一个来源所有没发成的，先发早的 */
