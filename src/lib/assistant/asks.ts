@@ -42,3 +42,14 @@ export async function askByWords(personId: string, said: string): Promise<{ id: 
   const choice = ask?.choices.findIndex((c) => c.text === said.trim()) ?? -1;
   return ask && choice >= 0 ? { id: ask.id, choice } : null;
 }
+
+/** 最近问的那一句，不管点没点过 */
+export async function latestAsk(personId: string): Promise<{ id: string; choices: Choice[]; used: boolean; createdAt: number } | null> {
+  const row = await db.queryOne<Record<string, unknown>>('SELECT id, action_enc, used_at, expires_at, created_at FROM assistant_asks WHERE person_id = ? ORDER BY created_at DESC, id LIMIT 1', [personId]);
+  const ask = read(row);
+  return ask && { ...ask, used: row!.used_at != null || Number(row!.expires_at) <= Date.now(), createdAt: Number(row!.created_at) };
+}
+
+/** 已经用别的话回答了，按钮不再有用 */
+export const closeAsk = async (personId: string, id: string): Promise<void> =>
+  void (await db.execute('UPDATE assistant_asks SET used_at = ? WHERE id = ? AND person_id = ? AND used_at IS NULL', [Date.now(), id, personId]));

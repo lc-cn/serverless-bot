@@ -65,7 +65,7 @@ export async function think(ctx: Ctx): Promise<Plan> {
   const { bot, event, settings, zh } = ctx;
   const config = await storage.getBot(bot.id);
   const brain = config && (await findBrain(config));
-  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases. You can choose one on the website.');
+  if (!brain) return words(zh, '这句我没看懂。还没有可以用的 AI，只认得常见的说法，比如“明天下午三点提醒我开会”“每月10号提醒我还信用卡”。可以到网页上给机器人选一个 AI。', 'I did not understand that. No AI is set up yet, so I only know common phrases, such as “remind me to call mom tomorrow at 3pm”. You can choose an AI on the website.');
   if (!(await allowChatterAi(bot.id, event, Promise.resolve(settings)))) return words(zh, '今天问 AI 的次数用完了。设好的提醒照样叫你，常见的说法也还认得。', 'You have used up today’s AI questions. Your reminders still work, and so do common phrases.');
 
   const stop = bot.startTyping(event);

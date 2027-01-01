@@ -12,6 +12,6 @@ export const GET = (request: NextRequest, { params }: { params: Promise<{ bot_id
     const items = person ? await listItems(person.id, request.nextUrl.searchParams.get('kind') === 'note' ? 'note' : 'todo') : [];
     return {
       total: items.length,
-      items: items.slice(0, MAX_SHOWN).map(({ id, text, source, repeat, remindAt, nextAt, createdAt }) => ({ id, text, source, repeat, at: remindAt ?? nextAt, createdAt })),
+      items: items.slice(0, MAX_SHOWN).map(({ id, text, source, repeat, anchorDay, occurrenceAt, remindAt, nextAt, nag, seq, createdAt }) => ({ id, text, source, repeat, anchorDay, occurrenceAt, at: remindAt ?? nextAt, nag, seq, createdAt })),
     };
   });

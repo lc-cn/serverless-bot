@@ -26,9 +26,12 @@ export function zonedTime(date: string, time: string, timeZone: string): number 
       const p = Object.fromEntries(format.formatToParts(t).map((x) => [x.type, x.value]));
       return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute));
     };
-    // 换夏令时前后差一次，再算一遍就准了
-    const first = wall - (wallAt(wall) - wall);
-    return first - (wallAt(first) - wall);
+    // 前后一天的时差各试一次。调回冬令时多出来的那一小时取早的
+    const before = wallAt(wall - 86_400_000) - (wall - 86_400_000);
+    const after = wallAt(wall + 86_400_000) - (wall + 86_400_000);
+    const found = [wall - before, wall - after].filter((t) => wallAt(t) === wall);
+    // 拨快时跳过的时刻（02:30）往后顺延成 03:30
+    return found.length ? Math.min(...found) : wall - before;
   } catch {
     return null;
   }
