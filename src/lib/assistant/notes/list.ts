@@ -57,22 +57,31 @@ export type Basis = {
   own: boolean;
 };
 
+/** 几天里挑一天去办的事；“分别于 27 日、28 日”是各有各的日子，不算 */
+const PICK_A_DAY = /报到|注册|领取|办理|补办|体检|报名|缴费|check.?in|register|pick up|collect/i;
+
 /** AI 交来的一条，对着原文核对 */
 export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry: Entry; past: boolean } | null {
   const what = typeof raw.what === 'string' ? oneLine(raw.what, MAX_WHAT) : '';
   if (!what) return null;
-  const kind = raw.kind === 'at' ? 'at' : 'by';
-  const said = typeof raw.day === 'string' && isDay(raw.day) ? raw.day : null;
+  let kind: Entry['kind'] = raw.kind === 'at' ? 'at' : 'by';
+  let said = typeof raw.day === 'string' && isDay(raw.day) ? raw.day : null;
   const words = typeof raw.words === 'string' ? oneLine(plain(raw.words), 60) : '';
   const today = todayIn(basis.zone, basis.now);
 
   const source = basis.source === null ? null : squeeze(basis.source);
   const english = !/\p{Script=Han}/u.test(`${basis.source ?? ''}${what}`);
   const all = basis.written.flatMap((base) => datesIn(words, base, english)).filter((f) => source === null || isWritten(squeeze(f.text), source));
+  // “27日、28日两天报到”是挑一天去，不是 27 日才开始的活动
+  const context = basis.source ?? words;
+  const anyDay = PICK_A_DAY.test(what) && !/分别|依次|各自|respectively/i.test(context) && all.some((f) => f.ends || (f.joined && /[两三四五]天|任选|任意|均可|都可|都行|either|any day/i.test(context)));
+  if (anyDay) kind = 'by';
   // 一段时间：要做完的看最后一天，要参加的看第一天
   const ending = all.filter((f) => f.ends);
   const firsts = all.filter((f, i) => all[i + 1]?.ends && !f.ends);
   const pool = ending.length ? (kind === 'by' ? ending : firsts.length ? firsts : all) : all;
+  // AI 记成了第一天，不算它看错
+  if (anyDay && pool.at(-1)?.days.length && all.some((f) => f.days.includes(said ?? ''))) said = pool.at(-1)!.days[0];
   const match = (said && pool.find((f) => f.days.includes(said))) || (kind === 'by' ? pool.at(-1) : pool[0]);
   const daysOf = (f: Found) => unique(pool.filter((x) => x.text === f.text).flatMap((x) => x.days));
   let readings = match ? daysOf(match) : [];
