@@ -106,19 +106,22 @@ export async function readNotice(ctx: Ctx): Promise<Plan | null> {
   });
 }
 
+/** 同一条读两遍再合起来：AI 偶尔漏一件，两遍漏同一件的少得多。有一遍没读成，就用另一遍 */
 async function askAbout(notice: Notice, modelRef: string, config: BotConfig): Promise<Reading | 'busy' | 'blind' | null> {
-  const { system, user } = promptFor(notice);
-  // 偶尔写坏了，再问一次
-  for (let n = 0; n < 2; n++) {
+  const once = async (again: boolean): Promise<string> => {
+    const { system, user } = promptFor(notice, again);
     if (!(await allowAiRequest(config.ownerId!))) return 'busy';
     const { content } = await chatWithImages(
       [{ role: 'system', content: system }, { role: 'user', content: user, ...(notice.images.length ? { images: notice.images } : {}) }],
       { seen: '', unseen: notice.images.length ? '图片你看不到。没有 <转来的内容> 时只输出 {"blind": true}。' : '' },
       (messages) => chatAs(config, modelRef, { messages, maxTokens: MAX_TOKENS }),
     );
-    if (/"blind"\s*:\s*true/.test(content)) return 'blind';
-    const read = readOutput(content, notice);
-    if (read) return read;
-  }
-  return null;
+    return content;
+  };
+  const tries = await Promise.allSettled([once(false), once(true)]);
+  const contents = tries.flatMap((t) => (t.status === 'fulfilled' ? [t.value] : []));
+  if (!contents.length) throw (tries[0] as PromiseRejectedResult).reason;
+  if (contents.some((c) => /"blind"\s*:\s*true/.test(c))) return 'blind';
+  const answers = contents.filter((c) => c !== 'busy');
+  return answers.length ? readOutput(answers, notice) : 'busy';
 }

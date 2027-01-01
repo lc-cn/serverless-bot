@@ -5,7 +5,7 @@
 // 考试：EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.cjs ask 题目.json 图片目录 回答.json
 //       EXAM_BUILT_IN=模型编号 时用本站内置 AI 的密钥：要在服务器的容器里运行，密钥只在这个进程里，不打印、不落盘
 //       其他厂商再加 EXAM_PROTOCOL=openai、EXAM_URL=…。断了再运行会接着考
-// 打分：node /tmp/notice-exam.cjs score 题目.json 回答.json
+// 打分：node /tmp/notice-exam.cjs score 题目.json 回答.json；分两次问的，两份回答都写上就合起来打
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { datesIn, plain } from '../../src/lib/assistant/notes/dates';
@@ -40,7 +40,7 @@ async function builtIn(id: string): Promise<Chat> {
 }
 
 async function ask(questions: Question[], images: string, out: string) {
-  const answers: Record<string, string> = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
+  const answers: Record<string, string[]> = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
   const todo = questions.filter((q) => !(q.id in answers));
   const { EXAM_KEY, EXAM_MODEL = 'claude-haiku-5-5', EXAM_PROTOCOL = 'anthropic', EXAM_URL = 'https://api.anthropic.com', EXAM_BUILT_IN } = process.env;
   if (!EXAM_KEY && !EXAM_BUILT_IN) throw new Error('没有 EXAM_KEY');
@@ -49,15 +49,17 @@ async function ask(questions: Question[], images: string, out: string) {
   const work = async () => {
     for (let q = todo.shift(); q; q = todo.shift()) {
       const notice = noticeOf(q, images);
-      const { system, user } = promptFor(notice);
       try {
-        const result = await chat({
+        // 和用户用的时候一样，同一条读两遍
+        const results = await Promise.all([false, true].map((again) => promptFor(notice, again)).map(({ system, user }) => chat({
           maxTokens: MAX_TOKENS, timeoutMs: 60_000, ...(EXAM_BUILT_IN || EXAM_PROTOCOL === 'anthropic' ? { reasoningEffort: 'low' as const } : {}),
           messages: [{ role: 'system', content: system }, { role: 'user', content: user, ...(notice.images.length ? { images: notice.images } : {}) }],
-        });
-        answers[q.id] = result.content;
-        used.inputTokens += result.usage?.inputTokens ?? 0;
-        used.outputTokens += result.usage?.outputTokens ?? 0;
+        })));
+        answers[q.id] = results.map((r) => r.content);
+        for (const r of results) {
+          used.inputTokens += r.usage?.inputTokens ?? 0;
+          used.outputTokens += r.usage?.outputTokens ?? 0;
+        }
         writeFileSync(out, JSON.stringify(answers, null, 1));
       } catch (e) {
         console.log(q.id, '没问成', e instanceof Error ? e.message.slice(0, 200) : e);
@@ -74,7 +76,7 @@ const fitting = (e: Expect, x: Entry) => !e.dates.length || (x.ask ? !x.ask.days
 const flat = (x: string) => x.replace(/\s/g, '').toLowerCase();
 const namedBy = (e: Expect, x: Entry) => e.words.some((w) => flat(`${x.what}${x.ask?.words ?? ''}`).includes(flat(w)));
 
-function score(questions: Question[], answers: Record<string, string>) {
+function score(questions: Question[], answers: Record<string, string | string[]>) {
   const bad: string[] = [];
   const look: string[] = [];
   const count = { 题: 0, 事项: 0, 对: 0, 问他: 0, 提到没列: 0, 日期错: 0, 漏: 0, 时间错: 0, 多列: 0, 没答: 0, 该问没问: 0 };
@@ -89,7 +91,7 @@ function score(questions: Question[], answers: Record<string, string>) {
     const read = readOutput(answers[q.id], q.shot ? { ...notice, source: '' , images: [{ mediaType: 'image/png', data: '' }] } : notice);
     if (!read) {
       count.漏 += q.expect.length || 1;
-      bad.push(`${q.id} 不是 JSON：${answers[q.id].slice(0, 100)}`);
+      bad.push(`${q.id} 不是 JSON：${[answers[q.id]].flat()[0].slice(0, 100)}`);
       continue;
     }
     const { entries, more, past } = read.list;
@@ -102,7 +104,7 @@ function score(questions: Question[], answers: Record<string, string>) {
       count.事项++;
       const fits = (x: Entry) => fitting(e, x);
       const named = [...free].filter((x) => namedBy(e, x));
-      const found = named.find(fits) ?? named[0] ?? [...free].find((x) => e.dates.length > 0 && x.day !== null && fits(x));
+      const found = named.find(fits) ?? named[0] ?? [...free].find((x) => e.dates.length > 0 && (x.day !== null || Boolean(x.ask?.days.length)) && fits(x));
       if (!found) {
         if (more.some((x) => dated(e, x) || e.words.some((w) => x.includes(w))) || past.some((p) => e.words.some((w) => p.includes(w)))) {
           count.提到没列++;
@@ -113,6 +115,7 @@ function score(questions: Question[], answers: Record<string, string>) {
         }
         continue;
       }
+      if (!named.length) look.push(`${q.id} “${e.words[0]}”是按日期配上“${found.what}”的，看看是不是同一件`);
       free.delete(found);
       if (found.ask) count.问他++;
       else if (!fits(found)) {
@@ -144,7 +147,10 @@ const [mode, file, ...rest] = process.argv.slice(2);
 const questions: Question[] = JSON.parse(readFileSync(file, 'utf8'));
 async function main() {
   if (mode === 'ask') await ask(questions, rest[0], rest[1]);
-  else if (mode === 'score') score(questions, JSON.parse(readFileSync(rest[0], 'utf8')));
+  else if (mode === 'score') {
+    const papers: Record<string, string | string[]>[] = rest.map((f) => JSON.parse(readFileSync(f, 'utf8')));
+    score(questions, Object.fromEntries(questions.filter((q) => papers.every((p) => q.id in p)).map((q) => [q.id, papers.flatMap((p) => p[q.id])])));
+  }
   // 只看问 AI 的话，不花钱
   else if (mode === 'prompts') writeFileSync(rest[0], JSON.stringify(questions.map((q) => ({ id: q.id, ...promptFor(noticeOf(q)) })), null, 1));
   else console.log('ask、score 或 prompts');

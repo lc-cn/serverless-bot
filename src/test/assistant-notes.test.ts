@@ -341,7 +341,8 @@ it('只有网址的读网页；打不开就请他截图；每天读的次数有�
   expect(texts().at(-1)).toContain('截图');
   for (let i = 0; i < 30; i++) await say('https://school.test/b');
   expect(texts().at(-1)).toContain('过一会儿');
-  expect(ai.asked).toHaveLength(1);
+  // 一条读两遍
+  expect(ai.asked).toHaveLength(2);
 });
 
 it('截图：图片交给 AI；看不了图的 AI、取不到图都说清楚；文件请他截图', async () => {

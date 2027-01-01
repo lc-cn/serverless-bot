@@ -126,6 +126,7 @@ const RULES: Rule[] = [
   // 农历、节日和“过两天”算不出来，要问他
   rule('过(?:两|几|些)天|改天', () => sure([])),
   rule('(?:农历|農曆|阴历|腊月|臘月|正月|冬月)(?:[一二三四五六七八九十腊臘正冬]{1,2}月)?(?:初?[一二三四五六七八九十廿]{1,3}|\\d{1,2})?[日号]?|除夕|元宵节?|大年(?:初[一二三四五六七八]|三十)|(?:春节|五一|国庆|國慶|中秋|端午|清明|元旦|寒假|暑假|放假|开学|節|节|期末|年)(?:假期|长假)?(?:之?前|以前)', () => sure([])),
+  rule('(?<![\\d一二三四五六七八九十两兩几半今明去每章])(?:春节|五一|国庆|國慶|中秋|端午|清明|元旦|寒假|暑假|放假|开学|節|节|年)(?:假期|长假)?(?:之?[后後]|以[后後])', () => sure([])),
   rule('(\\d{1,2}|十[一二]?|[一二三四五六七八九])\\s*月\\s*(?:底|末)', ([, m], base) => {
     const [first] = nearest(monthStart(base), toNumber(m), 1);
     return sure(first ? [monthEnd(first)] : []);
@@ -162,7 +163,26 @@ const RULES: Rule[] = [
   rule(`(${NUM}|两|兩)\\s*(?:个|個)?\\s*(天|日|周|週|星期|礼拜|工作日|自然日)\\s*(?:之|以)?(?:内|內)`, ([, n, unit], base) => from(unit === '工作日' ? [] : [addDays(base, toNumber(n) * (/[天日]/.test(unit) ? 1 : 7))])),
   rule(`(${NUM}|两|兩)\\s*(天|日|周|週|个星期|個星期)\\s*(?:之|以)?(?:后|後)`, ([, n, unit], base) => from([addDays(base, toNumber(n) * (/[天日]/.test(unit) ? 1 : 7))])),
   rule('(\\d{1,3})\\s*(?:个|個)?小时(?:之|以)?内', ([, n], base) => from([addDays(base, Math.ceil(Number(n) / 24))])),
-  rule(`${wordStart}${MONTH_EN}\\s*(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|:)(?:,?\\s*(20\\d{2})(?!\\d|\\s*(?:h|:)))?`, ([, m, d, y], base) => english(base, m, d, y), 'i'),
+  rule(`${wordStart}${MONTH_EN}\\s*(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|:)(?:,?\\s*(20\\d{2})(?!\\d|\\s*(?:h|:)))?`, ([, m, d, y], base) => english(base, m, d, y), 'i'),
+  // “Oct 25–29”“25–29 October”：另一头的月份跟着走
+  rule(`(?<=${wordStart}${MONTH_EN}\\s*\\d{1,2}(?:st|nd|rd|th)?\\s*(?:[-–—~]|to|through|and|&)\\s*)(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:]|\\.\\d|\\s*(?:[ap]\\.?m|o'clock))`, (m, _base, previous) => {
+    if (previous?.ends === undefined || previous.days.length !== 1) return null;
+    const days = inMonth(monthStart(previous.days[0]), Number(m.at(-1)));
+    return days.length && days[0] > previous.days[0] ? sure(days) : null;
+  }, 'i'),
+  rule(`(?<![\\d:.])(\\d{1,2})(?:st|nd|rd|th)?(?=\\s*(?:[-–—~]|to|through|and|&)\\s*\\d{1,2}(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH_EN}(?![a-z]))`, ([, d, m], base) => english(base, m, d), 'i'),
+  // “Saturday the 18th”“by the 22nd”
+  rule(`${wordStart}(?:${DAY_EN},?\\s+(?:the\\s+)?|the\\s+)(\\d{1,2})(?:st|nd|rd|th)(?![a-z]|\\s+(?:of\\s+)?${MONTH_EN}|\\s+(?:floor|time|grade|anniversary|place|year|week|edition|annual|century|street|avenue))`, ([, w, d], base) => {
+    // 昨天刚过的那个日子，也可能说的就是它
+    const days = [0, 1, 2].flatMap((n) => inMonth(monthStart(base, n), Number(d))).filter((x) => daysBetween(base, x) >= -5);
+    if (!days.length) return null;
+    const [near] = days[0] < base ? days.slice(1) : days;
+    if (!w) return sure(days[0] < base ? [near, days[0]].filter(Boolean) : [near]);
+    const wanted = DAYS_EN.indexOf(w.slice(0, 3).toLowerCase()) + 1;
+    const right = days.slice(0, 2).find((x) => weekdayOf(x) === wanted);
+    // 周几和几号对不上，两种都说得通
+    return sure(right ? [right] : [days[0], ...[1, 2, 3, -1, -2, -3].map((n) => addDays(days[0], n)).filter((x) => weekdayOf(x) === wanted)]);
+  }, 'i'),
   rule(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH_EN}(?![a-z])(?:,?\\s*(20\\d{2})(?!\\d|\\s*(?:h|:)))?`, ([, d, m, y], base) => english(base, m, d, y), 'i'),
   rule(`${wordStart}(?:(this|next|coming|last)\\s+)?${DAY_EN}(?![a-z])`, ([, prefix = '', d], base) => from(byWeekday(base, prefix.toLowerCase() === 'last' ? '上' : prefix.toLowerCase(), DAYS_EN.indexOf(d.slice(0, 3).toLowerCase()) + 1)), 'i'),
   rule(`${wordStart}(the day after tomorrow|tomorrow|today|tonight|yesterday|end of (?:the |this )?month)(?![a-z])`, ([, w], base) => {
@@ -229,7 +249,10 @@ export function datesIn(text: string, base: string, english = false): Found[] {
     // “Friday, 15 January”：前面那个周几说的是同一天
     if (last && !hit.relative && days.length && /^\s*,?\s*$/.test(text.slice(last.to, i)) && new RegExp(`^${DAY_EN}$`, 'i').test(last.text)) {
       const wanted = DAYS_EN.indexOf(last.text.slice(0, 3).toLowerCase()) + 1;
-      if (weekdayOf(days[0]) !== wanted) days = [days[0], ...[1, 2, 3, -1, -2, -3].map((n) => addDays(days[0], n)).filter((d) => weekdayOf(d) === wanted)];
+      // “Thursday–Friday, Nov 18–19”：第一天对的是前面那个周几
+      const first = last.joined ? found.at(-2) : undefined;
+      if (first && new RegExp(`^${DAY_EN}$`, 'i').test(first.text) && weekdayOf(days[0]) === DAYS_EN.indexOf(first.text.slice(0, 3).toLowerCase()) + 1) found.splice(-2, 1);
+      else if (weekdayOf(days[0]) !== wanted) days = [days[0], ...[1, 2, 3, -1, -2, -3].map((n) => addDays(days[0], n)).filter((d) => weekdayOf(d) === wanted)];
       found.pop();
       found.push({ text: text.slice(last.from, end), from: last.from, to: end, days, relative: false });
       i = end;

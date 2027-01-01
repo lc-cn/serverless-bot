@@ -184,3 +184,17 @@ it('通知里的收款卡号、证件号去掉再用，日期不能跟着没了�
   for (const x of ['周五前交报告，周四晚上八点催我一下可以吗', '下午三点前交报告这件事已经做完了不用催', '各位好', '大家好！', '我周五前交报告', '周五前交报告', '明天提醒我开会', '通知一下小王明天开会', '老师说的那个快递码多少']) expect(isNotice(x), x).toBe(false);
   expect(textOfHtml('<head><title>放假通知</title><style>x</style></head><body><nav>首页</nav><p>1月<b>6日</b>放假</p><script>bad()</script><p>带伞</p></body>')).toBe('放假通知\n1月6日放假\n带伞');
 });
+
+it('英文的一段时间、the 18th 也认得', () => {
+  const read = (text: string) => datesIn(text, '2027-09-04', true).map((f) => f.days.join('|'));
+  expect(read('Oct 25–29, walk in 9–5')).toEqual(['2027-10-25', '2027-10-29']);
+  expect(read('25–29 October')).toEqual(['2027-10-25', '2027-10-29']);
+  expect(read('Saturday the 18th, 2 pm')).toEqual(['2027-09-18']);
+  expect(read('Thursday–Friday, Nov 18–19')).toEqual(['2027-11-18', '2027-11-19']);
+  expect(read('Nov 18 - 9 am, the 3rd floor')).toEqual(['2027-11-18']);
+  const on = (text: string) => datesIn(text, '2027-10-20', true).map((f) => f.days);
+  expect(on('due Oct 25–29.')).toEqual([['2027-10-25'], ['2027-10-29']]);
+  expect(on('Friday the 30th')).toEqual([['2027-10-30', '2027-10-29']]);
+  expect(on('Sunday the 17th')).toEqual([['2027-10-17']]);
+  expect(on('November the 25th')).toEqual([['2027-11-25']]);
+});
