@@ -104,7 +104,12 @@ const passQuoted = async (bot: Bot, event: MessageEvent) => Boolean(quoteOf(even
 /** 这些词说中文的人也常说，看不出他说什么话 */
 const ANY_TONGUE = /^(?:ok(?:ay)?|stop|done|yes|yep|no|nope|hi|hello|thanks|bye|later|cancel)[\s.!~。！～]*$/i;
 /** 中文里夹几个英文词，还是中文；反过来也一样 */
-const mostlyChinese = (text: string) => (text.match(/\p{Script=Han}/gu)?.length ?? 0) >= (text.match(/[a-z]+/gi)?.length ?? 0);
+const mostlyChinese = (text: string) => {
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
+  return han > 0 && han >= (text.match(/[a-z]+/gi)?.length ?? 0);
+};
+/** “5pm”“B12”看不出说什么话 */
+const showsTongue = (text: string) => /\p{Script=Han}|\p{L}[^\p{L}]+\p{L}/u.test(text);
 
 /** 命令、网址和数字看不出他说什么话，看机器人的名字 */
 const readsChinese = (text: string, name: string) => {
@@ -118,7 +123,7 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   if (await passQuoted(bot, event)) return;
 
   // 只回一个“ok”的，照他前面说的话
-  const before = ANY_TONGUE.test(event.rawContent.trim()) ? (await recentTalk(person.id, eventKey(event.id))).filter((x) => x.role === 'user' && /\p{L}/u.test(x.text) && !ANY_TONGUE.test(x.text)).at(-1)?.text : undefined;
+  const before = ANY_TONGUE.test(event.rawContent.trim()) ? (await recentTalk(person.id, eventKey(event.id))).filter((x) => x.role === 'user' && showsTongue(x.text)).at(-1)?.text : undefined;
   const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, masked: false, zh: true, gather };
   const read = () => {
     const events = [event, ...ctx.following];

@@ -1,6 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { listItems, type Item } from '../items';
-import { isPending } from './timing';
+import { isPending, isUncalled } from './timing';
 import { HOUR } from './time';
 
 /** 他说的是哪一条 */
@@ -49,6 +49,12 @@ export async function lastOf(personId: string, items: Todo[], event: string, now
     if (found.length || strict) return found;
   }
   return called;
+}
+
+/** 上一句刚设、刚改的，还没叫过。重复的只算新设的：做完一次、等着下一次的也没叫过，但他说的不是它 */
+export async function justSetOf(personId: string, items: Todo[], event: string, now: number): Promise<Todo[]> {
+  const [found, turn] = await Promise.all([lastOf(personId, items, event, now, true), lastTurnAt(personId, event)]);
+  return found.filter((x) => isUncalled(x) && (x.repeat === null || x.createdAt >= turn));
 }
 
 /** 那以后有没有叫过他：叫过的话，“好的”“做完了”回答的多半是那一声 */

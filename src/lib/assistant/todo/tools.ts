@@ -3,7 +3,7 @@ import { isTimeZone } from '../people';
 import type { Ctx, Tool, ToolResult } from '../registry';
 import { eventKey, type Action } from '../turns';
 import { clip, setOf, type TodoAction } from './actions';
-import { calledOf, lastOf, openTodos, quotedIn, searchItems, withCalled, type Todo } from './find';
+import { calledOf, justSetOf, lastOf, openTodos, quotedIn, searchItems, withCalled, type Todo } from './find';
 import { listItems } from '../items';
 import { repeatOf } from './repeat';
 import { addOf, askDrop, dropOf, pick } from './rules';
@@ -141,7 +141,8 @@ export function todoTools(ctx: Ctx): Tool[] {
         const ours = ctx.quoted?.ours ?? false;
         const quoted = ours ? quotedIn(items, ctx.quoted!.text) : [];
         const last = /^(?:last|最后|最近|刚才|刚刚|这条|这个|那条|那个)/i.test(which);
-        const found = !last ? searchItems(items, which) : ours ? quoted : what === 'done' || what === 'later' ? orElse(calledOf(items, now), await lastOf(person.id, items, eventKey(event.id), now)) : await lastOf(person.id, items, eventKey(event.id), now);
+        const just = last && !ours && what === 'later' ? await justSetOf(person.id, items, eventKey(event.id), now) : [];
+        const found = !last ? searchItems(items, which) : ours ? quoted : what === 'later' && just.length ? just : what === 'done' || what === 'later' ? orElse(calledOf(items, now), await lastOf(person.id, items, eventKey(event.id), now)) : await lastOf(person.id, items, eventKey(event.id), now);
         if (!found.length) return { say: last ? '没有找到他说的是哪一条，问他是哪件事。' : '没有找到这件事。告诉他没有这个提醒，不要新设。' };
         const when = whenOf(args);
         const problems: string[] = [];

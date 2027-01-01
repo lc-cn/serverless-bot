@@ -2,11 +2,11 @@ import { latestAsk } from '../asks';
 import type { Item } from '../items';
 import type { Ctx } from '../registry';
 import { eventKey, type Action, type Plan } from '../turns';
-import { allFresh, calledOf, freshCalled, lastOf, lastTurnAt, openTodos, quotedIn, searchItems, type Todo } from './find';
+import { allFresh, calledOf, freshCalled, justSetOf, lastOf, lastTurnAt, openTodos, quotedIn, searchItems, type Todo } from './find';
 import { BUTTON, clip, MARK, nameButtons, setOf, type Known, type TodoAction } from './actions';
 import { readWhenEn, splitEn } from './en';
 import { repeatOf } from './repeat';
-import { doneChange, isPending, isUncalled, laterChange, nagChange, putOff, schedule, tomorrowOf, type Scheduled, type When } from './timing';
+import { doneChange, isPending, laterChange, nagChange, putOff, schedule, tomorrowOf, type Scheduled, type When } from './timing';
 import { addDays, atLocal, HOUR, localOf, MINUTE, sayClock, sayDate } from './time';
 import { hintPart, readSpan, readWhen, type Said } from './zh';
 
@@ -83,7 +83,7 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   const called = () => (ours === null ? freshCalled(items, now) : quoted);
   const last = async () => (ours === null ? lastOf(person.id, items, eventKey(event.id), now, true) : quoted);
   /** 上一句刚设、刚改的，还没叫过 */
-  const justSet = async () => (ours === null ? (await last()).filter(isUncalled) : []);
+  const justSet = async () => (ours === null ? justSetOf(person.id, items, eventKey(event.id), now) : []);
   const done = (x: Item) => setOf(x, 'done', doneChange(x, zone, now));
 
   // 名字按钮：✓ 吃药
