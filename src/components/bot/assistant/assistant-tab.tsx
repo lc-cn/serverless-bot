@@ -14,13 +14,17 @@ import { sendJson } from '@/lib/http/send-json';
 import { TimeZoneSelect } from '../../schedule/time-zone';
 import { Connect, type Pending } from './connect';
 import { ItemList } from './item-list';
+import { Terms, type WhichAi } from './terms';
+import { TryIt } from './try-it';
 
 export type AssistantState = {
   on: boolean;
   paused: boolean;
   person: { name: string; timezone: string; agreed: boolean; stale: boolean } | null;
   link: Pending | null;
-  ai: { model: string; vendor: string | null; managed: boolean } | null;
+  ai: WhichAi;
+  /** 哪几样已经做好了 */
+  ready: { todo: boolean; note: boolean };
   /** 最近一条提醒没发出去 */
   trouble: { at: number; unsure: boolean } | null;
 };
@@ -36,7 +40,7 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  /** 删过几次：两块内容要重新读 */
+  /** 删过、试过几次：两块内容要重新读 */
   const [wiped, setWiped] = useState(0);
 
   const load = useCallback(async () => {
@@ -54,8 +58,14 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
   const waiting = active && Boolean(state?.link && !state.link.peer);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => void (document.hidden || load()), POLL_MS);
-    return () => clearInterval(timer);
+    const check = () => void (document.hidden || load());
+    const timer = setInterval(check, POLL_MS);
+    // 从聊天软件切回来马上看一次
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
   }, [waiting, load]);
 
   const change = async (method: 'PATCH' | 'DELETE', body?: object, query = '') => {
@@ -78,6 +88,8 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
         username={username}
         link={link}
         stale={Boolean(person?.stale)}
+        agreed={Boolean(person?.agreed)}
+        ai={ai}
         canEdit={canEdit}
         onChanged={load}
         onDone={() => setMoving(false)}
@@ -101,6 +113,9 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
         </Warning>
       ) : null}
       {ai ? null : <Warning>{t('noAi')}</Warning>}
+      {state.ready.todo && canEdit && !state.paused ? (
+        <TryIt botId={bot.id} platformName={platformName} chatLink={username ? `https://t.me/${username}` : undefined} notes={state.ready.note} onDone={() => setWiped((n) => n + 1)} />
+      ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <ItemList key={`todo.${wiped}`} url={url} kind="todo" icon={Bell} zone={person.timezone} active={active} canEdit={canEdit} />
         <ItemList key={`note.${wiped}`} url={url} kind="note" icon={NotebookPen} zone={person.timezone} active={active} canEdit={canEdit} />
@@ -148,27 +163,16 @@ const Warning = ({ children }: { children: React.ReactNode }) => (
   </Card>
 );
 
-/** 用之前说清楚存什么、发给谁 */
-function Agree({ ai, platform, platformName, busy, onAgree }: Pick<AssistantState, 'ai'> & { platform: string; platformName: string; busy: boolean; onAgree: () => void }) {
+/** 连上了还没同意的。平时在点“是我”时一起同意 */
+function Agree({ ai, platform, platformName, busy, onAgree }: { ai: WhichAi; platform: string; platformName: string; busy: boolean; onAgree: () => void }) {
   const t = useTranslations('Assistant.agree');
-  const points = [
-    t('stored'),
-    !ai ? t('aiNone') : ai.managed ? t('aiManaged', { model: ai.model }) : t('ai', { model: ai.vendor ? `${ai.vendor} · ${ai.model}` : ai.model }),
-    t('platform', { platform: platformName }),
-    t('secrets'),
-    ...(platform === 'qq' ? [t('qq')] : []),
-  ];
   return (
     <Card className="max-w-2xl gap-4 p-5">
       <div>
         <h2 className="text-base font-semibold">{t('title')}</h2>
         <p className="text-sm text-muted-foreground">{t('hint')}</p>
       </div>
-      <ul className="list-disc space-y-2 pl-5 text-sm">
-        {points.map((x) => (
-          <li key={x}>{x}</li>
-        ))}
-      </ul>
+      <Terms ai={ai} platform={platform} platformName={platformName} />
       <div>
         <Button type="button" className="max-sm:w-full" disabled={busy} onClick={onAgree}>
           {t('submit')}
