@@ -106,8 +106,10 @@ export async function readTodo(ctx: Ctx): Promise<Plan | null> {
   }
   if (!asked && (HOUR_LATER.test(text) || TOMORROW.test(text))) {
     const mine = called();
-    if (!mine.length) return isButton(text) ? say(zh ? '现在没有在叫你的。' : 'Nothing is calling you right now.') : null;
-    return plan(...mine.map((x) => setOf(x, 'later', TOMORROW.test(text) && isPending(x, now) ? laterChange(x, tomorrowOf(x, zone, now)) : putOff(x, zone, now, TOMORROW.test(text) ? 24 * HOUR : HOUR))));
+    // 没有在叫的：说“推迟一小时”的，往下走，改刚设的那条
+    const shifts = mine.length === 0 && readSpan(SHIFT.exec(text)?.[3] ?? '') !== null && (await last()).length > 0;
+    if (!mine.length && !shifts) return isButton(text) ? say(zh ? '现在没有在叫你的。' : 'Nothing is calling you right now.') : null;
+    if (mine.length) return plan(...mine.map((x) => setOf(x, 'later', TOMORROW.test(text) && isPending(x, now) ? laterChange(x, tomorrowOf(x, zone, now)) : putOff(x, zone, now, TOMORROW.test(text) ? 24 * HOUR : HOUR))));
   }
   if (!asked && (STOP.test(text) || KEEP_ON.test(text))) {
     const mine = await last();

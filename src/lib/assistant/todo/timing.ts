@@ -113,8 +113,14 @@ export function doneChange(item: Item, zone: string, now: number): Change {
   return at ? { occurrenceAt: at, remindAt: at, nextAt: nextOf(r, zone, at), nagCount: 0 } : { state: 'done', remindAt: null, nextAt: null };
 }
 
-/** 晚点再叫。到那时已经该下一次了，就并到下一次 */
-export const laterChange = (item: Item, at: number): Change => ({ remindAt: sooner(at, item.nextAt), nagCount: 0 });
+/** 这一次还一声都没叫过：叫过以后 remindAt 一定会变 */
+export const isUncalled = (item: Item) => item.state !== 'queued' && item.remindAt !== null && item.remindAt === item.occurrenceAt;
+
+/** 晚点再叫。到那时已经该下一次了，就并到下一次。到了时间还没来得及叫的，是整个往后挪，不算叫过 */
+export function laterChange(item: Item, at: number): Change {
+  const remindAt = sooner(at, item.nextAt);
+  return { remindAt, nagCount: 0, ...(isUncalled(item) && remindAt === at ? { occurrenceAt: at } : {}) };
+}
 
 /** 晚点叫。还没到点的，从原定的时间往后推；不能变成现在就开始叫 */
 export function putOff(item: Item, zone: string, now: number, by: number): Change {
