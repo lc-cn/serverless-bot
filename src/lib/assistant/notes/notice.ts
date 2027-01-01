@@ -9,7 +9,7 @@ import { withBrain, words } from '../brain';
 import { MAX_TEXT } from '../prompt-text';
 import type { Ctx } from '../registry';
 import { hideSecrets } from '../secrets';
-import { eventKey, recentTalk, type Plan } from '../turns';
+import { eventKey, justBefore, type Plan } from '../turns';
 import { MAX_TOKENS, promptFor, readOutput, type Notice, type Reading } from './prompt';
 import { readLink } from './page';
 
@@ -74,8 +74,8 @@ export async function readNotice(ctx: Ctx): Promise<Plan | null> {
   }
   // 先说了一句，紧接着才转过来
   if (!own.some(Boolean)) {
-    const before = (await recentTalk(person.id, eventKey(event.id), JUST_SAID_MS)).filter((t) => t.role === 'user').at(-1);
-    if (before) own.push(before.text);
+    const before = await justBefore(person.id, eventKey(event.id), JUST_SAID_MS);
+    if (before?.text) own.push(before.text);
   }
   return withBrain(ctx, async (modelRef, config) => {
     const loaded = pictures ? await loadImages(ctx.bot, { ...event, content: [event, ...ctx.following].flatMap((e) => e.content) }, { onlyOwn: true, max: MAX_IMAGES }) : null;

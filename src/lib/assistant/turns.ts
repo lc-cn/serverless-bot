@@ -49,10 +49,16 @@ export async function endTurn(personId: string, event: string, said: string, ext
 }
 
 /** 前面聊过的，旧的在前，不含这一条和别人写的内容 */
-export async function recentTalk(personId: string, event: string, withinMs = TALK_MS): Promise<{ role: 'user' | 'assistant'; text: string }[]> {
-  const rows = await db.query<Record<string, unknown>>('SELECT id, role, text_enc FROM assistant_turns WHERE person_id = ? AND event_id <> ? AND external = 0 AND created_at > ? ORDER BY created_at, role DESC', [personId, event, Date.now() - withinMs]);
+export async function recentTalk(personId: string, event: string): Promise<{ role: 'user' | 'assistant'; text: string }[]> {
+  const rows = await db.query<Record<string, unknown>>('SELECT id, role, text_enc FROM assistant_turns WHERE person_id = ? AND event_id <> ? AND external = 0 AND created_at > ? ORDER BY created_at, role DESC', [personId, event, Date.now() - TALK_MS]);
   return rows.flatMap((r) => {
     const text = open(r.text_enc, `turn:${r.id}`);
     return text ? [{ role: r.role as 'user' | 'assistant', text }] : [];
   });
+}
+
+/** 紧挨着的前一条：他说了什么，和是哪一条。是别人写的内容时 text 是 null。太久的不算 */
+export async function justBefore(personId: string, event: string, withinMs = TALK_MS): Promise<{ event: string; text: string | null } | null> {
+  const row = await db.queryOne<Record<string, unknown>>("SELECT id, event_id, text_enc, external FROM assistant_turns WHERE person_id = ? AND role = 'user' AND event_id <> ? AND created_at > ? ORDER BY created_at DESC, id LIMIT 1", [personId, event, Date.now() - withinMs]);
+  return row && { event: String(row.event_id), text: Number(row.external) ? null : open(row.text_enc, `turn:${row.id}`) };
 }

@@ -1,5 +1,6 @@
 import type { LlmImage } from '@/llm/types';
 import { asSource, CLAIMS, dayTable, MAX_TEXT, withoutNewLinks } from '../prompt-text';
+import { hideSecrets } from '../secrets';
 import { datesIn, daysBetween, isDay, plain } from './dates';
 import { checkEntry, MAX_ENTRIES, missedDates, oneLine, todayIn, type NoticeList } from './list';
 
@@ -51,6 +52,12 @@ export function promptFor({ source, own, sentAt, zone, now, images }: Notice): {
   };
 }
 
+/** 图片里的卡号、密码，AI 可能照抄出来；编出来的网址也去掉 */
+const safe = (raw: Record<string, unknown>, source: string): Record<string, unknown> => ({
+  ...raw,
+  ...Object.fromEntries((['what', 'words'] as const).filter((k) => typeof raw[k] === 'string').map((k) => [k, hideSecrets(withoutNewLinks(raw[k] as string, source))])),
+});
+
 export type Reading = { list: NoticeList; reply: string | null };
 
 /** AI 交来的文字，对着原文核对以后变成清单。不是 JSON 时返回 null */
@@ -73,15 +80,15 @@ export function readOutput(content: string, notice: Notice): Reading | null {
   const written = real === null ? [first] : source === null && sentAt === null ? [real] : [...new Set([first, real])];
   const list: NoticeList = { entries: [], past: [], more: [] };
   for (const raw of Array.isArray(out.items) ? out.items.slice(0, MAX_ENTRIES * 2) : []) {
-    const checked = raw && typeof raw === 'object' ? checkEntry(raw as Record<string, unknown>, { source, written, zone, now, own: own !== '' }) : null;
+    const clean = raw && typeof raw === 'object' ? safe(raw as Record<string, unknown>, notice.source) : null;
+    const checked = clean ? checkEntry(clean, { source, written, zone, now, own: own !== '' }) : null;
     if (!checked) continue;
-    checked.entry.what = withoutNewLinks(checked.entry.what, notice.source) || '…';
     if (checked.past) list.past.push(oneLine(checked.entry.what, 20));
     else if (list.entries.length < MAX_ENTRIES) list.entries.push(checked.entry);
     else list.more.push(oneLine(checked.entry.what, 20));
   }
   list.past = list.past.slice(0, 5);
   if (source !== null && !list.past.length) list.more.push(...missedDates(source, first, list.entries, today));
-  const reply = typeof out.reply === 'string' ? withoutNewLinks(out.reply.trim().slice(0, 800), notice.source) : '';
+  const reply = typeof out.reply === 'string' ? hideSecrets(withoutNewLinks(out.reply.trim().slice(0, 800), notice.source)) : '';
   return { list, reply: reply && !CLAIMS.test(reply) ? reply : null };
 }

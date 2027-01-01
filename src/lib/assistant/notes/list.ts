@@ -1,6 +1,6 @@
 import { zonedTime } from '@/lib/shared/schedule-time';
 import type { Choice } from '../asks';
-import { addDays, datesIn, isDay, plain, timesIn, toNumber, weekdayOf, type Found } from './dates';
+import { addDays, datesIn, daysBetween, isDay, plain, timesIn, toNumber, weekdayOf, type Found } from './dates';
 
 /**
  * 通知里列出来的待办。AI 只说是什么事、原文怎么写日期；是哪天由这里照原文再算一遍，
@@ -18,6 +18,10 @@ export type Entry = {
   ask?: { words: string; days: string[] };
   /** 他自己说了什么时候叫，当地的 YYYY-MM-DD HH:mm */
   remind?: string;
+  /** 还没定是哪天时，remind 是照这一天算的；定了以后一起挪 */
+  remindFor?: string;
+  /** 每周都有的事，这里只设最近一次 */
+  weekly?: boolean;
 };
 
 export type NoticeList = {
@@ -31,7 +35,6 @@ export type NoticeList = {
 export const MAX_ENTRIES = 10;
 const MAX_WHAT = 80;
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
 
 export const todayIn = (zone: string, now: number): string => new Date(now).toLocaleDateString('en-CA', { timeZone: zone });
 const squeeze = (text: string) => text.replace(/\s+/g, '');
@@ -63,7 +66,8 @@ export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry:
   const today = todayIn(basis.zone, basis.now);
 
   const source = basis.source === null ? null : squeeze(basis.source);
-  const all = basis.written.flatMap((base) => datesIn(words, base)).filter((f) => source === null || source.includes(squeeze(f.text)));
+  const english = !/\p{Script=Han}/u.test(`${basis.source ?? ''}${what}`);
+  const all = basis.written.flatMap((base) => datesIn(words, base, english)).filter((f) => source === null || isWritten(squeeze(f.text), source));
   // 一段时间：要做完的看最后一天，要参加的看第一天
   const ending = all.filter((f) => f.ends);
   const firsts = all.filter((f, i) => all[i + 1]?.ends && !f.ends);
@@ -89,28 +93,49 @@ export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry:
     if (days.length + wrong.length === 1) [day] = days;
     else ask = { words: match.text, days: unique([...days, ...wrong]).slice(0, 3) };
   } else if (said || words) ask = { words, days: said && said >= today ? [said] : [] };
+  // “每周三”：先设最近的一次，说清楚
+  const weekly = /每个?(?:周|星期|礼拜)([一二三四五六日天])/.exec(words);
+  if (!match && weekly) {
+    const to = '一二三四五六日'.indexOf(weekly[1].replace('天', '日')) + 1;
+    day = addDays(today, (to - weekdayOf(today) + 6) % 7 + 1);
+    ask = undefined;
+  }
   // 说了过去的一天，又找不到原文依据：多半是看错了，不列成要做的
-  if (!match && said && said < today) return { entry: { what, kind, day: said, time: null }, past: true };
+  if (!match && !weekly && !words && said && said < today) return { entry: { what, kind, day: said, time: null }, past: true };
   // 原文根本没写日期，只是抄了几个不相干的字
   if (ask && !match && !said && !/\d|[一二三四五六七八九十]|前|内|底/.test(words)) ask = undefined;
 
   const time = checkTime(raw.time, kind, words, basis.source);
-  const entry: Entry = { what, kind, day, time, ...(ask ? { ask } : {}) };
+  const entry: Entry = { what, kind, day, time, ...(ask ? { ask } : {}), ...(!match && weekly ? { weekly: true } : {}) };
   const remind = typeof raw.remind === 'string' ? raw.remind.trim().replace('T', ' ') : '';
-  if (basis.own && /^\d{4}-\d{2}-\d{2} /.test(remind) && isDay(remind.slice(0, 10)) && isTime(remind.slice(11))) entry.remind = remind;
+  if (basis.own && /^\d{4}-\d{2}-\d{2} /.test(remind) && isDay(remind.slice(0, 10)) && isTime(remind.slice(11))) Object.assign(entry, { remind, ...(ask && said ? { remindFor: said } : {}) });
   const end = day && endOf(entry, basis.zone);
   return { entry, past: Boolean(end && end <= basis.now) };
+}
+
+/** 原文里真有这个日期：“1月6日”不能是“11月6日”里的一截，“5日”不能是“15日”“2月5日”里的 */
+function isWritten(words: string, source: string): boolean {
+  for (let i = source.indexOf(words); i >= 0; i = source.indexOf(words, i + 1)) {
+    const before = source[i - 1] ?? '';
+    const after = source[i + words.length] ?? '';
+    const cutBefore = /^\d/.test(words) ? /[\d月/]/.test(before) : /^[一二三四五六七八九十]/.test(words) && /[一二三四五六七八九十廿月]/.test(before);
+    if (!cutBefore && !(/\d$/.test(words) && /\d/.test(after))) return true;
+  }
+  return false;
 }
 
 /** 上午下午写明的照原文；只写“3点”的，几点对得上就听 AI 的 */
 function checkTime(raw: unknown, kind: Entry['kind'], words: string, source: string | null): string | null {
   const said = raw === '24:00' ? '23:59' : isTime(raw) ? raw : null;
-  const here = timesIn(words);
-  const known = here.length ? here : said && source !== null ? timesIn(source).filter((t) => same(t, said)) : [];
+  const written = source === null ? null : timesIn(source);
+  const here = timesIn(words).filter((t) => !written || written.some((x) => x.time === t.time));
+  const known = here.length ? here : said && written ? written.filter((t) => same(t, said)) : [];
   if (!known.length) return source === null ? said : null;
   const match = said && known.find((t) => same(t, said));
   if (match) return match.sure ? match.time : said;
-  return (kind === 'by' ? known.at(-1)! : known[0]).time;
+  // 和 AI 说的对不上：原文写明了上午下午的照原文，没写明的不猜
+  const clear = known.filter((t) => t.sure);
+  return (kind === 'by' ? clear.at(-1) : clear[0])?.time ?? null;
 }
 const same = (t: { time: string; sure: boolean }, said: string): boolean =>
   t.time === said || (!t.sure && t.time.slice(3) === said.slice(3) && Number(t.time.slice(0, 2)) % 12 === Number(said.slice(0, 2)) % 12);
@@ -126,13 +151,17 @@ export function remindAt(entry: Entry, zone: string, now: number): number | null
   if (!day || end === null) return null;
   const own = entry.remind && at(entry.remind.slice(0, 10), entry.remind.slice(11), zone);
   const eve = at(addDays(day, -1), '20:00', zone);
-  const morning = at(day, '09:00', zone);
+  const late = at(addDays(day, -1), '21:30', zone);
+  const dawn = at(day, '07:00', zone);
+  const before = (minutes: number) => end - minutes * MINUTE;
   const choices =
     kind === 'by'
-      ? [eve, morning, ...(time ? [end - 2 * HOUR, end - 30 * MINUTE] : [at(day, '18:00', zone), at(day, '21:00', zone)])]
+      ? // 当天要带要交的，晚上才收到就早上出门前叫
+        [eve, ...(time && time < '09:00' ? [late] : []), dawn !== null && dawn <= before(30) ? dawn : null, ...(time ? [before(120), before(30)] : [at(day, '12:00', zone), at(day, '18:00', zone), at(day, '21:00', zone)])]
       : time
-        ? [time >= '09:00' ? end - HOUR : eve, end - HOUR, end - 30 * MINUTE, end - 10 * MINUTE]
-        : [morning, at(day, '12:00', zone), at(day, '18:00', zone)];
+        ? [...(time >= '09:00' ? [] : [eve, late]), before(60), before(30), before(10)]
+        : // 没写几点，当天再叫可能已经开始了
+          [eve, late, dawn, at(day, '12:00', zone)];
   return [own, ...choices].find((t) => typeof t === 'number' && t > now + MINUTE && t < end) || null;
 }
 
@@ -169,7 +198,7 @@ export function sayTime(time: number, zone: string, now: number, zh: boolean): s
 export function textOf({ what, day, time, kind }: Entry, today: string, zh: boolean): string {
   if (!day) return what;
   const when = `${sayDay(day, today, zh)}${time ? ` ${time}` : ''}`;
-  return zh ? `${what}（${when}${kind === 'by' ? '前' : ''}）` : `${what} (${kind === 'by' ? 'by ' : ''}${when})`;
+  return zh ? `${what}（${when}${kind === 'by' && time ? '前' : ''}）` : `${what} (${kind === 'by' ? 'by ' : ''}${when})`;
 }
 
 const needsAnswer = (e: Entry) => e.ask !== undefined;
@@ -197,9 +226,10 @@ export function present(list: NoticeList, done: number[], { zone, now, zh, maske
     const then = remind
       ? zh ? `${sayTime(remind, zone, now, zh)} 叫你` : `I’ll remind you ${sayTime(remind, zone, now, zh)}`
       : entry.day
-        ? zh ? '快到了，来不及再叫你' : 'too soon to remind you'
+        ? zh ? '马上就到，来不及叫你，现在就去办吧' : 'that is very soon, so please do it now'
         : zh ? '没写日期，只记着，不叫你' : 'no date, so I’ll just keep it on your list';
-    return [`${mark(i)} ${textOf(entry, today, zh)}${zh ? '，' : '. '}${then}`];
+    const weekly = entry.weekly ? (zh ? '（每周都有，先只设这一次）' : ' (every week; this sets only the next one)') : '';
+    return [`${mark(i)} ${textOf(entry, today, zh)}${zh ? '，' : '. '}${then}${weekly}`];
   });
   const head = done.length ? (zh ? '还要问你：' : 'One more question:') : zh ? `找到 ${list.entries.length} 件：` : `Found ${list.entries.length} thing${list.entries.length > 1 ? 's' : ''}:`;
   const tail = [
@@ -220,7 +250,9 @@ export function present(list: NoticeList, done: number[], { zone, now, zh, maske
         : zh ? `${mark(asking)}是哪天，直接告诉我，比如“15号”${clear.length ? `，${clear.map(mark).join('')}也一起设好` : ''}。` : `Tell me the date for ${mark(asking)}, e.g. “Jan 15”.`,
     );
   } else {
-    set(zh ? (clear.length > 1 ? '都设好' : '设好') : clear.length > 1 ? 'Set all' : 'Set it', { pick: clear, done });
+    const none = clear.every((i) => remindAt(list.entries[i], zone, now) === null);
+    if (none) set(zh ? '先记着' : 'Keep on my list', { pick: clear, done });
+    else set(zh ? (clear.length > 1 ? '都设好' : '设好') : clear.length > 1 ? 'Set all' : 'Set it', { pick: clear, done });
     if (clear.length > 1) tail.push(zh ? '只要其中几件，就说“只要 1 和 3”。' : 'Want only some? Say “only 1 and 3”.');
   }
   choices.push({ text: zh ? '不用了' : 'No thanks', actions: [{ do: 'n.drop' }] });
@@ -230,33 +262,65 @@ export function present(list: NoticeList, done: number[], { zone, now, zh, maske
 // —— 他对着清单说的话 ——
 
 const numbersIn = (text: string, count: number): number[] | null => {
+  // 1 到 3
+  text = text.replace(/(\d+|[①-⑩])\s*[到至-]\s*(\d+|[①-⑩])/g, (all, a: string, b: string) => {
+    const [from, to] = [a, b].map((x) => (CIRCLED.includes(x) ? CIRCLED.indexOf(x) + 1 : Number(x)));
+    return to > from && to <= count ? Array.from({ length: to - from + 1 }, (_, i) => from + i).join(' ') : all;
+  });
   const found = [...text.matchAll(/[①-⑩]|\d+|[一二三四五六七八九十]+/g)].map(([x]) => (CIRCLED.includes(x) ? CIRCLED.indexOf(x) + 1 : toNumber(x)));
   return found.length && found.every((n) => n >= 1 && n <= count) ? unique(found.map(String)).map((n) => Number(n) - 1) : null;
 };
-const PICK = '(?:第?\\s*(?:[①-⑩]|\\d{1,2}|[一二三四五六七八九十]{1,2})\\s*[条件个項项]?)(?:\\s*(?:[,，、和跟及&]|and|\\s)\\s*第?\\s*(?:[①-⑩]|\\d{1,2}|[一二三四五六七八九十]{1,2})\\s*[条件个項项]?)*';
-const ONLY = new RegExp(`^(?:只要|就要|只设|就设|设|先设|只留|only|just|set)\\s*(${PICK})\\s*(?:就行|就好|吧)?[。.!！]?$`, 'i');
-const EXCEPT = new RegExp(`^(?:不要|不设|去掉|除了|没有|without|except|not|skip)\\s*(${PICK})\\s*(?:都要|都设|其他都要|其他都设好?)?[。.!！]?$`, 'i');
-const ALL = /^(?:都要|都设|都设上|全都?要|全部设好?|全设|设吧|都设好吧|set them all|all of them|yes,? set (?:it|them))[。.!！]?$/i;
+const ONE = '第?\\s*(?:[①-⑩]|\\d{1,2}|[一二三四五六七八九十]{1,2})\\s*[条件个項项]?';
+const PICK = `(?:${ONE})(?:\\s*(?:[,，、和跟及&到至-]|and|\\s)\\s*(?:${ONE}))*`;
+const END = '[。.!！]?$';
+const ONLY = new RegExp(`^(?:只要|就要|只设|就设|设|先设|只留|only|just|set)\\s*(${PICK})\\s*(?:就行|就好|就可以|吧)?${END}`, 'i');
+const EXCEPT = new RegExp(`^(?:不要|不设|去掉|除了|没有|without|except|not|skip)\\s*(${PICK})\\s*(?:都要|都设|其他都要|其他都设好?)?${END}`, 'i');
+const EXCEPT_AFTER = new RegExp(`^(${PICK})\\s*(?:不要|不用|不设|去掉)了?${END}`);
+const BARE = new RegExp(`^(${PICK})\\s*(?:就行|就好|就可以)${END}|^(${ONE}(?:\\s*[,，、和跟及]\\s*${ONE})+)${END}`);
+const ALL = /^(?:都要|都设|都设上|全都?要|全部设好?|全设|设吧|都设好吧?|set them all|all of them|yes,? set (?:it|them))[。.!！]?$/i;
+const YES = /^(?:好|好的|好呀|好啊|嗯+|可以|行|行吧|是|是的|对|对的|没错|ok|okay|yes|yep|sure)[。.!！]?$/i;
+const NO = /^(?:算了|不用|不用了|都不要|都不用|都不要了|不要了|不需要|no|no thanks|nope)[。.!！]?$/i;
 
-/** 只认整句都看得懂的。返回要设哪几件，或者在问的那件是哪天；null 是没在说清单 */
-export function readAnswer(text: string, list: NoticeList, done: number[], base: string): { pick: number[]; index?: number; day?: string } | null {
+/** pick 要设的，drop 不要的，index 和 day 是在问的那件定了哪天；past 是他答了一个过了的日子；none 是都不要 */
+export type Answer = { pick: number[]; drop?: number[]; index?: number; day?: string } | { past: string } | { none: true };
+
+/** 只认整句都看得懂的，null 是没在说清单。last：清单是刚说的上一句，这时“好的”“15号”才算在回答它 */
+export function readAnswer(text: string, list: NoticeList, done: number[], base: string, last: boolean): Answer | null {
   const said = text.trim();
-  const clear = clearOnes(list).filter((i) => !done.includes(i));
-  if (ALL.test(said)) return clear.length ? { pick: clear } : null;
-  for (const [re, keep] of [[ONLY, true], [EXCEPT, false]] as const) {
-    const numbers = re.exec(said)?.[1];
-    const picked = numbers ? numbersIn(numbers, list.entries.length) : null;
-    if (!picked) continue;
-    const pick = clear.filter((i) => picked.includes(i) === keep);
-    // 点名要了还没说清日期的，先不当成听懂了
-    return pick.length && !(keep && picked.some((i) => !clear.includes(i))) ? { pick } : null;
-  }
+  const left = list.entries.flatMap((_, i) => (done.includes(i) ? [] : [i]));
+  const clear = clearOnes(list).filter((i) => left.includes(i));
   const index = firstQuestion(list, done);
+  if (ALL.test(said)) return clear.length ? { pick: clear } : null;
+  const only = ONLY.exec(said)?.[1] ?? (last ? (BARE.exec(said)?.slice(1).find(Boolean) ?? null) : null);
+  const except = EXCEPT.exec(said)?.[1] ?? EXCEPT_AFTER.exec(said)?.[1];
+  const numbers = only ?? except;
+  // “1月8日”“12和15号”这些是日期，不是第几件
+  if (numbers && (last || /[要设]|only|set|just|not|skip|without|except/i.test(said))) {
+    const picked = numbersIn(numbers, list.entries.length);
+    if (picked) {
+      const drop = left.filter((i) => picked.includes(i) !== Boolean(only));
+      const pick = clear.filter((i) => !drop.includes(i));
+      return { pick, drop };
+    }
+  }
+  if (!last) return null;
+  if (NO.test(said)) return { none: true };
+  if (YES.test(said)) {
+    const days = index >= 0 ? list.entries[index].ask!.days : [];
+    if (index >= 0 && /是|对|没错|yes|yep/i.test(said) && days.length === 1) return { pick: [...clear, index], index, day: days[0] };
+    return clear.length && !(index >= 0 && /是|对/.test(said)) ? { pick: clear } : null;
+  }
   if (index < 0) return null;
   const answer = plain(said).replace(/^(?:是|就是|应该是|它是|it'?s|it is)\s*/i, '').replace(/[。.!！吧啊呀]+$/, '').trim();
-  const [found, ...others] = datesIn(answer, base);
-  if (!found || others.length || found.days.length === 0 || found.from !== 0 || found.to !== answer.length) return null;
-  const { days } = list.entries[index].ask!;
-  return { pick: [...clear, index], index, day: found.days.find((d) => days.includes(d)) ?? found.days[0] };
+  const [found, ...others] = datesIn(/^\d{1,2}$/.test(answer) ? `${answer}号` : answer, base);
+  if (!found || others.length || found.from !== 0 || found.to < answer.length) return null;
+  const fits = found.days.filter((d) => list.entries[index].ask!.days.includes(d));
+  const days = fits.length === 1 ? fits : found.days.filter((d) => d >= base);
+  if (!days.length && found.days.length) return { past: found.days[0] };
+  return days.length === 1 ? { pick: [...clear, index], index, day: days[0] } : null;
 }
 
+/** 定了是哪天。他要的提醒时间跟着挪 */
+export function settle({ what, kind, time, remind, remindFor }: Entry, day: string): Entry {
+  return { what, kind, time, day, ...(remind && remindFor ? { remind: `${addDays(day, daysBetween(remindFor, remind.slice(0, 10)))} ${remind.slice(11)}` } : {}) };
+}

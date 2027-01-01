@@ -35,11 +35,15 @@ export const plain = (text: string): string =>
   text
     .replace(/[\u2460-\u24ff\u2776-\u2793\u3220-\u3229\u3280-\u3289]|\d\ufe0f?\u20e3/g, ' • ')
     .normalize('NFKC')
-    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '');
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+    // 很长的空白会让后面的正则算很久
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n[ \n]*/g, '\n');
 
 const DIGITS = '零一二三四五六七八九';
 /** 十五、廿三、15 */
 export function toNumber(text: string): number {
+  text = text.replace(/^[零〇](?=.)/, '');
   if (/^\d+$/.test(text)) return Number(text);
   if (text === '两' || text === '兩') return 2;
   if (text === '元' || text === '正') return 1;
@@ -85,10 +89,10 @@ function byWeekday(base: string, prefix: string, weekday: number): string[] {
   if (weekday > today) return [same];
   if (weekday === today) return [base, next];
   // “这周五”已经过了：周日说的多半是下一个
-  return /^[这這本]|this/.test(prefix) ? [next, same] : [next];
+  return /^[这這本]|this/.test(prefix) ? (today === 7 ? [next, same] : [same]) : [next];
 }
 
-type Rule = { re: RegExp; read(m: RegExpExecArray, base: string, previous: Found | undefined): Pick<Found, 'days' | 'relative'> | null };
+type Rule = { re: RegExp; read(m: RegExpExecArray, base: string, previous: Found | undefined, english: boolean): Pick<Found, 'days' | 'relative'> | null };
 const sure = (days: string[]) => ({ days, relative: false });
 const from = (days: string[]) => ({ days, relative: true });
 const rule = (source: string, read: Rule['read'], flags = ''): Rule => ({ re: new RegExp(source, `y${flags}`), read });
@@ -98,7 +102,7 @@ const SOON: Record<string, number> = { 今: 0, 明: 1, 后: 2, 後: 2, 昨: -1, 
 const wordStart = '(?<![a-z])';
 
 // “1月10日至15日”“12日、13日”：月份跟着前面那个
-const DAY_ONLY = rule(`(?<![\\d.:月])(\\d{1,2}|[二三]?十[一二三四五六七八九]?|廿[一二三四五六七八九]?|[一二三四五六七八九])\\s*(?:日|号(?![楼樓线線门門馆館厅廳桌院店机機码碼群教公宿车車床柜库庫]|[a-z\\d])|號(?![樓線門館廳桌院店機碼群教公宿車床櫃庫]|[a-z\\d]))(?![内內后後间用常志报報程期])`, ([, d], base, previous) => {
+const DAY_ONLY = rule(`(?<![\\d.:月])(\\d{1,2}|[二三]?十[一二三四五六七八九]?|廿[一二三四五六七八九]?|[一二三四五六七八九])\\s*(?:日|号(?![楼樓线線门門馆館厅廳桌院店机機码碼群教公宿车車床柜库庫]|[a-z\\d])|號(?![樓線門館廳桌院店機碼群教公宿車床櫃庫]|[a-z\\d]))(?!(?:以|之)?[内內后後间用常志报報程期])`, ([, d], base, previous) => {
   const day = toNumber(d);
   if (day < 1 || day > 31) return null;
   if (previous?.ends !== undefined && previous.days.length === 1) {
@@ -121,15 +125,24 @@ const RULES: Rule[] = [
   }),
   // 农历和节日算不出来，要问他
   rule('(?:农历|農曆|阴历|腊月|臘月|正月|冬月)(?:[一二三四五六七八九十腊臘正冬]{1,2}月)?(?:初?[一二三四五六七八九十廿]{1,3}|\\d{1,2})?[日号]?|除夕|元宵节?|大年(?:初[一二三四五六七八]|三十)|(?:春节|五一|国庆|國慶|中秋|端午|清明|元旦|寒假|暑假|放假|开学|節|节|期末|年)(?:假期|长假)?(?:之?前|以前)', () => sure([])),
+  rule('(\\d{1,2}|十[一二]?|[一二三四五六七八九])\\s*月\\s*(?:底|末)', ([, m], base) => {
+    const [first] = nearest(monthStart(base), toNumber(m), 1);
+    return sure(first ? [monthEnd(first)] : []);
+  }),
+  rule('(今年|明年|后年)\\s*(\\d{1,2}|十[一二]?|[一二三四五六七八九元])\\s*月\\s*(\\d{1,2}|[二三]?十[一二三四五六七八九]?|[一二三四五六七八九])\\s*[日号號]', ([, which, m, d], base) => {
+    const year = Number(base.slice(0, 4)) + ['今年', '明年', '后年'].indexOf(which);
+    return sure([`${year}-${String(toNumber(m)).padStart(2, '0')}-${String(toNumber(d)).padStart(2, '0')}`].filter(isDay));
+  }),
   rule(`(?:(下个?月|本月|这个?月|當月|当月))\\s*(${NUM})\\s*[日号號]`, ([, which, d], base) => sure(inMonth(monthStart(base, /^下/.test(which) ? 1 : 0), toNumber(d)))),
   rule(`(?<!\\d)(\\d{1,2}|十[一二]?|[一二三四五六七八九元])\\s*月\\s*(?:份\\s*)?(\\d{1,2}|[二三]?十[一二三四五六七八九]?|廿[一二三四五六七八九]?|[一二三四五六七八九])(?!\\d|个|個|月)\\s*[日号號]?`, ([all, m, d], base) =>
     // “八月十五晚上”这样写的多半是农历
     /[日号號]$/.test(all.trim()) || /\d/.test(d) ? sure(nearest(base, toNumber(m), toNumber(d))) : sure([]),
   ),
   rule(`(下个?月|本月|这个?月|当月)?(?:月底|月末|底)(?![下层層部])`, ([all, which], base) => (all === '底' ? null : from([monthEnd(base, which?.startsWith('下') ? 1 : 0)]))),
-  rule('(\\d{1,2})\\s*/\\s*(\\d{1,2})(?![\\d/])', ([, a, b], base) => {
-    // 英文里 13/1 只能是 1 月 13 日
+  rule('(\\d{1,2})\\s*/\\s*(\\d{1,2})(?![\\d/])', ([, a, b], base, _previous, english) => {
+    // 英文里 13/1 只能是 1 月 13 日；5/1 是 5 月 1 日还是 1 月 5 日，各国不一样
     const days = nearest(base, Number(a), Number(b));
+    if (english && days.length && a !== b) return sure([...days, ...nearest(base, Number(b), Number(a))]);
     return sure(days.length || Number(a) <= 12 ? days : nearest(base, Number(b), Number(a)));
   }),
   rule('(\\d{1,2})\\.(\\d{1,2})(?![\\d.]|\\s*(?:元|块|万|折|分|小时|米|%|公里|k|倍|版|斤|升|寸|G|M|度|月))', ([, a, b], base) => {
@@ -137,16 +150,19 @@ const RULES: Rule[] = [
     return days.length ? sure(days) : null;
   }),
   DAY_ONLY,
+  rule(`(?<![每毎])(上|下下|下|这|這|本)个?${WEEK}的?\\s*${WEEKDAY}`, ([, prefix, d], base) => (d === '末' ? null : from(byWeekday(base, prefix, WEEK_WORD[d])))),
   rule(`(?<![每毎])(上上?个?|下下个?|下个?|这个?|這個?|本)?${WEEKDAY}`, ([, prefix = '', d], base) => {
     if (d === '末') return from([...byWeekday(base, prefix, 6), ...byWeekday(base, prefix, 7)]);
     return from(byWeekday(base, prefix, WEEK_WORD[d]));
   }),
-  rule('(?<![然以之最])(今|明|后|後|昨)(?:天|日|早|晚|晨|儿)|大[后後]天|前天', ([all, d], base) => from([addDays(base, all.startsWith('大') ? 3 : all === '前天' ? -2 : (SOON[d] ?? 0))])),
+  rule('(?<![然以之最])(?:([今明昨])(?:天|日|早|晚|晨|儿)|([后後])(?:天|日|儿))|大[后後]天|前天', ([all, near, later], base) => from([addDays(base, all.startsWith('大') ? 3 : all === '前天' ? -2 : (SOON[near ?? later] ?? 0))])),
+  // “收到后 7 日内”“会议结束后三天内”：不知道从哪天算
+  rule(`(?<=[后後]\\s*)(?:${NUM}|两|兩)\\s*(?:个|個)?\\s*(?:天|日|周|週|星期|工作日|自然日)\\s*(?:之|以)?(?:内|內)`, () => sure([])),
   rule(`(${NUM}|两|兩)\\s*(?:个|個)?\\s*(天|日|周|週|星期|礼拜|工作日|自然日)\\s*(?:之|以)?(?:内|內)`, ([, n, unit], base) => from(unit === '工作日' ? [] : [addDays(base, toNumber(n) * (/[天日]/.test(unit) ? 1 : 7))])),
   rule(`(${NUM}|两|兩)\\s*(天|日|周|週|个星期|個星期)\\s*(?:之|以)?(?:后|後)`, ([, n, unit], base) => from([addDays(base, toNumber(n) * (/[天日]/.test(unit) ? 1 : 7))])),
   rule('(\\d{1,3})\\s*(?:个|個)?小时(?:之|以)?内', ([, n], base) => from([addDays(base, Math.ceil(Number(n) / 24))])),
-  rule(`${wordStart}${MONTH_EN}\\s*(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|:)(?:,?\\s*(20\\d{2}))?`, ([, m, d, y], base) => english(base, m, d, y), 'i'),
-  rule(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH_EN}(?![a-z])(?:,?\\s*(20\\d{2}))?`, ([, d, m, y], base) => english(base, m, d, y), 'i'),
+  rule(`${wordStart}${MONTH_EN}\\s*(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|:)(?:,?\\s*(20\\d{2})(?!\\d|\\s*(?:h|:)))?`, ([, m, d, y], base) => english(base, m, d, y), 'i'),
+  rule(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH_EN}(?![a-z])(?:,?\\s*(20\\d{2})(?!\\d|\\s*(?:h|:)))?`, ([, d, m, y], base) => english(base, m, d, y), 'i'),
   rule(`${wordStart}(?:(this|next|coming|last)\\s+)?${DAY_EN}(?![a-z])`, ([, prefix = '', d], base) => from(byWeekday(base, prefix.toLowerCase() === 'last' ? '上' : prefix.toLowerCase(), DAYS_EN.indexOf(d.slice(0, 3).toLowerCase()) + 1)), 'i'),
   rule(`${wordStart}(the day after tomorrow|tomorrow|today|tonight|yesterday|end of (?:the |this )?month)(?![a-z])`, ([, w], base) => {
     const word = w.toLowerCase();
@@ -165,8 +181,8 @@ const WITH_WEEKDAY = new RegExp(`^\\s*[(,,|]?\\s*(?:${WEEK}([一二三四五六�
 /** “10-15日”“1月10-15日”里前一个数字 */
 const SHORT_RANGE = /(?<![\d./:-])(\d{1,2})\s*[-–—~～至到]\s*(?=\d{1,2}\s*[日号號](?![内內]))/y;
 
-/** 按先后列出全部日期。text 要先过 plain() */
-export function datesIn(text: string, base: string): Found[] {
+/** 按先后列出全部日期。text 要先过 plain()。english：整段是英文，5/1 有两种读法 */
+export function datesIn(text: string, base: string, english = false): Found[] {
   const found: Found[] = [];
   let i = 0;
   while (i < text.length) {
@@ -181,14 +197,14 @@ export function datesIn(text: string, base: string): Found[] {
       end.lastIndex = i + short[0].length;
       // “10-15日”的 10 日先当成一天，后面的 15 日再接上
       if (Number(end.exec(text)?.[0]) > Number(short[1])) {
-        const read = DAY_ONLY.read(Object.assign([short[1], short[1]], { index: i, input: text }) as unknown as RegExpExecArray, base, undefined);
+        const read = DAY_ONLY.read(Object.assign([short[1], short[1]], { index: i, input: text }) as unknown as RegExpExecArray, base, undefined, english);
         if (read) hit = { end: i + short[1].length, ...read };
       }
     }
     for (const { re, read } of hit ? [] : RULES) {
       re.lastIndex = i;
       const m = re.exec(text);
-      const result = m && m[0] ? read(m, base, joined ? { ...last!, ends: true } : undefined) : null;
+      const result = m && m[0] ? read(m, base, joined ? { ...last!, ends: true } : undefined, english) : null;
       if (result) {
         hit = { end: i + m![0].trimEnd().length, ...result };
         break;
@@ -218,6 +234,12 @@ export function datesIn(text: string, base: string): Found[] {
       i = end;
       continue;
     }
+    // “1月6日前一天”
+    const before = /^\s*(?:的|之)?(?:前([一二两三1-9])(?:天|日)|(前)[一1]?晚)/.exec(text.slice(end));
+    if (before && days.length) {
+      days = days.map((d) => addDays(d, -(before[2] ? 1 : toNumber(before[1]))));
+      end += before[0].length;
+    }
     const ends = joined && RANGE.test(between!);
     found.push({ text: text.slice(i, end), from: i, to: end, days, relative: hit.relative, ...(ends ? { ends } : {}), ...(joined ? { joined } : {}) });
     i = end;
@@ -225,21 +247,30 @@ export function datesIn(text: string, base: string): Found[] {
   return found;
 }
 
-const LATE = /下午|傍晚|晚|夜|pm|p\.m/i;
 /** 写明的时间，HH:mm。sure：看得出是上午还是下午；没说的只知道是几点 */
 export function timesIn(text: string): { time: string; sure: boolean }[] {
   const out: { time: string; sure: boolean }[] = [];
-  const re = /(凌晨|早上|早晨|清晨|上午|中午|下午|傍晚|晚上|晚间|夜里|今晚|明晚|今早|明早|当晚|早|晚)?\s*(\d{1,2}|[一二两三四五六七八九]|十[一二]?)\s*(?:[::]\s*([0-5]\d)(?!\d)|[点點时時](?!间|候)\s*(半|一刻|三刻|[0-5]?\d(?=\s*分)|[0-5]\d(?!\d)|[一二三四五]?十[一二三四五六七八九]?)?\s*分?|(?=\s*[ap]\.?m))\s*([ap]\.?m)?/gi;
-  for (const [, part = '', h, colon, tail, half] of text.matchAll(re)) {
+  const hourWord = '(\\d{1,2}|二?十[一二三四五六七八九]?|[零一二两三四五六七八九])';
+  const re = new RegExp(`(凌晨|早上|早晨|清晨|上午|中午|下午|傍晚|晚上|晚间|夜里|半夜|深夜|今晚|明晚|今早|明早|当晚|早|晚)?\\s?${hourWord}\\s?(?:[::]\\s?([0-5]\\d)(?!\\d)|[点點時时](?!间|候)\\s?(半|[一三13]刻|[零〇]?[0-5]?\\d(?=\\s?分)|[0-5]\\d(?!\\d)|[零〇]?[一二三四五六七八九](?=分)|[一二三四五]?十[一二三四五六七八九]?)?\\s?分?|(?=\\s?[ap]\\.?m))\\s?([ap]\\.?m)?`, 'gi');
+  for (const [, part = '', h, colon, tail, half = ''] of text.matchAll(re)) {
     let hour = toNumber(h);
-    const minute = colon ?? (tail === '半' ? '30' : tail === '一刻' ? '15' : tail === '三刻' ? '45' : String(toNumber(tail ?? '0')).padStart(2, '0'));
-    const late = LATE.test(part) || /^p/i.test(half ?? '');
-    const early = /凌晨|早|晨|上午/.test(part) || /^a/i.test(half ?? '');
     if (hour > 24) continue;
-    if (late && hour < 12) hour += 12;
-    else if ((late && hour === 12 && /晚|夜/.test(part)) || hour === 24) hour = 24;
-    else if (/^a/i.test(half ?? '') && hour === 12) hour = 0;
-    out.push({ time: hour === 24 ? '23:59' : `${String(hour).padStart(2, '0')}:${minute}`, sure: late || early || part === '中午' || hour > 12 || hour === 0 || (colon !== undefined && h.length === 2) });
+    const minute = colon ?? (tail === '半' ? '30' : /^[一1]刻/.test(tail ?? '') ? '15' : /^[三3]刻/.test(tail ?? '') ? '45' : String(toNumber(tail ?? '0')).padStart(2, '0'));
+    const pm = /^p/i.test(half);
+    const am = /^a/i.test(half);
+    const night = /晚|夜/.test(part);
+    let sure = hour > 12 || hour === 0 || pm || am || part !== '' || (colon !== undefined && h.length === 2);
+    if (pm || /下午|傍晚/.test(part)) hour = hour < 12 ? hour + 12 : hour;
+    else if (am || /凌晨/.test(part)) hour = hour === 12 ? 0 : hour;
+    else if (part === '中午') hour = hour <= 3 ? hour + 12 : hour;
+    else if (night) {
+      if (hour === 12) hour = 24;
+      else if (hour >= 5 && hour < 12) hour += 12;
+      // “夜里 2 点”“今晚 1 点”是过了零点，哪天说不准
+      else if (hour < 5) sure = false;
+    }
+    // 24 点算在当天里
+    out.push({ time: hour === 24 ? '23:59' : `${String(hour).padStart(2, '0')}:${minute}`, sure });
   }
   return out;
 }

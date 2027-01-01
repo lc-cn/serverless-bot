@@ -34,7 +34,7 @@ export type Ctx = {
 };
 
 /** 做完一件事以后要说的。只在真的存好以后才说“设好了” */
-export type Said = { text: string; buttons?: ReplyButton[] };
+export type Said = { text: string; buttons?: ReplyButton[]; /** 里面有别人写的字，不带进后面的对话：那时 AI 手里有会改东西的工具 */ external?: boolean };
 
 /** 做一件事时知道的。op 每件事不同、重来时相同，交给 addItem、changeItem、createAsk，就不会做两遍。一个 Plan 里对同一条只能改一次 */
 export type Doing = Pick<Ctx, 'bot' | 'person' | 'settings' | 'zh'> & { op: string };
@@ -79,7 +79,8 @@ export type Reminding = {
   compose(items: Item[], person: Person, now: number): Said;
 };
 
-export const FEATURES: Feature[] = [me, todo, notes];
+/** 先问前面的。notes 只在清单刚列出来时抢答“好的”“不用了” */
+export const FEATURES: Feature[] = [me, notes, todo];
 export const reminding: Reminding = todo;
 
 export const featureOf = (name: string): Feature | undefined => FEATURES.find((f) => f.key === name);

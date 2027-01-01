@@ -14,6 +14,8 @@ type Row = { id: string; choices: Choice[]; common: Common };
 const LIFE_MS = 24 * 60 * 60_000;
 export const ASK_TAP = 'a';
 const sealOf = (id: string) => `ask:${id}`;
+/** 同一件事建的，编号一样 */
+export const askIdOf = (personId: string, op: string) => digest('ask', personId, op);
 const read = (row: Record<string, unknown> | null): Row | null => {
   const saved = row && openJson<Omit<Row, 'id'>>(row.action_enc, sealOf(String(row.id)));
   return saved ? { id: String(row!.id), ...saved } : null;
@@ -21,7 +23,7 @@ const read = (row: Record<string, unknown> | null): Row | null => {
 
 /** 建一个，返回要放在消息下面的按钮。同一个 op 再来一次还是原来那个 */
 export async function createAsk(personId: string, op: string, choices: Choice[], { lifeMs = LIFE_MS, common = {} }: { lifeMs?: number; common?: Common } = {}): Promise<ReplyButton[]> {
-  const id = digest('ask', personId, op);
+  const id = askIdOf(personId, op);
   const now = Date.now();
   await db.execute(`${insertIgnore()} INTO assistant_asks (id, person_id, action_enc, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`, [id, personId, seal(JSON.stringify({ choices, common }), sealOf(id)), now + lifeMs, now]);
   return choices.map(({ text }, i) => ({ text, data: `${ASK_TAP}:${id}:${i}` }));
