@@ -49,10 +49,10 @@ export async function whichAi(bot: BotConfig): Promise<{ model: string; vendor: 
 /** 最近一条提醒没发出去的话，是什么时候。后来又发成了就不算 */
 export async function lastTrouble(person: Person): Promise<{ at: number; /** 说不准有没有送到 */ unsure: boolean } | null> {
   const row = await db.queryOne<{ state: string; created_at: number }>(
-    "SELECT t.state, o.created_at FROM outgoing o JOIN outgoing_targets t ON t.outgoing_id = o.id WHERE o.source_kind = 'assistant' AND o.source_id = ? AND t.state IN ('sent', 'failed', 'blocked', 'late', 'partial', 'unknown') ORDER BY o.created_at DESC, o.id DESC LIMIT 1",
+    "SELECT t.state, o.created_at FROM outgoing o JOIN outgoing_targets t ON t.outgoing_id = o.id WHERE o.source_kind = 'assistant' AND o.source_id = ? AND (t.state IN ('sent', 'failed', 'blocked', 'late', 'partial', 'unknown') OR (t.state = 'skipped' AND t.error LIKE 'unsure %' AND o.reason <> 'edited')) ORDER BY o.created_at DESC, o.id DESC LIMIT 1",
     [person.id],
   );
-  return row && row.state !== 'sent' ? { at: Number(row.created_at), unsure: row.state === 'unknown' } : null;
+  return row && row.state !== 'sent' ? { at: Number(row.created_at), unsure: row.state === 'unknown' || row.state === 'skipped' } : null;
 }
 
 /** 换了账号，告诉原来那个一声。发不出去也不耽误 */

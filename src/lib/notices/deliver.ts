@@ -120,7 +120,7 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   if (!row) return;
   if (!row.body) return cancelOne(row.id, row.source.kind, 'unreadable');
   if (Date.now() > row.expiresAt) {
-    await db.execute("UPDATE outgoing_targets SET state = 'late' WHERE outgoing_id = ? AND state = 'todo'", [row.id]);
+    await db.execute("UPDATE outgoing_targets SET state = CASE WHEN error LIKE 'unsure %' THEN 'unknown' ELSE 'late' END WHERE outgoing_id = ? AND state = 'todo'", [row.id]);
     return settle(row.id);
   }
   const ready = await whoSends(row);

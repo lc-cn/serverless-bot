@@ -713,6 +713,7 @@ it('说不准有没有送到的，过一分钟再叫，最多再叫两次；已�
   await settings.updateBotSettings('tg', (old) => ({ ...old, paused: false }));
   for (const i of [2, 3, 4]) await minute(paused + i * MINUTE);
   expect(tries).toBe(1);
+  expect((await state()).trouble).toMatchObject({ at: paused, unsure: true });
 
   // 前面被限流过，不占说不准的次数；说不准以后又明确失败，仍写说不准
   const slow = NINE + 4 * HOUR;
