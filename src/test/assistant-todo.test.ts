@@ -442,6 +442,82 @@ describe('接着说', () => {
     expect(replies.at(-1)!.text).toBe('AI 来答');
   });
 
+  it.each(['推迟一小时', '晚一小时', '晚一个小时吧'])('刚设好还没叫过，说“%s”：改的是时间，不说“再叫你”', async (text) => {
+    expect((await say('晚一小时')).text).toBe('现在没有在叫你的。');
+    await say('下午三点提醒我开会');
+    expect((await say(text)).text).toBe('改好了，今天（1月4日 周一）下午4:00 叫你：开会');
+    expect((await minute(bj('2027-01-04 16:00'))).map((x) => x.text)).toEqual(['⏰ 开会']);
+    expect((await say('晚一小时')).text).toContain('下午5:00 再叫你');
+    expect((await minute(bj('2027-01-04 17:00'))).map((x) => x.text)).toEqual(['⏰ 再叫你一次：开会']);
+  });
+
+  it('到了时间还没来得及叫就推迟，也不算叫过；每天的只挪这一次', async () => {
+    await say('下午三点提醒我开会');
+    at(bj('2027-01-04 15:00') + 20_000);
+    expect((await say('推迟两小时')).text).toBe('改好了，今天（1月4日 周一）下午5:00 叫你：开会');
+    expect((await minute(bj('2027-01-04 17:01'))).map((x) => x.text)).toEqual(['⏰ 开会']);
+    await say('做完了');
+    await say('每天下午六点提醒我吃药');
+    at(bj('2027-01-04 18:00') + 20_000);
+    await say('推迟两小时');
+    expect((await minute(bj('2027-01-04 20:01'))).map((x) => x.text)).toEqual(['⏰ 吃药']);
+    await say('做完了');
+    expect(await one()).toMatchObject({ remindAt: bj('2027-01-05 18:00') });
+  });
+
+  it('一直说中文的人回一个“ok”“STOP”，也用中文回；说英文的还是英文', async () => {
+    await say('下午三点提醒我开会');
+    await minute(bj('2027-01-04 15:00'));
+    expect((await say('ok')).text).toContain('做完了说一声');
+    expect((await say('done')).text).toBe('好，做完了：开会');
+    await say('remind me to call mom at 5pm');
+    await minute(bj('2027-01-04 17:00'));
+    expect((await say('ok')).text).toContain('Say “done”');
+    await say('what does 谢谢 mean');
+    expect((await say('done')).text).toBe('Nice, done: call mom');
+    // 换语言只管“ok”这类，时间和按钮上的名字照旧认
+    await say('提醒我开会');
+    expect((await say('5pm')).text).toContain('5:00');
+    await minute(bj('2027-01-05 17:00'));
+    expect((await say('ok')).text).toContain('做完了说一声');
+    await say('Спасибо большое');
+    expect((await say('ok')).text).toContain('Say “done”');
+  });
+
+  it('前面叫过一件没做完，又刚设了一件：“推迟一小时”是刚设的，“晚一小时”是按钮', async () => {
+    await say('十一点提醒我吃药');
+    await minute(bj('2027-01-04 11:00'));
+    at(bj('2027-01-04 14:00'));
+    await say('下午六点提醒我开会');
+    expect((await say('推迟一小时')).text).toBe('改好了，今天（1月4日 周一）晚上7:00 叫你：开会');
+    expect((await say('推迟两小时')).text).toContain('晚上9:00 叫你：开会');
+    expect((await say('晚一小时')).text).toContain('下午3:00 再叫你：吃药');
+    await say('每天下午六点提醒我跑步');
+    ai.answers = [call('change_reminder', { which: 'last', do: 'later', in_minutes: 60 }), { content: '' }];
+    expect((await say('这个往后放一个钟头吧好不')).text).toContain('跑步');
+  });
+
+  it('每天的那件刚做完，“推迟一小时”说的是一起叫的另一件', async () => {
+    await say('每天下午三点提醒我吃药');
+    await say('下午三点提醒我开会');
+    await minute(bj('2027-01-04 15:00'));
+    await say('吃药做完了');
+    expect((await say('推迟一小时')).text).toContain('再叫你：开会');
+  });
+
+  it('昨天那次没做完，今天的刚到还没叫就推迟：推迟今天的，明天照旧', async () => {
+    await say('每天下午六点提醒我吃药');
+    await minute(bj('2027-01-04 18:00'));
+    await minute(bj('2027-01-04 18:30'));
+    at(bj('2027-01-05 18:00') + 20_000);
+    expect((await say('推迟一小时')).text).toContain('叫你：吃药');
+    expect(await one()).toMatchObject({ occurrenceAt: bj('2027-01-05 19:00') + 20_000, remindAt: bj('2027-01-05 19:00') + 20_000, nextAt: bj('2027-01-06 18:00') });
+    expect((await minute(bj('2027-01-05 18:01'))).length).toBe(0);
+    expect((await minute(bj('2027-01-05 19:01'))).map((x) => x.text)).toEqual(['⏰ 吃药']);
+    await say('做完了');
+    expect((await one()).remindAt).toBe(bj('2027-01-06 18:00'));
+  });
+
   it('自己定的时间夜里也准时，再叫的那次顺延到早上八点', async () => {
     await say('今晚十一点提醒我关灯');
     expect(await pass(bj('2027-01-04 22:00'), bj('2027-01-05 12:00'))).toEqual(['01-04 23:00 ⏰ 关灯', '01-05 08:00 ⏰ 再叫你一次：关灯']);

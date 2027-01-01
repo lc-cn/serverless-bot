@@ -34,7 +34,7 @@ async function tap(ctx: Ctx, data: string): Promise<Plan> {
     case 'h':
       return plan(setOf(item, 'later', putOff(item, zone, now, HOUR)));
     case 'm':
-      return plan(setOf(item, 'later', laterChange(item, tomorrowOf(item, zone, now))));
+      return plan(setOf(item, 'later', laterChange(item, tomorrowOf(item, zone, now), zone, now)));
     case 'q':
       return plan(setOf(item, 'nag', nagChange(item, 'off', zone, now)));
     default:

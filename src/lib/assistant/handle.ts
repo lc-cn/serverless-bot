@@ -15,7 +15,7 @@ import { accountOf, getPerson, isOn, stillTheirs, type Person } from './people';
 import { inLine } from './queue';
 import { featureOf, FEATURES, type Ctx, type Said } from './registry';
 import { findSecret, hideSecrets, type Secret } from './secrets';
-import { beginTurn, endTurn, eventKey, savePlan, type Plan } from './turns';
+import { beginTurn, endTurn, eventKey, recentTalk, savePlan, type Plan } from './turns';
 import type { Mine } from './who';
 
 /** 归助手管的一条消息，从头处理到回话。每一步都能重来：出错时让平台重发，不会重发的就在这里再试 */
@@ -101,6 +101,16 @@ async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<
 /** 引用了客人来消息的提醒：是要回客人的话，不是对助手说的 */
 const passQuoted = async (bot: Bot, event: MessageEvent) => Boolean(quoteOf(event)?.messageId && (await passAnswer(bot, event, { quiet: true })));
 
+/** 这些词说中文的人也常说，看不出他说什么话 */
+const ANY_TONGUE = /^(?:ok(?:ay)?|stop|done|yes|yep|no|nope|hi|hello|thanks|bye|later|cancel)[\s.!~。！～]*$/i;
+/** 中文里夹几个英文词，还是中文；反过来也一样 */
+const mostlyChinese = (text: string) => {
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
+  return han > 0 && han >= (text.match(/[a-z]+/gi)?.length ?? 0);
+};
+/** “5pm”“B12”看不出说什么话 */
+const showsTongue = (text: string) => /\p{Script=Han}|\p{L}[^\p{L}]+\p{L}/u.test(text);
+
 /** 命令、网址和数字看不出他说什么话，看机器人的名字 */
 const readsChinese = (text: string, name: string) => {
   const words = text.replace(/\/start\s+\S+|\/\w+|https?:\S+/g, '');
@@ -112,6 +122,8 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   if (event.edited) return;
   if (await passQuoted(bot, event)) return;
 
+  // 只回一个“ok”的，照他前面说的话
+  const before = ANY_TONGUE.test(event.rawContent.trim()) ? (await recentTalk(person.id, eventKey(event.id))).filter((x) => x.role === 'user' && showsTongue(x.text)).at(-1)?.text : undefined;
   const ctx: Ctx = { bot, person, settings, event, following, text: '', quoted: null, external: false, masked: false, zh: true, gather };
   const read = () => {
     const events = [event, ...ctx.following];
@@ -119,7 +131,8 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
     const quote = quoteOf(event);
     ctx.quoted = quote ? { text: quote.text ?? '', ours: isOurs(event, person) } : null;
     ctx.external ||= events.some((x) => isExternal(x, person));
-    ctx.zh = readsChinese(ctx.text || (quote?.text ?? ''), bot.name);
+    const words = ctx.text || (quote?.text ?? '');
+    ctx.zh = before && ANY_TONGUE.test(words) ? mostlyChinese(before) : readsChinese(words, bot.name);
     if (!ctx.external) return;
     // 通知里夹着收款账号这些很常见：去掉以后接着看，不整条拒绝
     for (const part of [ctx, ctx.quoted]) {
