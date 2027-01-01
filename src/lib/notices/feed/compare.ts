@@ -13,8 +13,8 @@ export function remember(items: readonly Found[], seen: readonly string[]): stri
   return [...shown, SPLIT, ...seen.filter((x) => x !== SPLIT && !shown.has(x))];
 }
 
-/** 网址里的编号越往后越大：新的写在后面 */
-function newestLast(items: readonly Found[]): boolean {
+/** 网址里的编号从大到小写的：新的在前 */
+export function newestFirst(items: readonly Found[]): boolean {
   const numbers = items.map((x) => Number(/(\d{1,15})\D*$/.exec(x.url ?? '')?.[1] ?? NaN));
   let up = 0;
   let down = 0;
@@ -22,7 +22,18 @@ function newestLast(items: readonly Found[]): boolean {
     if (numbers[i] > numbers[i - 1]) up++;
     if (numbers[i] < numbers[i - 1]) down++;
   }
-  return up > down * 2;
+  return down > up * 2;
+}
+
+/**
+ * 最后面多出来的，是不是删掉别的以后从下一页补上来的旧文章。分不清时当成新的：多发一条旧的，比一直不发好。
+ * 从中间少了的是删掉的。从最前面少了的，可能是删掉了最新的，也可能是新的写在后面、旧的被挤掉。
+ */
+function isRefill(items: readonly Found[], last: readonly string[], shown: ReadonlySet<string>): boolean {
+  const alive = last.map((x) => shown.has(x));
+  const first = alive.indexOf(true);
+  const gone = alive.slice(first, alive.lastIndexOf(true)).includes(false);
+  return newestFirst(items) ? gone || first > 0 : gone;
 }
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
@@ -39,8 +50,8 @@ export function findNew(items: readonly Found[], seen: readonly string[], sorted
   // 删掉一条以后，更早的会从下一页补到最后面，那不是新的。一次删很多条的少见，多了就当成新的
   const shown = new Set(items.flatMap((x) => x.keys));
   const split = seen.indexOf(SPLIT);
-  const removed = seen.slice(0, split < 0 ? undefined : split).some((k) => !shown.has(k));
-  const older = sorted ? tail.filter((x) => x.at! < items[last].at!) : removed && tail.length <= 2 && known > tail.length && !newestLast(items) ? tail : [];
+  const page = seen.slice(0, split < 0 ? undefined : split);
+  const older = sorted ? tail.filter((x) => x.at! < items[last].at!) : tail.length <= 2 && known > tail.length && isRefill(items, page, shown) ? tail : [];
   return { fresh: fresh.filter((x) => !older.includes(x)), known };
 }
 

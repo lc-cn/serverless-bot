@@ -225,6 +225,11 @@ it('不让读的很快就说；让等的到时间再去，别的消息也等', a
   site.get = () => new Response('', { status: 403 });
   await pass(3 * HOUR);
   expect(await problemOf(id)).toBe('网站不让我们读（HTTP 403）');
+  // 两种问题轮着来，也只说一次
+  let n = 0;
+  site.get = () => new Response('', { status: n++ % 2 ? 403 : 500 });
+  await pass(20 * HOUR);
+  expect(toOwner()).toHaveLength(1);
   await one.DELETE(req({}, 'DELETE'), on(id));
 
   site.get = () => new Response('', { status: 429, headers: { 'retry-after': '18000' } });

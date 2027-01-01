@@ -1,3 +1,4 @@
+import { newestFirst } from './compare';
 import { absolute, digest, plain, sameAddress, scan, type Found } from './scan';
 
 /** 网站自带的更新列表：RSS 2.0、RSS 1.0 和 Atom */
@@ -76,12 +77,13 @@ export function parseFeed(source: string, base: string, cut = false): { name: st
   /** 编号和网址。有的网站每条都写同一个，这样的不能用来认 */
   const idOf = (raw: Raw) => {
     const id = (raw.guid ?? raw.id ?? '').trim();
-    if (id) return URL.canParse(id) && /^https?:/i.test(id) ? sameAddress(id) : id;
+    if (id) return URL.canParse(id) && /^https?:/i.test(id) ? sameAddress(id, true) : id;
     const url = linkOf(raw);
-    return url && all.length > 1 ? sameAddress(url) : '';
+    return url && all.length > 1 ? sameAddress(url, true) : '';
   };
   const ids = new Map<string, number>();
   for (const raw of all) ids.set(idOf(raw), (ids.get(idOf(raw)) ?? 0) + 1);
+  const name = plain(site.title ?? '');
   const items = all.flatMap((raw): Found[] => {
     const title = (plain(raw.title ?? '') || plain(raw.description ?? raw.summary ?? raw.content ?? '')).slice(0, MAX_TITLE);
     const id = idOf(raw);
@@ -90,14 +92,15 @@ export function parseFeed(source: string, base: string, cut = false): { name: st
     const when = DATES.map((x) => raw[x]?.trim()).find(Boolean) ?? '';
     const at = Date.parse(when);
     // 换了域名或编号的写法，标题、路径和时间都没变的还是同一条
-    const keys = [...(id && ids.get(id) === 1 ? [`id\n${id}`] : []), `same\n${title}\n${url ? sameAddress(url).replace(/^[^/]*/, '') : ''}\n${when}`];
+    const keys = [...(id && ids.get(id) === 1 ? [`id\n${id}`] : []), `same\n${title}\n${url ? sameAddress(url, true).replace(/^[^/]*/, '') : ''}\n${when}`];
     return [{ title: title || url!, url, keys: keys.map(digest), ...(Number.isNaN(at) ? {} : { at }) }];
   });
   // 有的把旧的放在前面
   if (items.every((x) => x.at !== undefined)) items.sort((a, b) => b.at! - a.at!);
-  // 没写时间的不知道新的在哪一头，两头都留
-  const kept = items.length <= MAX_ITEMS || items[0].at !== undefined ? items.slice(0, MAX_ITEMS) : [...items.slice(0, MAX_ITEMS / 2), ...items.slice(-MAX_ITEMS / 2)];
-  return { name: plain(site.title ?? ''), items: kept };
+  if (items.length <= MAX_ITEMS || items[0].at !== undefined) return { name, items: items.slice(0, MAX_ITEMS) };
+  // 很长又没写时间的，新的可能在最后：每条只记一个摘要，多留一些
+  const long = items.map((x) => ({ ...x, keys: x.keys.slice(0, 1) }));
+  return { name, items: newestFirst(long.toReversed()) ? long.slice(-MAX_ITEMS * 2) : long.slice(0, MAX_ITEMS * 2) };
 }
 
 class NotFeedError extends Error {}

@@ -81,6 +81,11 @@ it('新出现的才算；删掉一条后从下一页补上来的旧文章不算'
   expect(walk([1, 2, 3, 4], [1, 3, 4], [1, 3, 4, 5], [1, 3, 4, 5, 6], [3, 4, 5, 6, 7])).toEqual(['', '5', '6', '7']);
   // 有置顶，中间一批全是新的
   expect(walk(['p1', 'p2', 6, 5, 4, 3, 2, 1], ['p1', 'p2', 12, 11, 10, 9, 8, 7])).toEqual(['12,11,10,9,8,7']);
+  // 没有编号也没有时间，新的写在后面、旧的被挤掉
+  expect(walk(['a', 'b', 'c'], ['b', 'c', 'd'], ['c', 'd', 'e'])).toEqual(['d', 'e']);
+  // 大多是置顶，剩下两条全换了
+  expect(walk(['p1', 'p2', 'p3', 2, 1], ['p1', 'p2', 'p3', 4, 3])).toEqual(['4,3']);
+  expect(walk([5, 4, 3], [4, 3, 2])).toEqual(['']);
   const dated = (items: [number, number][], seen: string[]) => titles(findNew(items.map(([n, at]) => item(n, at)), seen, true, 100 * 86_400_000).fresh);
   expect(dated([[5, 5], [3, 3], [2, 2]], ['5', '4', '3'])).toEqual([]);
   // 只写到哪一天的，同一天的不能当成旧的
@@ -97,8 +102,11 @@ it('更新列表换成 https 或新域名不算新的；每条写同一个网址
   const log = (...x: string[]) => read(x.map((v) => `<item><title>${v}</title><link>https://a.test/changelog</link></item>`).join(''));
   expect(titles(findNew(log('v2', 'v1'), remember(log('v1'), []), false).fresh)).toEqual(['v2']);
   expect(titles(findNew(log('v3', 'v2', 'v1'), remember(log('v2', 'v1'), []), false).fresh)).toEqual(['v3']);
+  const anchors = (...n: number[]) => read(n.map((x) => `<item><title>Bug fixes</title><link>https://a.test/log#${x}</link></item>`).join(''));
+  expect(findNew(anchors(3, 2, 1), remember(anchors(2, 1), []), false).fresh.map((x) => x.url)).toEqual(['https://a.test/log#3']);
   const long = (n: number) => read(Array.from({ length: n }, (_, i) => `<item><title>第${i}篇</title><link>https://a.test/${i}</link></item>`).join(''));
   expect(titles(findNew(long(301), remember(long(300), []), false).fresh)).toContain('第300篇');
+  expect(titles(findNew(long(901), remember(long(900), []), false).fresh)).toEqual(['第900篇']);
 });
 
 it('短标题、套了红字的置顶、大汉的列表都在；分类和摘要不算标题；别的列表不影响选好的', () => {
@@ -106,6 +114,11 @@ it('短标题、套了红字的置顶、大汉的列表都在；分类和摘要�
   const look = readListPage(page(`<ul class="l"><li><font color="red"><b><a href="/i/9.htm">关于元旦放假安排的通知</a></b></font></li>${li(8, '停水通知')}${li(7, '关于举办运动会的通知')}${li(6, '关于图书馆闭馆的通知')}<li><a href="/more">更多</a></li></ul>`), URL_);
   expect(titles(bestOf(look.groups, 5)[0].items)).toEqual(['关于元旦放假安排的通知', '停水通知', '关于举办运动会的通知', '关于图书馆闭馆的通知']);
   expect(look.suggest).toEqual([]);
+  const cells = (n: number, a: string, b: string) => `<tr><td><a href="/a${n}">${a}</a></td><td><a href="/b${n}">${b}</a></td></tr>`;
+  const table = readListPage(page(`<table>${cells(1, '停水通知', '关于举办运动会的通知')}${cells(2, '关于图书馆闭馆的通知', '放假通知')}${cells(3, '关于开展消防演练的通知', '关于评选优秀教师的通知')}</table>`), URL_);
+  expect(bestOf(table.groups, 5)[0].items).toHaveLength(6);
+  const labelled = readListPage(page(`<ul>${['停水通知', '关于举办运动会的通知', '关于图书馆闭馆的通知', '关于评选优秀教师的通知'].map((x, i) => `<li>[<a href="/d${i}">后勤保障处办公室</a>] <a href="/i/${i}">${x}</a></li>`).join('')}</ul>`), URL_);
+  expect(titles(bestOf(labelled.groups, 5)[0].items)).toEqual(['停水通知', '关于举办运动会的通知', '关于图书馆闭馆的通知', '关于评选优秀教师的通知']);
   const hanweb = readListPage(page(`<div id="list"><script type="text/xml"><datastore><nextgroup><![CDATA[<a href="/n"></a>]]></nextgroup><recordset>${[3, 2, 1].map((n) => `<record><![CDATA[<li><a href="/art/${n}.html" title="关于第${n}批项目公示的公告">关于第${n}批…</a><span>2026-12-0${n}</span></li>]]></record>`).join('')}</recordset></datastore></script></div>`), URL_);
   expect(titles(bestOf(hanweb.groups, 5)[0].items)).toEqual([3, 2, 1].map((n) => `关于第${n}批项目公示的公告`));
   const wide = Array.from({ length: 20 }, (_, i) => `<li><a href="/i/${i}.htm">第${i}篇写得很长的文章</a></li>`).join('');

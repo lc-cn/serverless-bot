@@ -104,15 +104,16 @@ async function onFailed(notice: Notice, check: Check, error: unknown, now: numbe
   const why = explain(error);
   if (!(error instanceof ReadError || error instanceof LostError || error instanceof ChangedError)) console.error('[notices] feed failed', { id }, String(error).slice(0, 300));
   const broken = why.soon ? check.failCount + 1 >= TELL_AFTER : check.failingSince !== null && now - check.failingSince >= DAY_MS;
-  let problem: string | null = null;
+  const row = await db.queryOne<{ problem: string | null }>('SELECT problem FROM notice_state WHERE notice_id = ? AND generation = ?', [id, generation]);
+  // 说过的一直留到读成功，不然两种问题轮着来会一直提醒
+  let problem = row?.problem ?? null;
   if (broken) {
     problem = ownerReadsChinese(name, await getBotSettings(botId).catch(() => DEFAULT_BOT_SETTINGS)) ? why.zh : why.en;
-    const row = await db.queryOne<{ problem: string | null }>('SELECT problem FROM notice_state WHERE notice_id = ? AND generation = ?', [id, generation]);
     // 换了网站的不用说；同一件事只说一次，列表上一直写着
     if (row && row.problem == null) await tellTrouble({ botId, ownerId, source: { kind: 'notice', id }, name, trouble: 'source', reason: problem });
   }
   await noteFailed(id, generation, problem, now);
-  const until = Math.max(broken ? now + BROKEN_EVERY_MS : 0, (error instanceof ReadError && error.until) || 0);
+  const until = Math.max(problem ? now + BROKEN_EVERY_MS : 0, (error instanceof ReadError && error.until) || 0);
   if (until) await postpone(id, generation, until);
 }
 

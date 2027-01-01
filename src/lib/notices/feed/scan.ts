@@ -53,13 +53,13 @@ export function absolute(href: string | undefined, base: string): string | undef
   }
 }
 
-/** 比较两个网址是不是同一个：每次打开都会变的部分、http 和 https、带不带 www 都不算 */
-export function sameAddress(address: string): string {
+/** 比较两个网址是不是同一个：每次打开都会变的部分、http 和 https、带不带 www 都不算。hash：# 后面的也要一样，有的更新列表只靠它区分 */
+export function sameAddress(address: string, hash = false): string {
   const url = new URL(address);
   const path = url.pathname.replace(/;jsessionid=[^/;]*/i, '');
   const query = [...url.searchParams].filter(([name]) => !/^(?:utm_\w+|jsessionid|phpsessid|spm|_t|timestamp)$/i.test(name)).map((x) => x.join('='));
   // 只是跳到页面中间的不算，#/news/1 这种是另一篇
-  return `${url.host.replace(/^www\./, '')}${path}?${query.join('&')}${/^#[!/]/.test(url.hash) ? url.hash : ''}`;
+  return `${url.host.replace(/^www\./, '')}${path}?${query.join('&')}${hash || /^#[!/]/.test(url.hash) ? url.hash : ''}`;
 }
 
 /** 一条内容。keys：认它用的摘要，有一个见过就算见过 */

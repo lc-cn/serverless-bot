@@ -3,7 +3,7 @@ import { absolute, digest, sameAddress, scan, tidy, type Found } from './scan';
 /** 从网页上认出文章列表：同一个容器里，一行行写法一样的“链接加标题”是一组 */
 
 type Node = { n: number; tag: string; id: string; cls: string; parent: Node | null; /** 里面写着日期 */ date?: boolean; hidden?: boolean; /** 算过的位置 */ place?: string };
-type Link = { node: Node; url: string; title: string; weight: number };
+type Link = { node: Node; url: string; title: string; weight: number; /** 写在括号里的是分类，不是标题 */ label: boolean };
 
 const MAX_LINKS = 3000;
 const MAX_TITLE = 200;
@@ -44,7 +44,9 @@ function readLinks(source: string, address: string): Page {
   let base = address;
   let node = root;
   let pageTitle = '';
-  let anchor: { node: Node; href?: string; hint: string; text: string; heading: string } | null = null;
+  let anchor: { node: Node; href?: string; hint: string; text: string; heading: string; label: boolean } | null = null;
+  /** 最近读到的文字的最后一个字 */
+  let before = '';
   /** 大汉的网站把列表写在一段 XML 里，由脚本显示出来 */
   let island: string | null = null;
   let inIsland = false;
@@ -54,19 +56,19 @@ function readLinks(source: string, address: string): Page {
 
   const finish = () => {
     if (!anchor) return;
-    const { href, hint, text, heading, node: at } = anchor;
+    const { href, hint, text, heading, label, node: at } = anchor;
     anchor = null;
     const url = absolute(href, base);
     if (!url) return;
     const clean = (x: string) => tidy(x).replace(AROUND, '').replace(/^[·•>»◆■□▪●\-\s]+/, '');
     let shown = clean(text);
     // 整张卡片是一个链接的，只要里面的标题，不要摘要
-    if (weightOf(heading) >= MIN_WEIGHT) shown = clean(heading);
+    if (weightOf(heading) >= MIN_SHORT) shown = clean(heading);
     else if (!shown || (HIDES_REST.test(shown) && hint.length > shown.length) || (weightOf(hint) >= MIN_WEIGHT && shown.includes(hint))) shown = hint || shown;
     const title = shown.slice(0, MAX_TITLE);
     const weight = weightOf(title);
     if (title && weight < MIN_WEIGHT && short.length < MAX_LINKS) short.push({ title, url });
-    if (weight >= MIN_SHORT && !BUTTON.test(title) && links.length < MAX_LINKS && sameAddress(url) !== sameAddress(address)) links.push({ node: at, url, title, weight });
+    if (weight >= MIN_SHORT && !BUTTON.test(title) && links.length < MAX_LINKS && sameAddress(url) !== sameAddress(address)) links.push({ node: at, url, title, weight, label: label || LABEL.test(title) });
   };
 
   const handlers: Parameters<typeof scan>[2] = {
@@ -80,7 +82,7 @@ function readLinks(source: string, address: string): Page {
         if (url && feeds.length < 10 && !/comments?\b|评论/i.test(`${url} ${attribs.title ?? ''}`)) feeds.push(url);
       } else if (tag === 'a') {
         finish();
-        anchor = { node, href: attribs.href, hint: tidy(attribs.title ?? ''), text: '', heading: '' };
+        anchor = { node, href: attribs.href, hint: tidy(attribs.title ?? ''), text: '', heading: '', label: /[\[【]/.test(before) };
       } else if (anchor) {
         if (tag === 'img') anchor.hint ||= tidy(attribs.alt ?? '');
         else if (BLOCK.test(tag)) anchor.text += ' ';
@@ -106,6 +108,7 @@ function readLinks(source: string, address: string): Page {
         return;
       }
       const piece = text.trim().slice(0, 1000);
+      before = text.trim().slice(-1);
       if (DATE.test(piece)) for (let up: Node | null = node, i = 0; up && i < LEVELS && !up.date; up = up.parent, i++) up.date = true;
       // 日期单独写在一个标签里的，不算标题
       if (!anchor || anchor.text.length >= 1000 || ONLY_DATE.test(piece)) return;
@@ -172,7 +175,10 @@ function groupsOf(links: Link[], host: string): Group[] {
       if (!lists.has(same)) continue;
       const group = groups.get(same) ?? { box, rel, rows: new Map<number, Link[]>(), dated: 0 };
       groups.set(same, group);
-      group.rows.set(row.n, [...(group.rows.get(row.n) ?? []), link]);
+      // 一行几个格子的，每个格子里各有一篇
+      let cell = link.node;
+      while (cell !== row && cell.tag !== 'td') cell = cell.parent!;
+      group.rows.set(cell.n, [...(group.rows.get(cell.n) ?? []), link]);
       if (row.date) group.dated++;
       break;
     }
@@ -181,10 +187,12 @@ function groupsOf(links: Link[], host: string): Group[] {
   const found: Group[] = [];
   for (const { box, rel, rows: lines, dated } of groups.values()) {
     // 一行里除了标题还有分类、“查看”这些链接的，只要标题
-    const own = [...lines.values()].flatMap((line) => {
-      const named = line.filter((x) => !LABEL.test(x.title));
-      const titles = named.filter((x) => x.weight >= MIN_WEIGHT);
-      return titles.length ? titles : (named.length ? named : line).slice(0, 1);
+    const all = [...lines.values()];
+    const named = all.some((line) => line.some((x) => !x.label));
+    const own = all.filter((line) => !named || line.some((x) => !x.label)).flatMap((line) => {
+      const posts = line.filter((x) => !x.label);
+      const titles = posts.filter((x) => x.weight >= MIN_WEIGHT);
+      return titles.length ? titles : (posts.length ? posts : line).slice(0, 1);
     });
     const key = digest(`${placeOf(box)}|${rel}`);
     const index = places.get(key) ?? 0;

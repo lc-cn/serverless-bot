@@ -115,7 +115,7 @@ export function FeedForm({ value, onChange, onName }: SourceFormProps<'feed'>) {
           <fieldset className="space-y-2">
             <legend className="mb-2 text-sm font-medium">{t('pick')}</legend>
             {found.lists.map((x, i) => (
-              <label key={i} className={cn('block cursor-pointer space-y-2 rounded-xl border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', isPicked(x) ? 'border-primary bg-primary-soft' : 'border-border hover:border-primary-line')}>
+              <label key={i} className={cn('relative block cursor-pointer space-y-2 rounded-xl border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', isPicked(x) ? 'border-primary bg-primary-soft' : 'border-border hover:border-primary-line')}>
                 <input type="radio" name="feed-list" checked={isPicked(x)} onChange={() => onChange(x.config)} className="sr-only" />
                 {titles(x)}
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
