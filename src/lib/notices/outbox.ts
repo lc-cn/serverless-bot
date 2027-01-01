@@ -12,7 +12,7 @@ import type { Target } from './targets';
  */
 
 /** 每种来源的规矩和文案在 sources.ts */
-export type SourceKind = 'schedule' | 'canvas' | 'notice';
+export type SourceKind = 'schedule' | 'canvas' | 'notice' | 'assistant';
 export type Source = { kind: SourceKind; id: string };
 /** open 还在收内容；filling 正在写收件人；ready 可以发；late 晚了没发，主人可以补发 */
 export type OutgoingStatus = 'open' | 'filling' | 'ready' | 'done' | 'late' | 'cancelled';
@@ -216,6 +216,15 @@ export async function cancelOne(id: string, kind: SourceKind, reason: string): P
   const targets = (await listTargets([id])).get(id) ?? [];
   const sent = targets.filter((t) => t.state === 'sent').length;
   await db.execute("UPDATE scheduled_task_runs SET finished_at = ?, outcome = ?, error_message = ? WHERE id = ? AND outcome = 'running'", [Date.now(), sent ? 'partial' : 'skipped', reason, id]);
+}
+
+/** 取消了、一个都没发出去的，写上新的正文再发。几处同时来、中途断了都没关系 */
+export async function revive(id: string, body: Body, expiresAt: number): Promise<void> {
+  // 还是取消的才删：别处已经重新排上的不动。取消到一半断了的，收件人还写着 todo
+  await db.execute("DELETE FROM outgoing_targets WHERE outgoing_id = ? AND state IN ('skipped', 'todo') AND EXISTS (SELECT 1 FROM outgoing o WHERE o.id = ? AND o.status = 'cancelled')", [id, id]);
+  await db.execute("UPDATE outgoing SET status = 'filling', reason = NULL, body_enc = ?, total = ?, send_after = ?, expires_at = ? WHERE id = ? AND status = 'cancelled'", [sealString(JSON.stringify(body), sealOf(id)), body.targets.length, Date.now(), expiresAt, id]);
+  const row = await getOutgoing(id);
+  if (row) await fillTargets(row);
 }
 
 /** 删掉一个来源排过的全部消息 */

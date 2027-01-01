@@ -1,3 +1,4 @@
+import { assistant } from '@/lib/assistant/source';
 import { db } from '@/lib/data-layer';
 import { fillNotice } from './fill';
 import type { Body, Outgoing, SourceKind } from './outbox';
@@ -68,7 +69,7 @@ const notice: SourceDef = {
   tell: TELL,
 };
 
-export const SOURCES: Record<SourceKind, SourceDef> = { schedule, canvas, notice };
+export const SOURCES: Record<SourceKind, SourceDef> = { schedule, canvas, notice, assistant };
 
 /** 退回旧版本时，数据库里可能有这里还不认识的来源：当成没有了，取消掉，不能堵住这个机器人 */
 export const sourceOf = (kind: SourceKind): SourceDef => SOURCES[kind] ?? canvas;

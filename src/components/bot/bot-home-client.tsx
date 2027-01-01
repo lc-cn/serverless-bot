@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Copy, ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert, Users } from 'lucide-react';
+import { BellRing, Copy, ExternalLink, History, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { PageCrumb } from '@/components/layout/page-crumb';
@@ -18,8 +18,11 @@ import type { BotUse } from '@/lib/bots/bot-settings';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { ChatThread } from '@/lib/chat/threads';
 import { getJson } from '@/lib/http/get-json';
+import { canPush } from '@/lib/bots/platform-abilities';
 import { canManageGroups } from '@/lib/groups/cards';
 import { cn } from '@/lib/shared/utils';
+import { AssistantTab } from './assistant/assistant-tab';
+import { SelfSwitch } from './assistant/self-switch';
 import { AutoReplySwitch } from './auto-reply-switch';
 import { STATE_TONE } from './bot-card';
 import { AddressNotice, canCheckConnection, ConnectionNotice, useBotConnection, WebhookAddress } from './bot-connection';
@@ -55,6 +58,8 @@ const TABS = [
   { key: 'window', icon: PanelsTopLeft },
   /** 说了要管理群，或者有卡片开着才有 */
   { key: 'groups', icon: Users },
+  /** 选了自己用才有，只有主人看得到 */
+  { key: 'assistant', icon: BellRing },
   { key: 'log', icon: History },
   { key: 'settings', icon: Settings2 },
 ] as const;
@@ -80,6 +85,7 @@ export function BotHomeClient({
   others,
   uses,
   groupsOn: startedOn,
+  isOwner,
 }: {
   bot: PublicBot;
   /** 状态和近期的数字，和“我的机器人”里的一致 */
@@ -106,6 +112,8 @@ export function BotHomeClient({
   uses: BotUse[];
   /** 群管理里有没有卡片开着 */
   groupsOn: boolean;
+  /** 是自己的机器人，不是以管理员身份看的 */
+  isOwner: boolean;
 }) {
   const t = useTranslations('BotHomeClient');
   const c = useTranslations('BotCard');
@@ -113,7 +121,9 @@ export function BotHomeClient({
   const search = useSearchParams();
   const [groupsOn, setGroupsOn] = useState(startedOn);
   const managesGroups = canManageGroups(bot.platform) && (groupsOn || uses.includes('groups'));
-  const tabs = TABS.filter((x) => (x.key !== 'window' || bot.platform === 'web') && (x.key !== 'groups' || managesGroups));
+  const canBeMine = isOwner && canPush(bot.platform);
+  const isMine = canBeMine && uses.includes('self');
+  const tabs = TABS.filter((x) => (x.key !== 'window' || bot.platform === 'web') && (x.key !== 'groups' || managesGroups) && (x.key !== 'assistant' || isMine));
   const tab: BotTab = tabs.find((x) => x.key === search.get('tab'))?.key ?? 'reply';
   /** 打开过的标签留在页面上，切走再回来，没保存的内容还在 */
   const [opened, setOpened] = useState<BotTab[]>([tab]);
@@ -298,6 +308,9 @@ export function BotHomeClient({
             />
           ) : null}
         </TabsContent>
+        <TabsContent value="assistant" {...keep('assistant')}>
+          {opened.includes('assistant') && isMine ? <AssistantTab bot={bot} platformName={platformName} username={username} active={tab === 'assistant'} canEdit={canEdit} /> : null}
+        </TabsContent>
         <TabsContent value="log" className="mt-4 grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_30rem] 3xl:grid-cols-[minmax(0,1fr)_38rem]">
           <div className="min-w-0 2xl:order-last 2xl:sticky 2xl:top-4">
             <BotStats botId={bot.id} waiting={waiting.length} />
@@ -315,6 +328,7 @@ export function BotHomeClient({
               {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
             </BotSettingsForm>
             {canManageGroups(bot.platform) ? <UsesSwitch botId={bot.id} uses={uses} anyOn={groupsOn} canEdit={canEdit} /> : null}
+            {canBeMine ? <SelfSwitch botId={bot.id} uses={uses} canEdit={canEdit} /> : null}
             {bot.platform === 'discord' ? <DiscordLiveSwitch link={link} enabled={bot.enabled} canEdit={canEdit} /> : null}
             {canEdit && state !== 'address' ? (
               // 换了账号要重新读，不能把原来那个账号的菜单发布过去

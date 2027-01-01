@@ -7,6 +7,7 @@
 - **Chats**: messages your bots send and receive, and customer details, for you and the colleagues you invite. You can set how long each bot keeps them.
 - **Group management**: when it is on, members’ names and platform IDs, when they joined, how often they broke the rules, why each message was handled and the text of deleted messages (encrypted), and short notes used for chat summaries (encrypted).
 - **Automatic messages**: the website addresses you set, new posts found there, and what other software or forms send to your receiving address (encrypted; up to 50 items for each automatic message, for 7 days; the messages built from them are also kept for 7 days, counted again from a resend; you can delete all of this at any time). Chat history only notes that an automatic message was sent, not what it said.
+- **Personal assistant**: what you ask it to remind you of or remember and the original text you forward to it (encrypted, kept until you delete it; finished tasks are deleted after 30 days), your chat with it (encrypted, kept for 24 hours), the chat account you connected and your time zone. None of this goes into chat history, and colleagues and administrators cannot see it on the website.
 - **Orders**: what you bought, the amount, when you paid, the Afdian order number and any refund. We do not store card details, or the recipient name, phone or address that Afdian sends.
 - **Activity log**: who did what and when, such as creating a bot or deleting an account, with the IP address and browser details, for security checks.
 
@@ -17,6 +18,7 @@ The operator can access the database when maintaining the server.
 - **Chat platforms** you connect, to send and receive messages.
 - **Recipients of automatic messages**: what arrives is sent to the groups and people you chose, including groups in Feishu, WeCom and DingTalk. Phone numbers, ID numbers and email addresses are partly hidden in groups.
 - **Model providers**: when AI answers, the message, recent chat and related material go to the provider you chose. For built-in AI, the operator chooses it.
+- **AI for the personal assistant**: messages the assistant cannot work out by itself go, with your recent chat with it, to the model provider your bot uses. What we recognise as a password, ID number or bank card number is not saved or sent.
 - **AI for chat summaries**: in groups with summaries on, what members say goes to the model provider you chose. For built-in AI, the operator chooses it. Cleanup and join requests do not use AI.
 - **Afdian**: you pay on Afdian. We pass the order number so we know who paid.
 - **OneTrack** (usage statistics): page views, button clicks, sign-ins, actions such as creating bots and flows, chat counts, and the model, usage and cost of AI, with your user ID and bot IDs on this site. Chat content is not sent. When purchase statistics are on, also the order number, plan, months, amount, currency and time of payments and refunds, whether it is your first purchase, and whether you were referred.

@@ -6,6 +6,7 @@ import { detachOrders } from '@/lib/persistence/data';
 import { botChatCacheKeys, sandboxChatCacheKey } from '@/lib/persistence/chat-store';
 import { SANDBOX_CHAT_BOT_ID } from '@/lib/sandbox/run-chat-pipeline';
 import type { BotConfig } from '@/types';
+import { deleteAssistant } from '@/lib/assistant/people';
 import { failureKey } from './failure-alert';
 import { disconnectDiscord } from './discord-connect';
 import { discordSessionKey, syncDiscordSockets } from './discord-socket';
@@ -33,6 +34,7 @@ export async function removeBot(bot: BotConfig): Promise<void> {
   await deleteCache(keys);
   if (bot.platform === 'telegram' && bot.enabled) await disconnectTelegram(bot);
   if (bot.platform === 'discord') await disconnectDiscord(bot);
+  await deleteAssistant(bot.id);
   await storage.deleteBot(bot.id);
   // 空出一个位置，付费版到期后暂停着的可以恢复一个。没成时定时任务会再做
   if (bot.ownerId) await syncBotPauses(bot.ownerId).catch((e) => console.error('[removeBot] 恢复暂停的机器人失败', e));

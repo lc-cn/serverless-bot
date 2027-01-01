@@ -1,4 +1,5 @@
 import { getBotSettings } from '@/lib/bots/bot-settings';
+import { purgeAssistant } from '@/lib/assistant/purge';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { forgetOldTalk } from '@/lib/customers/profile';
 import { purgeGroups } from '@/lib/groups/purge';
@@ -45,6 +46,7 @@ export async function purgeOldChatsIfDue(): Promise<void> {
     await purgeGroups();
     // 还没执行数据库迁移时没有这张表
     await purgeOutgoing().catch((e) => console.warn('[retention] outgoing failed', e));
+    await purgeAssistant().catch((e) => console.warn('[retention] assistant failed', e));
     await purgeNoticeEvents().catch((e) => console.warn('[retention] notice events failed', e));
   } catch (e) {
     console.error('[retention] failed', e);

@@ -1,0 +1,47 @@
+import { NextRequest } from 'next/server';
+import { z } from 'zod';
+import { asOwner, lastTrouble, whichAi } from '@/lib/assistant/owner';
+import { getLink } from '@/lib/assistant/links';
+import { agree, deletePerson, isTimeZone, personOfOwner, stillTheirs, updatePerson, wipePerson } from '@/lib/assistant/people';
+import { getBotSettings } from '@/lib/bots/bot-settings';
+import { isBotOn } from '@/lib/bots/is-bot-on';
+import { canPush } from '@/lib/bots/platform-abilities';
+import { refuse } from '@/lib/notices/input';
+
+type Route = { params: Promise<{ bot_id: string }> };
+
+/** 连没连上、会发给哪个 AI、有没有没发出去的 */
+export const GET = (_request: NextRequest, { params }: Route) =>
+  asOwner(params, 'read', async ({ bot, userId }) => {
+    const [settings, person, link, ai] = await Promise.all([getBotSettings(bot.id), personOfOwner(bot.id, userId), getLink(bot.id), whichAi(bot)]);
+    return {
+      on: settings.uses.includes('self') && canPush(bot.platform),
+      paused: settings.paused || !isBotOn(bot),
+      person: person && { name: person.name, timezone: person.timezone, agreed: person.agreedAt !== null, /** 机器人换成了别的账号，要重新连 */ stale: !stillTheirs(person, bot) },
+      link: link?.ownerId === userId && link.confirmedAt === null ? { expiresAt: link.expiresAt, peer: link.peer } : null,
+      ai,
+      trouble: person && (await lastTrouble(person)),
+    };
+  });
+
+const Change = z.object({ agree: z.literal(true).optional(), timezone: z.string().max(64).refine(isTimeZone).optional() });
+
+/** 同意，或者改时区 */
+export const PATCH = (request: NextRequest, { params }: Route) =>
+  asOwner(params, 'write', async ({ bot, userId }) => {
+    const parsed = Change.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return refuse('botSettingsInvalid', 400);
+    const person = await personOfOwner(bot.id, userId);
+    if (!person) return refuse('assistant.notConnected', 409);
+    if (parsed.data.agree) await agree(person.id);
+    if (parsed.data.timezone) await updatePerson(person, { timezone: parsed.data.timezone });
+    return { ok: true };
+  });
+
+/** 全部删掉；?unlink=1 连账号也断开 */
+export const DELETE = (request: NextRequest, { params }: Route) =>
+  asOwner(params, 'write', async ({ bot, userId }) => {
+    const person = await personOfOwner(bot.id, userId);
+    if (person) await (request.nextUrl.searchParams.get('unlink') === '1' ? deletePerson : wipePerson)(person.id);
+    return { ok: true };
+  });
