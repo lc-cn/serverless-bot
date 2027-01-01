@@ -11,6 +11,7 @@ import { getConfiguredModelRuntimeSource } from '@/lib/persistence/data';
 import { errorForLog } from '@/lib/shared/log-privacy';
 import { LLM_VENDOR_OPTIONS } from '@/llm/vendor-catalog';
 import type { BotConfig } from '@/types';
+import { usesChinese, savedLang } from './lang';
 import { toMessage } from './message';
 import type { Person } from './people';
 
@@ -60,4 +61,18 @@ export async function tellMoved(bot: BotConfig, peerId: string): Promise<void> {
   const ready = await usableBot(bot, bot.ownerId!);
   if (typeof ready === 'string') return;
   await ready.sendMessage({ type: 'private', userId: peerId }, toMessage({ text: '这个助手刚在网页上换成了另一个账号，以后不再叫你。不是你换的话，请检查你的网站账号。\nThis assistant was just moved to another account on the website. If this was not you, please check your website account.' }));
+}
+
+/** 连好了，在聊天里也说一声。他多半正看着网页，所以告诉他下一步。发不出去也不耽误 */
+export async function sayHello(bot: BotConfig, person: Person): Promise<void> {
+  try {
+    const ready = await usableBot(bot, bot.ownerId!);
+    if (typeof ready === 'string') return;
+    const text = usesChinese(savedLang(person), bot.name)
+      ? '连好了，以后要提醒什么直接跟我说。先试一次：发“1 分钟后提醒我喝水”，再锁上屏幕，看手机响不响。'
+      : 'You are connected. Just tell me what to remind you about. Try it now: send “remind me to drink water in 1 minute”, lock your phone and see if it rings.';
+    await ready.sendMessage({ type: 'private', userId: person.peerId }, toMessage({ text }));
+  } catch (e) {
+    console.warn('[assistant] hello not sent', errorForLog(e));
+  }
 }

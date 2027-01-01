@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlarmClock, Info } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -24,7 +25,10 @@ export function SelfSwitch({ botId, uses, onlyMe, canEdit }: { botId: string; us
     // 别人来找它照常回答：没问过用途的、只发自动消息的也一样
     const rest = uses.filter((x) => x !== 'self');
     if (!others) rest.unshift('answer');
-    if (await sendJson(`/api/bots/${encodeURIComponent(botId)}/uses`, 'PUT', { uses: [...rest, ...(next ? ['self'] : [])] }, t('failed'))) refresh();
+    if (await sendJson(`/api/bots/${encodeURIComponent(botId)}/uses`, 'PUT', { uses: [...rest, ...(next ? ['self'] : [])] }, t('failed'))) {
+      if (!next) toast.success(t('turnedOff'));
+      refresh();
+    }
     setBusy(false);
   };
   if (!on)

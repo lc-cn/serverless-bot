@@ -70,6 +70,7 @@ export async function lastTurnAt(personId: string, event: string): Promise<numbe
 export function searchItems<T extends Item>(items: T[], words: string, /** 只要完全包含的 */ sure = false): T[] {
   const wanted = plain(words);
   if (!wanted) return [];
+  if (!/\p{Script=Han}/u.test(words)) return searchWords(items, words, sure);
   const pairs = (s: string) => (s.length < 2 ? [s] : Array.from({ length: s.length - 1 }, (_, i) => s.slice(i, i + 2)));
   const scored = items.flatMap((item) => {
     const text = plain(item.text ?? '');
@@ -80,6 +81,21 @@ export function searchItems<T extends Item>(items: T[], words: string, /** 只�
   });
   const best = Math.max(0, ...scored.map((x) => x.score));
   return scored.filter((x) => x.score === best).map((x) => x.item);
+}
+
+const wordsOf = (text: string): string[] => text.normalize('NFKC').toLowerCase().replace(/['’]s\b/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+const SMALL = ['the', 'a', 'an', 'my', 'to', 'it', 'that', 'this', 'he', 'she', 'they', 'i', 'me', 'for', 'of', 'and'];
+/** 没有汉字的按整个词找：rent 不是 parent。sure 时每个词都要有 */
+function searchWords<T extends Item>(items: T[], words: string, sure: boolean): T[] {
+  const wanted = wordsOf(words).filter((x) => !SMALL.includes(x));
+  if (!wanted.length) return [];
+  const scored = items.map((item) => {
+    const mine = wordsOf(item.text ?? '');
+    const same = mine.filter((x) => !SMALL.includes(x)).join(' ') === wanted.join(' ');
+    return { item, score: same ? 2 : wanted.filter((x) => mine.includes(x)).length / wanted.length };
+  });
+  const best = Math.max(...scored.map((x) => x.score));
+  return best >= (sure ? 1 : 0.5) ? scored.filter((x) => x.score === best).map((x) => x.item) : [];
 }
 
 /** “开会”说的是“开项目会” */

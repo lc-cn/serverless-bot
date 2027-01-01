@@ -65,7 +65,8 @@ const acts = (...actions: TodoAction[]): ToolResult => ({ actions: actions as un
 /** 改时间：没说的照原来的 */
 function retime(item: Item, when: When, onlyThis: boolean, zone: string, now: number): { change: Change; guessed: boolean } | Problem {
   const r = repeatOf(item);
-  const old = localOf(item.remindAt ?? item.occurrenceAt ?? now, zone);
+  // 叫过的看原定的时间，不看过一会儿还要再催的那次
+  const old = localOf((isPending(item, now) ? item.occurrenceAt : (item.remindAt ?? item.occurrenceAt)) ?? now, zone);
   if (when.repeat) {
     // 规律没变、只改了一部分时，起点照旧，“每两周”才不会错开
     const same = r && r.repeat.unit === when.repeat.unit && r.repeat.every === (when.repeat.every ?? 1);

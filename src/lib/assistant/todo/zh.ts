@@ -29,7 +29,7 @@ const RE = {
   relative: new RegExp(`^(再?过|再等)?\\s*(?:(半)个?(?:小时|钟头)|(${N})\\s*个半(?:小时|钟头)|(${N})\\s*个?(?:小时|钟头)(?:(${N})\\s*分钟?)?|(${N})\\s*分钟|(一刻钟)|(${N})\\s*天)\\s*(后|以后|之后)?`),
   day: /^(今天|今日|今儿|明天|明日|明儿|大后天|后天|今(?=[早晚](?![点饭餐]))|明(?=[早晚](?![点饭餐])))/,
   weekday: new RegExp(`^(这个?|本|下下个?|下个?)?${WEEK}([一二三四五六日天])(?![一二三四五六日天到至—~-])`),
-  monthDay: new RegExp(`^(${N})\\s*月\\s*(${N})\\s*[号日](?![楼线门院店机])`),
+  monthDay: new RegExp(`^(?:(20\\d{2})\\s*年\\s*)?(${N})\\s*月\\s*(${N})\\s*[号日](?![楼线门院店机])`),
   /** 一周后、两个月后 */
   farther: new RegExp(`^(?:再?过)?(${N})(?:个?(周|星期|礼拜)|个(月))(?:后|以后|之后)`),
   nextMonth: new RegExp(`^(下个?月|这个?月|本月)的?(?:(${N})\\s*[号日](?![楼线门院店机])|(月?底|最后一天))`),
@@ -129,12 +129,12 @@ export function readWhen(text: string, zone: string, now: number): Said | null {
       const target = month + (m[1]?.startsWith('下') ? 1 : 0);
       days = [m[2] ? makeDate(target > 12 ? year + 1 : year, ((target - 1) % 12) + 1, day) : monthAhead(year, target, 31)];
     } else if ((m = take(RE.monthDay))) {
-      const [month, day] = [toNumber(m[1]), toNumber(m[2])];
+      const [month, day] = [toNumber(m[2]), toNumber(m[3])];
       if (!month || !day || month > 12) return null;
-      const year = Number(today.slice(0, 4));
+      const year = Number(m[1] ?? today.slice(0, 4));
       const date = makeDate(year, month, day);
       // 刚过去没多久的多半是说错了；早就过去的是说明年
-      days = [date < today && daysBetween(date, today) > 180 ? makeDate(year + 1, month, day) : date];
+      days = [!m[1] && date < today && daysBetween(date, today) > 180 ? makeDate(year + 1, month, day) : date];
     } else if ((m = take(RE.dayOfMonth))) {
       const day = toNumber(m[1]);
       if (!day) return null;

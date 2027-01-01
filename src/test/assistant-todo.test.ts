@@ -287,6 +287,14 @@ describe('试用的人碰到的说法', () => {
     ['remind me tomorrow to call mom at 3pm', '2027-01-05 15:00', 'call mom'],
     ['remind me to send the weekly report tomorrow at 3pm', '2027-01-05 15:00', 'send the weekly report'],
     ['wake me up at 7', '2027-01-05 07:00', 'Wake up'],
+    ['remind me to call mom tommorow at 3pm', '2027-01-05 15:00', 'call mom'],
+    ['remind me to pay rent Fri at 5pm', '2027-01-08 17:00', 'pay rent'],
+    ['remind me to go to bed at 11', '2027-01-04 23:00', 'go to bed'],
+    ['remind me to go to the gym at 7 in the morning', '2027-01-05 07:00', 'go to the gym'],
+    ['set an alarm for 6 tomorrow morning', '2027-01-05 06:00', 'Time is up'],
+    ['remind me to take the second pill at 8pm', '2027-01-04 20:00', 'take the second pill'],
+    ['remind me to do yoga on March 3 2028 at 9am', '2028-03-03 09:00', 'do yoga'],
+    ['2028年3月3日提醒我换护照', '2028-03-03 09:00', '换护照'],
   ])('直接设好：%s', async (text, when, what) => {
     await say(text);
     expect((await todos()).map((x) => [x.text, clockOf(x.remindAt)])).toEqual([[what, when]]);
@@ -308,6 +316,7 @@ describe('试用的人碰到的说法', () => {
   });
 
   it.each([
+    'remind me to lift weights Mon-Fri at 7am', 'remind me to call mom sat 3pm', 'remind me to call mom at half past 5 tomorrow', 'remind me to call mom on April 31 at 9am', 'remind me to call mom on March third at 9am', 'remind me to call mom in a few days at 9am', 'remind me to call mom on Christmas at 9am', 'remind me to read every day at 9am for two weeks', 'remind me to take pills starting tomorrow at 9am', 'remind me that the meeting is at 3pm', '提醒我看书看到晚上十点', '提醒我告诉小王会议是下午三点',
     'remind me to read on 1/8', 'remind me to book flights for May 5', 'remind me to call Anna the week after next at 9am', 'remind me to call mom tomorrow at 3pm and then email Bob', 'remind me to drink water every hour', 'remind me to run on the 3rd Friday at 9am',
     '提醒我订周五', '每隔两天提醒我浇花', '提醒我下班以前交周报', '每周五前交周报',
   ])('认不全就不设，说清怎么说：%s', async (text) => {
@@ -316,7 +325,7 @@ describe('试用的人碰到的说法', () => {
     expect(said).toMatch(/没有设|直接说想几点|nothing was set/);
   });
 
-  it.each(['明天天气真好', '今天去公园玩了', '没有了', 'hello', 'I like Fridays', 'see you tomorrow'])('闲聊不问：%s', async (text) => {
+  it.each(['每天加班到十点', 'Traffic is terrible every morning', 'closed on Mondays', 'tell me the weather tomorrow', '明天天气真好', '今天去公园玩了', '没有了', 'hello', 'I like Fridays', 'see you tomorrow'])('闲聊不问：%s', async (text) => {
     expect((await say(text)).text).toMatch(/没看懂|did not understand/);
   });
 
@@ -348,6 +357,29 @@ describe('试用的人碰到的说法', () => {
     const { buttons } = await say('停掉所有提醒');
     expect(await todos()).toHaveLength(2);
     expect((await tap(buttons[0])).text).toBe('2 件提醒都删掉了。');
+    expect(await todos()).toEqual([]);
+  });
+
+  it.each(['cancel gym', 'gym is done', 'change gym to 5pm', 'cancel the rent', 'is go buy milk done', "go buy milk isn't done", 'he is done'])('英文按整个词找，找不到就不动：%s', async (text) => {
+    await say('remind me to go buy milk tomorrow at 3pm');
+    await say(text);
+    expect((await todos()).map((x) => clockOf(x.remindAt))).toEqual(['2027-01-05 15:00']);
+  });
+
+  it('叫过以后改到别的日子，还是原来的几点', async () => {
+    await say('上午十一点提醒我吃药');
+    await minute(bj('2027-01-04 11:00'));
+    expect((await say('改到明天')).text).toContain('上午11:00');
+  });
+
+  it('对不上全部的先问；不是在说做完的不理', async () => {
+    await say('上午十一点提醒我给妈妈打电话');
+    await minute(bj('2027-01-04 11:00'));
+    await say('妈妈打电话了');
+    expect(await todos()).toHaveLength(1);
+    const { buttons } = await say('打完电话了');
+    expect(await todos()).toHaveLength(1);
+    await tap(buttons[0]);
     expect(await todos()).toEqual([]);
   });
 

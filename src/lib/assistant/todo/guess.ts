@@ -6,14 +6,14 @@ import { setOf, type TodoAction } from './actions';
 import { clearEn, hasTimeEn, readWhenEn, splitEn } from './en';
 import { allFresh, justSetOf, openTodos, searchItems, type Todo } from './find';
 import { addOf, addZh, askDrop, asksEn, CALL, CALL_EN, CHAT, clear, dropOf, LEAD, LEAD_EN, NEVER_MIND, pick, plan, QUESTION, say, tidy, tidyEn, timeFirst, trimSaid } from './rules';
-import { doneChange, schedule, type Scheduled, type When } from './timing';
+import { doneChange, schedule, single, type Scheduled, type When } from './timing';
 import { addDays, atLocal, HOUR, localOf, MINUTE, sayClock, sayTime } from './time';
-import { hintPart, readWhen } from './zh';
+import { hintPart, readSpan, readWhen } from './zh';
 
 /** 没有 AI 时，规则认不全的话。能确定一半的问一句，别的说清差在哪、该怎么说。不直接设，也不直接删 */
 
-const DROPS = /取消|删|不要了|停掉|关掉|(?:不用|别)再?(?:提醒|叫)|^(?:cancel|delete|remove|stop|turn off|clear)\b/i;
-const CHANGES = /改[成到为]|换[成到]|挪|推迟|延后|提前|早点|晚点|^(?:change|move|reschedule|push|snooze|delay|postpone)\b|\b(?:earlier|later)$/i;
+const DROPS = /取消|删|不要了|停掉|关掉|(?:不用|别)再?(?:提醒|叫)|^(?:cancel|delete|remove|turn off)\b|^stop .*remind/i;
+const CHANGES = /改[成到为]|换[成到]|挪|推迟|延后|提前|^(?:change|move|reschedule|push|snooze|delay|postpone)\b.*\b(?:to|by|it|minutes?|hours?)\b|\b(?:minutes?|hours?) (?:earlier|later)$/i;
 /** 后面说了要做什么：是在设新的 */
 const SETS = /(?:提醒|叫|喊|通知)(?:一下|一声)?我(?:一下|一声)?[^,，\s]|\bremind me\b/i;
 const A_DAY = /(?:每天|一天|每日|天天)(?:要|得)?\s*([两二三四2-4])\s*[次遍回顿]|\b(?:(twice)|(two|three|four|[2-4]) times) (?:a|per|every|each) day\b/i;
@@ -21,8 +21,9 @@ const TIMES: Record<string, number> = { 两: 2, 二: 2, 三: 3, 四: 4, twice: 2
 const CLOCKS: Record<number, string[]> = { 2: ['08:00', '20:00'], 3: ['08:00', '12:00', '20:00'], 4: ['08:00', '12:00', '16:00', '20:00'] };
 const BEFORE = /\s*(?:之前|以前|前)(?!后|天|台|面|往|门|妻|夫|任)/;
 const ABOUT = /左右|大概|大约|差不多/g;
-const DONE_WORD = /了$|[完过好掉]了?$/;
-const NOT_DONE = /没|别|不|未|还没|先|快|该|要|去了$|怎么|想/;
+const NOT_DONE = /没|别|不|未|还|先|快|该|要|去了$|怎么|想/;
+/** 开会，提前十分钟提醒我 */
+const AHEAD = /^(.+?)[\s,，]*(?:要|请)?提前(.{2,8}?)(?:提醒|叫|通知)(?:一下)?我(?:一下)?$/;
 
 export async function guessTodo(ctx: Ctx): Promise<Plan | null> {
   const { person, zh, event } = ctx;
@@ -35,7 +36,12 @@ export async function guessTodo(ctx: Ctx): Promise<Plan | null> {
   if (!asked && zh) {
     const did = finished(text, allFresh(items, now));
     const done = (x: Item) => setOf(x, 'done', doneChange(x, zone, now));
-    if (did.length) return did.length === 1 ? plan(done(did[0])) : pick('哪件做完了？', did, zh, zone, done);
+    if (did.sure.length) return did.sure.length === 1 ? plan(done(did.sure[0])) : pick('哪件做完了？', did.sure, zh, zone, done);
+    if (did.maybe.length === 1) return ask(`“${did.maybe[0].text}”做完了吗？`, [{ text: '做完了', actions: [done(did.maybe[0])] as unknown as Action[] }, { text: '还没', actions: [{ do: 't.keep' }] }]);
+    if (did.maybe.length) return pick('哪件做完了？', did.maybe, zh, zone, done);
+    const ahead = AHEAD.exec(text);
+    const early = ahead && offerAhead(ctx, ahead[1], ahead[2], now);
+    if (early) return early;
   }
   if (!asked && NEVER_MIND.test(text)) {
     const mine = await justSetOf(person.id, items, eventKey(event.id), now);
@@ -50,11 +56,26 @@ export async function guessTodo(ctx: Ctx): Promise<Plan | null> {
   return zh ? guessZh(ctx, text, asked, items, now) : guessEn(ctx, text, now);
 }
 
-/** “进完货了”“药吃过了”：去掉“完、了”这些，剩下的字在哪件里都找得到 */
-function finished(text: string, called: Todo[]): Todo[] {
-  if (!DONE_WORD.test(text) || NOT_DONE.test(text)) return [];
-  const words = [...text.replace(/^我/, '').replace(/已经|刚才|刚刚|都|[了完过好掉把\s,，]/g, '')];
-  return words.length < 2 || words.length > 8 ? [] : called.filter((x) => x.text && words.every((c) => x.text!.includes(c)));
+/** “进完货了”“吃药了”：去掉“完、了”这些，剩下的字和哪件一样就是它。只对上一部分的，说了“完、过、好”也要先问 */
+function finished(text: string, called: Todo[]): { sure: Todo[]; maybe: Todo[] } {
+  const said = text.replace(/^我/, '').replace(/已经|刚才|刚刚|都|把|[\s,，]/g, '');
+  if (!/了$|[完过好掉]$/.test(said) || NOT_DONE.test(said)) return { sure: [], maybe: [] };
+  const words = [...said.replace(/[了完过好掉]/g, '')];
+  if (words.length < 2 || words.length > 10) return { sure: [], maybe: [] };
+  const near = called.filter((x) => x.text && words.every((c) => x.text!.includes(c)));
+  const sure = near.filter((x) => [...x.text!.replace(/^(?:去|要|再)/, '').replace(/[了完过好掉\s]/g, '')].every((c) => words.includes(c)));
+  return { sure, maybe: sure.length || !/[完过好掉]/.test(said) ? [] : near };
+}
+
+/** 明天下午三点开会，提前十分钟提醒我 */
+function offerAhead(ctx: Ctx, event: string, before: string, now: number): Plan | null {
+  const zone = ctx.person.timezone;
+  const first = readWhen(event, zone, now);
+  const span = readSpan(before);
+  const what = first ? tidy(event.slice(first.length).replace(/^[\s,，的]+/, '')) : '';
+  if (!first?.timed || !span || first.options.some((x) => x.repeat) || !what || !clear(what)) return null;
+  const times = first.options.map((x) => schedule(x, zone, now)).filter((x): x is Scheduled => typeof x !== 'string').map((x) => x.timing.remindAt - span * MINUTE).filter((x) => x > now);
+  return offerAt(ctx, what, times.map((x) => ({ timing: single(x), guessed: false })), now);
 }
 
 function whichDrop({ zh, person }: Ctx, text: string, items: Todo[]): Plan {
@@ -72,8 +93,11 @@ const keep = (zh: boolean) => ({ text: zh ? '不用' : 'No', actions: [{ do: 't.
 const call = (found: Scheduled, what: string) => [addOf(what, found)] as unknown as Action[];
 
 /** 说了时间和事，没说要提醒：问一次 */
-function offer({ zh, person: { timezone: zone } }: Ctx, what: string, options: When[], now: number): Plan | null {
-  const good = options.map((x) => schedule(x, zone, now)).filter((x): x is Scheduled => typeof x !== 'string');
+function offer(ctx: Ctx, what: string, options: When[], now: number): Plan | null {
+  const zone = ctx.person.timezone;
+  return offerAt(ctx, what, options.map((x) => schedule(x, zone, now)).filter((x): x is Scheduled => typeof x !== 'string'), now);
+}
+function offerAt({ zh, person: { timezone: zone } }: Ctx, what: string, good: Scheduled[], now: number): Plan | null {
   if (!good.length) return null;
   if (good.length === 1) {
     const [found] = good;
@@ -102,7 +126,7 @@ async function guessZh(ctx: Ctx, text: string, asked: boolean, items: Todo[], no
     const left = lead.slice(0, before.index).replace(CALL, '').trim();
     const due = readWhen(left, zone, now);
     const what = bare(lead.slice(before.index + before[0].length));
-    if (due && due.length === left.length && !due.options[0].repeat && what.length >= 2 && clear(what, true) && !CHAT.test(what)) return askBefore(ctx, what, due.options[0], now);
+    if (due && due.length === left.length && !due.options[0].repeat && what.length >= 2 && clear(what, true) && !CHAT.test(what)) return askBefore(ctx, what, due.options.at(-1)!, now);
     if (due && what) return say('有截止时间的，直接说想几点叫你就行，比如“每周四晚上八点提醒我交周报”。');
   }
   // 三点左右：就按三点
@@ -140,7 +164,7 @@ function askBefore({ zh, person: { timezone: zone } }: Ctx, what: string, due: W
   const times = [...new Set(at)].slice(0, 3).sort((a, b) => a - b);
   if (!times.length) return null;
   const words = zh ? `想什么时候叫你：${what}？点一个，或者说“今晚八点提醒我${what}”。` : `When should I remind you: ${what}? Pick one, or say “remind me to ${what} at 8pm”.`;
-  return ask(words, [...times.map((x) => ({ text: sayTime(x, zone, now, zh).replace(/（.*?）| \(.*?\)/, ''), actions: call({ timing: { repeat: null, anchorDay: null, occurrenceAt: x, remindAt: x, nextAt: null, nagCount: 0 }, guessed: false }, what) })), keep(zh)]);
+  return ask(words, [...times.map((x) => ({ text: sayTime(x, zone, now, zh).replace(/（.*?）| \(.*?\)/, ''), actions: call({ timing: single(x), guessed: false }, what) })), keep(zh)]);
 }
 
 function guessEn(ctx: Ctx, text: string, now: number): Plan | null {
@@ -151,7 +175,7 @@ function guessEn(ctx: Ctx, text: string, now: number): Plan | null {
   if (often && clearEn(often)) return askTimes(ctx, often, times, now);
   const due = /^(.+?) (?:by|before) (.+)$/i.exec(body);
   const end = due && readWhenEn(due[2], ctx.person.timezone, now);
-  const made = end && !end.options[0].repeat && !end.relative && clearEn(tidyEn(due[1])) ? askBefore(ctx, tidyEn(due[1]), end.options[0], now) : null;
+  const made = end && !end.options[0].repeat && !end.relative && clearEn(tidyEn(due[1])) && !/\b(?:minutes?|hours?|days?|weeks?)$/i.test(due[1]) ? askBefore(ctx, tidyEn(due[1]), end.options.at(-1)!, now) : null;
   if (made && (CALL_EN.test(said) || !asksEn(said))) return made;
   if (CALL_EN.test(said) || /\bremind me\b/i.test(said)) {
     const what = hasTimeEn(said) ? 'I was not sure about the time in that, so nothing was set.' : 'I did not get all of that, so nothing was set.';
@@ -160,5 +184,5 @@ function guessEn(ctx: Ctx, text: string, now: number): Plan | null {
   if (asksEn(said)) return null;
   const found = splitEn(said, ctx.person.timezone, now);
   const what = found && tidyEn(found.text);
-  return found && what && what.length >= 3 && clearEn(what) && !found.said.relative ? offer(ctx, what, found.said.options, now) : null;
+  return found && what && what.length >= 3 && clearEn(what) && !found.said.relative && !found.said.options[0].repeat ? offer(ctx, what, found.said.options, now) : null;
 }

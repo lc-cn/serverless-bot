@@ -16,7 +16,7 @@ export type Mine = { settings: BotSettings; event: MessageEvent } & (
   /** 只给主人自己用的机器人，别人来找它 */
   | { who: 'stranger' }
   /** 是主人，但机器人换成了别的账号，要重新连 */
-  | { who: 'stale' }
+  | { who: 'stale'; person: Person }
   /** 在群里叫它 */
   | { who: 'group' }
 );
@@ -49,6 +49,6 @@ export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | nu
   }
   if (person && stillTheirs(person, config)) return { ...mine, who: 'person', person };
   // 他以为还在对助手说，不能当成客人的话记下来
-  if (person && person.ownerId === config.ownerId) return { ...mine, who: 'stale' };
+  if (person && person.ownerId === config.ownerId) return { ...mine, who: 'stale', person };
   return (await keepsOut()) ? { ...mine, who: 'stranger' } : null;
 }
