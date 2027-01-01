@@ -20,7 +20,7 @@ import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, reachedBefore, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
 import { notePaced, paceWait } from './pace';
 import { troubleOf, waitOf } from './send-errors';
-import { sourceOf } from './sources';
+import { sourceOf, SOURCES } from './sources';
 import { openAddress, type Target } from './targets';
 import { tellTrouble } from './tell';
 import '@/adapters';
@@ -35,6 +35,9 @@ const BUDGET_MS = 230_000;
 const LEASE_MS = 2 * 60_000;
 const RENEW_MS = 30_000;
 const MINUTE_MS = 60_000;
+/** 说不准有没有送到、又不能漏的，下一次检查时再发，最多再发两次 */
+const UNSURE_MS = 45_000;
+const UNSURE_TRIES = 2;
 /** 确定没发出去的，隔这么久再试，一共再试三次 */
 const RETRY_MS = [30_000, 2 * 60_000, 4 * 60_000];
 const MAX_LANES = 10;
@@ -71,6 +74,12 @@ export async function deliverOutgoing(budgetMs = BUDGET_MS): Promise<void> {
 async function recover(): Promise<void> {
   const now = Date.now();
   for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => fill(toOutgoing(row)));
+  const kinds = Object.entries(SOURCES).flatMap(([kind, from]) => (from.repeatsUnsure ? [kind] : []));
+  await db.execute(
+    `UPDATE outgoing_targets SET state = 'todo', lease_token = NULL, next_at = ? WHERE state = 'sending' AND lease_until < ? AND attempts <= ?
+       AND outgoing_id IN (SELECT id FROM outgoing WHERE status = 'ready' AND source_kind IN (${kinds.map(() => '?').join(', ')}))`,
+    [now, now, UNSURE_TRIES, ...kinds],
+  );
   await db.execute("UPDATE outgoing_targets SET state = 'unknown', lease_token = NULL WHERE state = 'sending' AND lease_until < ?", [now]);
   const finished = await db.query<{ id: string }>(
     "SELECT id FROM outgoing WHERE status = 'ready' AND total > 0 AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = outgoing.id AND t.state IN ('todo', 'sending')) LIMIT 200",
@@ -174,17 +183,17 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   const trouble = error === null ? null : troubleOf(error);
   const attempts = Number(mine.attempts);
   /** 还来得及就过一会儿再发 */
-  const again = trouble === 'limited' ? waitOf(error!) : trouble === 'failed' ? RETRY_MS[attempts - 1] : undefined;
+  const again = trouble === 'limited' ? waitOf(error!) : trouble === 'failed' ? RETRY_MS[attempts - 1] : trouble === 'unknown' && from.repeatsUnsure && attempts <= UNSURE_TRIES ? UNSURE_MS : undefined;
   if (error === null) await mark('sent', null);
   else if (result.partial) await mark('partial', error);
-  else if (trouble === 'blocked' || trouble === 'unknown') await mark(trouble, error);
+  else if (trouble === 'blocked' || (trouble === 'unknown' && again === undefined)) await mark(trouble, error);
   else if (again !== undefined && Date.now() + again < row.expiresAt) {
     await mark('todo', error, Date.now() + again);
     if ((await getOutgoing(row.id))?.status !== 'cancelled') return;
     // 发的时候整条被取消了，不会再试
     await db.execute("UPDATE outgoing_targets SET state = 'skipped' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);
   }
-  else await mark('failed', error);
+  else await mark(trouble === 'unknown' ? 'unknown' : 'failed', error);
   await settle(row.id);
 }
 
