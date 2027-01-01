@@ -1,0 +1,50 @@
+# Your own assistant
+
+Let the bot be your personal assistant. Tell it “remind me to call Mom at 3 pm tomorrow” in a chat, and it messages you at that time.
+
+It works on Telegram, QQ, Discord and LINE. WeChat Official Accounts and website chat cannot send a message first, so the option is not shown there.
+
+## Get started
+
+Choose “For myself” when you connect a bot. For a bot you already have, turn on “Use it myself” in its Settings. An “Assistant” tab then appears.
+
+1. **Connect your account.** On Telegram, scan the code or choose “Open Telegram”, then tap Start. On other platforms, send the 8 digits on the page to the bot in a private chat. On QQ and LINE, add it as a friend first. On Discord, first turn on “Listen to channel messages” in Settings.
+2. **Choose “That’s me”.** The page shows which account sent the code, so check it first. What is stored and which AI is used is written above the button, and choosing it means you agree.
+3. **Make it ring once.** Send it the sentence on the page and see whether your phone rings a minute later.
+
+A bot has one owner account. To use another, choose “Change account” in the Assistant tab. Your reminders and notes stay.
+
+## Set reminders
+
+Say it in your own words, for example:
+
+- remind me to call Mom at 3 pm tomorrow
+- pay the credit card on the 10th of every month
+- remind me to drink water in 1 minute
+
+A reminder is set only once it replies with the date and time. The Assistant tab lists all of them, and you can delete them there. Times follow the time zone chosen in that tab.
+
+While the bot is paused it does not message you. It catches up when you turn it back on, and says how late it is.
+
+## If your phone did not ring
+
+- **The message came without a sound:** allow notifications for the chat app in your phone settings, turn off Do Not Disturb, and unmute the chat.
+- **No message came:** open the Assistant tab. It shows a notice when a reminder could not be sent, usually because you blocked or deleted the bot, or because the bot is paused.
+
+Chat messages can be silenced at any time. For anything you cannot miss, such as waking up or taking medicine, set an alarm clock too.
+
+## When other people message it
+
+- If you chose only “For myself”, they just get a line saying this is a private assistant.
+- If the bot also answers customers or manages groups, they get answers as usual. Only your own private chat goes to the assistant.
+- It does not act as your assistant in groups. Use a private chat.
+
+## Your content
+
+- Reminders and notes are encrypted and kept until you delete them. Finished ones are deleted after 30 days. Your chat is kept for 24 hours.
+- Only your own Assistant tab shows them. Teammates and admins cannot see them on the website. The operator can access the database when maintaining the server.
+- Messages it cannot work out by itself go, with your recent chat, to the AI the bot uses. Without an AI nothing is sent, and it understands only common phrases.
+- Do not send passwords or ID numbers. Those it recognises are not saved or sent to the AI, but it may miss some, and it cannot recognise them in pictures.
+- Say “delete everything” in the chat, or choose “Delete everything” in the Assistant tab. After you confirm, it is deleted right away and cannot be restored. Copies in the chat app and at the AI provider are not ours to delete.
+
+On QQ, AI models must be properly licensed. Please check that the one you chose is.

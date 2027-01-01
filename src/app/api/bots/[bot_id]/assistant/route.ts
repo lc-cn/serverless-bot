@@ -2,7 +2,9 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { asOwner, lastTrouble, whichAi } from '@/lib/assistant/owner';
 import { getLink } from '@/lib/assistant/links';
+import { notes } from '@/lib/assistant/notes';
 import { agree, deletePerson, isTimeZone, personOfOwner, stillTheirs, updatePerson, wipePerson } from '@/lib/assistant/people';
+import { todo } from '@/lib/assistant/todo';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { canPush } from '@/lib/bots/platform-abilities';
@@ -20,6 +22,8 @@ export const GET = (_request: NextRequest, { params }: Route) =>
       person: person && { name: person.name, timezone: person.timezone, agreed: person.agreedAt !== null, /** 机器人换成了别的账号，要重新连 */ stale: !stillTheirs(person, bot) },
       link: link?.ownerId === userId && link.confirmedAt === null ? { expiresAt: link.expiresAt, peer: link.peer } : null,
       ai,
+      /** 没做好的不叫人去试 */
+      ready: { todo: Boolean(todo.read), note: Boolean(notes.read || notes.readExternal) },
       trouble: person && (await lastTrouble(person)),
     };
   });
