@@ -276,6 +276,11 @@
       "connectFailed": "Couldn’t reach Telegram. Try again later."
     },
     "assistant": {
+      "incomplete": "The time is not complete",
+      "itemGone": "This one was already deleted. Please refresh the page",
+      "itemChanged": "This one just changed. Check the latest version and try again",
+      "past": "That time has already passed. Choose a later one",
+      "secret": "This looks like a password or ID number, so it can’t be saved. You could note where you keep it instead",
       "notConnected": "Your account is not connected yet",
       "unsupported": "Bots on this platform cannot message you first, so they cannot remind you",
       "off": "Turn on “Use it myself” in Settings first",
@@ -4942,8 +4947,26 @@
     },
     "todo": {
       "title": "To do",
-      "hint": "It messages you when something is due.",
-      "empty": "Nothing to do right now."
+      "hint": "It messages you when something is due. Set one by telling it in chat.",
+      "empty": "Nothing to do right now. Try telling it “remind me to call mom tomorrow at 3pm”.",
+      "missed": "Not done yet, was due {when}",
+      "next": "{rule}, next {when}",
+      "noTime": "No time set",
+      "done": "Done",
+      "doneItem": "Done: {name}",
+      "edit": "Edit",
+      "editItem": "Edit: {name}",
+      "editTitle": "Edit reminder",
+      "what": "What to do",
+      "when": "When to remind you",
+      "rule": "{rule}. You can change the time here. To change how it repeats, tell the assistant in chat.",
+      "nagTitle": "If you don’t respond",
+      "nag": {
+        "once": "Remind me once more",
+        "off": "Don’t remind me again",
+        "on": "Remind me every hour until it is done"
+      },
+      "save": "Save"
     },
     "note": {
       "title": "Notes",
@@ -4956,7 +4979,7 @@
       "hint": "In {platform}, tell it:",
       "say": "remind me to drink water in 1 minute",
       "open": "Open {platform}",
-      "ask": "Lock your phone after sending it and wait a minute. Did it ring?",
+      "ask": "Lock your phone after sending it and wait up to two minutes. Did it ring?",
       "rang": "It rang",
       "silent": "It did not",
       "skip": "Skip",

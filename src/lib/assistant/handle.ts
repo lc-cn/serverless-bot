@@ -154,7 +154,7 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   const said = await carryOut(ctx, key, plan);
   if (said) await reply(said);
   // 回执里的清单也可能是照着别人写的内容列的；只说了话、没做事的，整句都可能是
-  await endTurn(person.id, key, said?.text ?? '', ctx.external && !plan.actions.length);
+  await endTurn(person.id, key, said?.text ?? '', ctx.external && (!plan.actions.length || Boolean(plan.say)));
 }
 
 /** 决定要做什么，还什么都没做 */
@@ -199,7 +199,7 @@ async function carryOut({ bot, person, settings, zh }: Ctx, key: string, plan: P
     if (!feature) throw new Error(`unknown assistant action ${action.do}`);
     done.push(await feature.execute({ bot, person, settings, zh, op: `${key}:${i}` }, action));
   }
-  return { text: done.map((x) => x.text).filter(Boolean).join('\n'), buttons: done.flatMap((x) => x.buttons ?? []) };
+  return { text: [...done.map((x) => x.text), plan.say].filter(Boolean).join('\n'), buttons: done.flatMap((x) => x.buttons ?? []) };
 }
 
 /** 直接发，不写聊天记录。发不出去时抛出，平台重发后会照着做过的再说一遍；被拉黑、不确定有没有送到的不再说 */

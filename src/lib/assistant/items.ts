@@ -100,7 +100,7 @@ export async function listItems(personId: string, kind: Kind, { done = false }: 
   return rows.map(toItem);
 }
 
-export type Change = Timing & { text?: string; /** done 做完了，open 又要做 */ state?: 'open' | 'done' };
+export type Change = Timing & { text?: string; /** done 做完了，open 又要做 */ state?: 'open' | 'done'; /** 改的只是以后的时间：已经排上、还没发出去的那次照发 */ keep?: true };
 /** ok 改好了，或者同一件事上次已经改过；changed 中间被改过或又叫了一次；gone 已经删了 */
 export type Changed = { result: 'ok' | 'changed' | 'gone'; item: Item | null };
 
@@ -113,7 +113,7 @@ const WHEN = ['repeat', 'occurrenceAt', 'remindAt', 'nextAt'] as const;
 export async function changeItem(personId: string, id: string, { seq, op }: { seq: number; op: string }, change: Change): Promise<Changed> {
   const sets = timingOf(change);
   if (change.text !== undefined) sets.push({ column: 'text_enc', value: seal(change.text, sealOf(id, 'text')) });
-  const retimed = WHEN.some((k) => change[k] !== undefined);
+  const retimed = !change.keep && WHEN.some((k) => change[k] !== undefined);
   if (change.state || retimed) {
     sets.push({ column: 'batch', value: null }, { column: 'due_at', value: null });
     // 没说做没做完时，正在排的退回去重新排，做完的还是做完
@@ -121,7 +121,7 @@ export async function changeItem(personId: string, id: string, { seq, op }: { se
   }
   const requeue = retimed && !change.state ? "state = CASE WHEN state = 'queued' THEN 'open' ELSE state END, " : '';
   const { changes } = await db.execute(
-    `UPDATE assistant_items SET ${sets.map((s) => `${s.column} = ?, `).join('')}${requeue}last_op = ?, seq = seq + 1 WHERE id = ? AND person_id = ? AND seq = ?`,
+    `UPDATE assistant_items SET ${sets.map((s) => `${s.column} = ?, `).join('')}${requeue}last_op = ?, seq = seq + 1 WHERE id = ? AND person_id = ? AND seq = ?${change.keep ? " AND state <> 'queued'" : ''}`,
     [...sets.map((s) => s.value), op, id, personId, seq],
   );
   const item = await getItem(personId, id);

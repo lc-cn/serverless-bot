@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Bell, NotebookPen, TriangleAlert } from 'lucide-react';
+import { NotebookPen, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -15,6 +15,7 @@ import { TimeZoneSelect } from '../../schedule/time-zone';
 import { Connect, type Pending } from './connect';
 import { ItemList } from './item-list';
 import { Terms, type WhichAi } from './terms';
+import { TodoList } from './todo-list';
 import { TryIt } from './try-it';
 
 export type AssistantState = {
@@ -117,7 +118,7 @@ export function AssistantTab({ bot, platformName, username, active, canEdit }: {
         <TryIt botId={bot.id} platformName={platformName} chatLink={username ? `https://t.me/${username}` : undefined} notes={state.ready.note} onDone={() => setWiped((n) => n + 1)} />
       ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <ItemList key={`todo.${wiped}`} url={url} kind="todo" icon={Bell} zone={person.timezone} active={active} canEdit={canEdit} />
+        <TodoList key={`todo.${wiped}.${person.timezone}`} url={url} zone={person.timezone} active={active} canEdit={canEdit} />
         <ItemList key={`note.${wiped}`} url={url} kind="note" icon={NotebookPen} zone={person.timezone} active={active} canEdit={canEdit} />
       </div>
       <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 text-sm">
