@@ -246,6 +246,20 @@
       "needUpgrade": "The database needs an upgrade. Ask the administrator to run it",
       "optedOut": "This person opted out of automatic messages",
       "tooManyStopped": "Too many stopped users. Allow a few first"
+    },
+    "feedNotice": {
+      "bad": "This address cannot be used, please check it",
+      "unsupported": "Weibo, Bilibili, WeChat articles, Taobao and Xiaohongshu cannot be read by other software, so they are not supported",
+      "banned": "The administrator does not allow this site",
+      "refused": "This site refuses to be read, please try another one",
+      "gone": "Page not found, please check the address. Private GitHub repositories cannot be followed",
+      "down": "The site could not be reached, please check the address or try again later",
+      "busy": "The site asked us to wait, please try again later",
+      "tooBig": "This page is too large to read",
+      "odd": "We cannot make sense of this address, please use the page that lists the posts",
+      "none": "We found no list of posts on this page. Please use a list page such as “News” or “Announcements”",
+      "needFeed": "This site has no feed, so it cannot be followed yet. GitHub repositories, most blogs and news sites work",
+      "often": "Too many checks, please try again later"
     }
   },
   "Common": {
@@ -768,7 +782,11 @@
     "noticeFailed": "Could not change it",
     "noticesHint": "After you stop one, its owner can delete it and make another. To prevent that, stop the user.",
     "noticesFind": "Find by user or name",
-    "noticesSearch": "Search"
+    "noticesSearch": "Search",
+    "noticesBlocked": "Sites that may not be followed",
+    "noticesBlockedHint": "One domain per line, such as example.com. Subdomains count too. Messages already following them stop, and their owners are told.",
+    "noticesBlockedSave": "Save list",
+    "noticesBlockedSaved": "List saved"
   },
   "BillingSettingsPage": {
     "title": "Plans and purchases",
@@ -4576,7 +4594,24 @@
     }
   },
   "FeedNotice": {
-    "soon": "Still in the works, check back soon"
+    "url": "Web address",
+    "placeholder": "For example a news page or a GitHub repository",
+    "look": "Check",
+    "again": "Check again",
+    "looking": "Checking…",
+    "hint": "Paste the page that gets new posts. Only posts that appear from now on are sent.",
+    "needLook": "Please press “Check” first and confirm what we found",
+    "needPick": "Please choose the list you want to follow",
+    "found": "Found it. The latest posts:",
+    "empty": "Nothing there yet. New posts will be sent.",
+    "every": "Checked about every {minutes} minutes. New posts are sent with title and link.",
+    "pick": "Which list do you want?",
+    "yes": "Yes, these",
+    "count": "{count, plural, one {# post} other {# posts}}",
+    "home": "This looks like a home page. A list page such as “News” works better.",
+    "suggest": "You can also try these pages:",
+    "failed": "The check failed, please try again",
+    "nameGithub": "{repo} releases"
   },
   "HookNotice": {
     "soon": "Still in the works, check back soon"

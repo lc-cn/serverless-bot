@@ -57,6 +57,9 @@ export async function allowPageImport(userId: string): Promise<boolean> {
   return hit([{ name: 'page-import', subject: userId, limit: 20, windowSec: 60 }]);
 }
 
+/** 自动消息里填网址时看一下网站 */
+export const allowFeedLook = (userId: string): Promise<boolean> => hit([{ name: 'feed-look', subject: userId, limit: 10, windowSec: 60 }, { name: 'feed-look-day', subject: userId, limit: 200, windowSec: 86_400 }]);
+
 /** 导出聊天记录要把整个机器人的记录读一遍 */
 export async function allowChatExport(userId: string): Promise<boolean> {
   return hit([{ name: 'chat-export', subject: userId, limit: 5, windowSec: 60 }]);
