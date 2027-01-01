@@ -9,6 +9,7 @@ import { extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import type { ActionFailure, ActionResult, BotEvent, GroupAccess, MemberRole } from '@/types';
 import { asMarkdown, keyboardOf } from './keyboard';
+import { hearsTaps } from './session';
 import { ProactivePace } from './proactive-pace';
 import {
   Message,
@@ -295,7 +296,7 @@ export class QQBot extends Bot {
   }
 
   /** 从好到差的几种发法：带全部按钮、去掉打开网页的按钮（网址可能没登记）、把按钮写成文字 */
-  private waysToSend(path: string, v2: boolean, message: Message, last: string): Record<string, unknown>[] {
+  private waysToSend(path: string, v2: boolean, message: Message, last: string, taps: boolean): Record<string, unknown>[] {
     const { buttons } = extrasOf(message);
     const says = buttons.filter((b) => !b.url);
     const words = says.length ? `可以回复：${says.map((b) => `「${b.text}」`).join('、')}` : '';
@@ -309,7 +310,7 @@ export class QQBot extends Bot {
         msg_type: 2,
         // 按钮上面一定要有内容
         markdown: { content: (last === this.toContent(message) ? this.toContent(message, true) : asMarkdown(last)) || '👇' },
-        keyboard: keyboardOf(list, path.startsWith('/v2/groups/')),
+        keyboard: keyboardOf(list, path.startsWith('/v2/groups/'), taps),
       })),
       ...(plain ? [{ content: plain, ...(v2 ? { msg_type: 0 } : {}) }] : []),
     ];
@@ -365,7 +366,8 @@ export class QQBot extends Bot {
     try {
       const parts = splitContent(content);
       const last = parts.pop() ?? '';
-      const ways = this.waysToSend(path, v2, message, last);
+      const taps = v2 && buttons.some((b) => b.data !== undefined) && (await hearsTaps(this.id));
+      const ways = this.waysToSend(path, v2, message, last, taps);
       let messageId: string | undefined;
       // 只有一张图片和一段文字时合成一条，其他情况每个文件单独发
       const together = media.length === 1 && media[0].type === 'image' && !buttons.length && !parts.length;

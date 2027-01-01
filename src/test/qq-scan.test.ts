@@ -134,6 +134,8 @@ it('扫码后自动接好，密钥不经过浏览器，接着就能收到消息�
   expect(wanted).toHaveLength(2);
   expect(wanted[1]).toBeLessThan(wanted[0]);
   expect(await seen(bot.id)).toBe(true);
+  const { hearsTaps } = await import('@/adapters/qq/session');
+  await vi.waitFor(async () => expect(await hearsTaps(bot.id)).toBe(true));
 
   const { POST } = await import('@/app/api/bots/[bot_id]/replies/route');
   await POST(new NextRequest('http://t', { method: 'POST', body: JSON.stringify({ reply: { kind: 'text', texts: ['九点开门'] } }) }), { params: Promise.resolve({ bot_id: bot.id }) });
@@ -146,6 +148,8 @@ it('断线后从断开的地方接着收', async () => {
   last().drop(4000);
   await vi.waitFor(() => expect(FakeSocket.all.length).toBe(before + 1), 5_000);
   await vi.waitFor(() => expect(last().got[0]).toEqual({ op: 6, d: { token: 'QQBot T', session_id: 'S1', seq: 2 } }));
+  const { hearsTaps } = await import('@/adapters/qq/session');
+  expect(await hearsTaps((await bots('qq', 'alice'))[0].id)).toBe(true);
 });
 
 it('同一个机器人再扫一次是换密钥，长连接用新的重连', async () => {
@@ -198,5 +202,5 @@ it('没扫成时可以重新开始；不是一直运行的服务器上没有扫�
   vi.stubEnv('LONG_RUNNING', '');
   expect((await route.POST()).status).toBe(404);
   const { listAddBotPlatforms } = await import('@/lib/bots/add-bot-platforms');
-  expect(listAddBotPlatforms().find((p) => p.platform === 'qq')).toMatchObject({ scan: false, guide: expect.anything() });
+  expect((await listAddBotPlatforms()).find((p) => p.platform === 'qq')).toMatchObject({ scan: false, guide: expect.anything() });
 });

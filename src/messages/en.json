@@ -246,6 +246,19 @@
       "needUpgrade": "The database needs an upgrade. Ask the administrator to run it",
       "optedOut": "This person opted out of automatic messages",
       "tooManyStopped": "Too many stopped users. Allow a few first"
+    },
+    "telegramManaged": {
+      "busy": "Already connecting. One moment.",
+      "over": "This link or code is no longer valid. Start again. The bot you just created is still there, so you don’t need another one.",
+      "wrongPin": "That code isn’t right. Check the latest message in Telegram.",
+      "tokenFailed": "Couldn’t get this bot from Telegram. Choose Connect again."
+    },
+    "telegramManager": {
+      "noPublicUrl": "Set this site’s https address (NEXTAUTH_URL) first, so Telegram can reach it.",
+      "tokenInvalid": "Telegram rejected this token. Copy it again from @BotFather.",
+      "notManager": "This bot can’t create other bots yet. Open its settings in the @BotFather mini app, turn on Bot Management Mode, then save again.",
+      "inUse": "This bot is already used somewhere else, and connecting it here would cut that off. Create a separate one in @BotFather.",
+      "connectFailed": "Couldn’t reach Telegram. Try again later."
     }
   },
   "Common": {
@@ -768,7 +781,24 @@
     "noticeFailed": "Could not change it",
     "noticesHint": "After you stop one, its owner can delete it and make another. To prevent that, stop the user.",
     "noticesFind": "Find by user or name",
-    "noticesSearch": "Search"
+    "noticesSearch": "Search",
+    "telegramManager": {
+      "title": "One-tap Telegram bots",
+      "desc": "Lets users create and connect a bot with a few taps in Telegram, without copying a token. Create a dedicated bot in @BotFather, turn on Bot Management Mode and paste its token. It can read the token of every bot it creates, so don’t use it elsewhere or share it.",
+      "token": "Manager bot token",
+      "replace": "Replace the token",
+      "save": "Save and check",
+      "remove": "Turn off",
+      "removeSure": "Turn it off? Existing bots keep working",
+      "failed": "That didn’t work. Try again.",
+      "state": {
+        "ready": "@{bot} is connected. Users can create bots with it.",
+        "notManager": "Bot Management Mode is off for @{bot}, so it can’t create bots. Turn it on in @BotFather.",
+        "tokenInvalid": "The token of @{bot} no longer works. Enter a new one.",
+        "connectFailed": "Telegram can’t deliver messages for @{bot} to this site. Enter its token again. If that doesn’t help, check that this site can be reached from the internet.",
+        "unknown": "Couldn’t check @{bot}. Telegram may be unreachable."
+      }
+    }
   },
   "BillingSettingsPage": {
     "title": "Plans and purchases",
@@ -2452,6 +2482,34 @@
       "failed": "Couldn’t reach QQ. Get a new code and try again.",
       "manual": "Enter the AppID instead",
       "back": "Scan instead"
+    },
+    "create": {
+      "title": "Create it in Telegram with a few taps",
+      "step1": "Open Telegram and tap Start.",
+      "step2": "Tap “Create a bot” below the chat, pick a name and confirm.",
+      "step3": "Enter the 6-digit code you receive here.",
+      "open": "Open Telegram",
+      "scan": "Is Telegram on your phone? Scan the code with your camera.",
+      "alt": "QR code that opens Telegram to create a bot",
+      "loading": "Getting ready",
+      "opened": "Opened. Waiting for you to create the bot",
+      "owner": "The bot belongs to you. This site gets its token to send and receive messages.",
+      "made": "Your bot is ready. One step left.",
+      "pin": "Code you received in Telegram",
+      "pinHint": "6 digits",
+      "submit": "Connect",
+      "connecting": "Connecting",
+      "over": "This link is no longer valid. Start again. You can still use a bot you already created.",
+      "again": "Start again",
+      "failed": "That didn’t work. Check your connection and try again.",
+      "manual": "I have a token",
+      "back": "Create it in Telegram instead",
+      "resend": "No code? Tap Start in Telegram to get it again",
+      "openApp": "Page won’t load? Open the app",
+      "renew": "Get a new link",
+      "done": "The bot you just created is connected.",
+      "goOn": "Set it up",
+      "another": "Create another"
     },
     "uses": {
       "title": "Connected. What will you use it for?",
@@ -4700,5 +4758,19 @@
       "remove": "Stop using a secret",
       "removed": "Removed"
     }
+  },
+  "TelegramManager": {
+    "create": "Tap “Create a bot” below, pick a name and confirm.\n\nNo button? Tap the keyboard icon next to the message box, or update Telegram.",
+    "createButton": "Create a bot",
+    "suggestedName": "My bot",
+    "pin": "@{bot} is ready. Your code: {pin}\n\nEnter it on the {site} page you just opened to connect the bot.\n\nOnly enter it on a page you opened yourself, and never share it. Anyone who has it can control your bot.",
+    "copyPin": "Copy the code",
+    "connected": "@{bot} is connected to {site}. Say hello to it: https://t.me/{bot}",
+    "expired": "This link is no longer valid. Go back to the Add a bot page on {site} and open it again.",
+    "taken": "Another Telegram account has already used this link. Go back to the Add a bot page on {site} and choose “Get a new link”.",
+    "madeLate": "@{bot} is ready but not connected to {site} yet. Within 30 minutes, choose Add a bot on {site}, pick Telegram and open the link again to use it.",
+    "fromWeb": "Choose Add a bot on {site}, pick Telegram, and open me from there.",
+    "unavailable": "Bots can’t be created here right now. Go back to {site} and choose “I have a token”.",
+    "createAnother": "Don’t want to use it? Tap “Create a bot” to make another."
   }
 }
