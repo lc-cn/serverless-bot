@@ -237,7 +237,7 @@ describe('成员和处理记录', () => {
     expect(await stored()).toEqual(['我是小王']);
     expect(JSON.stringify(await getEventLogs('telegram', BOT))).not.toContain('我是小李');
     expect(await sql('SELECT id FROM community_actions')).toEqual([]);
-    expect([...(await m.listNoSummary(BOT, GROUP))]).toEqual(['7']);
+    expect([...(await m.listNoSummary(BOT, GROUP)).keys()]).toEqual(['7']);
     expect((await sql('SELECT name FROM community_members'))[0].name).toBeNull();
   });
 });

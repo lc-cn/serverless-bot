@@ -40,21 +40,29 @@ export async function listStates(botId: string): Promise<Map<string, SummaryStat
   return new Map(rows.map((r) => [r.channel_id, { ...(JSON.parse(r.text) as Omit<SummaryState, 'since'>), since: Number(r.up_to), communityId: r.community_id }]));
 }
 
-export const saveState = (place: Place, { since, handled, outcome, at, told, refused }: SummaryState) => put(place, STATE, 0, JSON.stringify({ handled, outcome, at, told, refused }), since, FOREVER);
+const stateText = ({ handled, outcome, at, told, refused }: SummaryState) => JSON.stringify({ handled, outcome, at, told, refused });
+export const saveState = (place: Place, state: SummaryState) => put(place, STATE, 0, stateText(state), state.since, FOREVER);
+
+/** 接着原来的进度往下记。这期间被关掉、重新开始了的不记，免得把旧的进度写回去 */
+export const moveState = (place: Place, was: SummaryState, next: SummaryState) =>
+  db.execute('UPDATE community_summaries SET text = ?, up_to = ? WHERE bot_id = ? AND channel_id = ? AND day = ? AND up_to = ?', [stateText(next), next.since, place.botId, place.id, STATE, was.since]);
 
 /** 关掉了总结：再打开时从那时重新开始，说明也重新发 */
 export const dropState = (botId: string, id: string) => db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND channel_id = ? AND day = ?', [botId, id, STATE]);
 
+/** many：这一段里不止一个人在说，条数也够 */
+export type Part = { text: string; many: boolean; upTo: number };
+
 /** 这段时间里已经写好的小结，旧的在前 */
-export async function listParts({ botId, id }: Place, from: number, to: number): Promise<{ text: string; upTo: number }[]> {
+export async function listParts({ botId, id }: Place, from: number, to: number): Promise<Part[]> {
   const rows = await db.query<{ text: string; up_to: number }>('SELECT text, up_to FROM community_summaries WHERE bot_id = ? AND channel_id = ? AND day <> ? AND part < ? AND up_to > ? AND up_to <= ? ORDER BY up_to', [botId, id, STATE, FINAL, from, to]);
-  return rows.map((r) => ({ text: open(botId, r.text), upTo: Number(r.up_to) }));
+  return rows.map((r) => ({ ...(JSON.parse(open(botId, r.text)) as Omit<Part, 'upTo'>), upTo: Number(r.up_to) }));
 }
 
-export async function addPart(place: Place, text: string, upTo: number, now: number): Promise<void> {
+export async function addPart(place: Place, { upTo, ...part }: Part, now: number): Promise<void> {
   const day = new Date(now).toISOString().slice(0, 10);
   const last = await db.queryOne<{ part: number | null }>('SELECT MAX(part) AS part FROM community_summaries WHERE bot_id = ? AND channel_id = ? AND day = ? AND part < ?', [place.botId, place.id, day, FINAL]);
-  await put(place, day, last?.part == null ? 0 : Number(last.part) + 1, sealString(text, sealedFor(place.botId)), upTo, now);
+  await put(place, day, last?.part == null ? 0 : Number(last.part) + 1, sealString(JSON.stringify(part), sealedFor(place.botId)), upTo, now);
 }
 
 const finalKey = (until: number): [string, number] => [new Date(until).toISOString().slice(0, 10), FINAL + Math.floor(until / 60_000) % 1440];

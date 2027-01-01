@@ -8,7 +8,7 @@ import type { BotConfig } from '@/types';
 import type { CleanupSettings } from './cleanup-settings';
 import { listNoSummary } from './members';
 import { cleaned } from './outgoing';
-import { addPart, listParts, type Place } from './summary-store';
+import { addPart, listParts, type Part, type Place } from './summary-store';
 import { normalize } from './text';
 
 /** 让 AI 把群里的话写成小结和总结。群里的话只当资料，不给工具 */
@@ -38,26 +38,43 @@ export function wishOf(text: string): 'stop' | 'resume' | null {
 }
 
 type Row = { content: string; raw_data: string | null; created_at: string };
-type Talk = { text: string; count: number; people: number; /** 看到了哪里 */ upTo: number; /** 没有全部看完 */ more: boolean };
+type Talk = { text: string; count: number; people: number; /** 看到了哪里 */ upTo: number; /** 后面还有，没有看完 */ more: boolean };
 
 /** 群里谁提到谁都写成“某人”，总结不点名 */
 const unnamed = (text: string) => text.replace(/<@[!&]?\d+>|(?<![\w.])[@＠][^\s@＠,，。!！?？:：]+/g, '某人');
 
-/** rows 里能放下多少写多少，按 rows 的顺序 */
-function toTalk(rows: Row[], skip: ReadonlySet<string>): Talk {
+type Skip = ReadonlyMap<string, number>;
+/** 这条能不能给 AI 看，能的话是谁说的。认不出是谁说的，就不知道他愿不愿意，不算 */
+function speakerOf(row: Row, skip: Skip): string | null {
+  const { uid } = senderOf(row.raw_data);
+  return uid && row.content.trim() && !(Date.parse(row.created_at) <= (skip.get(uid) ?? 0)) && !wishOf(row.content) ? uid : null;
+}
+
+/** rows 里能放下多少写多少，按 rows 的顺序，最多 ROLL_AT 条 */
+function toTalk(rows: Row[], skip: Skip): Talk {
   const labels = new Map<string, number>();
   const said = new Map<string, number>();
-  const lines: string[] = [];
+  let lines: string[] = [];
   let chars = 0;
   let upTo = 0;
+  let more = false;
+  /** 看到这个时间以前有几行。停在同一毫秒的几条中间时退回到这里，不然下次从这后面接着看会漏掉 */
+  let before = { upTo: 0, lines: 0 };
   for (const [i, row] of rows.entries()) {
-    const { uid } = senderOf(row.raw_data);
-    const text = Array.from(unnamed(row.content).replace(/\s+/g, ' ').trim()).slice(0, MAX_TEXT).join('');
     const at = Date.parse(row.created_at);
+    if (at !== upTo) before = { upTo, lines: lines.length };
+    const uid = speakerOf(row, skip);
     const nth = uid ? (said.get(uid) ?? 0) + 1 : 0;
-    // 认不出是谁说的，就不知道他愿不愿意，不算
-    if (uid && text && !skip.has(uid) && nth <= PER_PERSON && !wishOf(row.content)) {
-      if (chars + text.length > MAX_CHARS) return { text: lines.join('\n'), count: lines.length, people: labels.size, upTo, more: i < rows.length };
+    const text = uid && nth <= PER_PERSON ? Array.from(unnamed(row.content).replace(/\s+/g, ' ').trim()).slice(0, MAX_TEXT).join('') : '';
+    if (i === ROLL_AT || chars + text.length > MAX_CHARS) {
+      more = true;
+      if (before.upTo) {
+        upTo = before.upTo;
+        lines = lines.slice(0, before.lines);
+      }
+      break;
+    }
+    if (uid && text) {
       said.set(uid, nth);
       if (!labels.has(uid)) labels.set(uid, labels.size + 1);
       lines.push(`成员${labels.get(uid)}：${text}`);
@@ -65,13 +82,15 @@ function toTalk(rows: Row[], skip: ReadonlySet<string>): Talk {
     }
     upTo = at;
   }
-  return { text: lines.join('\n'), count: lines.length, people: labels.size, upTo, more: false };
+  return { text: lines.join('\n'), count: lines.length, people: new Set(lines.map((x) => x.split('：', 1)[0])).size, upTo, more };
 }
+const isMany = (x: { count: number; people: number }) => x.count >= MIN_MESSAGES && x.people >= MIN_PEOPLE;
 
 const WHERE = "bot_id = ? AND platform = ? AND peer_type = 'group' AND peer_id = ? AND role = 'user' AND created_at > ? AND created_at <= ?";
 const whereOf = (bot: BotConfig, { id }: Place, from: number, to: number) => [bot.id, bot.platform, id, new Date(from).toISOString(), new Date(to).toISOString()];
+/** 多读一条，才知道后面还有没有 */
 const readRows = (bot: BotConfig, place: Place, from: number, to: number, newest = false) =>
-  db.query<Row>(`SELECT content, raw_data, created_at FROM messages WHERE ${WHERE} ORDER BY created_at ${newest ? 'DESC' : 'ASC'} LIMIT ${ROLL_AT}`, whereOf(bot, place, from, to));
+  db.query<Row>(`SELECT content, raw_data, created_at FROM messages WHERE ${WHERE} ORDER BY created_at ${newest ? 'DESC' : 'ASC'} LIMIT ${ROLL_AT + 1}`, whereOf(bot, place, from, to));
 const countRows = async (bot: BotConfig, place: Place, from: number, to: number) =>
   Number((await db.queryOne<{ n: number }>(`SELECT COUNT(*) AS n FROM messages WHERE ${WHERE}`, whereOf(bot, place, from, to)))?.n ?? 0);
 
@@ -113,7 +132,7 @@ async function roll(job: SummaryJob, talk: Talk): Promise<void> {
   const said = talk.count ? await askAi(job, PART_PROMPT, `聊天记录：\n${talk.text}`) : null;
   if (talk.count) await job.rolled();
   // 没有值得记的也要存，下次从这后面接着看
-  await addPart(job.place, said ? Array.from(said).slice(0, MAX_PART).join('') : '', talk.upTo, job.now);
+  await addPart(job.place, { text: said ? Array.from(said).slice(0, MAX_PART).join('') : '', many: isMany(talk), upTo: talk.upTo }, job.now);
 }
 
 /** 攒够了就先写一段。返回有没有写 */
@@ -140,18 +159,34 @@ export function tidy(text: string, { sites, words }: Pick<CleanupSettings, 'site
   return Array.from(plain).slice(0, MAX_FINAL).join('');
 }
 
+/** 分开看每段都只有一个人时，合起来是不是也只有一个人在说 */
+async function manyIn({ bot, place }: SummaryJob, from: number, to: number, skip: Skip): Promise<boolean> {
+  const people = new Set<string>();
+  let count = 0;
+  for (let cursor = from; ; ) {
+    const rows = await readRows(bot, place, cursor, to);
+    for (const row of rows) {
+      const uid = speakerOf(row, skip);
+      if (!uid) continue;
+      people.add(uid);
+      if (isMany({ count: ++count, people: people.size })) return true;
+    }
+    if (rows.length <= ROLL_AT) return false;
+    cursor = Date.parse(rows.at(-1)!.created_at);
+  }
+}
+
 /** 写 from 到 to 的总结。聊得太少、没有值得说的事时返回 null */
 export async function writeSummary(job: SummaryJob, from: number, to: number, cleanup: CleanupSettings): Promise<string | null> {
   const { bot, place } = job;
   const skip = await listNoSummary(bot.id, place.communityId);
-  let parts = await listParts(place, from, to);
+  let parts: Part[] = await listParts(place, from, to);
   let talk: Talk;
   let missed = false;
   for (;;) {
     const cursor = cursorOf(from, parts);
-    const left = await countRows(bot, place, cursor, to);
     talk = toTalk(await readRows(bot, place, cursor, to), skip);
-    if (!talk.more && left <= ROLL_AT) break;
+    if (!talk.more) break;
     if (parts.length >= MAX_PARTS || !(await job.mayRoll())) {
       // 太多了，只看最后这些
       // 从最新的往回挑，放不下时丢的是旧的，再按先后排好
@@ -164,7 +199,7 @@ export async function writeSummary(job: SummaryJob, from: number, to: number, cl
     parts = await listParts(place, from, to);
   }
   const notes = parts.map((p) => p.text).filter(Boolean);
-  if (!parts.length && (talk.count < MIN_MESSAGES || talk.people < MIN_PEOPLE)) return null;
+  if (!isMany(talk) && !parts.some((p) => p.many) && !(parts.length && (await manyIn(job, from, to, skip)))) return null;
   if (!notes.length && !talk.count) return null;
   const material = [notes.length && `前面的小结，按时间先后：\n${notes.join('\n\n')}`, talk.count && `${notes.length ? '后面的' : ''}聊天记录：\n${talk.text}`].filter(Boolean).join('\n\n');
   const said = await askAi(job, FINAL_PROMPT, material);

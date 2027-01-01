@@ -246,6 +246,39 @@ describe('改设置和删记录', () => {
     expect(ai.asked[0].material).toContain('第0句');
   });
 
+  it('两次检查之间关了又开，也从新的说明重新算起', async () => {
+    await start();
+    await settings.saveGroupSettings('t1', '', 'summary', { enabled: false });
+    await chat(12, NINE_PM - 9 * HOUR);
+    await settings.saveGroupSettings('t1', '', 'summary', { enabled: true });
+    await run(NINE_PM - 8 * HOUR);
+    expect(sent).toHaveLength(1);
+    await run(NINE_PM);
+    expect(ai.asked).toEqual([]);
+  });
+
+  it('去掉的频道马上忘掉进度，别的频道不变', async () => {
+    const live = vi.spyOn(await import('@/lib/groups/overview'), 'withLive').mockImplementation((_b, a) => a);
+    await join_('d1', 'g1', '工作室');
+    for (const id of ['c1', 'c2']) await db.execute('INSERT INTO community_channels (bot_id, channel_id, community_id, name) VALUES (?, ?, ?, ?)', ['d1', id, 'g1', id]);
+    await turnOn('d1', { channels: ['c1', 'c2'] });
+    await run(NINE_PM - 11 * HOUR);
+    await settings.saveGroupSettings('d1', '', 'summary', { channels: ['c2'] });
+    expect([...(await (await import('@/lib/groups/summary-store')).listStates('d1')).keys()]).toEqual(['c2']);
+    live.mockRestore();
+  });
+
+  it('从说明发出去的那一刻算起，发送时说的话不算', async () => {
+    const clock = vi.spyOn(Date, 'now');
+    const real = performance.timeOrigin + performance.now();
+    let late = 0;
+    clock.mockImplementation(() => Math.round(real) + late);
+    refuse = () => ((late = 60_000), false);
+    await start();
+    clock.mockRestore();
+    expect((await summary.summaryReport(TG)).places[0].since).toBe(NINE_PM - 11 * HOUR + 60_000);
+  });
+
   it('删掉整个群的记录后不重新说明', async () => {
     await start();
     await (await import('@/lib/groups/purge')).deleteCommunityRecords(TG, '-100');
@@ -284,6 +317,26 @@ describe('很多消息', () => {
     expect(ai.asked[1].material).toContain('第319句');
     expect(ai.asked[1].material).not.toContain('第299句');
     expect(sent).toHaveLength(1);
+  });
+
+  it('一个人说得再多也不发', async () => {
+    await start();
+    await chat(320, NINE_PM - 4 * HOUR, { uid: '1' });
+    await run(NINE_PM - 3 * HOUR);
+    expect(ai.asked).toHaveLength(1);
+    await run(NINE_PM);
+    expect(ai.asked).toHaveLength(1);
+    expect(sent).toEqual([]);
+  });
+
+  it('两段正好断在同一毫秒的几条中间时，一条也不漏', async () => {
+    await start();
+    await chat(298, NINE_PM - 5 * HOUR);
+    for (const x of ['甲', '乙', '丙', '丁']) await say(`同时${x}`, NINE_PM - 4 * HOUR, { uid: `new${x}` });
+    await run(NINE_PM);
+    expect(ai.asked).toHaveLength(2);
+    expect(ai.asked[0].material).not.toContain('同时');
+    for (const x of ['甲', '乙', '丙', '丁']) expect(ai.asked[1].material).toContain(`同时${x}`);
   });
 
   it('到点时补写的小结也算进一天的次数，用完了只看最后一段', async () => {
@@ -373,7 +426,16 @@ describe('不总结我', () => {
     expect(ai.asked[0].material).not.toContain('秘密');
     expect(ai.asked[0].material.match(/成员\d+：/g)).toHaveLength(20);
     expect(await hear('可以总结我')).toBe(true);
-    expect((await (await import('@/lib/groups/members')).listNoSummary('t1', '-100')).size).toBe(0);
+    // 回来以前说的还是不能总结
+    const until = (await (await import('@/lib/groups/members')).listNoSummary('t1', '-100')).get('1')!;
+    expect(Math.abs(until - Date.now())).toBeLessThan(2000);
+    await db.execute('UPDATE community_members SET no_summary = ?', [-Math.ceil((NINE_PM + 2 * HOUR) / 1000)]);
+    await say('离开时说的', NINE_PM + HOUR, { uid: '1' });
+    await say('回来以后说的', NINE_PM + 3 * HOUR, { uid: '1' });
+    await chat(12, NINE_PM + 4 * HOUR);
+    await run(NINE_PM + 24 * HOUR);
+    expect(ai.asked[1].material).not.toContain('离开时说的');
+    expect(ai.asked[1].material).toContain('回来以后说的');
     reply.mockRestore();
   });
 

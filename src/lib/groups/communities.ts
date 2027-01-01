@@ -120,9 +120,9 @@ async function move(bot: Bot, from: string, to: string): Promise<void> {
   );
   for (const m of members) {
     await db.execute(
-      `UPDATE community_members SET strikes = strikes + ?, last_strike_at = COALESCE(last_strike_at, ?), trusted = CASE WHEN ? > 0 THEN 1 ELSE trusted END, no_summary = CASE WHEN ? > 0 THEN 1 ELSE no_summary END
+      `UPDATE community_members SET strikes = strikes + ?, last_strike_at = COALESCE(last_strike_at, ?), trusted = CASE WHEN ? > 0 THEN 1 ELSE trusted END, no_summary = CASE WHEN ? > 0 OR no_summary > 0 THEN 1 WHEN ? < no_summary THEN ? ELSE no_summary END
        WHERE bot_id = ? AND community_id = ? AND user_id = ?`,
-      [m.strikes, m.last_strike_at, m.trusted, m.no_summary, bot.id, to, m.user_id],
+      [m.strikes, m.last_strike_at, m.trusted, m.no_summary, m.no_summary, m.no_summary, bot.id, to, m.user_id],
     );
   }
   const ignore = getSqlDialect() === 'mysql' ? 'IGNORE' : 'OR IGNORE';

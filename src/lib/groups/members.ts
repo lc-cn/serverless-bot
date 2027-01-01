@@ -38,9 +38,17 @@ export async function getGroupMember(who: Who): Promise<GroupMember | null> {
 export const listTrusted = async (botId: string, communityId: string): Promise<GroupMember[]> =>
   (await db.query('SELECT * FROM community_members WHERE bot_id = ? AND community_id = ? AND trusted = 1 ORDER BY name', [botId, communityId])).map(toMember);
 
-/** 说过“不总结我”的人 */
-export const listNoSummary = async (botId: string, communityId: string): Promise<Set<string>> =>
-  new Set((await db.query<{ user_id: string }>('SELECT user_id FROM community_members WHERE bot_id = ? AND community_id = ? AND no_summary = 1', [botId, communityId])).map((r) => r.user_id));
+/**
+ * 谁的话到什么时候为止不能总结。no_summary 是 1：说了“不总结我”，一直不能；
+ * 是负数：那一秒说了“可以总结我”，在那以前说的还是不能；是 0：都可以。
+ */
+export const listNoSummary = async (botId: string, communityId: string): Promise<Map<string, number>> =>
+  new Map(
+    (await db.query<{ user_id: string; no_summary: number }>('SELECT user_id, no_summary FROM community_members WHERE bot_id = ? AND community_id = ? AND no_summary <> 0', [botId, communityId])).map((r) => [
+      r.user_id,
+      Number(r.no_summary) > 0 ? Infinity : -Number(r.no_summary) * 1000,
+    ]),
+  );
 
 async function ensure(who: Who): Promise<void> {
   const name = who.name?.slice(0, 200) ?? null;
@@ -78,7 +86,7 @@ export async function setTrusted(who: Who, on: boolean): Promise<void> {
 /** 他说了“不总结我”，或又愿意了 */
 export async function setNoSummary(who: Who, on: boolean): Promise<void> {
   await ensure(who);
-  await db.execute(`UPDATE community_members SET no_summary = ? WHERE ${KEY}`, [on ? 1 : 0, ...keyOf(who)]);
+  await db.execute(`UPDATE community_members SET no_summary = ? WHERE ${KEY}`, [on ? 1 : -Math.ceil(Date.now() / 1000), ...keyOf(who)]);
 }
 
 /** 私聊过的、主人记过资料或标签的是客户，名字要留着 */
@@ -135,7 +143,7 @@ export async function deleteMemberData(bot: { id: string; platform: string }, co
   const who = [bot.id, communityId, userId];
   await db.execute(`DELETE FROM community_actions WHERE ${KEY}`, who);
   await db.execute(`UPDATE community_members SET name = NULL, joined_at = NULL, strikes = 0, last_strike_at = NULL, trusted = 0 WHERE ${KEY}`, who);
-  await db.execute(`DELETE FROM community_members WHERE ${KEY} AND no_summary = 0`, who);
+  await db.execute(`DELETE FROM community_members WHERE ${KEY} AND no_summary <= 0`, who);
   // 没私聊过机器人的，名字和头像也不留
   await db.execute(
     `DELETE FROM contacts WHERE bot_id = ? AND peer_id = ? AND ${NOT_CUSTOMER}`,

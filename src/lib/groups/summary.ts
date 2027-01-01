@@ -21,7 +21,7 @@ import { noteMissing, tablesMissing } from './missing-tables';
 import { withLive } from './overview';
 import { resolveSettings, SHARED } from './settings';
 import { noticeText, seenByOthers, SUMMARY_MAX_PLACES, type SummaryOutcome, type SummaryReport, type SummarySettings } from './summary-settings';
-import { dropState, getFinal, listFinals, listStates, type Place, saveFinal, saveState, type SummaryState } from './summary-store';
+import { dropState, getFinal, listFinals, listStates, moveState, type Place, saveFinal, saveState, type SummaryState } from './summary-store';
 import { isQuotaError, rollIfMany, SummaryBusy, wishOf, writeSummary } from './summary-write';
 import type { CleanupSettings } from './cleanup-settings';
 
@@ -108,7 +108,7 @@ async function findTargets(config: BotConfig): Promise<Target[]> {
 
 const where = (x: { name: string; id: string }) => plainName(x.name) || x.id.slice(-4);
 
-type Run = { config: BotConfig; bot: Bot; botSettings: BotSettings; brain: { modelRef: string } | null; now: number; deadline: number };
+type Run = { config: BotConfig; bot: Bot; botSettings: BotSettings; brain: { modelRef: string } | null; now: number; /** now 是从哪一刻算起的 */ started: number; deadline: number };
 
 const WHY: Partial<Record<SummaryOutcome, { zh: string; en: string }>> = {
   quota: { zh: 'AI 的额度用完了，群聊总结先停着，有额度了会自己接着写。', en: 'The AI quota has run out, so chat summaries are paused. They resume on their own once there is quota again.' },
@@ -131,7 +131,7 @@ async function tellWhy({ bot, botSettings }: Run, outcome: SummaryOutcome): Prom
 const isTold = (state: SummaryState | undefined, { summary: { to, keepDays } }: Target) => Boolean(state?.since && state.told?.to === to && state.told.keepDays >= keepDays);
 
 /** 说明发出去了才开始总结，只总结这以后说的话 */
-async function announce({ config, bot, now, botSettings }: Run, target: Target, state: SummaryState | undefined): Promise<void> {
+async function announce({ config, bot, now, started, botSettings }: Run, target: Target, state: SummaryState | undefined): Promise<void> {
   let { access } = target.community;
   if (!access) access = await recheckAccess(bot, target.communityId);
   // 看不到大家说的话，就没什么可总结的，先不说
@@ -142,12 +142,15 @@ async function announce({ config, bot, now, botSettings }: Run, target: Target, 
   const sent = await withHistory(bot).sendMessage({ type: 'group', groupId: target.id }, textOf(text)).catch((e) => ({ success: false, error: String(e) }));
   if (sent.success) {
     const { to, keepDays } = target.summary;
-    await saveState(target, { ...state, since: state?.since || now, told: { to, keepDays }, refused: false });
+    // 从发出去的那一刻算起：排队、发送时说的话，那时大家还没看到说明
+    const next = { ...state, since: state?.since || now + Date.now() - started, told: { to, keepDays }, refused: false };
+    await (state ? moveState(target, state, next) : saveState(target, next));
     // 关掉再打开时要马上能重新发；来回改设置的，隔一会儿才再说一次
     if (!state?.since) await getKvRedis().del(claim);
   } else {
     console.warn('[groups] summary notice failed', { botId: bot.id }, String(sent.error).slice(0, 200));
-    if (!state?.refused) await saveState(target, { since: 0, ...state, refused: true });
+    if (!state) await saveState(target, { since: 0, refused: true });
+    else if (!state.refused) await moveState(target, state, { ...state, refused: true });
   }
 }
 
@@ -156,10 +159,10 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
   const { bot, botSettings, now, config, brain, deadline } = run;
   const kv = getKvRedis();
   const [{ community, communityId, summary, cleanup }] = due;
-  const settle = (x: (typeof due)[number], outcome: SummaryOutcome, covered: boolean) => saveState(x, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until });
+  const settle = (x: (typeof due)[number], outcome: SummaryOutcome, covered: boolean) => moveState(x, x.state, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until });
   /** 等主人来办的：先记下原因，办好了就接着写，不用等到明天 */
   const wait = async (outcome: SummaryOutcome) => {
-    for (const x of due) if (x.state.outcome !== outcome || x.state.at !== until) await saveState(x, { ...x.state, outcome, at: until });
+    for (const x of due) if (x.state.outcome !== outcome || x.state.at !== until) await moveState(x, x.state, { ...x.state, outcome, at: until });
     await tellWhy(run, outcome);
   };
   const others = summary.to === 'owner' ? seenByOthers(botSettings) : '';
@@ -251,7 +254,7 @@ const rollLimit = (botId: string, now: number) => {
   };
 };
 
-async function runBot(config: BotConfig, rolls: boolean, now: number, deadline: number): Promise<void> {
+async function runBot(config: BotConfig, rolls: boolean, now: number, started: number, deadline: number): Promise<void> {
   const targets = await findTargets(config);
   const states = await listStates(config.id);
   const ids = new Set(targets.map((x) => x.id));
@@ -259,7 +262,7 @@ async function runBot(config: BotConfig, rolls: boolean, now: number, deadline: 
   const bot = targets.length ? adapterRegistry.get(config.platform)?.getOrCreateBot(config) : undefined;
   if (!bot) return;
   const botSettings = await getBotSettings(config.id);
-  const run: Run = { config, bot, botSettings, brain: await findBrain(config), now, deadline };
+  const run: Run = { config, bot, botSettings, brain: await findBrain(config), now, started, deadline };
   const late = new Set<string>();
   const due = new Map<string, { until: number; some: (Target & { state: SummaryState })[] }>();
   for (const x of targets) {
@@ -316,13 +319,14 @@ export async function summaryReport(config: BotConfig): Promise<SummaryReport> {
 /** 定时检查时调用。要自己占住、限时，出错不能抛出 */
 export async function sendSummariesIfDue(now = Date.now()): Promise<void> {
   if (tablesMissing()) return;
+  const started = Date.now();
   const kv = getKvRedis();
   const lock = 'groups:summaries';
   let held = false;
   try {
     const rows = await db.query<{ bot_id: string }>(`SELECT DISTINCT bot_id FROM community_settings WHERE json LIKE '%"summary":%'`);
     if (!rows.length || !(held = (await kv.set(lock, 1, { nx: true, ex: LOCK_SEC })) != null)) return;
-    const deadline = Date.now() + BUDGET_MS;
+    const deadline = started + BUDGET_MS;
     const rolls = (await kv.set(`groups:summary-rolls:${Math.floor(now / ROLL_EVERY_MS)}`, 1, { nx: true, ex: 60 * 60 })) != null;
     // 做不完时下次接着做；打乱顺序，免得总是轮不到后面的
     const queue = rows.map((r) => ({ id: r.bot_id, order: Math.random() })).sort((a, b) => a.order - b.order);
@@ -330,7 +334,7 @@ export async function sendSummariesIfDue(now = Date.now()): Promise<void> {
       for (let next = queue.pop(); next && Date.now() < deadline; next = queue.pop()) {
         const config = await storage.getBot(next.id).catch(() => null);
         if (!isBotOn(config) || !hasCard(config.platform, 'summary')) continue;
-        await runBot(config, rolls, now, deadline).catch((e) => console.error('[groups] summary failed', { botId: config.id }, String(e).slice(0, 200)));
+        await runBot(config, rolls, now, started, deadline).catch((e) => console.error('[groups] summary failed', { botId: config.id }, String(e).slice(0, 200)));
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, work));
