@@ -4313,6 +4313,8 @@
     "welcome": {
       "title": "Welcome new members",
       "hint": "Welcome people when they join and check answers when they ask to join.",
+      "hintDiscord": "Welcome people when they join the server.",
+      "left": "The welcome card for “{name}” has unsaved changes. They’re still there when you switch back.",
       "blocked": "{count, plural, one {The bot can’t send welcome messages in # group yet.} other {The bot can’t send welcome messages in # groups yet.}}",
       "comma": ", ",
       "defaultText": "Welcome! Please read the group rules first, and ask here if you have questions.",
@@ -4337,7 +4339,7 @@
       },
       "answers": "Correct answers",
       "answersPlaceholder": "e.g. newsletter, a friend",
-      "answersHint": "Separate them with commas. Mentioning any one of them is enough.",
+      "answersHint": "Separate them with commas. Giving any one of them is enough. Several guesses at once, links or contact details don’t count.",
       "answersTooMany": "Up to 20 answers, 50 characters each.",
       "wrong": {
         "telegram": "After 3 wrong answers the bot stops asking and hands the request to you.",

@@ -12,7 +12,7 @@ import type { GroupContext } from './context';
 import { groupLabel, isAdName, plainLabel as plainName } from './label';
 import { getGroupMember } from './members';
 import { getGroupSettings } from './settings';
-import { normalize } from './text';
+import { findLinks, findWord, normalize } from './text';
 import { canReview, reviewLacks } from './welcome-settings';
 
 /** 迎接新人：进群时发欢迎语，申请进群时核对答案。这几个只在打开了这张卡片时调用，返回 true 是处理了，不再运行流程 */
@@ -147,28 +147,74 @@ const inWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{M}\
 const spacedOnly = (text: string[]) => text.map((c) => (inWord(c) ? c : ' ')).join('');
 const NUMBER = /^\d+(?:d\d+)*$/;
 
-/** 说到其中一个答案就算对。字母和数字要是完整的一段，答 10 不算答了 1；很短的答案容易碰上，要求更严 */
-export function isRight(said: string, answers: readonly string[]): boolean {
+/** 回答时常带的话，不算“多说的” */
+const FILLER = /不好意思|不太|不知道|不确定|抱歉|麻烦|通过|一下|希望|学习|交流|阅读|遵守|群规|已经|怎么|[我你您他她它们的了吧呀啊哦呢嘛吗是就叫姓从在上里这那个来过看到见听说知道找搜刷发给让和跟请想求猜已并很]|群主|管理员|群里|介绍|推荐|告诉|拉进|邀请|应该|大概|可能|好像|记得|没错|答案|回答|你好|谢谢|别人|朋友|同事|同学|老师|网友|进群|加入/gu;
+const FILLER_WORDS = new Set('i im we it its is was am are the a an my your our you this that of to in on at by via from through for with and about me us group owner admin named name called answer found find saw see heard hear read got think maybe probably hi hello hey thanks thank please'.split(' '));
+const NOT = /[不没沒未非别別無无]/;
+/** 有“不、没、别”这些字，但不是在否定 */
+const NOT_A_NO = /没错|不错|不好意思|差不多|别人|特别|分别|非常/g;
+const NO_WORD = /(?:^| )(?:not|no|never|neither|isn t|isnt|wasn t|wasnt|don t|dont|didn t|didnt|не|нет|no es|nicht|pas)(?: \S+){0,2} $/u;
+/** 答案以外最多还能说多少：一个汉字、一个单词各算一，没有空格的别的文字四个算一。再多就是在把可能的都写上，或者在打广告 */
+const MAX_EXTRA = 3;
+/** 隔开的几段里，别的那段最多说多少 */
+const MAX_ASIDE = 1;
+const CONTACT = /加(?:我|微|薇|v|q|群|好友)|微信号|vx|telegram|whatsapp|\d(?: ?\d){4,}/;
+
+function extraOf(text: string): number {
+  let size = 0;
+  const rest = text.replace(FILLER, '');
+  for (const c of rest) if (UNSPACED.test(c)) size += /\p{Script=Han}/u.test(c) ? 1 : 0.25;
+  for (const w of spacedOnly(Array.from(rest)).split(' ')) if (w && !FILLER_WORDS.has(w)) size += 1;
+  return size;
+}
+
+/** 答案里夹着网址、违禁词或联系方式的，不自动放行 */
+function isAd(said: string, answers: readonly string[], words: readonly string[]): boolean {
+  const rest = answers.reduce((text, x) => (x ? text.replaceAll(normalize(x), ' ') : text), normalize(said));
+  return findLinks(rest).length > 0 || Boolean(findWord(rest, words)) || CONTACT.test(rest);
+}
+
+/** 说到其中一个答案就算对，但不能是在否定它，也不能还说了很多别的。字母和数字要是完整的一段，答 10 不算答了 1；很短的答案要求更严 */
+export function isRight(said: string, answers: readonly string[], words: readonly string[] = []): boolean {
   // 写一大段多半是在碰运气
-  if (said.length > 200) return false;
+  if (said.length > 200 || isAd(said, answers, words)) return false;
   const text = Array.from(plain(said));
   const joined = text.filter((c) => c !== ' ').join('');
-  return answers.some((x) => {
-    const answer = Array.from(plain(x));
-    const whole = answer.join('');
-    if (!whole) return false;
+  const known = answers.map(plain).filter(Boolean).sort((a, b) => b.length - a.length);
+  const without = (part: string) => known.reduce((rest, x) => rest.replaceAll(x, ' '), part);
+  /** 除了答案没说太多别的。用标点隔开的，每一段都不能是另一个猜测 */
+  const brief = () => {
+    const parts = normalize(said).replace(/(\d)\.(?=\d)/g, '$1d').split(/[\p{P}\n|]+|或者?|还是/u).map(plain).filter(Boolean);
+    // 一个字一个字隔开写的也要认得；有单词时不能去掉空格
+    const rest = without(text.some(inWord) ? text.join('') : joined);
+    const aside = parts.filter((x) => [x, x.replaceAll(' ', '')].every((y) => without(y) === y)).map(extraOf);
+    return extraOf(rest) <= MAX_EXTRA && aside.every((x) => x <= MAX_ASIDE);
+  };
+  return known.some((whole) => {
+    const answer = Array.from(whole);
     if (!answer.some(inWord)) {
       const short = whole.replaceAll(' ', '');
       // 一个字的要整句就是它，后面可以带语气词：“不是”不算答了“是”
       if (Array.from(short).length === 1) return joined === short || (joined.startsWith(short) && /^[的呀啊哦呢吧了]+$/.test(joined.slice(short.length)));
-      // “不同意”不算答了“同意”
-      for (let at = joined.indexOf(short); at >= 0; at = joined.indexOf(short, at + 1)) if (!/[不没沒未非别別]/.test(joined[at - 1] ?? '')) return true;
-      return false;
+      if (!brief()) return false;
+      // “不是老周”“不同意”不算答了“老周”“同意”。只看同一句里前面的几个字
+      const sentences = normalize(said).split(/[\p{P}\n]+/u).map((x) => plain(x).replaceAll(' ', ''));
+      const fine = (line: string) => {
+        for (let at = line.indexOf(short); at >= 0; at = line.indexOf(short, at + 1)) {
+          if (!NOT.test(line.slice(0, at).replace(NOT_A_NO, '').slice(-6)) && !/^(?:不是|不对)/.test(line.slice(at + short.length))) return true;
+        }
+        return false;
+      };
+      return sentences.some(fine) || (!sentences.some((x) => x.includes(short)) && fine(joined));
     }
     // 把几个可能的都写上的不算
     const same = NUMBER.test(whole) ? (spacedOnly(text).match(/(?<![\p{L}\p{N}])\d+(?:d\d+)*(?![\p{L}\p{N}])/gu) ?? []) : answer.length <= 2 && answer.every(inWord) ? spacedOnly(text).split(' ').filter(Boolean) : [];
-    if (same.some((w) => w !== whole)) return false;
-    return text.some((_, at) => answer.every((c, i) => text[at + i] === c) && !(inWord(answer[0]) && inWord(text[at - 1])) && !(inWord(answer.at(-1)) && inWord(text[at + answer.length])));
+    if (same.some((w) => w !== whole) || !brief()) return false;
+    return text.some((_, at) => {
+      if (!answer.every((c, i) => text[at + i] === c) || (inWord(answer[0]) && inWord(text[at - 1])) || (inWord(answer.at(-1)) && inWord(text[at + answer.length]))) return false;
+      const before = text.slice(0, at).join('');
+      return !NO_WORD.test(before) && !NOT.test(before.replace(NOT_A_NO, '').slice(-6));
+    });
   });
 }
 
@@ -233,14 +279,16 @@ async function reviewQQ({ bot, event, communityId, settings, botSettings }: Grou
   if (d?.apply_source === 'invited') return false;
   const { question, answers } = settings.welcome;
   const list = d?.verify_info?.review_qa_list;
-  const said = [d?.verify_info?.verify_message, ...(Array.isArray(list) ? list.map((x) => x.answer) : [])].filter(Boolean).join('\n');
+  const given = (Array.isArray(list) ? list.map((x) => x.answer) : []).filter((x): x is string => Boolean(x));
+  // 没有单独给回答时，附言里可能连问题一起写着“问题：…答案：…”
+  const said = given.length ? given.join('\n') : (d?.verify_info?.verify_message ?? '').split(/答案\s*[:：]/).at(-1)!.trim();
   const { userId, nickname: name } = event.sender;
   const who = { name, groupName: event.groupName, communityId };
   if (await triedOut(bot.id, communityId, userId)) {
     await applyAgain(bot, botSettings, who, userId);
     return true;
   }
-  if (isRight(said, answers)) {
+  if (isRight(said, answers, settings.cleanup.words)) {
     if (!(await bot.handleGroupRequest(event.flag, true))) await handOver(bot, botSettings, who, NOT_APPROVED);
     return true;
   }
@@ -330,7 +378,7 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
     await changePending(bot.id, userId, other.communityId, { ...other, asked: Date.now() }, { last: false });
     await reply(ask(other.groupName, welcome.question));
   };
-  if (isRight(said, answers)) {
+  if (isRight(said, answers, settings.cleanup.words)) {
     // 连着发了两句对的，只办一次
     if (!(await first(`groups:approving:${bot.id}:${now.communityId}:${userId}:${now.at}`, DAY_SEC))) return true;
     await keep();

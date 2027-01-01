@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, PartyPopper, Send, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -126,6 +126,20 @@ export function WelcomeCard(props: GroupCardProps<'welcome'>) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, canEdit]);
+  const nameOf = useCommunityName(bot.platform);
+  const all = useTranslations('Groups')('all');
+  const here = communities.find((c) => c.id === props.scope);
+  /** 切到别的群时卡片会拆掉，提醒一声，免得忘了回来保存 */
+  const leaving = useRef('');
+  useEffect(() => {
+    leaving.current = dirty && canEdit ? t('left', { name: props.scope ? (here ? nameOf(here) : props.scope) : all }) : '';
+  });
+  useEffect(
+    () => () => {
+      if (leaving.current) toast.warning(leaving.current);
+    },
+    [],
+  );
   const store = async () => {
     if (await save(patch)) setDraft({});
   };
@@ -137,7 +151,7 @@ export function WelcomeCard(props: GroupCardProps<'welcome'>) {
   const [before, after] = /\{\s*(?:名字|称呼|name)\s*\}/i.test(text) ? text.split(/\{\s*(?:名字|称呼|name)\s*\}([\s\S]*)/i) : ['', ` ${text}`];
 
   return (
-    <GroupCard card="welcome" icon={PartyPopper} {...props} save={turn}>
+    <GroupCard card="welcome" icon={PartyPopper} hint={canReview(bot.platform) ? undefined : t('hintDiscord')} {...props} save={turn}>
       <Part title={t('greet')} hint={t(bot.platform === 'discord' ? 'greetHintDiscord' : 'greetHint')} on={settings.greet} disabled={locked} onChange={(greet) => void turn({ greet })}>
         <div className="space-y-3">
           <Textarea id={`${id}-text`} aria-label={t('text')} className="min-h-28" maxLength={MAX_TEXT} disabled={locked} value={text} placeholder={t('textPlaceholder')} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
