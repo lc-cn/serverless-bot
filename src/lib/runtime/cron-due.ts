@@ -19,17 +19,26 @@ export function nextRunAt(cronExpr: string, timezone: string, from: number): num
 }
 
 /**
- * 自上次运行（或创建）时间起，是否存在「应触发且已到期」的 Cron 火点。
+ * 从 after（上次运行或创建的时间）到现在，最近一次该运行的时间；没有时返回 null。
+ * 停机几个小时后，只看最近的这一次，更早的都不补。
  */
-export function isScheduledTaskDue(
-  cronExpr: string,
-  timezone: string,
-  lastRunAt: number | null,
-  createdAt: number,
-): boolean {
-  const next = nextRunAt(cronExpr, timezone, lastRunAt ?? createdAt);
-  return next !== null && next <= Date.now();
+export function latestDueAt(cronExpr: string, timezone: string, after: number, now = Date.now()): number | null {
+  // 大多数时候还没到点，先用便宜的办法看一眼
+  const next = nextRunAt(cronExpr, timezone, after);
+  if (next === null || next > now) return null;
+  if (readOnce(cronExpr)) return next;
+  try {
+    const tz = timezone?.trim();
+    // prev() 只找更早的，现在正好到点时也要算上
+    const at = CronExpressionParser.parse(cronExpr.trim(), { currentDate: new Date(now + 1), ...(tz && tz !== 'UTC' ? { tz } : {}) }).prev().getTime();
+    return Math.max(at, next);
+  } catch {
+    return next;
+  }
 }
+
+/** 晚了这么久以内照发；再晚就不发，告诉主人，由他决定要不要补 */
+export const LATE_MS = 30 * 60_000;
 
 export function validateCronExpression(
   cronExpr: string,

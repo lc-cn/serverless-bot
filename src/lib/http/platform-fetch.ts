@@ -3,6 +3,16 @@ const TIMEOUT_MS = 30_000;
 const MAX_WAIT_MS = 15_000;
 const MAX_TRIES = 3;
 
+/** 连都没连上，平台一定没收到。说清楚，免得被当成“可能已经送到” */
+const NOT_CONNECTED = /^(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT)$/;
+function explain(error: unknown): unknown {
+  for (let e = error, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
+    const code = String((e as { code?: unknown }).code ?? '');
+    if (NOT_CONNECTED.test(code)) return new Error(`连不上平台 (${code === 'UND_ERR_CONNECT_TIMEOUT' ? 'connect' : code})`, { cause: error });
+  }
+  return error;
+}
+
 /** 平台要求等多久，单位毫秒。Telegram 和 Discord 写在内容里，其他写在响应头里 */
 async function askedToWait(response: Response): Promise<number> {
   const body = (await response
@@ -23,7 +33,9 @@ export async function platformFetch(
   send: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<Response> {
   for (let tries = 1; ; tries++) {
-    const response = await send(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await send(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((error) => {
+      throw explain(error);
+    });
     if (response.status !== 429 || tries === MAX_TRIES) return response;
     const wait = await askedToWait(response);
     if (wait > MAX_WAIT_MS) return response;

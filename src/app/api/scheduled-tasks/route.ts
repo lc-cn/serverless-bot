@@ -7,10 +7,12 @@ import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { nextRunAt, validateCronExpression } from '@/lib/runtime/cron-due';
 import { readOnce } from '@/lib/shared/schedule-time';
+import { sealTargets } from '@/lib/notices/targets';
 import { generateId } from '@/lib/shared/utils';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
 import {
   buildMessageJob,
+  publicMessage,
   readMessageJob,
   scheduledMessageName,
   ScheduledMessageSchema,
@@ -31,7 +33,7 @@ export async function GET() {
     ]);
 
     const byId = new Map(jobs.map((j) => [j.id, j]));
-    const items = tasks.map((task) => ({ ...task, message: readMessageJob(byId.get(task.jobId)) }));
+    const items = tasks.map((task) => ({ ...task, message: publicMessage(readMessageJob(byId.get(task.jobId))) }));
     return NextResponse.json({ tasks: items, jobs, bots: bots.map(toPublicBot) });
   } catch (e) {
     console.error('scheduled-tasks GET', e);
@@ -47,7 +49,10 @@ export async function POST(req: NextRequest) {
     const userId = session!.user.id;
     const body = await req.json();
     // 定时消息直接给出发给谁和内容，流水线自动建立；也可以指定已有的流水线
-    const message = body.message ? ScheduledMessageSchema.safeParse(body.message).data : undefined;
+    const input = body.message ? ScheduledMessageSchema.safeParse(body.message).data : undefined;
+    const targets = input && sealTargets(input.targets);
+    if (input && !targets) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
+    const message = input && targets ? { text: input.text, targets } : undefined;
     const name = String(body.name ?? '').trim() || (message ? scheduledMessageName(message.text) : '');
     const cronExpr = String(body.cronExpr ?? body.cron_expr ?? '').trim();
     const timezone = String(body.timezone ?? 'UTC').trim() || 'UTC';

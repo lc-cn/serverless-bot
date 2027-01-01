@@ -778,10 +778,11 @@ export async function insertScheduledTask(task: ScheduledTask): Promise<void> {
   );
 }
 
-export async function updateScheduledTaskForUser(task: ScheduledTask, userId: string): Promise<boolean> {
+/** restart：刚开启或改了时间时从现在算起，不补发已经过去的那次 */
+export async function updateScheduledTaskForUser(task: ScheduledTask, userId: string, restart = false): Promise<boolean> {
   const now = Date.now();
   const r = await db.execute(
-    `UPDATE scheduled_tasks SET name = ?, description = ?, enabled = ?, job_id = ?, bot_id = ?, cron_expr = ?, timezone = ?, updated_at = ?
+    `UPDATE scheduled_tasks SET name = ?, description = ?, enabled = ?, job_id = ?, bot_id = ?, cron_expr = ?, timezone = ?, updated_at = ?${restart ? ', last_run_at = ?' : ''}
      WHERE id = ? AND owner_id = ?`,
     [
       task.name,
@@ -792,6 +793,7 @@ export async function updateScheduledTaskForUser(task: ScheduledTask, userId: st
       task.cronExpr,
       task.timezone,
       now,
+      ...(restart ? [now] : []),
       task.id,
       userId,
     ],
@@ -851,12 +853,9 @@ export async function insertScheduledTaskRun(input: {
 
 export async function finishScheduledTaskRun(
   id: string,
-  end: { finishedAt: number; outcome: 'ok' | 'error'; errorMessage?: string },
+  end: { finishedAt: number; outcome: Exclude<ScheduledTaskRun['outcome'], 'running'>; errorMessage?: string },
 ): Promise<void> {
-  const msg =
-    end.outcome === 'error' && end.errorMessage
-      ? end.errorMessage.slice(0, SCHED_TASK_RUN_ERR_MAX)
-      : null;
+  const msg = end.outcome !== 'ok' && end.errorMessage ? end.errorMessage.slice(0, SCHED_TASK_RUN_ERR_MAX) : null;
   await db.execute(
     `UPDATE scheduled_task_runs SET finished_at = ?, outcome = ?, error_message = ? WHERE id = ?`,
     [end.finishedAt, end.outcome, msg, id],
@@ -868,12 +867,23 @@ export async function listScheduledTaskRunsForTask(
   userId: string,
   limit: number,
 ): Promise<ScheduledTaskRun[]> {
-  const lim = Math.min(Math.max(1, limit), 100);
+  const lim = Math.min(Math.max(1, Math.trunc(limit) || 30), 100);
   const rows = await db.query<Record<string, unknown>>(
-    `SELECT * FROM scheduled_task_runs WHERE task_id = ? AND owner_id = ? ORDER BY started_at DESC LIMIT ?`,
-    [taskId, userId, lim],
+    `SELECT * FROM scheduled_task_runs WHERE task_id = ? AND owner_id = ? ORDER BY started_at DESC LIMIT ${lim}`,
+    [taskId, userId],
   );
   return rows.map(rowToScheduledTaskRun);
+}
+
+/** 每条定时任务最近一次的结果，键是任务编号 */
+export async function listLatestTaskRuns(userId: string): Promise<Map<string, ScheduledTaskRun>> {
+  const rows = await db.query<Record<string, unknown>>(
+    `SELECT r.* FROM scheduled_tasks t
+     JOIN scheduled_task_runs r ON r.task_id = t.id AND r.started_at = (SELECT MAX(x.started_at) FROM scheduled_task_runs x WHERE x.task_id = t.id)
+     WHERE t.owner_id = ?`,
+    [userId],
+  );
+  return new Map(rows.map(rowToScheduledTaskRun).map((run) => [run.taskId, run]));
 }
 
 // ==================== User 操作 ====================

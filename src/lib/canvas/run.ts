@@ -14,7 +14,10 @@ import type { ReplyButton } from '@/lib/bots/reply-extras';
 import { toMatch } from '@/lib/bots/match-words';
 import { followsByMessage } from '@/lib/bots/platform-abilities';
 import { getPlatformSettings } from '@/lib/platform-settings';
-import { isScheduledTaskDue } from '@/lib/runtime/cron-due';
+import { latestDueAt, LATE_MS } from '@/lib/runtime/cron-due';
+import { saveLate } from '@/lib/notices/outbox';
+import { tellTrouble } from '@/lib/notices/tell';
+import { usableBot } from '@/lib/notices/deliver';
 import { SandboxBot } from '@/lib/sandbox/sandbox-bot';
 import { toCron } from '@/lib/shared/schedule-time';
 import type { BotEvent, MessageEvent, NoticeEvent, RequestEvent, SendTarget } from '@/types';
@@ -66,16 +69,13 @@ export const replyingTo = (bot: Bot, to: Recipient): Bot =>
     },
   });
 
-async function runTimed(canvas: Canvas): Promise<string | undefined> {
+/** 补发时也用它 */
+export async function runTimed(canvas: Canvas): Promise<string | undefined> {
   const config = await storage.getBot(canvas.botId);
-  if (!isBotOn(config) || (await isBotPaused(config.id))) return 'bot_missing_or_disabled';
-  const owner = { id: canvas.ownerId, permissions: await getUserPermissions(canvas.ownerId) };
-  if (!userCanAccessBot({ user: owner }, config)) return 'bot_owner_mismatch';
-  const adapter = adapterRegistry.get(config.platform);
-  if (!adapter) return 'no_adapter';
+  const bot = await usableBot(config, canvas.ownerId);
+  if (!config || typeof bot === 'string') return String(bot);
 
   const { to } = startOf(canvas.graph).data;
-  const bot = adapter.getOrCreateBot(config);
   const budget = (await getPlatformSettings()).flowProcessBudgetMs;
   const name = to.type === 'group' ? '' : await platformName(config, to.id.trim());
   const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform), replyingTo(bot, to), timedEvent(config.platform, config.id, to, name), {
@@ -90,23 +90,39 @@ async function runTimed(canvas: Canvas): Promise<string | undefined> {
   return error;
 }
 
-/** 每分钟检查一次，运行到点的画布 */
-export async function runDueCanvases(): Promise<{ checked: number; ran: string[]; errors: { id: string; error: string }[] }> {
+/** 一次最多同时运行几张 */
+const MAX_RUNNING = 5;
+
+/** 每分钟检查一次，运行到点的画布。晚了太久的不运行，告诉主人 */
+export async function runDueCanvases(now = Date.now()): Promise<{ checked: number; ran: string[]; errors: { id: string; error: string }[] }> {
   const canvases = await listTimedCanvases();
   const ran: string[] = [];
   const errors: { id: string; error: string }[] = [];
-  for (const canvas of canvases) {
+  const due = canvases.flatMap((canvas) => {
     const { at, timezone } = startOf(canvas.graph).data;
-    if (!isScheduledTaskDue(toCron(at), timezone, canvas.lastRunAt, canvas.createdAt)) continue;
-    try {
-      if (!(await claimTimedRun(canvas, Date.now()))) continue;
-      const error = await runTimed(canvas);
-      if (error) errors.push({ id: canvas.id, error });
-      else ran.push(canvas.id);
-    } catch (e) {
-      errors.push({ id: canvas.id, error: e instanceof Error ? e.message : String(e) });
+    const dueAt = latestDueAt(toCron(at), timezone, canvas.lastRunAt ?? canvas.createdAt, now);
+    return dueAt === null ? [] : [{ canvas, dueAt }];
+  });
+  const runOne = async (canvas: Canvas, dueAt: number) => {
+    if (!(await claimTimedRun(canvas, now))) return;
+    // 主人自己停的：不发、不提醒，恢复后也不补
+    if (typeof (await usableBot(await storage.getBot(canvas.botId), canvas.ownerId)) === 'string') return;
+    if (now - dueAt > LATE_MS) {
+      const source = { kind: 'canvas' as const, id: canvas.id };
+      await saveLate({ botId: canvas.botId, source, key: String(dueAt), body: null, expiresAt: dueAt + LATE_MS }).catch((e) => console.warn('[canvas] save late failed', { id: canvas.id }, String(e).slice(0, 200)));
+      return void (await tellTrouble({ botId: canvas.botId, ownerId: canvas.ownerId, source, name: canvas.name, trouble: 'late' }));
     }
-  }
+    const error = await runTimed(canvas);
+    if (error) errors.push({ id: canvas.id, error });
+    else ran.push(canvas.id);
+  };
+  const work = async () => {
+    for (let next = due.shift(); next; next = due.shift()) {
+      const { canvas, dueAt } = next;
+      await runOne(canvas, dueAt).catch((e) => errors.push({ id: canvas.id, error: e instanceof Error ? e.message : String(e) }));
+    }
+  };
+  await Promise.all(Array.from({ length: MAX_RUNNING }, work));
   return { checked: canvases.length, ran, errors };
 }
 

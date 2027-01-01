@@ -1,11 +1,14 @@
 import { howToAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
-import type { FlowAction, Message, MessageEvent } from '@/types';
+import type { FlowAction, Message, MessageEvent, SendResult } from '@/types';
 import type { JobContext } from '../types';
 import { buildMessage } from '../step-message-build';
 import { interpolate } from '../step-template';
 import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { addExtras } from '@/lib/bots/reply-images';
+import { sendHook } from '@/lib/bots/owner-notice';
+import { messageText } from '@/lib/chat/message-text';
+import { openAddress, targetsOf, type Target } from '@/lib/notices/targets';
 
 type Content = Parameters<typeof buildMessage>[0];
 const everyoneIn = (message: Message) => message.reduce((n, seg) => n + (seg.type === 'text' ? (String(seg.data.text).match(/@(everyone|here)/g)?.length ?? 0) : 0), 0);
@@ -20,6 +23,13 @@ function byOwner(message: Message, config: Content, context: JobContext): Messag
   const count = everyoneIn(buildMessage(written, context));
   if (!count || count !== everyoneIn(message)) return message;
   return message.map((seg) => (seg.type === 'text' ? { ...seg, data: { ...seg.data, mentionAll: true } } : seg));
+}
+
+function sendTo({ bot }: JobContext, target: Target, message: Message): Promise<SendResult> {
+  // 试运行时只看会发什么，不真的发到群里
+  if (target.type === 'hook' && bot.platform === 'sandbox') return bot.sendMessage({ type: 'group', groupId: target.name || target.id }, message);
+  if (target.type === 'hook') return sendHook(openAddress(target), messageText(message)).then(() => ({ success: true }));
+  return bot.sendMessage(target.type === 'group' ? { type: 'group', groupId: target.id } : { type: 'private', userId: target.id }, message);
 }
 
 /** 步骤里另外填的图片和按钮 */
@@ -42,6 +52,8 @@ export async function executeSendMessage(
       type: 'private' | 'group';
       id: string;
     };
+    /** 定时消息可以发给几个群或人，target 是其中第一个 */
+    targets?: unknown;
     replyToEvent?: boolean;
     /** 发给主人的提醒，说的是这条消息的发送人 */
     aboutSender?: boolean;
@@ -57,7 +69,18 @@ export async function executeSendMessage(
   }
 
   let sendResult;
-  if (config.target) {
+  const targets = targetsOf(config);
+  if (targets.length > 1 || targets[0]?.type === 'hook') {
+    // 一个没发成不耽误别的，最后再说哪几个没成
+    const failed: string[] = [];
+    for (const target of targets) {
+      const result = await sendTo(context, target, message).catch((e) => ({ success: false, error: String(e) }));
+      if (result.success) sendResult ??= result;
+      else failed.push(`${target.name || target.id}: ${result.error || 'send failed'}`);
+    }
+    if (failed.length) throw new Error(failed.join('\n'));
+    sendResult ??= { success: true };
+  } else if (config.target) {
     const targetId = interpolate(config.target.id, context);
     const target =
       config.target.type === 'group'

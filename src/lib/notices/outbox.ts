@@ -1,0 +1,239 @@
+import { openString, sealString } from '@/lib/crypto/secret-box';
+import { db } from '@/lib/data-layer';
+import { getSqlDialect } from '@/lib/database/sql-dialect';
+import { finishScheduledTaskRun } from '@/lib/persistence/data';
+import { generateId } from '@/lib/shared/utils';
+import type { Message } from '@/types';
+import type { Target } from './targets';
+
+/**
+ * 要主动发出去的消息先写进 outgoing，再由 deliver.ts 发。
+ * 数据库没有事务，所以每一步都能重做：写一行 → 补齐收件人 → 改成 ready。中途断了，下一分钟接着做。
+ */
+
+export type SourceKind = 'schedule' | 'canvas' | 'notice';
+export type Source = { kind: SourceKind; id: string };
+/** open 还在收内容；filling 正在写收件人；ready 可以发；late 晚了没发，主人可以补发 */
+export type OutgoingStatus = 'open' | 'filling' | 'ready' | 'done' | 'late' | 'cancelled';
+/** unknown：说不准有没有送到，不再发；partial：长内容只发出了前面几段；late：过了时间没发 */
+export type TargetState = 'todo' | 'sending' | 'sent' | 'failed' | 'blocked' | 'partial' | 'unknown' | 'late' | 'skipped';
+
+export type Body = {
+  message: Message;
+  targets: Target[];
+  /** 主人自己写的：@ 全体有效，{名字} 换成对方的名字。外面来的内容不能这样 */
+  byOwner?: boolean;
+  /** 聊天记录里只写这一句，不写原文 */
+  note?: string;
+};
+
+export type Outgoing = {
+  id: string;
+  botId: string;
+  source: Source;
+  key: string;
+  body: Body | null;
+  total: number;
+  sendAfter: number;
+  expiresAt: number;
+  status: OutgoingStatus;
+  createdAt: number;
+};
+
+export type OutgoingTarget = { position: number; target: Target; state: TargetState; error: string | null };
+
+/** 主人点“现在补发”另建的一行，来源停用了也照发 */
+const RETRY = 'retry:';
+export const isRetry = ({ key }: Pick<Outgoing, 'key'>) => key.startsWith(RETRY);
+
+export const insertIgnore = () => (getSqlDialect() === 'mysql' ? 'INSERT IGNORE' : 'INSERT OR IGNORE');
+const sealOf = (id: string) => `outgoing:${id}`;
+
+/** 换了加密密钥以后读不出来的，当成没有内容，不能卡住后面的 */
+function openBody(id: string, sealed: unknown): Body | null {
+  if (!sealed) return null;
+  try {
+    return JSON.parse(openString(String(sealed), sealOf(id))) as Body;
+  } catch {
+    console.error('[notices] cannot read a saved message', { id });
+    return null;
+  }
+}
+
+export function toOutgoing(row: Record<string, unknown>): Outgoing {
+  const id = String(row.id);
+  return {
+    id,
+    botId: String(row.bot_id),
+    source: { kind: row.source_kind as SourceKind, id: String(row.source_id) },
+    key: String(row.dedupe_key),
+    body: openBody(id, row.body_enc),
+    total: Number(row.total),
+    sendAfter: Number(row.send_after),
+    expiresAt: Number(row.expires_at),
+    status: row.status as OutgoingStatus,
+    createdAt: Number(row.created_at),
+  };
+}
+
+export async function getOutgoing(id: string): Promise<Outgoing | null> {
+  const row = await db.queryOne<Record<string, unknown>>('SELECT * FROM outgoing WHERE id = ?', [id]);
+  return row && toOutgoing(row);
+}
+
+type NewOutgoing = { botId: string; source: Source; /** 同一个来源的同一次用同一个，只会发一次 */ key: string; body: Body | null; sendAfter?: number; expiresAt: number };
+
+/** 写一行；已经有了就返回原来那行。没写进去时抛出，调用的人不能当成已经排好 */
+async function insert({ botId, source, key, body, sendAfter, expiresAt }: NewOutgoing, status: OutgoingStatus): Promise<{ row: Outgoing; isNew: boolean }> {
+  const id = generateId();
+  const now = Date.now();
+  await db.execute(
+    `${insertIgnore()} INTO outgoing (id, bot_id, source_kind, source_id, dedupe_key, body_enc, total, send_after, expires_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, botId, source.kind, source.id, key, body && sealString(JSON.stringify(body), sealOf(id)), body?.targets.length ?? 0, sendAfter ?? now, expiresAt, status, now],
+  );
+  const row = await db.queryOne<Record<string, unknown>>('SELECT * FROM outgoing WHERE source_kind = ? AND source_id = ? AND dedupe_key = ?', [source.kind, source.id, key]);
+  if (!row) throw new Error('outgoing was not saved');
+  return { row: toOutgoing(row), isNew: row.id === id };
+}
+
+/** 排好要发的一条，返回编号。中途断了再调一次会接着做，不会多发 */
+export async function enqueue(input: NewOutgoing & { body: Body }): Promise<string> {
+  const { row } = await insert(input, 'filling');
+  await fillTargets(row);
+  return row.id;
+}
+
+/** 写上收件人，改成可以发。收件人以存下来的那份为准，和谁来做、做几遍都没关系 */
+export async function fillTargets(row: Outgoing): Promise<void> {
+  if (row.status !== 'filling' || !row.body) return;
+  for (const [position, target] of row.body.targets.entries()) {
+    await db.execute(`${insertIgnore()} INTO outgoing_targets (outgoing_id, position, target_json, state, next_at) VALUES (?, ?, ?, 'todo', ?)`, [row.id, position, JSON.stringify(target), row.sendAfter]);
+  }
+  await startRun(row);
+  await db.execute("UPDATE outgoing SET status = 'ready' WHERE id = ? AND status = 'filling'", [row.id]);
+}
+
+/** 定时消息的发送记录，和 outgoing 用同一个编号。要在能发之前写好，不然发完时没有地方写结果 */
+async function startRun(row: Outgoing): Promise<void> {
+  if (row.source.kind !== 'schedule') return;
+  await db.execute(
+    `${insertIgnore()} INTO scheduled_task_runs (id, task_id, owner_id, trace_id, started_at, finished_at, outcome, error_message)
+     SELECT ?, id, owner_id, NULL, ?, NULL, 'running', NULL FROM scheduled_tasks WHERE id = ?`,
+    [row.id, row.createdAt, row.source.id],
+  );
+}
+
+/** 晚了没发，记下来等主人决定要不要补发。每个来源只留最近一次。body 为空的是流程，补发时重新运行 */
+export async function saveLate(input: NewOutgoing): Promise<Outgoing | null> {
+  const { row } = await insert(input, 'late');
+  // 停机前已经排好了，只是没来得及发：由 deliver.ts 按过期处理
+  if (row.status !== 'late') return null;
+  await startRun(row);
+  if (row.source.kind === 'schedule') await finishScheduledTaskRun(row.id, { finishedAt: Date.now(), outcome: 'late' });
+  await dropOldLate(row);
+  return row;
+}
+
+export async function dropOldLate({ id, source }: Outgoing): Promise<void> {
+  const old = await db.query<{ id: string }>("SELECT id FROM outgoing WHERE source_kind = ? AND source_id = ? AND status = 'late' AND id <> ?", [source.kind, source.id, id]);
+  for (const row of old) await deleteRow(row.id);
+}
+
+async function deleteRow(id: string): Promise<void> {
+  await db.execute('DELETE FROM outgoing_targets WHERE outgoing_id = ?', [id]);
+  await db.execute('DELETE FROM outgoing WHERE id = ?', [id]);
+}
+
+export async function listTargets(outgoingIds: string[]): Promise<Map<string, OutgoingTarget[]>> {
+  const out = new Map<string, OutgoingTarget[]>();
+  if (!outgoingIds.length) return out;
+  const rows = await db.query<Record<string, unknown>>(
+    `SELECT outgoing_id, position, target_json, state, error FROM outgoing_targets WHERE outgoing_id IN (${outgoingIds.map(() => '?').join(', ')}) ORDER BY outgoing_id, position`,
+    outgoingIds,
+  );
+  for (const row of rows) {
+    const id = String(row.outgoing_id);
+    const item = { position: Number(row.position), target: JSON.parse(String(row.target_json)) as Target, state: row.state as TargetState, error: row.error == null ? null : String(row.error) };
+    out.set(id, [...(out.get(id) ?? []), item]);
+  }
+  return out;
+}
+
+/** 来源改了、停用了或删了：还没发的不再发，晚了没发的也不能再补 */
+export async function cancelOutgoing({ kind, id }: Source, reason: string): Promise<void> {
+  const rows = await db.query<{ id: string; status: OutgoingStatus }>("SELECT id, status FROM outgoing WHERE source_kind = ? AND source_id = ? AND status IN ('open', 'filling', 'ready', 'late')", [kind, id]);
+  for (const row of rows) await cancelOne(row.id, kind, reason);
+}
+
+export async function cancelOne(id: string, kind: SourceKind, reason: string): Promise<void> {
+  const { changes } = await db.execute("UPDATE outgoing SET status = 'cancelled', reason = ? WHERE id = ? AND status IN ('open', 'filling', 'ready', 'late')", [reason, id]);
+  if (!changes || kind !== 'schedule') return;
+  // 已经发出去几个的，照实写；正在发的那个，发完以后 deliver.ts 再改一次
+  const targets = (await listTargets([id])).get(id) ?? [];
+  const sent = targets.filter((t) => t.state === 'sent').length;
+  await db.execute("UPDATE scheduled_task_runs SET finished_at = ?, outcome = ?, error_message = ? WHERE id = ? AND outcome = 'running'", [Date.now(), sent ? 'partial' : 'skipped', reason, id]);
+}
+
+/** 删掉一个来源排过的全部消息 */
+export async function deleteOutgoing({ kind, id }: Source): Promise<void> {
+  const rows = await db.query<{ id: string }>('SELECT id FROM outgoing WHERE source_kind = ? AND source_id = ?', [kind, id]);
+  for (const row of rows) await deleteRow(row.id);
+}
+
+const RESENDABLE: TargetState[] = ['failed', 'blocked', 'late'];
+
+async function latestOf({ kind, id }: Source): Promise<Outgoing | null> {
+  const row = await db.queryOne<Record<string, unknown>>("SELECT * FROM outgoing WHERE source_kind = ? AND source_id = ? AND status <> 'cancelled' ORDER BY created_at DESC, id DESC LIMIT 1", [kind, id]);
+  return row && toOutgoing(row);
+}
+
+/**
+ * 主人点了“现在补发”：只发给确定没收到的。连点几下也只发一次。
+ * run 表示这是一个流程，要重新运行，已经占住，别的请求不会再运行；null 表示没有可以补发的。
+ */
+export async function resend(source: Source, lifeMs: number): Promise<'queued' | 'run' | null> {
+  const last = await latestOf(source);
+  if (!last || (last.status !== 'late' && last.status !== 'done')) return null;
+  if (!last.body) {
+    const { changes } = await db.execute("UPDATE outgoing SET status = 'done', reason = 'retried' WHERE id = ? AND status = 'late'", [last.id]);
+    return changes ? 'run' : null;
+  }
+  const states = (await listTargets([last.id])).get(last.id);
+  const targets = last.status === 'late' && !states ? last.body.targets : (states ?? []).filter((t) => RESENDABLE.includes(t.state)).map((t) => t.target);
+  if (!targets.length) return null;
+  await enqueue({ botId: last.botId, source, key: `${RETRY}${last.id}`, body: { ...last.body, targets }, expiresAt: Date.now() + lifeMs });
+  return 'queued';
+}
+
+/** 哪些来源现在可以补发。kinds 里只放自己的 */
+export async function resendable(kind: SourceKind, botIds: string[]): Promise<Map<string, { at: number; status: OutgoingStatus }>> {
+  const out = new Map<string, { at: number; status: OutgoingStatus }>();
+  if (!botIds.length) return out;
+  const some = botIds.map(() => '?').join(', ');
+  const rows = await db.query<Record<string, unknown>>(
+    `SELECT o.source_id, o.status, o.created_at, (SELECT COUNT(*) FROM outgoing_targets t WHERE t.outgoing_id = o.id AND t.state IN ('failed', 'blocked', 'late')) AS missed
+     FROM outgoing o WHERE o.source_kind = ? AND o.bot_id IN (${some}) AND o.status <> 'cancelled'
+       AND NOT EXISTS (SELECT 1 FROM outgoing n WHERE n.source_kind = o.source_kind AND n.source_id = o.source_id AND n.status <> 'cancelled' AND n.created_at > o.created_at)`,
+    [kind, ...botIds],
+  );
+  for (const row of rows) {
+    const status = row.status as OutgoingStatus;
+    if (status === 'late' || (status === 'done' && Number(row.missed) > 0)) out.set(String(row.source_id), { at: Number(row.created_at), status });
+  }
+  return out;
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+/** 排过的消息留 7 天，发送记录留 90 天 */
+const KEEP_MS = 7 * DAY_MS;
+const KEEP_RUNS_MS = 90 * DAY_MS;
+const STUCK_MS = 60 * 60_000;
+
+/** 每小时清一次 */
+export async function purgeOutgoing(now = Date.now()): Promise<void> {
+  // 运行到一半程序停了的流程，不能一直写着“进行中”
+  await db.execute("UPDATE scheduled_task_runs SET finished_at = ?, outcome = 'error', error_message = 'interrupted' WHERE outcome = 'running' AND started_at < ?", [now, now - STUCK_MS]);
+  await db.execute('DELETE FROM scheduled_task_runs WHERE started_at < ?', [now - KEEP_RUNS_MS]);
+  await db.execute('DELETE FROM outgoing_targets WHERE outgoing_id IN (SELECT id FROM outgoing WHERE created_at < ? AND expires_at < ?)', [now - KEEP_MS, now]);
+  await db.execute('DELETE FROM outgoing WHERE created_at < ? AND expires_at < ?', [now - KEEP_MS, now]);
+}

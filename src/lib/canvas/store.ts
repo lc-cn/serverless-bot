@@ -84,6 +84,11 @@ export async function updateCanvas(old: Canvas, change: Partial<Pick<Canvas, 'na
   return next;
 }
 
+/** 主人的一张定时画布，不知道是哪个机器人时用 */
+export async function getTimedCanvas(id: string, ownerId: string): Promise<Canvas | null> {
+  return (await orNone(query("id = ? AND owner_id = ? AND event = 'time'", [id, ownerId])))[0] ?? null;
+}
+
 export async function deleteCanvas(id: string, ownerId: string): Promise<void> {
   await db.execute('DELETE FROM bot_canvases WHERE id = ? AND owner_id = ?', [id, ownerId]);
 }

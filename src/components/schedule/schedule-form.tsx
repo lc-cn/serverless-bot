@@ -14,7 +14,7 @@ import { canPush } from '@/lib/bots/platform-abilities';
 import type { ScheduledItem } from '@/lib/bots/scheduled-message';
 import { sendJson } from '@/lib/http/send-json';
 import { fromCron, toCron, type ScheduleTime } from '@/lib/shared/schedule-time';
-import { RecipientPicker, type Recipient } from './recipient-picker';
+import { TargetsPicker, type PickedTarget } from './targets-picker';
 import { cn } from '@/lib/shared/utils';
 import { useWhenText } from './use-when-text';
 import { TimeFields } from './time-fields';
@@ -45,7 +45,7 @@ export function ScheduleForm({
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [botId, setBotId] = useState(task?.botId ?? firstBot ?? bots[0]?.id ?? '');
-  const [to, setTo] = useState<Recipient>(task?.message ?? { type: 'private', id: '', name: '' });
+  const [to, setTo] = useState<PickedTarget[]>(task?.message?.targets ?? []);
   const [text, setText] = useState(task?.message?.text ?? example?.text ?? '');
   const parsed = task ? fromCron(task.cronExpr) : (example?.at ?? MORNING);
   const [at, setAt] = useState(parsed ?? MORNING);
@@ -64,7 +64,7 @@ export function ScheduleForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isJob && !to.id.trim()) {
+    if (!isJob && !to.length) {
       toast.error(t('needRecipient'));
       return;
     }
@@ -73,7 +73,7 @@ export function ScheduleForm({
       botId,
       timezone,
       cronExpr: custom ? cron : toCron(at),
-      ...(isJob ? {} : { message: { ...to, text } }),
+      ...(isJob ? {} : { message: { targets: to, text } }),
     };
     const saved = await sendJson(task ? `/api/scheduled-tasks/${task.id}` : '/api/scheduled-tasks', task ? 'PATCH' : 'POST', body, ui('saveFailed'));
     if (saved) {
@@ -95,7 +95,8 @@ export function ScheduleForm({
             value={botId}
             onValueChange={(id) => {
               setBotId(id);
-              setTo({ type: 'private', id: '', name: '' });
+              // 别的机器人的群和人用不了，飞书这些群照样能发
+              setTo((list) => list.filter((x) => x.type === 'hook'));
             }}
           >
             <SelectTrigger id="task-bot">
@@ -109,14 +110,12 @@ export function ScheduleForm({
               ))}
             </SelectContent>
           </Select>
-          {bot && !canPush(bot.platform) ? (
-            <p className="text-sm text-warning">{t(bot.platform === 'wechat_mp' ? 'limit.wechat_mp' : 'limit.other')}</p>
-          ) : null}
+          {bot && !isJob && !canPush(bot.platform) ? <p className="text-sm text-warning">{t('hookOnly')}</p> : null}
         </div>
 
         {isJob ? null : (
           <>
-            {bot ? <RecipientPicker bot={bot} value={to} onChange={setTo} /> : null}
+            {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ text, taskId: task?.id }} /> : null}
             <div className="space-y-2">
               <Label htmlFor="task-text">{t('text')}</Label>
               <Textarea
@@ -155,7 +154,7 @@ export function ScheduleForm({
       <Card className="gap-0 overflow-hidden p-0 max-xl:hidden">
         <div className="border-b border-border px-5 py-3">
           <h2 className="text-base font-semibold">{t('preview')}</h2>
-          <p className="truncate text-xs text-muted-foreground">{t('previewTo', { name: to.name || to.id || t('previewNobody') })}</p>
+          <p className="truncate text-xs text-muted-foreground">{t('previewTo', { name: to.map((x) => x.name || x.id).join('、') || t('previewNobody') })}</p>
         </div>
         <div className="min-h-56 space-y-3 bg-muted p-4">
           <p className="text-center text-xs text-muted-foreground">{whenText(custom ? cron : toCron(at))}</p>

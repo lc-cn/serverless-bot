@@ -1,23 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { storage } from '@/lib/persistence';
 import { apiRequireAuth } from '@/lib/auth/permissions';
+import { isMissingTable } from '@/lib/groups/missing-tables';
+import { listTargets, type OutgoingTarget } from '@/lib/notices/outbox';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
-}
-
-function isScheduledTaskRunsTableMissingError(e: unknown): boolean {
-  const msg = (e instanceof Error ? e.message : String(e)).toLowerCase();
-  if (!msg.includes('scheduled_task_runs')) return false;
-  if (msg.includes('no such table')) return true;
-  if (msg.includes("doesn't exist")) return true;
-  if (msg.includes('er_no_such_table')) return true;
-  if (msg.includes('1146')) return true;
-  const code = (e as { code?: string })?.code;
-  if (code === 'ER_NO_SUCH_TABLE') return true;
-  const errno = (e as { errno?: number })?.errno;
-  if (errno === 1146) return true;
-  return false;
 }
 
 /**
@@ -37,9 +25,14 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     const limit = Number(searchParams.get('limit') ?? '30');
     try {
       const runs = await storage.listScheduledTaskRunsForTask(taskId, userId, limit);
-      return NextResponse.json({ runs, degraded: false });
+      // 每个收件人的结果只留 7 天，更早的只有总的结果
+      const details = await listTargets(runs.map((r) => r.id)).catch(() => new Map<string, OutgoingTarget[]>());
+      return NextResponse.json({
+        runs: runs.map((run) => ({ ...run, targets: details.get(run.id)?.map(({ target, state, error }) => ({ name: target.name || target.id, state, error })) })),
+        degraded: false,
+      });
     } catch (listErr) {
-      if (isScheduledTaskRunsTableMissingError(listErr)) {
+      if (isMissingTable(listErr)) {
         return NextResponse.json(
           { runs: [], degraded: true, reason: 'scheduled_task_runs_missing' },
           { status: 200 },

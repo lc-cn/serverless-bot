@@ -36,25 +36,32 @@ export async function reportFailure(bot: Bot, failure: BotFailure, email: boolea
   await kv.set(failureKey(bot.id), { ...failure, error }, { ex: SHOW_SEC });
   if (!email || !bot.ownerId) return;
 
+  await emailOwner(
+    bot.ownerId,
+    { key: 'failure-email', everySec: EMAIL_INTERVAL_SEC },
+    'Serverless Bot：自动回复出错 / An auto reply failed',
+    [
+      '你的机器人刚才有一条消息没有处理成功。原因和处理办法在机器人页面里：',
+      'Your bot failed to handle a message. See the reason on the bot page:',
+      `${getPublicAppUrl()}/dashboard`,
+      '6 小时内最多提醒一次，可以在机器人的“设置”里关闭。',
+      'Sent at most once every 6 hours. You can turn this off in the bot settings.',
+    ],
+  );
+}
+
+/**
+ * 给机器人的主人发邮件，每人隔 everySec 最多一封。
+ * 注册邮箱不一定验证过，机器人名称和错误原文都由用户填写，不放进邮件，避免被拿来给别人发垃圾内容
+ */
+export async function emailOwner(ownerId: string, limit: { key: string; everySec: number }, subject: string, lines: string[]): Promise<void> {
   const settings = await getAuthSettings();
   if (getSmtpReadyError(settings)) return;
-  const to = (await storage.getUser(bot.ownerId))?.email;
+  const to = (await storage.getUser(ownerId))?.email;
   if (!to) return;
-  if ((await kv.set(`bots:failure-email:${bot.ownerId}`, 1, { nx: true, ex: EMAIL_INTERVAL_SEC })) == null) return;
+  if ((await getKvRedis().set(`bots:${limit.key}:${ownerId}`, 1, { nx: true, ex: limit.everySec })) == null) return;
 
-  const send = () =>
-    sendSmtpMail(settings, {
-      to,
-      // 注册邮箱不一定验证过，机器人名称和错误原文都由用户填写，不放进邮件，避免被拿来给别人发垃圾内容
-      subject: 'Serverless Bot：自动回复出错 / An auto reply failed',
-      text: [
-        '你的机器人刚才有一条消息没有处理成功。原因和处理办法在机器人页面里：',
-        'Your bot failed to handle a message. See the reason on the bot page:',
-        `${getPublicAppUrl()}/dashboard`,
-        '6 小时内最多提醒一次，可以在机器人的“设置”里关闭。',
-        'Sent at most once every 6 hours. You can turn this off in the bot settings.',
-      ].join('\n\n'),
-    }).catch((e) => console.error('[FailureAlert] email failed', e));
+  const send = () => sendSmtpMail(settings, { to, subject, text: lines.join('\n\n') }).catch((e) => console.error('[FailureAlert] email failed', e));
   // 发信可能要几秒，不耽误给平台的响应
   try {
     after(send);

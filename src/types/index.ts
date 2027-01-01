@@ -475,7 +475,8 @@ export interface ScheduledTaskRun {
   traceId?: string;
   startedAt: number;
   finishedAt: number | null;
-  outcome: 'running' | 'ok' | 'error';
+  /** unsure：说不准有没有送到；late：晚了没发；skipped：机器人停着或主人改了，没发 */
+  outcome: 'running' | 'ok' | 'error' | 'partial' | 'unsure' | 'late' | 'skipped';
   errorMessage?: string;
 }
 

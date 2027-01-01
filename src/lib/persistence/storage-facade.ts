@@ -59,6 +59,7 @@ export const storage = {
   insertScheduledTaskRun: data.insertScheduledTaskRun,
   finishScheduledTaskRun: data.finishScheduledTaskRun,
   listScheduledTaskRunsForTask: data.listScheduledTaskRunsForTask,
+  listLatestTaskRuns: data.listLatestTaskRuns,
 
   // 用户管理
   getUsers: data.getUsers,

@@ -12,9 +12,18 @@ import {
   scheduledMessageName,
   ScheduledMessageSchema,
 } from '@/lib/bots/scheduled-message';
+import { isMissingTable } from '@/lib/groups/missing-tables';
+import { cancelOutgoing, deleteOutgoing } from '@/lib/notices/outbox';
+import { sealTargets } from '@/lib/notices/targets';
 import { readOnce } from '@/lib/shared/schedule-time';
 import type { ScheduledTask } from '@/types';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+
+/** 刚升级、还没执行数据库迁移时没有这张表，也就没有排着的 */
+const noTable = (e: unknown) => {
+  if (!isMissingTable(e)) throw e;
+};
+const dropPending = (id: string) => cancelOutgoing({ kind: 'schedule', id }, 'edited').catch(noTable);
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -58,11 +67,15 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const job = await storage.getJobForUser(jobId, userId);
     if (!job) return NextResponse.json({ error: await apiMessage('schedule.jobMissing') }, { status: 404 });
 
-    const message = body.message ? ScheduledMessageSchema.safeParse(body.message).data : undefined;
+    const input = body.message ? ScheduledMessageSchema.safeParse(body.message).data : undefined;
     // 只有定时消息自己的流水线可以在这里改内容
-    if (body.message && (!message || !readMessageJob(job))) {
+    const saved = readMessageJob(job);
+    if (body.message && (!input || !saved)) {
       return NextResponse.json({ error: await apiMessage('schedule.incomplete') }, { status: 400 });
     }
+    const targets = input && sealTargets(input.targets, saved?.targets);
+    if (input && !targets) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
+    const message = input && targets ? { text: input.text, targets } : undefined;
 
     const enabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
     const bot = await storage.getBot(botId);
@@ -94,7 +107,10 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     }
 
     if (messageJob) await (messageJob.id === job.id ? storage.updateJob(messageJob) : storage.saveJob(messageJob));
-    const ok = await storage.updateScheduledTaskForUser(updated, userId);
+    const moved = (enabled && retimed) || botId !== existing.botId;
+    const ok = await storage.updateScheduledTaskForUser(updated, userId, moved);
+    // 改之前排好还没发的、晚了等补发的，都不算数了
+    if (ok && (message || moved || !enabled)) await dropPending(id);
     if (!ok) return NextResponse.json({ error: 'Update failed' }, { status: 500 });
 
     await writeAuditLog({
@@ -122,7 +138,10 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
 
     const task = await storage.getScheduledTaskForUser(id, userId);
     await storage.deleteScheduledTaskForUser(id, userId);
-    if (task) await deleteMessageJob(task.jobId, userId);
+    if (task) {
+      await deleteMessageJob(task.jobId, userId);
+      await deleteOutgoing({ kind: 'schedule', id }).catch(noTable);
+    }
 
     await writeAuditLog({
       actorUserId: userId,

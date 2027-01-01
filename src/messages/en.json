@@ -52,7 +52,9 @@
       "jobMissing": "The pipeline to run does not exist",
       "botMissing": "That bot does not exist or is turned off",
       "incomplete": "Choose a bot and a recipient, and enter the message and time",
-      "past": "This time has passed. Choose one in the future"
+      "past": "This time has passed. Choose one in the future",
+      "nothingToResend": "Nothing to send again. It may have been sent already",
+      "testPrefix": "[Test] "
     },
     "botSettingsChanged": "“Keep for” was changed in another window. Reload the page and try again",
     "botSettingsInvalid": "Settings were not saved: a value is too long or invalid",
@@ -1502,10 +1504,6 @@
       "editTask": "Edit scheduled message",
       "needBot": "Add a bot first, then schedule messages",
       "bot": "Bot",
-      "limit": {
-        "wechat_mp": "WeChat only delivers to people who contacted you in the last 48 hours, and needs customer service message access.",
-        "other": "This platform may limit messages a bot sends first."
-      },
       "text": "Message",
       "textPlaceholder": "For example: Good morning! Don’t forget the daily report.",
       "when": "When",
@@ -1544,9 +1542,6 @@
       "runs": "Recent runs",
       "refresh": "Refresh",
       "noRuns": "Nothing sent yet.",
-      "outcomeOk": "Sent",
-      "outcomeError": "Failed",
-      "outcomeOther": "Running",
       "weekday": {
         "0": "Sunday",
         "1": "Monday",
@@ -1590,7 +1585,62 @@
       "date": "Date",
       "past": "This time has passed. Choose one in the future.",
       "onceDone": "One time only, already past",
-      "onceRan": "Ran <datetime></datetime>"
+      "onceRan": "Ran <datetime></datetime>",
+      "hookOnly": "This platform does not let bots send first. You can send to a Feishu, WeCom or DingTalk group instead.",
+      "toMany": "{names} and others ({count} in total)",
+      "comma": ", ",
+      "colon": ": ",
+      "botOff": "The bot is off. Nothing is sent until it is back on, starting from the next time.",
+      "resend": "Send now",
+      "resendFailed": "Could not send it",
+      "resending": "Sending. Refresh in a moment to see the result",
+      "last": {
+        "ok": "Last sent <datetime></datetime>",
+        "error": "Not sent <datetime></datetime>",
+        "partial": "Only partly sent <datetime></datetime>",
+        "unsure": "May not have arrived <datetime></datetime>",
+        "late": "Too late at <datetime></datetime>, so it was not sent",
+        "skipped": "Skipped <datetime></datetime>",
+        "running": "Started <datetime></datetime>, still running"
+      },
+      "outcome": {
+        "ok": "Sent",
+        "error": "Not sent",
+        "partial": "Partly sent",
+        "unsure": "Not sure",
+        "late": "Too late",
+        "skipped": "Skipped",
+        "running": "Running"
+      },
+      "target": {
+        "todo": "waiting to retry",
+        "sending": "sending",
+        "sent": "sent",
+        "failed": "not sent",
+        "blocked": "not sent: the bot was removed, blocked, or may not post there",
+        "partial": "long message, only the first part went out",
+        "unknown": "may or may not have arrived, not sent again",
+        "late": "too late to send",
+        "skipped": "skipped"
+      },
+      "reason": {
+        "interrupted": "The server restarted halfway",
+        "edited": "Changed or turned off before it went out",
+        "gone": "Deleted before it went out",
+        "disabled": "Turned off before it went out",
+        "changed": "Moved to another bot before it went out",
+        "botOff": "The bot is off",
+        "owner": "No access to this bot anymore",
+        "platform": "This platform is not supported",
+        "unreadable": "The saved message can no longer be read",
+        "usedUp": "This month’s message quota is used up",
+        "limited": "The platform kept saying too many messages",
+        "blocked": "The bot was removed, blocked, or may not post there",
+        "unknown": "No answer from the platform",
+        "job_missing_or_disabled": "The pipeline is off or missing",
+        "bot_missing_or_disabled": "The bot is off",
+        "bot_owner_mismatch": "No access to this bot anymore"
+      }
     }
   },
   "FlowTemplateHint": {
@@ -2604,6 +2654,39 @@
     "none": "Nobody, I’ll check Chats",
     "missing": "Don’t see yourself? Message the bot from your own account, then refresh. For a group, mention the bot there.",
     "nobodyHint": "Without a recipient, you won’t get a notification."
+  },
+  "TargetsPicker": {
+    "label": "Send to",
+    "count": "{count} of {max}",
+    "add": "Add a group or person",
+    "addMore": "Add another",
+    "loading": "Loading",
+    "full": "Up to {max}. To reach more people, use a broadcast.",
+    "group": "Group",
+    "private": "Person",
+    "hook": "Group webhook",
+    "groupName": "{name} (group)",
+    "manual": "Enter a platform ID",
+    "hookAdd": "Feishu, WeCom or DingTalk group",
+    "remove": "Remove {name}",
+    "missing": "Not in the list? Mention the bot in the group, or message it from your own account, then",
+    "refresh": "refresh",
+    "id": "ID",
+    "type": "Type",
+    "confirm": "Add",
+    "cancel": "Cancel",
+    "hookName": "A name for it, such as On-call group",
+    "hookUrl": "Paste the group bot’s URL",
+    "hookHint": "Add a custom bot in the group settings and paste its URL here. Text only. The URL works as a key and is not shown again after saving.",
+    "hookBad": "That is not a group bot URL. Paste the full address",
+    "dingtalk": "In DingTalk’s security settings choose custom keywords and enter 机器人.",
+    "test": "Test",
+    "testTo": "Send a test to {name}",
+    "tested": "Sent to {name}. Go and check",
+    "testFailed": "Not sent",
+    "needText": "Write the message first",
+    "defaultHook": "Group webhook",
+    "discord": "On Discord you can only send to channels."
   },
   "Canvas": {
     "tag": {

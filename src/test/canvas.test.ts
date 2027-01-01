@@ -288,8 +288,10 @@ describe('保存和运行', () => {
   });
 
   it('到点只发一次，发给选好的人；改时间后不补发', async () => {
-    const at = (time: string) => graph([start({ event: 'time', at: { repeat: 'daily', time, weekday: 1, day: 1 }, to }), reply('早上好')], 'n0 n1');
-    const { body } = await create({ graph: at('09:00') });
+    const at = (time: string) => graph([start({ event: 'time', at: { repeat: 'hourly', time, weekday: 1, day: 1 }, to }), reply('早上好')], 'n0 n1');
+    // 几分钟前刚到点
+    const minute = (ago: number) => `00:${String(new Date(Date.now() - ago * 60_000).getUTCMinutes()).padStart(2, '0')}`;
+    const { body } = await create({ graph: at(minute(3)) });
     const { runDueCanvases } = await import('@/lib/canvas/run');
     expect((await runDueCanvases()).ran).toEqual([]);
     const yesterday = Date.now() - 25 * 3600_000;
@@ -298,8 +300,13 @@ describe('保存和运行', () => {
     expect(both.flatMap((r) => r.ran)).toEqual([body.canvas.id]);
     expect(state.sent).toEqual([{ target: { type: 'group', groupId: '-100' }, text: '早上好' }]);
     await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [yesterday, body.canvas.id]);
-    await patch(body.canvas.id, { graph: at('10:00') });
+    await patch(body.canvas.id, { graph: at(minute(2)) });
     expect((await runDueCanvases()).ran).toEqual([]);
+    // 晚了半小时以上的不发，留着等主人补
+    await patch(body.canvas.id, { graph: at(minute(40)) });
+    await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [yesterday, body.canvas.id]);
+    expect((await runDueCanvases()).ran).toEqual([]);
+    expect(await db.query("SELECT source_id FROM outgoing WHERE source_kind = 'canvas' AND status = 'late'")).toEqual([{ source_id: body.canvas.id }]);
     await remove(body.canvas.id);
   });
 
@@ -307,7 +314,8 @@ describe('保存和运行', () => {
     const { saveBotSettings, getBotSettings } = await import('@/lib/bots/bot-settings');
     const old = await getBotSettings('alice-telegram');
     await saveBotSettings('alice-telegram', { ...old, aiDailyLimit: 1 });
-    const { body } = await create({ graph: graph([start({ event: 'time', to }), { kind: 'ai', prompt: '早安', modelId: model }], 'n0 n1') });
+    const at = { repeat: 'hourly' as const, time: `00:${String(new Date(Date.now() - 120_000).getUTCMinutes()).padStart(2, '0')}`, weekday: 1, day: 1 };
+    const { body } = await create({ graph: graph([start({ event: 'time', to, at }), { kind: 'ai', prompt: '早安', modelId: model }], 'n0 n1') });
     const { runDueCanvases } = await import('@/lib/canvas/run');
     for (let i = 0; i < 2; i++) {
       await db.execute('UPDATE bot_canvases SET last_run_at = ? WHERE id = ?', [Date.now() - 25 * 3600_000, body.canvas.id]);

@@ -8,6 +8,7 @@ import { db } from '@/lib/data-layer';
 import { storage } from '@/lib/persistence';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import type { Message } from '@/types';
+import { troubleOf, waitOf } from '@/lib/notices/send-errors';
 import { gapOf, withOptOut } from './rules';
 import { isOptedOut, LEASE_MS, startPlanned, stopBroadcast, type TargetState } from './store';
 import '@/adapters';
@@ -22,16 +23,6 @@ const GIVE_UP_MS = 24 * 60 * 60 * 1000;
 const MAX_ERRORS_IN_ROW = 5;
 /** 发几条看一次机器人还开着没有 */
 const CHECK_EVERY = 20;
-
-const LIMITED = /too many requests|rate limit|retry after|\b429\b|\b40034100\b/i;
-/** LINE 这个月的条数用完了，也用 429 表示，等多久都没用 */
-const USED_UP = /monthly limit/i;
-/** 只和这个收件人有关的失败 */
-const BLOCKED =
-  /blocked by the user|user is deactivated|chat not found|bot was kicked|not a member|can't initiate|not enough rights|have no rights|write_forbidden|was deleted|was upgraded|missing (permissions|access)|unknown channel|\b(40054013|40054004)\b/i;
-
-/** 没等到平台的回应，可能已经送到 */
-const NO_ANSWER = /timeout|timed out|aborted|fetch failed|socket|ECONNRESET|terminated/i;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -59,8 +50,10 @@ async function send(bot: Bot, target: Target, written: string): Promise<{ state:
     return { state: 'sent' };
   }
   const error = (result.error || 'send failed').slice(0, 300);
-  if (LIMITED.test(error)) return { state: 'todo', error };
-  return { state: BLOCKED.test(error) ? 'blocked' : NO_ANSWER.test(error) ? 'unknown' : 'failed', error };
+  // 长内容发了一半的，再发会重复
+  if ('partial' in result && result.partial) return { state: 'unknown', error };
+  const trouble = troubleOf(error);
+  return { state: trouble === 'limited' || trouble === 'usedUp' ? 'todo' : trouble, error };
 }
 
 /** 发一次群发里还没发的，直到发完、停下或到了时间 */
@@ -124,10 +117,9 @@ export async function runBroadcast(id: string): Promise<void> {
       const { state, error } = await send(bot!, target, row.content);
       await mark(state, error);
       if (state === 'todo') {
-        if (USED_UP.test(error!)) return void (await stopBroadcast(row.bot_id, id, 'quota'));
+        if (troubleOf(error!) === 'usedUp') return void (await stopBroadcast(row.bot_id, id, 'quota'));
         if (Date.now() - Number(row.started_at) > GIVE_UP_MS) return void (await stopBroadcast(row.bot_id, id, 'limited'));
-        const seconds = Number(/retry after (\d+)/i.exec(error!)?.[1] ?? 60);
-        free = Date.now() + Math.min(seconds, 3600) * 1000;
+        free = Date.now() + waitOf(error!);
         return;
       }
       errors = state === 'failed' || state === 'unknown' ? errors + 1 : 0;
