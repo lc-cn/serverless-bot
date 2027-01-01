@@ -92,6 +92,10 @@ describe('答案', () => {
     for (const [said, answer] of [['我是从小红书上看到的！', '小红书'], ['小 红 书', '小红书'], ['ＡＢＣ', 'abc'], ['是 12 楼', '12'], ['3.5', '3.5'], ['C++', 'c++']]) expect(isRight(said, [answer]), said).toBe(true);
     for (const [said, answer] of [['10', '1'], ['3.5', '3'], ['abcd', 'abc'], ['', '小红书'], ['小红书'.repeat(100), '小红书'], ['！', '？']]) expect(isRight(said, [answer]), said).toBe(false);
   });
+  it('很短的答案要更准；不会因为否定、多写几个或别的字母文字碰对', () => {
+    for (const [said, answer] of [['是的！', '是'], ['选 B', 'b'], ['朋友介绍的', '朋友'], ['5 个', '5'], ['Да!', 'да'], ['b站看到的', 'B站'], ['친구가 알려줬어요', '친구']]) expect(isRight(said, [answer]), said).toBe(true);
+    for (const [said, answer] of [['不是', '是'], ['是不是啊', '是'], ['1 2 3 4 5 6 7', '5'], ['a b c d', 'b'], ['когда', 'да'], ['不同意', '同意'], ['caféine', 'café']]) expect(isRight(said, [answer]), said).toBe(false);
+  });
 });
 
 describe('欢迎语', () => {
@@ -158,7 +162,7 @@ describe('Telegram 入群申请', () => {
     expect(calls).toEqual([]);
   });
 
-  it('错三次转给主人，再申请也不再问、不再提醒', async () => {
+  it('错三次转给主人，再申请也不再问，一天只再提醒一次', async () => {
     await set('telegram', review);
     await tgApply();
     for (const x of ['抖音', '不知道', '看 spam.com @all']) await tgSay(x);
@@ -168,8 +172,71 @@ describe('Telegram 入群申请', () => {
     expect(did('approveChatJoinRequest')).toEqual([]);
     calls = [];
     await tgApply();
+    expect(sentTo(U)).toEqual([expect.stringContaining('这次由管理员来处理')]);
+    expect(sentTo(OWNER)).toEqual([expect.stringContaining('之前答错过')]);
+    calls = [];
+    await tgApply();
     await tgSay('小红书');
     expect(calls).toEqual([]);
+  });
+
+  it('管理员已经让他进来了：说的话照常回答，不当成答案', async () => {
+    await set('telegram', review);
+    await tgApply();
+    await tgJoin(person(U, '小李'));
+    calls = [];
+    await tgSay('订位');
+    await tgSay('小红书');
+    expect(calls).toEqual([]);
+  });
+
+  it('在问别的事、隔了很久时照常回答，不算答错；之后答对仍然通过', async () => {
+    await set('telegram', review);
+    await tgApply();
+    calls = [];
+    await tgSay('请问怎么订位');
+    expect(calls).toEqual([]);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 11 * 60_000);
+    await tgSay('在店里');
+    expect(calls).toEqual([]);
+    await tgSay('小红书');
+    clock.mockRestore();
+    expect(did('approveChatJoinRequest')).toHaveLength(1);
+  });
+
+  it('主人正在和他聊时不插话', async () => {
+    await set('telegram', review);
+    await tgApply();
+    calls = [];
+    const { pauseChat } = await import('@/lib/bots/bot-settings');
+    await pauseChat('telegram', { platform: 'telegram', botId: 'telegram', peerType: 'contact', peerId: String(U) } as never, Date.now() + 3_600_000);
+    await tgSay('抖音');
+    expect(did('sendMessage').filter((c) => String(c.body.chat_id) === String(U))).toEqual([]);
+  });
+
+  it('同时发来两句对的，只通过一次，不误报', async () => {
+    await set('telegram', review);
+    await tgApply();
+    let times = 0;
+    reply = (c) => (c.method === 'approveChatJoinRequest' && ++times > 1 ? Response.json({ ok: false, description: 'x' }, { status: 400 }) : ok(c));
+    await Promise.all([tgSay('小红书'), tgSay('朋友')]);
+    expect(did('approveChatJoinRequest')).toHaveLength(1);
+    expect(sentTo(OWNER)).toEqual([]);
+  });
+
+  it('一个群的申请太多，不影响另一个群', async () => {
+    await set('telegram', review);
+    const busy = G;
+    for (let i = 0; i < 25; i++) {
+      U = 50_000 + i;
+      await tgApply();
+    }
+    expect(did('sendMessage').filter((c) => String(c.body.text).includes('请先回答'))).toHaveLength(20);
+    G = `${busy}999`;
+    U = 60_000;
+    await tgApply();
+    expect(sentTo(U)).toEqual([expect.stringContaining('请先回答')]);
   });
 
   it('没写好问题、平时说话、关掉以后都不插手', async () => {
@@ -213,9 +280,9 @@ describe('QQ 入群申请', () => {
 
   it('只看回答的部分；错了拒绝并写明问题，第三次留给主人', async () => {
     await set('qq', { enabled: true, review: true, question: '从哪来', answers: ['小红书'] });
-    for (const x of ['抖音', '微博', '不知道', '还是不知道']) await apply(x);
+    for (const x of ['抖音', '微博', '不知道', '小红书']) await apply(x);
     expect(decisions()).toEqual([1, 2].map(() => expect.objectContaining({ op: 'decline', reject_reason: '请在申请里回答：从哪来' })));
-    expect(calls.filter((c) => c.path.endsWith(`/v2/users/${OWNER}/messages`))).toHaveLength(1);
+    expect(calls.filter((c) => c.path.endsWith(`/v2/users/${OWNER}/messages`))).toHaveLength(2);
   });
 
   it('答对通过；被邀请的不处理', async () => {

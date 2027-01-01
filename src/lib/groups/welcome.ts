@@ -1,13 +1,15 @@
 import type { Bot } from '@/core/bot';
-import { type BotSettings, getBotSettings } from '@/lib/bots/bot-settings';
+import { type BotSettings, getBotSettings, getChatPausedUntil } from '@/lib/bots/bot-settings';
 import { fillName } from '@/lib/bots/fill-name';
 import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
+import { resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import { withHistory } from '@/lib/chat/record-history';
 import { getKvRedis } from '@/lib/data-layer';
 import type { Message, MessageEvent, NoticeEvent, RequestEvent, SendResult } from '@/types';
 import { plainName, recheckAccess } from './access';
 import type { GroupSettings } from './cards';
 import type { GroupContext } from './context';
+import { getGroupMember } from './members';
 import { getGroupSettings } from './settings';
 import { findLinks, findWord, normalize } from './text';
 import { canReview, reviewLacks } from './welcome-settings';
@@ -114,10 +116,14 @@ const MAX_TRIES = 3;
 /** 答错的次数记这么久；转给主人以后，这段时间里不再处理他 */
 const TRIES_SEC = 7 * 24 * 60 * 60;
 const PENDING_SEC = 24 * 60 * 60;
-/** 一分钟里最多私聊问几个人，免得大量申请占满机器人的发送次数 */
-const ASK_PER_MIN = 20;
-const TELL_PER_DAY = 30;
+/** 一分钟里最多私聊问几个人，免得大量申请占满机器人的发送次数。谁都能把机器人拉进自己的群，所以每个群也有上限，不能让一个群用光 */
+const ASK_PER_MIN = { group: 20, bot: 200 };
+const TELL_PER_DAY = { group: 10, bot: 100 };
 const DAY_SEC = 24 * 60 * 60;
+/** 问过以后这么久还没答对，再说的话多半是别的事，照常回答；说对了仍然通过 */
+const ANSWER_MS = 10 * 60_000;
+/** 夹在中间的别的话最多看这么多句，免得靠一直说来碰答案 */
+const MAX_OTHER = 10;
 const MAX_PENDING = 5;
 
 /** 标点和空格不算。小数点留着，3.5 不能当成 3 */
@@ -127,29 +133,47 @@ const plain = (text: string) =>
     .replace(/[\p{P}\s]+/gu, ' ')
     .trim();
 
-/** 说到其中一个答案就算对。字母和数字要是完整的一段，答 10 不算答了 1 */
+/** 连着写、中间不空格的文字，不能靠前后有没有字母来判断是不是完整的一段 */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const inWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{M}\p{N}]/u.test(char) && !UNSPACED.test(char);
+/** 只留下要空格的文字，其余的当成空格 */
+const spacedOnly = (text: string[]) => text.map((c) => (inWord(c) ? c : ' ')).join('');
+const NUMBER = /^\d+(?:d\d+)*$/;
+
+/** 说到其中一个答案就算对。字母和数字要是完整的一段，答 10 不算答了 1；很短的答案容易碰上，要求更严 */
 export function isRight(said: string, answers: readonly string[]): boolean {
   // 写一大段多半是在碰运气
   if (said.length > 200) return false;
-  const words = ` ${plain(said)} `;
+  const text = Array.from(plain(said));
+  const joined = text.filter((c) => c !== ' ').join('');
   return answers.some((x) => {
-    const answer = plain(x);
-    if (!answer) return false;
-    if (!/[a-z0-9]/.test(answer)) return words.replaceAll(' ', '').includes(answer.replaceAll(' ', ''));
-    for (let at = words.indexOf(answer); at >= 0; at = words.indexOf(answer, at + 1)) {
-      const before = /[a-z0-9]/.test(answer[0]) && /[a-z0-9]/.test(words[at - 1] ?? '');
-      const after = /[a-z0-9]/.test(answer.at(-1)!) && /[a-z0-9]/.test(words[at + answer.length] ?? '');
-      if (!before && !after) return true;
+    const answer = Array.from(plain(x));
+    const whole = answer.join('');
+    if (!whole) return false;
+    if (!answer.some(inWord)) {
+      const short = whole.replaceAll(' ', '');
+      // 一个字的要整句就是它，后面可以带语气词：“不是”不算答了“是”
+      if (Array.from(short).length === 1) return joined === short || (joined.startsWith(short) && /^[的呀啊哦呢吧了]+$/.test(joined.slice(short.length)));
+      // “不同意”不算答了“同意”
+      for (let at = joined.indexOf(short); at >= 0; at = joined.indexOf(short, at + 1)) if (!/[不没沒未非别別]/.test(joined[at - 1] ?? '')) return true;
+      return false;
     }
-    return false;
+    // 把几个可能的都写上的不算
+    const same = NUMBER.test(whole) ? (spacedOnly(text).match(/(?<![\p{L}\p{N}])\d+(?:d\d+)*(?![\p{L}\p{N}])/gu) ?? []) : answer.length <= 2 && answer.every(inWord) ? spacedOnly(text).split(' ').filter(Boolean) : [];
+    if (same.some((w) => w !== whole)) return false;
+    return text.some((_, at) => answer.every((c, i) => text[at + i] === c) && !(inWord(answer[0]) && inWord(text[at - 1])) && !(inWord(answer.at(-1)) && inWord(text[at + answer.length])));
   });
 }
 
 const triesKey = (botId: string, communityId: string, userId: string) => `groups:tries:${botId}:${communityId}:${userId}`;
 
+/** 这段时间里的次数有没有超过。这个群超过了的不再算到机器人头上 */
+const within = async (key: string, communityId: string, seconds: number, max: { group: number; bot: number }) =>
+  (await nth(`${key}:${communityId}`, seconds)) <= max.group && (await nth(key, seconds)) <= max.bot;
+
 /** 一天最多提醒这么多次，有人反复申请也吵不到主人 */
 async function handOver(bot: Bot, settings: BotSettings, who: { name?: string; groupName?: string; communityId: string }, why: { zh: string; en: string }): Promise<void> {
-  if ((await nth(`groups:apply-told:${bot.id}`, DAY_SEC)) > TELL_PER_DAY) return;
+  if (!(await within(`groups:apply-told:${bot.id}`, who.communityId, DAY_SEC, TELL_PER_DAY))) return;
   const name = plainName(who.name ?? '');
   const group = plainName(who.groupName ?? '') || who.communityId;
   await tell(bot, settings, `🙋 ${name || '有人'}申请加入「${group}」，${why.zh}。请到群里决定要不要通过。`, `🙋 ${name || 'Someone'} asked to join “${group}”. ${why.en} Please approve or decline in the group. Bot (机器人): ${bot.name}`);
@@ -159,7 +183,17 @@ const shown = (said: string) => plainName(said) || '…';
 const wrongThrice = (said: string) => ({ zh: `答了 ${MAX_TRIES} 次都不对，最后说的是“${shown(said)}”`, en: `They got the question wrong ${MAX_TRIES} times. Last answer: “${shown(said)}”.` });
 const NOT_APPROVED = { zh: '答对了，但机器人没能通过。可能已经有人处理过，或者机器人没有审批的权限', en: 'They answered correctly, but the bot could not approve them. Someone may have handled it already, or the bot may lack the permission.' };
 
-type Pending = { flag: string; communityId: string; groupName?: string; name?: string };
+const AGAIN = { zh: '他之前答错过，机器人不再问他', en: 'They got the question wrong before, so the bot did not ask again.' };
+/** 答错太多次的人又来申请：一天告诉主人一次。返回有没有告诉 */
+async function applyAgain(bot: Bot, settings: BotSettings, who: { name?: string; groupName?: string; communityId: string }, userId: string): Promise<boolean> {
+  if (!(await first(`groups:apply-again:${bot.id}:${who.communityId}:${userId}`, DAY_SEC))) return false;
+  await handOver(bot, settings, who, AGAIN);
+  return true;
+}
+const triedOut = async (botId: string, communityId: string, userId: string) => Number((await getKvRedis().get(triesKey(botId, communityId, userId))) ?? 0) >= MAX_TRIES;
+
+/** at：什么时候申请的。asked：最近一次问他是什么时候。other：之后说了几句别的 */
+type Pending = { at: number; asked: number; other?: number; flag: string; communityId: string; groupName?: string; name?: string };
 const pendingKey = (botId: string, userId: string) => `groups:apply:${botId}:${userId}`;
 const readPending = async (botId: string, userId: string) => (await getKvRedis().get<Pending[]>(pendingKey(botId, userId))) ?? [];
 const writePending = (botId: string, userId: string, list: Pending[]) =>
@@ -180,6 +214,10 @@ async function reviewQQ({ bot, event, communityId, settings, botSettings }: Grou
   const said = [d?.verify_info?.verify_message, ...(Array.isArray(list) ? list.map((x) => x.answer) : [])].filter(Boolean).join('\n');
   const { userId, nickname: name } = event.sender;
   const who = { name, groupName: event.groupName, communityId };
+  if (await triedOut(bot.id, communityId, userId)) {
+    await applyAgain(bot, botSettings, who, userId);
+    return true;
+  }
   if (isRight(said, answers)) {
     if (!(await bot.handleGroupRequest(event.flag, true))) await handOver(bot, botSettings, who, NOT_APPROVED);
     return true;
@@ -201,15 +239,20 @@ export async function handleJoinRequest(ctx: GroupContext<RequestEvent>): Promis
   if (bot.platform === 'qq') return reviewQQ(ctx);
   const { userId, nickname: name } = event.sender;
   const who = { name, groupName: event.groupName, communityId };
-  // 已经转给主人了
-  if (Number((await getKvRedis().get(triesKey(bot.id, communityId, userId))) ?? 0) >= MAX_TRIES) return true;
-  if ((await nth(`groups:asked:${bot.id}`, 60)) > ASK_PER_MIN) {
-    if (await first(`groups:asked-many:${bot.id}`, QUIET_SEC)) await handOver(bot, botSettings, who, { zh: '这会儿申请的人太多，机器人没有逐个去问', en: 'Too many people are applying right now, so the bot has not asked everyone.' });
+  if (await triedOut(bot.id, communityId, userId)) {
+    if (await applyAgain(bot, botSettings, who, userId)) {
+      const text = isChinese(question) ? '收到你的申请了，这次由管理员来处理，请等一等。' : 'We got your request. An admin will look at it this time.';
+      await withHistory(bot).reply(event, say(text)).catch((e) => console.warn('[groups] answer applicant failed', String(e).slice(0, 200)));
+    }
+    return true;
+  }
+  if (!(await within(`groups:asked:${bot.id}`, communityId, 60, ASK_PER_MIN))) {
+    if (await first(`groups:asked-many:${bot.id}:${communityId}`, QUIET_SEC)) await handOver(bot, botSettings, who, { zh: '这会儿申请的人太多，机器人没有逐个去问', en: 'Too many people are applying right now, so the bot has not asked everyone.' });
     return true;
   }
   // 先记下再问，他答得很快也对得上
   const others = (await readPending(bot.id, userId)).filter((x) => x.communityId !== communityId);
-  await writePending(bot.id, userId, [...others, { flag: event.flag, ...who }]);
+  await writePending(bot.id, userId, [...others, { at: Date.now(), asked: Date.now(), flag: event.flag, ...who }]);
   const sent = await withHistory(bot).reply(event, say(ask(event.groupName, question))).catch((e): SendResult => ({ success: false, error: String(e) }));
   if (!sent.success) {
     await writePending(bot.id, userId, others);
@@ -217,6 +260,9 @@ export async function handleJoinRequest(ctx: GroupContext<RequestEvent>): Promis
   }
   return true;
 }
+
+/** 像是在问事情，不是在回答 */
+const isQuestion = (said: string) => /[?？]|请问|怎么|怎样|如何|多少|什么|哪里|哪儿|能不能|可不可以|[吗嗎呢]\s*$|^(?:how|what|when|where|why|who|which|can|could|do|does|is|are)\b/iu.test(said);
 
 /** 私聊里的话，可能是申请进群的人在回答问题。不是时返回 false，照常回答 */
 export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean> {
@@ -233,10 +279,21 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
     await writePending(bot.id, userId, rest);
     return false;
   }
+  // 主人正在和他聊，不插话
+  const peer = resolveChatMemoryPeer(event);
+  if (peer && (await getChatPausedUntil(bot.id, peer)) !== null) return false;
+  // 管理员已经让他进来了。平台给的进群时间只到秒
+  const joinedAt = (await getGroupMember({ botId: bot.id, communityId: now.communityId, userId }))?.joinedAt;
+  if (joinedAt && joinedAt >= now.at - 1000) {
+    await writePending(bot.id, userId, rest);
+    return false;
+  }
   const reply = (text: string) => withHistory(bot).reply(event, say(text));
+  const asked = () => writePending(bot.id, userId, [...rest, { ...now, asked: Date.now() }]);
   const zh = isChinese(question);
   const said = event.rawContent.trim();
   if (/^\/start(\s|@|$)/.test(said)) {
+    await asked();
     await reply(ask(now.groupName, question));
     return true;
   }
@@ -246,9 +303,13 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
     const other = rest.at(-1);
     if (!other) return;
     const { welcome } = await getGroupSettings(bot.id, other.communityId);
-    if (welcome.question) await reply(ask(other.groupName, welcome.question));
+    if (!welcome.question) return;
+    await writePending(bot.id, userId, [...rest.slice(0, -1), { ...other, asked: Date.now() }]);
+    await reply(ask(other.groupName, welcome.question));
   };
   if (isRight(said, answers)) {
+    // 连着发了两句对的，只办一次
+    if (!(await first(`groups:approving:${bot.id}:${now.communityId}:${userId}:${now.at}`, DAY_SEC))) return true;
     await writePending(bot.id, userId, rest);
     const approved = await bot.handleGroupRequest(now.flag, true);
     await reply(approved ? (zh ? '答对了，已经通过，可以进群了。' : 'Correct. You’re in.') : zh ? '答对了，不过还要等管理员处理一下。' : 'Correct, but an admin still needs to let you in.');
@@ -256,9 +317,16 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
     await next();
     return true;
   }
+  // 在问别的事，或者隔了很久：照常回答。管理员拒绝了他，平台不会通知，也靠这个放过他
+  if (isQuestion(said) || Date.now() - now.asked > ANSWER_MS) {
+    const other = (now.other ?? 0) + 1;
+    await writePending(bot.id, userId, other >= MAX_OTHER ? rest : [...rest, { ...now, other }]);
+    return false;
+  }
   const tries = await getKvRedis().incr(triesKey(bot.id, now.communityId, userId), TRIES_SEC);
   const left = MAX_TRIES - tries;
   if (left > 0) {
+    await asked();
     await reply(zh ? `不对，再想想。还可以答 ${left} 次。\n${question}` : `That’s not it. You have ${left} ${left === 1 ? 'try' : 'tries'} left.\n${question}`);
     return true;
   }
