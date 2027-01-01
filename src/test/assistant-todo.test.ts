@@ -321,7 +321,7 @@ describe('试用的人碰到的说法', () => {
   });
 
   it.each([
-    "remind me to call mom on Mother's Day at 9am", 'remind me to call mom Christmas morning at 9am', 'remind me to call mom end of March at 9am', 'remind me to call mom on wensday at 5pm', 'remind me to call mom on Black Friday at 9am', 'set an alarm for 7 and 8',
+    "remind me to call mom on Mother's Day at 9am", 'remind me to call mom Christmas morning at 9am', 'remind me to call mom end of March at 9am', 'remind me to call mom on wensday at 5pm', 'remind me to call mom on Black Friday at 9am', 'set an alarm for 7 and 8', 'wake me up at ten to seven tomorrow', 'remind me at 10 to 7 to leave', 'remind me to leave at five twenty tomorrow', "remind me to call mom on New Year's at 9am",
     'remind me to lift weights Mon-Fri at 7am', 'remind me to call mom sat 3pm', 'remind me to call mom at half past 5 tomorrow', 'remind me to call mom on April 31 at 9am', 'remind me to call mom on March third at 9am', 'remind me to call mom in a few days at 9am', 'remind me to call mom on Christmas at 9am', 'remind me to read every day at 9am for two weeks', 'remind me to take pills starting tomorrow at 9am', 'remind me that the meeting is at 3pm', '提醒我看书看到晚上十点', '提醒我告诉小王会议是下午三点',
     'remind me to read on 1/8', 'remind me to book flights for May 5', 'remind me to call Anna the week after next at 9am', 'remind me to call mom tomorrow at 3pm and then email Bob', 'remind me to drink water every hour', 'remind me to run on the 3rd Friday at 9am',
     '提醒我订周五', '每隔两天提醒我浇花', '提醒我下班以前交周报', '每周五前交周报',

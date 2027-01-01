@@ -4,10 +4,10 @@ import type { Ctx } from '../registry';
 import { eventKey, type Action, type Plan } from '../turns';
 import { allFresh, sameWords, calledOf, freshCalled, justSetOf, lastOf, lastTurnAt, openTodos, quotedIn, searchItems, type Todo } from './find';
 import { BUTTON, clip, MARK, nameButtons, namesOf, setOf, type Known, type TodoAction } from './actions';
-import { clearEn, plainTimes, rangeEn, readSpanEn, readWhenEn, splitEn } from './en';
+import { clearEn, isSpoken, plainTimes, rangeEn, readSpanEn, readWhenEn, splitEn } from './en';
 import { repeatOf, type Repeating } from './repeat';
 import { doneChange, isPending, isUncalled, laterChange, nagChange, putOff, schedule, tomorrowOf, type Scheduled, type When } from './timing';
-import { addDays, atLocal, HOUR, localOf, makeTime, MINUTE, sayClock, sayDate } from './time';
+import { addDays, atLocal, HOUR, localOf, makeTime, MINUTE, sayClock, sayDate, sayTime } from './time';
 import { hintPart, readSpan, readWhen, type Said } from './zh';
 
 /** 不经过 AI 的常见说法。整句每个字都认得才算，别的返回 null */
@@ -352,7 +352,12 @@ export function timeFirst(text: string, zone: string, now: number): string | nul
 
 const settleLater = (ctx: Ctx, mine: Item[], said: Said, now: number): Plan | null => {
   const found = said.options.length === 1 ? schedule(said.options[0], ctx.person.timezone, now) : 'bad';
-  return !mine.length || typeof found === 'string' || found.timing.repeat ? null : plan(...mine.map((x) => setOf(x, 'later', laterChange(x, found.timing.remindAt, ctx.person.timezone, now))));
+  if (!mine.length || typeof found === 'string' || found.timing.repeat) return null;
+  const { zh, person: { timezone: zone } } = ctx;
+  const sooner = mine.find((x) => x.nextAt !== null && x.nextAt < found.timing.remindAt);
+  // 重复的在那之前就会再叫，挪不过去
+  if (sooner) return say(zh ? `“${sooner.text}”${sayTime(sooner.nextAt!, zone, now, true)}就会再叫，所以没有改。想另外叫一次，请连事情一起说，比如“明天下午五点提醒我${sooner.text}”。` : `“${sooner.text}” will already call you ${sayTime(sooner.nextAt!, zone, now, false)}, so nothing changed. For an extra reminder, say what it is for, such as “remind me to ${sooner.text} tomorrow at 5pm”.`);
+  return plan(...mine.map((x) => setOf(x, 'later', laterChange(x, found.timing.remindAt, ctx.person.timezone, now))));
 };
 
 const distinct = (list: (string | undefined)[]) => [...new Set(list.filter((x): x is string => x !== undefined))];
@@ -473,6 +478,7 @@ export const tidyEn = (what: string) => what.trim().replace(/^(?:(?:to|that|abou
 async function addEn(ctx: Ctx, text: string, now: number, items: Todo[], open: Open | null): Promise<Plan | null> {
   const zone = ctx.person.timezone;
   const said = text.slice(LEAD_EN.exec(text)![0].length);
+  if (isSpoken(said)) return null;
   const alone = readWhenEn(said, zone, now);
   if (alone) return open ? answerAsk(ctx, open, alone, now) : alone.relative ? settleLater(ctx, freshCalled(items, now), alone, now) : null;
   // “tomorrow at 3pm remind me to …”：挪到后面，和平常的说法一样

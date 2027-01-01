@@ -107,18 +107,20 @@ export function TodoList({ url, zone, active, canEdit }: { url: string; zone: st
                 {canEdit && asking?.id === x.id ? (
                   <div className="flex w-full flex-wrap items-center gap-2" role="group" aria-label={name}>
                     <p className="min-w-0 flex-1 basis-48 text-sm">{question(x, asking.what)}</p>
-                    <Button type="button" size="sm" variant="outline" autoFocus disabled={busy !== ''} onClick={() => setAsking(null)}>
-                      {c('cancel')}
-                    </Button>
-                    {asking.what === 'delete' ? (
-                      <Button type="button" size="sm" variant="destructive" disabled={busy !== ''} onClick={() => void change(x.id, 'DELETE')}>
-                        {c('delete')}
+                    <div className="ml-auto flex gap-2">
+                      <Button type="button" size="sm" variant="outline" autoFocus disabled={busy !== ''} onClick={() => setAsking(null)}>
+                        {c('cancel')}
                       </Button>
-                    ) : (
-                      <Button type="button" size="sm" disabled={busy !== ''} onClick={() => void change(x.id, 'PATCH', { seq: x.seq, done: true })}>
-                        {x.repeat ? t('skip') : t('done')}
-                      </Button>
-                    )}
+                      {asking.what === 'delete' ? (
+                        <Button type="button" size="sm" variant="destructive" disabled={busy !== ''} onClick={() => void change(x.id, 'DELETE')}>
+                          {c('delete')}
+                        </Button>
+                      ) : (
+                        <Button type="button" size="sm" disabled={busy !== ''} onClick={() => void change(x.id, 'PATCH', { seq: x.seq, done: true })}>
+                          {x.repeat ? t('skip') : t('done')}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ) : null}
               </li>

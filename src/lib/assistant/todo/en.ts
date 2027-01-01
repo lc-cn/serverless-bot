@@ -152,7 +152,7 @@ const LEFT = new RegExp(
     `\\b(?:${DAYS.join('|')})s?\\b|\\b(?:mon|tues?|wed|thu(?:rs?)?|fri)\\b|(?<!\\bthe )\\b(?:sat|sun)$|\\b(?:on|next|this|every|each|until|till|by|before|after|and) ${DAY}\\b`,
     `\\b${MONTH} (?:the )?\\d|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?${MONTH}(?![a-z])|\\b(?:in|early|mid|late|since|until|till|by|before|after|next|this|every|each) (?:early |mid |late )?${MONTH}(?![a-z])`,
     `\\b(?:on|of) the ${ORDINAL}(?= of|$)|\\b(?:on|${MONTH}) (?:the )?${ORDINAL}$|\\bon ${ORDINAL}\\b|\\bthe ${ORDINAL}(?: \\w+)? of\\b|\\b\\d+(?:st|nd|rd|th)\\b`,
-    "\\b(?:on|at|by|before|this|next) (?:[\\w'’]+ ){0,2}(?:day|birthday|anniversary|christmas|xmas|easter|thanksgiving|halloween|valentine.?s?|summer|winter|spring|fall|autumn|eve)\\b|\\b(?:black|good|cyber|easter)$",
+    "\\b(?:on|at|by|before|this|next) (?:[\\w'’]+ ){0,2}(?:day|birthday|anniversary|christmas|xmas|easter|thanksgiving|halloween|valentine.?s?|new year.?s?|summer|winter|spring|fall|autumn|eve)\\b|\\b(?:black|good|cyber|easter)$",
     `\\b(?:end|middle|start|beginning|half) of (?:the )?(?:week|month|year|${MONTH})|\\bmid.?${MONTH}|\\b(?:february|march|july|september|october|november|december)$`,
     // 错拼的和别的写法
     '\\b(?!holiday|payday)\\w{2,5}[srni]day\\b|\\b(?:to|2)m+or+\\w*|\\bm-f\\b|\\ball (?:day|week|month|year)\\b|\\balternate\\b|\\bat night\\b|^(?:and|early|late|thirty|fifteen|forty|twenty|ten|fifty)\\b',
@@ -171,6 +171,10 @@ const MORE = /[\n.;?!]|\b(?:not|don.?t|never|and then|if|when|also|remind me)\b|
 export const clearEn = (what: string) => !LEFT.test(what) && !MORE.test(what);
 /** 像是说了时间 */
 export const hasTimeEn = (text: string) => LEFT.test(text) || CLOCK.test(text.toLowerCase());
+
+/** ten to seven、five twenty、ten past six：这样报时的不认 */
+const SPOKEN = new RegExp(`\\b(?:${NUMBERS.join('|')}|twenty|\\d{1,2}) (?:to|past) (?:${NUMBERS.join('|')}|\\d{1,2})\\b|\\bat (?:${NUMBERS.join('|')}) (?:oh |o )?(?:${NUMBERS.join('|')}|twenty|forty|fifty)\\b`, 'i');
+export const isSpoken = (text: string) => SPOKEN.test(text);
 
 /** 10 minutes、an hour、half an hour，返回分钟 */
 export function readSpanEn(text: string): number | null {
