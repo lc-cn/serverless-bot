@@ -205,6 +205,7 @@ export function parseInteraction(botId: string, it: Interaction): MessageEvent |
     guildId: it.guild_id,
     targetId: said.targetId,
     messageId: id,
+    ...(it.type === 5 ? { inForm: true } : {}),
     raw: it,
   };
 }

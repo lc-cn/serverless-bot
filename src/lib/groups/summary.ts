@@ -21,7 +21,7 @@ import { noteMissing, tablesMissing } from './missing-tables';
 import { withLive } from './overview';
 import { resolveSettings, SHARED } from './settings';
 import { noticeText, seenByOthers, SUMMARY_MAX_PLACES, type SummaryOutcome, type SummaryReport, type SummarySettings } from './summary-settings';
-import { dropState, getFinal, listFinals, listStates, moveState, type Place, saveFinal, saveState, type SummaryState } from './summary-store';
+import { addPromise, dropState, forgetWritten, getFinal, listFinals, listStates, markOf, moveState, type Place, saveFinal, saveState, type SummaryState } from './summary-store';
 import { isQuotaError, rollIfMany, SummaryBusy, wishOf, writeSummary } from './summary-write';
 import type { CleanupSettings } from './cleanup-settings';
 
@@ -62,6 +62,8 @@ export async function hearForSummary({ bot, event, communityId }: GroupContext<M
   const before = Boolean((await getGroupMember(who))?.noSummary);
   if (wish === 'resume' && !before) return false;
   await setNoSummary(who, wish === 'stop');
+  // 还没发出的小结里可能有他说的，分不出来，删掉重写
+  if (wish === 'stop' && !before) await forgetWritten(bot.id, communityId, { unsentOnly: true });
   // 已经记下了，回话没发出去也算数
   if ((await getKvRedis().set(`groups:no-summary:${bot.id}:${communityId}:${userId}:${wish}`, 1, { nx: true, ex: REPLY_GAP_SEC })) == null) return true;
   const zh = isChinese(said);
@@ -144,6 +146,8 @@ async function announce({ config, bot, now, started, botSettings }: Run, target:
     const { to, keepDays } = target.summary;
     // 从发出去的那一刻算起：排队、发送时说的话，那时大家还没看到说明
     const next = { ...state, since: state?.since || now + Date.now() - started, told: { to, keepDays }, refused: false };
+    // 留得更久了：以前说的话还是按以前答应的天数删
+    if (state?.told && state.told.keepDays < keepDays) await addPromise(target, state.told.keepDays, now + Date.now() - started);
     await (state ? moveState(target, state, next) : saveState(target, next));
     // 关掉再打开时要马上能重新发；来回改设置的，隔一会儿才再说一次
     if (!state?.since) await getKvRedis().del(claim);
@@ -155,11 +159,19 @@ async function announce({ config, bot, now, started, botSettings }: Run, target:
 }
 
 /** 一个群到点了：写好、发出去。Discord 选了好几个频道的一起发给主人 */
-async function finish(run: Run, due: (Target & { state: SummaryState })[], until: number): Promise<void> {
+async function finish(run: Run, all: (Target & { state: SummaryState })[], until: number): Promise<void> {
   const { bot, botSettings, now, config, brain, deadline } = run;
   const kv = getKvRedis();
-  const [{ community, communityId, summary, cleanup }] = due;
-  const settle = (x: (typeof due)[number], outcome: SummaryOutcome, covered: boolean) => moveState(x, x.state, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until });
+  const [{ community, communityId, summary, cleanup }] = all;
+  const settle = (x: (typeof all)[number], outcome: SummaryOutcome, covered: boolean) => moveState(x, x.state, { ...x.state, since: covered ? until : x.state.since, handled: until, outcome, at: until });
+  // 上次发到一半程序停了，可能已经发出去了：宁可少发也不重复，写好的在页面上看得到
+  for (const x of all) if (x.state.sending === until) await settle(x, 'unsent', true);
+  const due = all.filter((x) => x.state.sending !== until);
+  if (!due.length) return;
+  /** 发之前先占住。写好以后被删掉、关掉了的占不住，不能发 */
+  const claim = async ({ x, text }: { x: (typeof all)[number]; text: string }) =>
+    (await getFinal(x, until)) === text && (await moveState(x, x.state, { ...x.state, sending: until })).changes > 0;
+  const release = (x: (typeof all)[number]) => moveState(x, x.state, x.state);
   /** 等主人来办的：先记下原因，办好了就接着写，不用等到明天 */
   const wait = async (outcome: SummaryOutcome) => {
     for (const x of due) if (x.state.outcome !== outcome || x.state.at !== until) await moveState(x, x.state, { ...x.state, outcome, at: until });
@@ -181,11 +193,12 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
   for (const x of due) {
     try {
       const from = Math.max(x.state.since, until - LONGEST_MS);
+      const mark = await markOf(x);
       let text = await getFinal(x, until);
       if (text === null) {
-        text = await writeSummary({ bot: config, modelRef: brain.modelRef, place: x, now, deadline, ...rollLimit(bot.id, now) }, from, until, cleanup);
+        text = await writeSummary({ bot: config, modelRef: brain.modelRef, place: x, now, deadline, mark, ...rollLimit(bot.id, now) }, from, until, cleanup);
         // 聊得少的也记下，重试时不用再看一遍
-        await saveFinal(x, text ?? '', until, now);
+        if (!(await saveFinal(x, text ?? '', until, now, mark))) throw new SummaryBusy();
       }
       done.push({ x, text: text || null });
     } catch (e) {
@@ -214,11 +227,13 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
   if (summary.to === 'group') {
     const unsent: typeof parts = [];
     for (const { x, text } of parts) {
+      if (!(await claim({ x, text }))) continue;
       const message = `${zh ? `📝 群聊总结（到 ${stamp}）` : `📝 Chat summary (up to ${stamp})`}\n\n${text}\n\n${foot}`;
       const sent = await sendAs(true, () => withHistory(bot).sendMessage({ type: 'group', groupId: x.id }, textOf(message))).catch((e) => ({ success: false, error: String(e) }));
       if (sent.success) await settle(x, 'sent', true);
       else {
         console.warn('[groups] send summary failed', { botId: bot.id }, String(sent.error).slice(0, 200));
+        await release(x);
         unsent.push({ x, text });
       }
     }
@@ -229,18 +244,23 @@ async function finish(run: Run, due: (Target & { state: SummaryState })[], until
   const head = zh ? `📝「${where(community)}」的群聊总结（到 ${stamp}）` : `📝 Chat summary of “${where(community)}” (up to ${stamp})`;
   const discord = config.platform === 'discord';
   /** 每条通知里有哪几段：发出去一条就记好一条，重试时不再发 */
-  const messages: { text: string; some: typeof parts }[] = [{ text: head, some: [] }];
+  const messages: (typeof parts)[] = [[]];
+  const wordsOf = (some: typeof parts) => [head, ...some.map((p) => `${discord ? `#${where(p.x)}\n` : ''}${p.text}`), foot].join('\n\n');
   for (const p of parts) {
-    const section = `${discord ? `#${where(p.x)}\n` : ''}${p.text}`;
-    if (messages.at(-1)!.some.length && messages.at(-1)!.text.length + section.length > MAX_NOTICE - foot.length) messages.push({ text: head, some: [] });
     const last = messages.at(-1)!;
-    last.text += `\n\n${section}`;
-    last.some.push(p);
+    if (last.length && wordsOf([...last, p]).length > MAX_NOTICE) messages.push([p]);
+    else last.push(p);
   }
   const unsent: typeof parts = [];
-  for (const { text, some } of messages) {
-    if (await tellOwner(bot, botSettings, `${text}\n\n${foot}`)) for (const { x } of some) await settle(x, 'sent', true);
-    else unsent.push(...some);
+  for (const planned of messages) {
+    const some: typeof parts = [];
+    for (const p of planned) if (await claim(p)) some.push(p);
+    if (!some.length) continue;
+    if (await tellOwner(bot, botSettings, wordsOf(some))) for (const { x } of some) await settle(x, 'sent', true);
+    else {
+      for (const { x } of some) await release(x);
+      unsent.push(...some);
+    }
   }
   if (unsent.length && !(await tryAgain())) for (const { x } of unsent) await settle(x, 'unsent', true);
 }
@@ -291,7 +311,7 @@ async function runBot(config: BotConfig, rolls: boolean, now: number, started: n
     const state = states.get(x.id);
     if (!state || !isTold(state, x) || late.has(x.id) || Date.now() > deadline) continue;
     try {
-      await rollIfMany({ bot: config, modelRef: brain.modelRef, place: x, now, deadline, ...rollLimit(bot.id, now) }, Math.max(state.since, now - LONGEST_MS));
+      await rollIfMany({ bot: config, modelRef: brain.modelRef, place: x, now, deadline, mark: await markOf(x), ...rollLimit(bot.id, now) }, Math.max(state.since, now - LONGEST_MS));
     } catch (e) {
       if (e instanceof SummaryBusy) return;
       console.warn('[groups] part of summary failed', { botId: bot.id }, String(e).slice(0, 200));

@@ -83,6 +83,7 @@ function Details({ bot, scope, settings, communities, notify, canEdit, busy, sav
   const [reading, setReading] = useState(false);
   const [time, setTime] = useState(settings.time);
   useEffect(() => setTime(settings.time), [settings.time]);
+  const saveTime = () => void save({ time, timezone: localTimeZone() });
 
   const load = useCallback(async () => {
     try {
@@ -164,16 +165,26 @@ function Details({ bot, scope, settings, communities, notify, canEdit, busy, sav
       <div className="flex flex-wrap gap-x-8 gap-y-5">
         <div className="space-y-2">
           <Label htmlFor={`${id}time`}>{t('time')}</Label>
-          <Input
-            id={`${id}time`}
-            type="time"
-            className="w-32"
-            value={time}
-            disabled={!canEdit || busy}
-            onChange={(e) => setTime(e.target.value)}
-            // 输入到一半的不存
-            onBlur={() => (time && time !== settings.time ? void save({ time, timezone: localTimeZone() }) : setTime(settings.time))}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              id={`${id}time`}
+              type="time"
+              className="w-32"
+              value={time}
+              disabled={!canEdit || busy}
+              onChange={(e) => setTime(e.target.value)}
+              // 输入到一半的不存
+              onBlur={() => (time && time !== settings.time ? saveTime() : setTime(settings.time))}
+            />
+            {time && time !== settings.time ? (
+              <>
+                <Button type="button" size="sm" disabled={!canEdit || busy} onClick={saveTime}>
+                  {t('saveTime')}
+                </Button>
+                <span className="text-xs text-muted-foreground" role="status">{t('timeUnsaved')}</span>
+              </>
+            ) : null}
+          </div>
           {zone && zone !== localTimeZone() ? <p className="text-xs text-muted-foreground">{t('zone', { zone })}</p> : null}
         </div>
         <div className="space-y-2">

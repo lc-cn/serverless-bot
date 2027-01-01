@@ -44,10 +44,10 @@ type Talk = { text: string; count: number; people: number; /** 看到了哪里 *
 const unnamed = (text: string) => text.replace(/<@[!&]?\d+>|(?<![\w.])[@＠][^\s@＠,，。!！?？:：]+/g, '某人');
 
 type Skip = ReadonlyMap<string, number>;
-/** 这条能不能给 AI 看，能的话是谁说的。认不出是谁说的，就不知道他愿不愿意，不算 */
+/** 这条能不能给 AI 看，能的话是谁说的。填在表单里的别人看不到，不算。认不出是谁说的，就不知道他愿不愿意，不算 */
 function speakerOf(row: Row, skip: Skip): string | null {
-  const { uid } = senderOf(row.raw_data);
-  return uid && row.content.trim() && !(Date.parse(row.created_at) <= (skip.get(uid) ?? 0)) && !wishOf(row.content) ? uid : null;
+  const { uid, inForm } = senderOf(row.raw_data);
+  return uid && !inForm && row.content.trim() && !(Date.parse(row.created_at) <= (skip.get(uid) ?? 0)) && !wishOf(row.content) ? uid : null;
 }
 
 /** rows 里能放下多少写多少，按 rows 的顺序，最多 ROLL_AT 条 */
@@ -112,9 +112,9 @@ const FINAL_PROMPT = `把一个群这一天的聊天写成总结，给没空看�
 ${RULES}
 - 全是闲聊、没有值得说的事时，只写“无”。`;
 
-/** 主人的 AI 每分钟的次数用完了，过一会儿再来 */
+/** 现在做不了，过一会儿再来：主人的 AI 每分钟的次数用完了，或者写的时候删过东西，手上的不能用了 */
 export class SummaryBusy extends Error {}
-export type SummaryJob = { bot: BotConfig; modelRef: string; place: Place; /** 现在是几点，测试用 */ now: number; /** 到这时还没做完就下次再来 */ deadline: number; /** 今天还能不能再写小结。每写一段都要问 */ mayRoll: () => Promise<boolean>; /** 写好了一段 */ rolled: () => Promise<unknown> };
+export type SummaryJob = { bot: BotConfig; modelRef: string; place: Place; /** 现在是几点，测试用 */ now: number; /** 到这时还没做完就下次再来 */ deadline: number; /** 今天还能不能再写小结。每写一段都要问 */ mayRoll: () => Promise<boolean>; /** 写好了一段 */ rolled: () => Promise<unknown>; /** 看聊天记录以前的 markOf */ mark: string };
 
 async function askAi({ bot, modelRef, deadline }: SummaryJob, system: string, material: string): Promise<string | null> {
   if (Date.now() > deadline || !(await allowAiRequest(bot.ownerId!))) throw new SummaryBusy();
@@ -132,7 +132,8 @@ async function roll(job: SummaryJob, talk: Talk): Promise<void> {
   const said = talk.count ? await askAi(job, PART_PROMPT, `聊天记录：\n${talk.text}`) : null;
   if (talk.count) await job.rolled();
   // 没有值得记的也要存，下次从这后面接着看
-  await addPart(job.place, { text: said ? Array.from(said).slice(0, MAX_PART).join('') : '', many: isMany(talk), upTo: talk.upTo }, job.now);
+  const saved = await addPart(job.place, { text: said ? Array.from(said).slice(0, MAX_PART).join('') : '', many: isMany(talk), upTo: talk.upTo }, job.now, job.mark);
+  if (!saved) throw new SummaryBusy();
 }
 
 /** 攒够了就先写一段。返回有没有写 */
@@ -154,8 +155,14 @@ const MENTION = /(?<![\w.+-])[@＠]|[@＠](?=everyone|here)|[@＠](?![\w-]+\.[a-
 
 /** AI 写的话，发出去以前去掉 @、没放行的网址和违禁词 */
 export function tidy(text: string, { sites, words }: Pick<CleanupSettings, 'sites' | 'words'>): string {
-  const [seg] = cleaned([{ type: 'text', data: { text: withoutMarks(text) } }], { links: true, sites, words });
-  const plain = String(seg.data.text ?? '').replace(MENTION, '').replace(/成员\s*\d+(?![\d人名个位])/g, '有人').replace(/\n{3,}/g, '\n\n').trim();
+  let plain = withoutMarks(text);
+  // 去掉一处以后剩下的可能又拼成网址或 @，所以做到不再变为止
+  for (let before = ''; before !== plain; ) {
+    before = plain;
+    const [seg] = cleaned([{ type: 'text', data: { text: plain.replace(MENTION, '').replace(/成员\s*\d+(?![\d人名个位])/g, '有人') } }], { links: true, sites, words });
+    plain = String(seg.data.text ?? '');
+  }
+  plain = plain.replace(/\n{3,}/g, '\n\n').trim();
   return Array.from(plain).slice(0, MAX_FINAL).join('');
 }
 

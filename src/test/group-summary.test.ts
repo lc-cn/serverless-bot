@@ -123,7 +123,7 @@ describe('说明', () => {
     await start();
     await settings.saveGroupSettings('t1', '', 'summary', { enabled: false });
     await run(NINE_PM - 10 * HOUR);
-    expect((await db.query('SELECT * FROM community_summaries'))).toEqual([]);
+    expect((await db.query("SELECT * FROM community_summaries WHERE day <> 'promise'"))).toEqual([]);
   });
 
   it('设置读不出来时不能当成关掉', async () => {
@@ -221,6 +221,116 @@ it('邮箱里的 @ 留着，能提到人的都去掉', async () => {
   const said = tidy('写信给 a.b@c.com，@all x@everyone x@everyone.com x@here x@bob', { sites: [], words: [] });
   expect(said.replace('a.b@c.com', '')).not.toContain('@');
   expect(said).toContain('a.b@c.com');
+  for (const x of ['evil.@com/a', 'https:/@/1.2.3.4', 'evil.@@com/a', 'ev@il.c@om/a']) expect(tidy(`看 ${x} 吧`, { sites: [], words: [] }), x).not.toMatch(/evil\.com|1\.2\.3\.4/);
+});
+
+describe('写的时候、写好以后反悔', () => {
+  const hear = async (text: string) => {
+    const { adapterRegistry } = await import('@/core');
+    const bot = adapterRegistry.get('telegram')!.getOrCreateBot(TG);
+    const reply = vi.spyOn(bot, 'reply').mockResolvedValue({ success: true });
+    const event = { id: 'x', type: 'message', subType: 'group', platform: 'telegram', botId: 't1', timestamp: 1, messageId: 'x', groupId: '-100', sender: { userId: '1' }, content: [{ type: 'text', data: { text } }], rawContent: text, raw: {} } as unknown as MessageEvent;
+    await summary.hearForSummary({ bot, event, communityId: '-100', settings: await settings.getGroupSettings('t1', '-100'), botSettings: await bots.getBotSettings('t1') });
+    reply.mockRestore();
+  };
+
+  it('已经写进小结以后再说“不总结我”，重新写，不带他说过的', async () => {
+    await start();
+    await chat(320, NINE_PM - 4 * HOUR);
+    ai.answer = () => '成员2的秘密';
+    await run(NINE_PM - 3 * HOUR);
+    expect(ai.asked).toHaveLength(1);
+    await hear('不总结我');
+    ai.answer = () => '聊了爬山';
+    await run(NINE_PM);
+    const after = ai.asked.slice(1).map((x) => x.material).join();
+    expect(after).not.toContain('秘密');
+    expect(after).not.toContain('第1句');
+    expect(after).toContain('第0句');
+  });
+
+  it('正在写的时候删了记录，写完的不存也不发，下一分钟重写', async () => {
+    await start();
+    await chat(30, NINE_PM - 3 * HOUR);
+    const members = await import('@/lib/groups/members');
+    let deleting: Promise<void> | undefined;
+    ai.answer = () => {
+      deleting ??= members.deleteMemberData(TG, '-100', '1');
+      return deleting.then(() => '聊了爬山') as never;
+    };
+    await run(NINE_PM);
+    expect(sent).toEqual([]);
+    expect(await db.query("SELECT * FROM community_summaries WHERE day < 'a'")).toEqual([]);
+    await run(NINE_PM + 60_000);
+    expect(sent).toHaveLength(1);
+    expect(ai.asked[1].material).not.toContain('第1句');
+  });
+
+  it('正在写的时候删了整群的记录或关掉了，都不发', async () => {
+    for (const stop of [async () => (await import('@/lib/groups/purge')).deleteCommunityRecords(TG, '-100'), () => settings.saveGroupSettings('t1', '', 'summary', { enabled: false })]) {
+      await db.execute('DELETE FROM communities');
+      await db.execute('DELETE FROM community_summaries');
+      await start();
+      await chat(30, NINE_PM - 3 * HOUR);
+      ai.answer = () => stop().then(() => '聊了爬山') as never;
+      await run(NINE_PM);
+      await run(NINE_PM + 60_000);
+      expect(sent).toEqual([]);
+    }
+  });
+
+  it('发到一半程序停了，不再发一遍', async () => {
+    await start();
+    await chat(12, NINE_PM - 3 * HOUR);
+    const store = await import('@/lib/groups/summary-store');
+    const notice = await import('@/lib/bots/owner-notice');
+    const tell = vi.spyOn(notice, 'tellOwner').mockRejectedValue(new Error('stopped'));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await run(NINE_PM);
+    expect(tell).toHaveBeenCalledTimes(1);
+    tell.mockRestore();
+    expect((await store.listStates('t1')).get('-100')?.sending).toBe(NINE_PM);
+    await run(NINE_PM + 60_000);
+    errors.mockRestore();
+    expect(sent).toEqual([]);
+    const report = await summary.summaryReport(TG);
+    expect(report.places).toMatchObject([{ outcome: 'unsent' }]);
+    expect(report.recent).toHaveLength(1);
+  });
+
+  it('填在表单里的不总结', async () => {
+    await start();
+    await chat(30, NINE_PM - 3 * HOUR);
+    await say('modal:f|手机=138', NINE_PM - HOUR);
+    await db.execute("UPDATE messages SET raw_data = ? WHERE content LIKE 'modal:%'", [JSON.stringify({ from: '甲', uid: '1', inForm: true })]);
+    await run(NINE_PM);
+    expect(ai.asked[0].material).not.toContain('138');
+    const { parseInteraction } = await import('@/adapters/discord/interaction');
+    expect(parseInteraction('d1', { type: 5, guild_id: 'g1', channel_id: 'c1', data: { custom_id: 'f', components: [] } })).toMatchObject({ inForm: true, groupId: 'c1' });
+  });
+
+  it('关掉以后、改成留更久以后，以前答应的天数照样删', async () => {
+    const DAY = 24 * HOUR;
+    const now = Date.now();
+    const { purgeGroups } = await import('@/lib/groups/purge');
+    const left = async () => (await db.query<{ content: string }>("SELECT content FROM messages WHERE role = 'user' ORDER BY created_at")).map((r) => r.content);
+    await join_('t1', '-100', '爬山群');
+    await turnOn('t1', { keepDays: 7 });
+    await run(now);
+    await say('八天前', now - 8 * DAY);
+    await say('六天前', now - 6 * DAY);
+    await settings.saveGroupSettings('t1', '', 'summary', { keepDays: 30 });
+    await purgeGroups(now);
+    expect(await left()).toEqual(['六天前']);
+    await run(now + HOUR);
+    await settings.saveGroupSettings('t1', '', 'summary', { enabled: false });
+    await say('关掉以后', now + 2 * HOUR);
+    await purgeGroups(now + 2 * DAY);
+    expect(await left()).toEqual(['关掉以后']);
+    await purgeGroups(now + 40 * DAY);
+    expect(await left()).toEqual(['关掉以后']);
+    expect(await db.query("SELECT * FROM community_summaries WHERE day = 'promise'")).toEqual([]);
+  });
 });
 
 describe('改设置和删记录', () => {

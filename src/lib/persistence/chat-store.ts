@@ -19,6 +19,8 @@ export interface ChatMessage {
   from?: string;
   /** 说话的人的编号，只有群里的才有 */
   uid?: string;
+  /** 在表单里填的，群里的人看不到，总结时要跳过 */
+  inForm?: boolean;
   /** 群发出去的，不算在和对方的一问一答里 */
   broadcast?: boolean;
   /** 主人的回复没能马上发出：等对方下次说话时带上、已经带上、一直没有机会带上 */
@@ -190,7 +192,7 @@ function deliveryOf(raw: unknown, sentAt: number): ChatMessage['delivery'] {
 }
 
 /** from 一定写在最前面，senderOf 靠它识别 */
-const rawOf = ({ from, uid, content }: ChatMessage) => (from || uid ? JSON.stringify({ from: from ?? '', uid }) : content ? JSON.stringify({ content }) : null);
+const rawOf = ({ from, uid, inForm, content }: ChatMessage) => (from || uid ? JSON.stringify({ from: from ?? '', uid, inForm }) : content ? JSON.stringify({ content }) : null);
 
 export function contentOf(raw: unknown): Message | undefined {
   if (typeof raw !== 'string' || !raw.startsWith('{"content":')) return undefined;
@@ -198,10 +200,10 @@ export function contentOf(raw: unknown): Message | undefined {
 }
 
 /** raw_data 里记的群成员名字；以前存的其他内容不管 */
-export function senderOf(raw: unknown): { from?: string; uid?: string } {
+export function senderOf(raw: unknown): { from?: string; uid?: string; inForm?: boolean } {
   if (typeof raw !== 'string' || !raw.startsWith('{"from":')) return {};
-  const { from, uid } = JSON.parse(raw) as { from: string; uid?: string };
-  return { from: from || undefined, uid };
+  const { from, uid, inForm } = JSON.parse(raw) as { from: string; uid?: string; inForm?: boolean };
+  return { from: from || undefined, uid, ...(inForm ? { inForm } : {}) };
 }
 
 /** 群消息多，不必每条都裁剪一次；多留的这几条很快会删掉 */
