@@ -1,7 +1,7 @@
 import { db } from '@/lib/data-layer';
 import type { ScheduledTaskRun } from '@/types';
 import { outcomeOf } from './deliver';
-import { isDropped, isMissed, listTargets, listUnsent, reachedBefore, toOutgoing, type OutgoingTarget } from './outbox';
+import { isMissed, listTargets, listUnsent, reachedBefore, toOutgoing, type OutgoingTarget } from './outbox';
 
 /** missed：只发出一部分时，谁没收到 */
 export type LastResult = { at: number; outcome: ScheduledTaskRun['outcome']; error?: string; missed?: string[] };
@@ -9,14 +9,14 @@ export type NoticeResult = LastResult & { canResend: boolean };
 
 const nameOf = ({ target }: OutgoingTarget) => target.name || target.id;
 
-/** 说给主人听的样子。before：补发之前已经有人收到了 */
-function tell({ at, outcome, error }: LastResult, targets: readonly OutgoingTarget[], { before, dropped }: { before: boolean; dropped: boolean }): LastResult {
+/** 说给主人听的样子。before：补发之前已经有人收到了，是什么时候 */
+function tell({ at, outcome, error }: LastResult, targets: readonly OutgoingTarget[], before: number | undefined): LastResult {
   // 补发时剩下的都退订了，就没有谁要补了
-  if (before && outcome === 'skipped' && targets.length && targets.every((t) => t.error === 'optedOut')) outcome = 'ok';
-  else if (before && outcome !== 'ok' && outcome !== 'running') outcome = 'partial';
-  const missed = outcome === 'partial' ? targets.filter((t) => isMissed(t, dropped)).map(nameOf) : [];
+  if (before !== undefined && outcome === 'skipped' && targets.length && targets.every((t) => t.error === 'optedOut')) outcome = 'ok';
+  else if (before !== undefined && outcome !== 'ok' && outcome !== 'running') outcome = 'partial';
+  const missed = outcome === 'partial' ? targets.filter((t) => isMissed(t, true)).map(nameOf) : [];
   // 攒成一条的，真正发出去比开始攒晚一两分钟
-  const sentAt = outcome === 'ok' || outcome === 'partial' ? Math.max(0, ...targets.map((t) => t.sentAt ?? 0)) : 0;
+  const sentAt = outcome === 'ok' || outcome === 'partial' ? Math.max(0, ...targets.map((t) => t.sentAt ?? 0)) || before : 0;
   return { at: sentAt || at, outcome, error, ...(missed.length ? { missed } : {}) };
 }
 
@@ -37,13 +37,12 @@ export async function listResults(botIds: string[]): Promise<Map<string, NoticeR
   const failing = new Set(unsent.map((r) => r.id));
   const all = [...rows, ...unsent];
   const [targets, before] = await Promise.all([listTargets([...new Set(all.map((r) => r.id))]), reachedBefore(all)]);
-  for (const row of all) {
-    const { id, source, status, reason, createdAt } = row;
+  for (const { id, source, status, reason, createdAt } of all) {
     const list = targets.get(id) ?? [];
     const tried = list.some((t) => t.state !== 'skipped');
     const outcome = status === 'ready' ? 'running' : status === 'late' ? 'late' : status === 'cancelled' && !tried ? 'skipped' : outcomeOf(list);
     const error = list.find((t) => t.error && t.state !== 'sent' && t.state !== 'skipped')?.error ?? reason ?? (outcome === 'skipped' ? 'optedOut' : undefined);
-    const last = tell({ at: createdAt, outcome, error }, list, { before: before.has(id), dropped: isDropped(row) });
+    const last = tell({ at: createdAt, outcome, error }, list, before.get(id));
     out.set(source.id, { ...last, canResend: failing.has(id) });
   }
   return out;
@@ -56,13 +55,13 @@ export async function describeRuns(runs: ReadonlyMap<string, ScheduledTaskRun>):
   if (!ids.length) return new Map();
   try {
     const rows = (await db.query<Record<string, unknown>>(`SELECT * FROM outgoing WHERE id IN (${ids.map(() => '?').join(', ')})`, ids)).map(toOutgoing);
-    const rowOf = new Map(rows.map((r) => [r.id, r]));
+    const known = new Set(rows.map((r) => r.id));
     const [targets, before] = await Promise.all([listTargets(ids), reachedBefore(rows)]);
     return new Map(
       [...runs].map((entry) => {
         const [task, last] = plain(entry);
-        const row = rowOf.get(entry[1].id);
-        return [task, row ? tell(last, targets.get(row.id) ?? [], { before: before.has(row.id), dropped: isDropped(row) }) : last];
+        const { id } = entry[1];
+        return [task, known.has(id) ? tell(last, targets.get(id) ?? [], before.get(id)) : last];
       }),
     );
   } catch {

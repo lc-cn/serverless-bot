@@ -249,7 +249,7 @@ export const outcomeOf = (targets: readonly OutgoingTarget[]) => {
   const count = (...states: TargetState[]) => targets.filter((t) => states.includes(t.state)).length;
   const sent = count('sent');
   // 退订的不算没发成，也不能算发出去了
-  const due = targets.length - count('skipped');
+  const due = targets.filter((t) => !(t.state === 'skipped' && t.error === 'optedOut')).length;
   if (!due) return targets.length ? ('skipped' as const) : ('ok' as const);
   if (sent === due) return 'ok' as const;
   if (count('late') === due) return 'late' as const;
@@ -273,12 +273,14 @@ async function settle(id: string): Promise<void> {
     return;
   }
   const outcome = outcomeOf(targets);
+  // 补发之前已经有人收到了的，不能记成谁都没收到
+  const told = outcome !== 'ok' && outcome !== 'skipped' && (await reachedBefore([row])).has(id) ? 'partial' : outcome;
   if (row.source.kind === 'schedule') {
-    await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome, errorMessage: missed.find((t) => t.error)?.error ?? (outcome === 'skipped' ? 'optedOut' : undefined) });
+    await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome: told, errorMessage: missed.find((t) => t.error)?.error ?? (outcome === 'skipped' ? 'optedOut' : undefined) });
   }
-  if (outcome !== 'ok' && outcome !== 'skipped') {
+  if (told !== 'ok' && told !== 'skipped') {
     const source = await sourceOf(row.source.kind).load(row.source.id);
-    if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: (await reachedBefore([row])).has(id) ? 'partial' : outcome, missed: outcome === 'late' ? [] : missed });
+    if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: told, missed: outcome === 'late' ? [] : missed });
   }
   await db.execute("UPDATE outgoing SET status = ? WHERE id = ? AND status = 'ready'", [outcome === 'late' ? 'late' : 'done', id]);
   if (outcome === 'late' && !sourceOf(row.source.kind).keepsLate) await dropOldLate(row);

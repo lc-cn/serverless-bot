@@ -599,6 +599,14 @@ it('定时消息：退订的人不发，列表不说能补；补发又没成时�
     await flush();
     expect(await last(id)).toMatchObject({ outcome: 'ok' });
 
+    // 主人改成流程的也不发给他，别人照发
+    const { skippingOptedOut } = await import('@/lib/notices/opt-outs');
+    const { TelegramBot } = await import('@/adapters/telegram/bot');
+    const bot = skippingOptedOut(new TelegramBot(config('tg', 'telegram')));
+    sent = [];
+    for (const userId of ['3', '5']) expect(await bot.sendMessage({ type: 'private', userId }, [{ type: 'text', data: { text: 'x' } }])).toMatchObject({ success: true });
+    expect(sent.map((x) => x.to)).toEqual(['5']);
+
     const alone = await create({ message: { targets: [person], text: '晚上好' } }, NINE + 11 * MINUTE);
     sent = [];
     await minute(NINE + 24 * 60 * MINUTE);

@@ -237,9 +237,9 @@ const RESENDABLE: TargetState[] = ['failed', 'blocked', 'late'];
 /** 确定没收到、还能补的。dropped 见 isDropped；自己退订的不算 */
 export const isMissed = ({ state, error }: Pick<OutgoingTarget, 'state' | 'error'>, dropped = false) => RESENDABLE.includes(state) || (dropped && state === 'skipped' && error !== 'optedOut');
 
-/** 补发的这几条里，哪些在补之前已经有人收到了。补发又没成时，不能说成谁都没收到 */
-export async function reachedBefore(rows: readonly Pick<Outgoing, 'id' | 'key'>[]): Promise<Set<string>> {
-  const out = new Set<string>();
+/** 补发的这几条里，哪些在补之前已经有人收到了，最晚是什么时候收到的。补发又没成时，不能说成谁都没收到 */
+export async function reachedBefore(rows: readonly Pick<Outgoing, 'id' | 'key'>[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
   let from = new Map(rows.filter(isRetry).map((r) => [r.id, r.key.slice(RETRY.length)]));
   // 补发的没成，可以再补，一层层往前找
   for (let i = 0; i < 20 && from.size; i++) {
@@ -252,7 +252,8 @@ export async function reachedBefore(rows: readonly Pick<Outgoing, 'id' | 'key'>[
     const next = new Map<string, string>();
     for (const [id, before] of from) {
       const key = keyOf.get(before) ?? '';
-      if ((targets.get(before) ?? []).some((t) => t.state === 'sent' || t.state === 'partial')) out.add(id);
+      const got = (targets.get(before) ?? []).filter((t) => t.state === 'sent' || t.state === 'partial');
+      if (got.length) out.set(id, Math.max(...got.map((t) => t.sentAt ?? 0)));
       else if (isRetry({ key })) next.set(id, key.slice(RETRY.length));
     }
     from = next;
@@ -275,7 +276,7 @@ export async function resend(source: Source, lifeMs: number): Promise<'queued' |
 }
 
 /** 补发排上以后机器人又停了：这次没补成，还能再补。因为别的取消的不行，例如主人改过内容 */
-export const isDropped = (row: Pick<Outgoing, 'status' | 'key' | 'reason'>) => row.status === 'cancelled' && isRetry(row) && row.reason === 'botOff';
+const isDropped = (row: Pick<Outgoing, 'status' | 'key' | 'reason'>) => row.status === 'cancelled' && isRetry(row) && row.reason === 'botOff';
 
 async function resendRow(last: Outgoing, lifeMs: number): Promise<'queued' | 'run' | null> {
   const dropped = isDropped(last);

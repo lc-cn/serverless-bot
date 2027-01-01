@@ -7,6 +7,7 @@ import { isBotPaused } from '@/lib/bots/bot-settings';
 import { getPlatformSettings } from '@/lib/platform-settings';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+import { skippingOptedOut } from '@/lib/notices/opt-outs';
 
 export function buildCronSyntheticNotice(task: ScheduledTask, botPlatform: string): NoticeEvent {
   return {
@@ -40,7 +41,7 @@ export async function runScheduledTaskExecution(
   const adapter = adapterRegistry.get(botConfig.platform);
   if (!adapter) return { ok: false, error: 'no_adapter' };
 
-  const bot = adapter.getOrCreateBot(botConfig);
+  const bot = skippingOptedOut(adapter.getOrCreateBot(botConfig));
   const event = buildCronSyntheticNotice(task, botConfig.platform);
 
   const pl = await getPlatformSettings();

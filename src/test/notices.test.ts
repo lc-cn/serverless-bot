@@ -635,7 +635,8 @@ it('补发又没成时不说成谁都没收到，写明是谁；攒着的那条�
     await flush();
     expect(sent.filter((x) => x.to !== OWNER)).toEqual([]);
     expect(sent.find((x) => x.to === OWNER)!.text).toContain('只发出了一部分');
-    expect(await results(id)).toMatchObject({ outcome: 'partial', missed: ['群2'], canResend: true });
+    // 时间写有人收到的那一次
+    expect(await results(id)).toMatchObject({ at: START, outcome: 'partial', missed: ['群2'], canResend: true });
   }
   respond = () => ok;
   at(START + 4 * HOUR);
@@ -649,6 +650,14 @@ it('补发又没成时不说成谁都没收到，写明是谁；攒着的那条�
   await arrive(id, 'c');
   await minute(START + 4 * HOUR + 2 * MINUTE);
   expect((await results(id))!.at).toBe(START + 4 * HOUR + 2 * MINUTE);
+
+  // 发到一半机器人停了：后面的没收到，不能写成已发出
+  respond = (to) => (to === '1' ? ok : { ok: false, description: 'Too Many Requests: retry after 30' });
+  at(START + 6 * HOUR);
+  await arrive(id, 'd');
+  await db.execute("UPDATE bots SET enabled = 0 WHERE id = 'tg'");
+  await minute(START + 6 * HOUR + 2 * MINUTE);
+  expect(await results(id)).toMatchObject({ outcome: 'partial', missed: ['群2'] });
 });
 
 it('还没执行数据库迁移时，定时消息和页面照常', async () => {

@@ -29,7 +29,7 @@ import { startOf, type Graph, type Recipient } from './graph';
 import { claimTimedRun, listTimedCanvases, type Canvas } from './store';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
-import { isOptedOut } from '@/lib/broadcast/store';
+import { skippingOptedOut } from '@/lib/notices/opt-outs';
 
 const targetOf = ({ type, id }: Recipient): SendTarget =>
   type === 'group' ? { type, groupId: id.trim() } : { type, userId: id.trim() };
@@ -60,11 +60,11 @@ export const privateEvent = (platform: string, botId: string, peerId: string, na
   rawContent: said,
 });
 
-/** 到点运行没有可以回复的消息，“回复”改成直接发给收件人 */
+/** 到点运行没有可以回复的消息，“回复”改成直接发给收件人。他退订了就不发，别的步骤照常，例如告诉主人 */
 export const replyingTo = (bot: Bot, to: Recipient): Bot =>
   new Proxy(bot, {
     get(target, prop) {
-      if (prop === 'reply') return (_event: BotEvent, message: MessageEvent['content']) => target.sendMessage(targetOf(to), message);
+      if (prop === 'reply') return (_event: BotEvent, message: MessageEvent['content']) => skippingOptedOut(target).sendMessage(targetOf(to), message);
       const value = Reflect.get(target, prop, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
@@ -77,8 +77,6 @@ export async function runTimed(canvas: Canvas): Promise<string | undefined> {
   if (!config || typeof bot === 'string') return String(bot);
 
   const { to } = startOf(canvas.graph).data;
-  // 回复过“退订”的人不发，和自动消息一样
-  if (to.type === 'private' && (await isOptedOut(config.id, to.id.trim()).catch(() => false))) return;
   const budget = (await getPlatformSettings()).flowProcessBudgetMs;
   const name = to.type === 'group' ? '' : await platformName(config, to.id.trim());
   const { error } = await flowProcessor.runStandaloneJob(compileJob(canvas, config.platform), replyingTo(bot, to), timedEvent(config.platform, config.id, to, name), {
