@@ -207,8 +207,8 @@ it('外面来的文字不能 @ 人、藏网址；手机号发到群里遮住，�
   }
   expect(toMe).toContain('13812345678');
   expect(toMe).toContain('张三丰');
-  expect(toMe).toContain('tom@mail.test');
-  expect(toGroup).not.toMatch(/13812345678|张三丰|tom@/);
+  expect(toMe).toContain('tom＠mail');
+  expect(toGroup).not.toMatch(/13812345678|张三丰|tom＠/);
   expect(toGroup).toContain('138');
 
   // 放不下的写还有几条，在页面上能看全
@@ -276,7 +276,7 @@ it('机器人停着、主人停用、管理员停掉时不收也不发，排着�
   await platform.savePlatformSettings({ ...platform.DEFAULT_PLATFORM_SETTINGS, noticesEnabled: false });
   await minute(START + 5 * HOUR + 2 * MINUTE);
   expect(sent).toHaveLength(1);
-  const text = JSON.stringify(await (await admin.GET()).json());
+  const text = JSON.stringify(await (await admin.GET(req({}, 'GET'))).json());
   expect(text).toContain('alice@test.local');
   expect(text).not.toMatch(/群1|secret|targets/);
 });
@@ -376,6 +376,113 @@ it('收到的最多留 50 件、7 天，主人可以马上删；来得太快的�
   expect(await store.listEvents(id)).toEqual([]);
   await one.DELETE(req({}, 'DELETE'), on(id));
   for (const table of ['notices', 'notice_state', 'notice_events', 'outgoing']) expect(await db.query(`SELECT * FROM ${table}`)).toEqual([]);
+});
+
+it('夹了看不见的字、换了写法的手机号也遮得住，网址点不开，不会 @ 到人', async () => {
+  const { cleanText, cleanUrl } = await import('@/lib/notices/clean');
+  const numbers = ['138\u200b12345678', '１３８１２３４５６７８', '138.1234.5678', '138\n1234  5678', '0086138 1234 5678', '11010519900307 123X', 'a＠qq.com', '电话13812345678。'];
+  for (const x of numbers) expect(cleanText(x, { mask: 'found' }), x).toContain('*');
+  for (const x of ['第 2027 号', 'v1.2.3 发布', '2027-01-04 09:00', '订单 20270104']) expect(cleanText(x, { mask: 'found' }), x).toBe(x);
+  for (const x of ['evil.pizza', 'evil.news/login', 'casino.life', '例子.com', '例子.中国', 'https:\\\\evil.pizza\\a', 'tg://resolve?domain=x', 'HTTPS://evil.com', 'www.evil.shop']) expect(cleanText(x), x).not.toMatch(/[\p{L}\p{N}]\.\p{L}|:\/\//u);
+  for (const x of ['-@evilchan.abc', '.@evilchan', '+@durov.com', '@\u200beveryone', 'x@everyone', '<@!1>', '[CQ:at,qq=all]']) expect(cleanText(x), x).not.toMatch(/@|<|\[CQ/);
+  expect(cleanUrl('https://a.test/?tel=13812345678', true)).toBeUndefined();
+  expect(cleanUrl('https://a.test/news/123456789012345678.html', true)).toBe('https://a.test/news/123456789012345678.html');
+  for (const x of ['https://u:p@a.test/', 'file:///etc/passwd', 'a.test', `https://a.test/${'a'.repeat(600)}`]) expect(cleanUrl(x), x).toBeUndefined();
+
+  // 很多很长的也不会让服务器一直忙
+  const { bodyOf } = await import('@/lib/notices/fill');
+  const lines = Array.from({ length: 30 }, () => ({ value: 'a.com '.repeat(100) }));
+  const from = performance.now();
+  bodyOf('报名', Array.from({ length: 500 }, () => ({ title: '138-'.repeat(130), lines })));
+  expect(performance.now() - from).toBeLessThan(1000);
+});
+
+it('后来的发成了，前面没成的还看得到、能补；改过收件人的不能补给旧的人', async () => {
+  const id = await add();
+  respond = (to) => (to === '1' ? kicked : ok);
+  await arrive(id, 'a', '第一件');
+  respond = () => ok;
+  at(START + 5 * MINUTE);
+  await arrive(id, 'b', '第二件');
+  expect(await results(id)).toMatchObject({ outcome: 'error', canResend: true });
+  sent = [];
+  expect((await retry(req(), on(id))).status).toBe(200);
+  await flush();
+  expect(toOthers().map((x) => x.text)).toEqual(['【报名】\n第一件']);
+  at(START + 6 * MINUTE);
+  expect(await results(id)).toMatchObject({ outcome: 'ok', canResend: false });
+
+  at(START + HOUR);
+  respond = (to) => (to === '1' ? kicked : ok);
+  await arrive(id, 'c');
+  respond = () => ok;
+  sent = [];
+  await one.PATCH(req({ enabled: false }, 'PATCH'), on(id));
+  await one.PATCH(req({ enabled: true, targets: [group('2')] }, 'PATCH'), on(id));
+  expect((await retry(req(), on(id))).status).toBe(409);
+  expect(sent).toEqual([]);
+});
+
+it('很长的编号不会当成同一个；只收不发的留给主人看；放得太久的不发', async () => {
+  const id = await add();
+  const long = `https://a.test/${'x'.repeat(200)}`;
+  expect(await arrive(id, `${long}1`)).toBe('queued');
+  expect(await arrive(id, `${long}2`)).toBe('queued');
+  await minute(START + 2 * MINUTE);
+  sent = [];
+  at(START + HOUR);
+  expect(await inbox.enqueueNotice(id, 'form', [{ title: '第一份' }], { hold: true, raw: '{"a":1}' })).toBe('held');
+  await minute(START + HOUR + 2 * MINUTE);
+  expect(sent).toEqual([]);
+  const list = async (query: string) => (await (await events.GET(new NextRequest(`http://t/api${query}`), on(id))).json()).events[0];
+  expect(await list('?raw=1')).toMatchObject({ raw: '{"a":1}', items: [{ title: '第一份' }] });
+  expect(await list('')).not.toHaveProperty('raw');
+
+  await store.saveEvent(id, 'old', { items: [{ title: '三天前' }] });
+  await minute(START + 3 * 24 * HOUR);
+  expect(sent).toEqual([]);
+});
+
+it('查网站：只有一个占得住；换了网站以后，旧的那次查到的不算', async () => {
+  const id = await add();
+  const notice = (await store.getNotice(id))!;
+  const first = (await store.claimCheck(notice, START + HOUR))!;
+  expect(first).toMatchObject({ seen: null, failCount: 0 });
+  expect(await store.claimCheck(notice, START + HOUR)).toBeNull();
+  await store.noteFailed(id, first.generation, '打不开');
+  expect((await store.listStates('alice')).get(id)).toMatchObject({ problem: '打不开' });
+  expect(await store.saveCheck(id, first.generation, { etag: 'e', seen: ['a'] })).toBe(true);
+  at(START + HOUR);
+  expect(await store.claimCheck(notice, START + 2 * HOUR)).toMatchObject({ seen: ['a'], etag: 'e' });
+  await store.resetState(notice);
+  expect(await store.saveCheck(id, first.generation, { seen: ['b'] })).toBe(false);
+  expect(await inbox.enqueueNotice(id, 'x', [{ title: 'x' }], { generation: first.generation })).toBe('skipped');
+  // 改设置时断在了一半：设置已经换了，以前见过的还在
+  const again = (await store.claimCheck(notice, START + 3 * HOUR))!;
+  await store.saveCheck(id, again.generation, { seen: ['a'] });
+  at(START + 3 * HOUR);
+  expect(await store.claimCheck({ ...notice, config: { url: 'https://new.test' } } as never, START + 4 * HOUR)).toMatchObject({ seen: null });
+});
+
+it('停掉的人也不能试发；签名的密钥存下来但不给看；没连上数据库时不能当成没有', async () => {
+  const body = { kind: 'hook', botId: 'tg', name: '报名', config: {}, to: group('1') };
+  await platform.savePlatformSettings({ ...platform.DEFAULT_PLATFORM_SETTINGS, noticesStoppedUsers: ['alice'] });
+  expect((await tryOut(req(body))).status).toBe(403);
+  await platform.savePlatformSettings(platform.DEFAULT_PLATFORM_SETTINGS);
+  await db.execute('INSERT INTO broadcast_optouts (bot_id, peer_id, created_at) VALUES (?, ?, ?)', ['tg', '3', 1]);
+  expect((await tryOut(req({ ...body, to: { type: 'private', id: '3', name: '' } }))).status).toBe(409);
+  expect(sent).toEqual([]);
+
+  const id = await add({ signing: 'github-secret' });
+  expect(await store.noticeSigning(id)).toBe('github-secret');
+  const shown = await (await one.PATCH(req({ name: '新名字' }, 'PATCH'), on(id))).text();
+  expect(shown).toContain('"signed":true');
+  expect(shown + JSON.stringify(await db.query('SELECT * FROM notices'))).not.toContain('github-secret');
+  expect(await store.noticeSigning(id)).toBe('github-secret');
+
+  const down = Object.assign(db, { connected: () => false });
+  await expect(inbox.enqueueNotice(id, 'a', [{ title: 'a' }])).rejects.toThrow('not connected');
+  Reflect.deleteProperty(down, 'connected');
 });
 
 it('还没执行数据库迁移时，定时消息和页面照常', async () => {

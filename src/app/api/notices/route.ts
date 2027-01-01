@@ -5,7 +5,7 @@ import { apiRequireWrite } from '@/lib/auth/permissions';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { checkConfig, checkTargets, failed, NoticeInputSchema, ownBot, refuse } from '@/lib/notices/input';
 import { isNoticeReady, NOTICE_KINDS } from '@/lib/notices/settings';
-import { deleteNotice, insertNotice, newNoticeId, publicNotice, type Notice } from '@/lib/notices/store';
+import { deleteNotice, insertNotice, newNoticeId, publicNotice, setSigning, type Notice } from '@/lib/notices/store';
 import { createWithinLimit } from '@/lib/security/resource-limits';
 
 const Body = NoticeInputSchema.extend({ kind: z.enum(NOTICE_KINDS) });
@@ -26,8 +26,11 @@ export async function POST(req: NextRequest) {
 
     const now = Date.now();
     const { name, kind, words } = body;
-    const notice: Notice = { id: newNoticeId(), botId: bot.id, ownerId: userId, name, kind, words, enabled: body.enabled !== false, stopped: false, config: settings.config, targets: to.targets, createdAt: now, updatedAt: now };
-    const limited = await createWithinLimit({ user: session!.user, resource: 'scheduled_tasks', save: () => insertNotice(notice), undo: () => deleteNotice(notice.id) });
+    const notice: Notice = { id: newNoticeId(), botId: bot.id, ownerId: userId, name, kind, words, enabled: body.enabled !== false, stopped: false, config: settings.config, targets: to.targets, signed: Boolean(body.signing), createdAt: now, updatedAt: now };
+    const limited = await createWithinLimit({ user: session!.user, resource: 'scheduled_tasks', save: async () => {
+      await insertNotice(notice);
+      if (body.signing) await setSigning(notice.id, body.signing);
+    }, undo: () => deleteNotice(notice.id) });
     if (limited) return limited;
     await writeAuditLog({ actorUserId: userId, action: 'notice.create', entityType: 'notice', entityId: notice.id, payload: { kind, botId: bot.id }, request: req });
     return NextResponse.json({ success: true, notice: publicNotice(notice) });

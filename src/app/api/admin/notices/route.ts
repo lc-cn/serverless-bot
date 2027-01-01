@@ -4,18 +4,18 @@ import { writeAuditLog } from '@/lib/audit';
 import { apiRequirePermission } from '@/lib/auth/permissions';
 import { failed, refuse } from '@/lib/notices/input';
 import { listForAdmin, listNotices, cancelPending, stopNotice } from '@/lib/notices/store';
-import { readPlatformSettings, savePlatformSettings } from '@/lib/platform-settings';
+import { MAX_STOPPED, readPlatformSettings, savePlatformSettings } from '@/lib/platform-settings';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 
 const Body = z.union([z.object({ id: z.string().min(1).max(200), stopped: z.boolean() }), z.object({ userId: z.string().min(1).max(255), stopped: z.boolean() })]);
 
 /** 最近建的自动消息，不含内容、收件人和地址 */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const { error } = await apiRequirePermission('system:platform_settings');
   if (error) return error;
   try {
     const [notices, settings] = await Promise.all([
-      listForAdmin().catch((e) => {
+      listForAdmin((req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 100)).catch((e) => {
         if (isMissingTable(e)) return [];
         throw e;
       }),
@@ -39,6 +39,8 @@ export async function POST(req: NextRequest) {
     } else {
       const settings = await readPlatformSettings();
       const others = settings.noticesStoppedUsers.filter((x) => x !== body.userId);
+      // 超过能存的数量时整份设置都会读不出来
+      if (body.stopped && others.length >= MAX_STOPPED) return refuse('notices.tooManyStopped', 409);
       await savePlatformSettings({ ...settings, noticesStoppedUsers: body.stopped ? [...others, body.userId] : others });
       if (body.stopped) for (const { id } of await listNotices(body.userId)) await cancelPending(id, 'stopped');
     }

@@ -3,16 +3,18 @@ import { z } from 'zod';
 import '@/adapters';
 import { adapterRegistry } from '@/core';
 import { apiRequireWrite } from '@/lib/auth/permissions';
+import { isOptedOut } from '@/lib/broadcast/store';
 import { isBotOn, whyOff } from '@/lib/bots/is-bot-on';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { readsChinese } from '@/lib/notices/compose';
 import { sendTo } from '@/lib/notices/deliver';
 import { bodyOf } from '@/lib/notices/fill';
+import { isStopped } from '@/lib/notices/stops';
 import { checkConfig, checkTargets, failed, ownBot, refuse } from '@/lib/notices/input';
 import { isNoticeReady, NOTICE_KINDS, NoticeBasicsSchema, sampleOf } from '@/lib/notices/settings';
 import { getNoticeForUser, listEvents } from '@/lib/notices/store';
 import { TargetInputSchema } from '@/lib/notices/targets';
-import { allowBotAction } from '@/lib/security/rate-limit';
+import { allowBotAction, allowTestSend } from '@/lib/security/rate-limit';
 
 const Body = NoticeBasicsSchema.pick({ name: true }).extend({
   botId: z.string().min(1).max(200),
@@ -38,7 +40,9 @@ export async function POST(req: NextRequest) {
     const [to, settings] = await Promise.all([checkTargets(config.platform, [body.to], notice?.targets), checkConfig(body.kind, body.config)]);
     if ('error' in to) return to.error;
     if ('error' in settings) return settings.error;
-    if (!(await allowBotAction(userId))) return refuse('tooManyRequests', 429);
+    if (await isStopped(userId, notice)) return refuse('notices.stopped', 403);
+    if (to.targets[0].type === 'private' && (await isOptedOut(config.id, to.targets[0].id))) return refuse('notices.optedOut', 409);
+    if (!(await allowTestSend(userId)) || !(await allowBotAction(userId))) return refuse('tooManyRequests', 429);
     const bot = adapterRegistry.get(config.platform)?.getOrCreateBot(config);
     if (!bot) return refuse('schedule.botMissing', 404);
 

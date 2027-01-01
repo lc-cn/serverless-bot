@@ -14,12 +14,12 @@ import { recordBotMessage } from '@/lib/chat/record-history';
 import { db } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { storage } from '@/lib/persistence';
-import { readPlatformSettings } from '@/lib/platform-settings';
 import { isOptedOut } from '@/lib/broadcast/store';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
 import { fillNotice } from './fill';
+import { isStopped } from './stops';
 import { getNotice } from './store';
 import { notePaced, paceWait } from './pace';
 import { troubleOf, waitOf } from './send-errors';
@@ -50,7 +50,8 @@ const state = ((globalThis as { __noticeDelivery?: { lanes: Map<string, boolean>
 })());
 
 /** 到时间的都发出去，也接着做因为重启停下的 */
-export async function deliverOutgoing(): Promise<void> {
+export async function deliverOutgoing(budgetMs = BUDGET_MS): Promise<void> {
+  const deadline = Date.now() + budgetMs;
   try {
     await recover();
     const rows = await db.query<{ bot_id: string }>(
@@ -59,7 +60,7 @@ export async function deliverOutgoing(): Promise<void> {
     );
     const bots = rows.map((x) => String(x.bot_id));
     const work = async () => {
-      for (let id = bots.shift(); id; id = bots.shift()) await runLane(id);
+      for (let id = bots.shift(); id; id = bots.shift()) await runLane(id, deadline);
     };
     await Promise.all(Array.from({ length: MAX_LANES }, work));
   } catch (e) {
@@ -82,10 +83,9 @@ async function recover(): Promise<void> {
 /** 一条出错不耽误别的 */
 const guard = (id: string, run: () => Promise<unknown>) => run().catch((e) => console.error('[notices] failed', { id }, String(e).slice(0, 300)));
 
-async function runLane(botId: string): Promise<void> {
+async function runLane(botId: string, deadline: number): Promise<void> {
   if (state.lanes.has(botId)) return void state.lanes.set(botId, true);
   state.lanes.set(botId, false);
-  const deadline = Date.now() + BUDGET_MS;
   try {
     while (!state.stopping && Date.now() < deadline) {
       const row = await db.queryOne<{ outgoing_id: string; position: number }>(
@@ -181,20 +181,29 @@ function postsFor(target: Target, { message }: Body): number {
   return kind ? hookParts(kind, messageText(message)).length : 1;
 }
 
+/** 没连上数据库时什么都查不到，不能当成删了、停了 */
+export function assertConnected(): void {
+  if (db.connected?.() === false) throw new Error('database is not connected');
+}
+
 /** 现在还能不能发：每个人发之前都看一遍，停用、暂停、换了主人都马上算数。不能时返回原因 */
 async function whoSends(row: Outgoing): Promise<Bot | string> {
   const source = await sourceOf(row);
   if (!source) {
-    // 没连上数据库时也查不到，不能当成删了
-    if (db.connected?.() === false) throw new Error('database is not connected');
+    assertConnected();
     return 'gone';
   }
   if (source.stopped) return 'stopped';
   if (!source.enabled && !isRetry(row)) return 'disabled';
   if (source.botId !== row.botId) return 'changed';
   // 自动消息只有主人能建，机器人归别人以后不再发
-  if (row.source.kind === 'notice' && (await storage.getBot(row.botId))?.ownerId !== source.ownerId) return 'owner';
-  return usableBot(await storage.getBot(row.botId), source.ownerId);
+  if (row.source.kind === 'notice' && (await storage.getBot(row.botId))?.ownerId !== source.ownerId) {
+    assertConnected();
+    return 'owner';
+  }
+  const ready = await usableBot(await storage.getBot(row.botId), source.ownerId);
+  if (typeof ready === 'string') assertConnected();
+  return ready;
 }
 
 /** 这个人的定时消息现在能不能用这个机器人发。返回字符串时是不能发的原因 */
@@ -210,8 +219,8 @@ type SourceRow = { ownerId: string; botId: string; enabled: boolean; /** 管理�
 
 async function sourceOf({ source }: Outgoing): Promise<SourceRow | null> {
   if (source.kind === 'notice') {
-    const [notice, settings] = await Promise.all([getNotice(source.id), readPlatformSettings()]);
-    return notice && { ...notice, stopped: notice.stopped || !settings.noticesEnabled || settings.noticesStoppedUsers.includes(notice.ownerId) };
+    const notice = await getNotice(source.id);
+    return notice && { ...notice, stopped: await isStopped(notice.ownerId, notice) };
   }
   if (source.kind !== 'schedule') return null;
   const row = await db.queryOne<Record<string, unknown>>('SELECT owner_id, bot_id, enabled, name FROM scheduled_tasks WHERE id = ?', [source.id]);

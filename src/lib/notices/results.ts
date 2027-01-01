@@ -1,11 +1,11 @@
 import { db } from '@/lib/data-layer';
 import type { ScheduledTaskRun } from '@/types';
 import { outcomeOf } from './deliver';
-import { listTargets, resendable, toOutgoing } from './outbox';
+import { listTargets, listUnsent, toOutgoing } from './outbox';
 
 export type LastResult = { at: number; outcome: ScheduledTaskRun['outcome']; error?: string; canResend: boolean };
 
-/** 每条自动消息最近一次发得怎么样 */
+/** 每条自动消息最近一次发得怎么样。一天里有没发成、没补过的，先说那一次 */
 export async function listResults(botIds: string[]): Promise<Map<string, LastResult>> {
   const out = new Map<string, LastResult>();
   if (!botIds.length) return out;
@@ -17,13 +17,17 @@ export async function listResults(botIds: string[]): Promise<Map<string, LastRes
       botIds,
     )
   ).map(toOutgoing);
-  const [targets, resend] = await Promise.all([listTargets(rows.map((r) => r.id)), resendable('notice', botIds)]);
-  for (const { id, source, status, reason, createdAt } of rows) {
+  // 新的在前，放在后面的会盖住前面的，所以倒过来
+  const unsent = (await listUnsent('notice', botIds)).reverse();
+  const failing = new Set(unsent.map((r) => r.id));
+  const all = [...rows, ...unsent];
+  const targets = await listTargets([...new Set(all.map((r) => r.id))]);
+  for (const { id, source, status, reason, createdAt } of all) {
     const list = targets.get(id) ?? [];
     const tried = list.some((t) => t.state !== 'skipped');
     const outcome = status === 'ready' ? 'running' : status === 'late' ? 'late' : status === 'cancelled' && !tried ? 'skipped' : outcomeOf(list);
     const error = list.find((t) => t.error && t.state !== 'sent' && t.state !== 'skipped')?.error ?? reason ?? undefined;
-    out.set(source.id, { at: createdAt, outcome, error, canResend: resend.has(source.id) });
+    out.set(source.id, { at: createdAt, outcome, error, canResend: failing.has(id) });
   }
   return out;
 }

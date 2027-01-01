@@ -3,6 +3,8 @@ import { db } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { staleCache } from '@/lib/shared/stale-cache';
 
+export const MAX_STOPPED = 1000;
+
 export const platformSettingsSchema = z.object({
   version: z.number(),
   flowProcessBudgetMs: z.number().int().min(0).max(86_400_000),
@@ -33,7 +35,7 @@ export const platformSettingsSchema = z.object({
   /** 关掉后所有人的自动消息都停下，排着的也不发 */
   noticesEnabled: z.boolean(),
   /** 停掉自动消息的用户 */
-  noticesStoppedUsers: z.array(z.string().max(255)).max(1000),
+  noticesStoppedUsers: z.array(z.string().max(255)).max(MAX_STOPPED),
 });
 
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;

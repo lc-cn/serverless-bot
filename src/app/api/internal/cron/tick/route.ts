@@ -28,7 +28,8 @@ async function runCanvases(): Promise<void> {
 /** 查到时间的网站；查出来的马上发。留出时间给已经开始的查完 */
 async function pollFeeds(): Promise<void> {
   try {
-    if (await pollDueFeeds(Date.now() + 200_000)) await deliverOutgoing();
+    // 两样加起来要在 maxDuration 以内
+    if (await pollDueFeeds(Date.now() + 120_000)) await deliverOutgoing(140_000);
   } catch (e) {
     console.error('[notices] feeds failed', String(e).slice(0, 300));
   }

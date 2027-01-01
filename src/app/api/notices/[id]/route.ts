@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { checkConfig, checkTargets, failed, loadNotice, NoticeInputSchema, ownBot, reaches, refuse } from '@/lib/notices/input';
-import { deleteNotice, publicNotice, updateNotice, type Notice } from '@/lib/notices/store';
+import { deleteNotice, publicNotice, setSigning, updateNotice, type Notice } from '@/lib/notices/store';
 
 type Route = { params: Promise<{ id: string }> };
 
@@ -45,6 +45,10 @@ export async function PATCH(req: NextRequest, { params }: Route) {
       const settings = await checkConfig(notice.kind, body.config);
       if ('error' in settings) return settings.error;
       next.config = settings.config;
+    }
+    if (body.signing !== undefined) {
+      await setSigning(notice.id, body.signing);
+      next.signed = Boolean(body.signing);
     }
     await updateNotice(notice, next);
     await writeAuditLog({ actorUserId: userId, action: 'notice.update', entityType: 'notice', entityId: notice.id, payload: { enabled, botId: bot.id }, request: req });

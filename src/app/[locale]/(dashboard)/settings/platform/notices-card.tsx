@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { sendJson } from '@/lib/http/send-json';
@@ -18,8 +19,10 @@ export function NoticesCard() {
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const [list, platform] = await Promise.all(['/api/admin/notices', '/api/admin/platform-settings'].map((url) => fetch(url).then((r) => (r.ok ? r.json() : null), () => null)));
+  const [find, setFind] = useState('');
+
+  const load = useCallback(async (q = '') => {
+    const [list, platform] = await Promise.all([`/api/admin/notices?q=${encodeURIComponent(q)}`, '/api/admin/platform-settings'].map((url) => fetch(url).then((r) => (r.ok ? r.json() : null), () => null)));
     if (list && platform) setData({ ...list, enabled: platform.settings.noticesEnabled });
   }, []);
   useEffect(() => {
@@ -30,7 +33,7 @@ export function NoticesCard() {
   const change = async (url: string, method: 'PATCH' | 'POST', body: object) => {
     setBusy(true);
     await sendJson(url, method, body, t('noticeFailed'));
-    await load();
+    await load(find);
     setBusy(false);
   };
   const set = (body: object) => void change('/api/admin/notices', 'POST', body);
@@ -46,7 +49,22 @@ export function NoticesCard() {
           <Label htmlFor="notices-on">{t('noticesEnabled')}</Label>
           <Switch id="notices-on" checked={data.enabled} disabled={busy} onCheckedChange={(noticesEnabled) => void change('/api/admin/platform-settings', 'PATCH', { noticesEnabled })} />
         </div>
-        <p className="text-sm font-medium">{t('noticesList')}</p>
+        <div className="space-y-1">
+          <p className="text-sm font-medium">{t('noticesList')}</p>
+          <p className="text-xs text-muted-foreground">{t('noticesHint')}</p>
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void load(find);
+          }}
+        >
+          <Input aria-label={t('noticesFind')} placeholder={t('noticesFind')} maxLength={100} value={find} onChange={(e) => setFind(e.target.value)} />
+          <Button type="submit" variant="outline">
+            {t('noticesSearch')}
+          </Button>
+        </form>
         {data.notices.length ? (
           <ul className="max-h-96 divide-y divide-border overflow-y-auto rounded-xl border border-border">
             {data.notices.map((n) => {

@@ -6,7 +6,7 @@
 - **Your settings**: bots, reference material, flows and so on. Bot tokens and model keys are encrypted.
 - **Chats**: messages your bots send and receive, and customer details, for you and the colleagues you invite. You can set how long each bot keeps them.
 - **Group management**: when it is on, members’ names and platform IDs, when they joined, how often they broke the rules, why each message was handled and the text of deleted messages (encrypted), and short notes used for chat summaries (encrypted).
-- **Automatic messages**: the website addresses you set, new posts found there, and what other software or forms send to your receiving address (encrypted; up to 50 items for each automatic message, for 7 days, and you can delete them at any time). Chat history only notes that an automatic message was sent, not what it said.
+- **Automatic messages**: the website addresses you set, new posts found there, and what other software or forms send to your receiving address (encrypted; up to 50 items for each automatic message, for 7 days; the messages built from them are also kept for 7 days, counted again from a resend; you can delete all of this at any time). Chat history only notes that an automatic message was sent, not what it said.
 - **Orders**: what you bought, the amount, when you paid, the Afdian order number and any refund. We do not store card details, or the recipient name, phone or address that Afdian sends.
 - **Activity log**: who did what and when, such as creating a bot or deleting an account, with the IP address and browser details, for security checks.
 

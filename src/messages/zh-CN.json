@@ -243,7 +243,9 @@
       "incomplete": "请填好名字、机器人和发给谁",
       "cannotReach": "这个平台不能主动发给选中的人或群",
       "stopped": "管理员停掉了，不能打开。有疑问请联系管理员",
-      "needUpgrade": "数据库还没有升级，请管理员先升级"
+      "needUpgrade": "数据库还没有升级，请管理员先升级",
+      "optedOut": "这个人退订了，不再给他发自动消息",
+      "tooManyStopped": "停掉的用户太多，先恢复几个"
     }
   },
   "Common": {
@@ -756,14 +758,17 @@
     "noticesDesc": "网站有新内容、外部软件发来消息时自动发的。定时消息不受影响。",
     "noticesEnabled": "允许自动消息",
     "noticesList": "最近建的",
-    "noticesNone": "还没有人用。",
+    "noticesNone": "没有找到。",
     "noticeStop": "停掉这条",
     "noticeAllow": "恢复这条",
     "noticeStopUser": "停掉这个人的全部",
     "noticeAllowUser": "恢复这个人",
     "noticeStopped": "已停掉",
     "noticeUserStopped": "这个人已停掉",
-    "noticeFailed": "没有改成"
+    "noticeFailed": "没有改成",
+    "noticesHint": "停掉一条后，对方可以删了重建。要让对方发不了，停掉这个人。",
+    "noticesFind": "按用户或名字找",
+    "noticesSearch": "查找"
   },
   "BillingSettingsPage": {
     "title": "套餐与购买",

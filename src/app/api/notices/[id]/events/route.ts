@@ -7,11 +7,13 @@ import { forgetEvents, listEvents } from '@/lib/notices/store';
 type Route = { params: Promise<{ id: string }> };
 
 /** 最近收到的，最多 50 件、7 天。网址不合格的不给，免得点进去 */
-export async function GET(_req: NextRequest, { params }: Route) {
+export async function GET(req: NextRequest, { params }: Route) {
   try {
     const found = await loadNotice((await params).id, 'read');
     if (found.error) return found.error;
-    const events = (await listEvents(found.notice.id)).map(({ id, at, items, more = 0 }) => ({ id, at, more, items: items.map(({ url, ...item }) => ({ ...item, url: cleanUrl(url) })) }));
+    // 原文只在认字段时要，平时不带
+    const withRaw = req.nextUrl.searchParams.get('raw') === '1';
+    const events = (await listEvents(found.notice.id)).map(({ id, at, items, more = 0, raw }) => ({ id, at, more, ...(withRaw ? { raw } : {}), items: items.map(({ url, ...item }) => ({ ...item, url: cleanUrl(url) })) }));
     return NextResponse.json({ events }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return failed('notices events', e);

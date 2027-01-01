@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS notices (
   config_json MEDIUMTEXT NOT NULL,
   targets_json MEDIUMTEXT NOT NULL,
   secret_enc TEXT, -- 接收地址里的钥匙，加密
+  signing_enc TEXT, -- 对方软件签名用的密钥，加密
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
@@ -20,6 +21,7 @@ CREATE INDEX idx_notices_bot ON notices(bot_id);
 -- 运行时经常写的，单独放，不影响设置的缓存
 CREATE TABLE IF NOT EXISTS notice_state (
   notice_id VARCHAR(64) PRIMARY KEY,
+  generation VARCHAR(128) NOT NULL DEFAULT '', -- 换了网站就变，旧的那次查到的不算
   next_check_at BIGINT NOT NULL DEFAULT 0,
   etag TEXT,
   last_modified TEXT,

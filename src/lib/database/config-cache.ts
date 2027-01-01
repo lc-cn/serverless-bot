@@ -77,6 +77,10 @@ export class ConfigCachedDb implements DbClient {
 
   constructor(public inner: DbClient) {}
 
+  connected(): boolean {
+    return this.inner.connected?.() ?? true;
+  }
+
   private clear(): void {
     this.version++;
     this.saved.clear();

@@ -21,6 +21,8 @@ export const NoticeInputSchema = NoticeBasicsSchema.extend({
   targets: z.array(TargetInputSchema).min(1).max(MAX_TARGETS),
   config: z.unknown(),
   enabled: z.boolean().optional(),
+  /** 签名用的密钥。没交就不动，null 去掉；接口只说有没有设 */
+  signing: z.string().trim().min(1).max(200).nullable().optional(),
 });
 export type NoticeInput = z.infer<typeof NoticeInputSchema>;
 

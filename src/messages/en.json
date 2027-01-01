@@ -243,7 +243,9 @@
       "incomplete": "Fill in the name, the bot and who to send to",
       "cannotReach": "This platform can’t send to the selected chat first",
       "stopped": "An administrator stopped this. Contact them if you have questions",
-      "needUpgrade": "The database needs an upgrade. Ask the administrator to run it"
+      "needUpgrade": "The database needs an upgrade. Ask the administrator to run it",
+      "optedOut": "This person opted out of automatic messages",
+      "tooManyStopped": "Too many stopped users. Allow a few first"
     }
   },
   "Common": {
@@ -756,14 +758,17 @@
     "noticesDesc": "Sent when a website posts something new or other software sends news. Scheduled messages are not affected.",
     "noticesEnabled": "Allow automatic messages",
     "noticesList": "Most recent",
-    "noticesNone": "Nobody uses them yet.",
+    "noticesNone": "Nothing found.",
     "noticeStop": "Stop this one",
     "noticeAllow": "Allow this one",
     "noticeStopUser": "Stop all from this user",
     "noticeAllowUser": "Allow this user",
     "noticeStopped": "Stopped",
     "noticeUserStopped": "User stopped",
-    "noticeFailed": "Could not change it"
+    "noticeFailed": "Could not change it",
+    "noticesHint": "After you stop one, its owner can delete it and make another. To prevent that, stop the user.",
+    "noticesFind": "Find by user or name",
+    "noticesSearch": "Search"
   },
   "BillingSettingsPage": {
     "title": "Plans and purchases",
