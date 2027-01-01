@@ -128,7 +128,8 @@ function sameTimes(x: Item, timing: Timing): boolean {
   const [old, wanted] = [x.repeat ?? null, timing.repeat ?? null] as (Repeat | null)[];
   if ((x.anchorDay ?? null) !== (timing.anchorDay ?? null)) return false;
   if (!old || !wanted || old.every !== 1) return x.remindAt === timing.remindAt && JSON.stringify(old) === JSON.stringify(wanted);
-  const rule = (r: Repeat) => JSON.stringify({ ...r, from: undefined });
+  // 每年的那天只写在 from 里
+  const rule = (r: Repeat) => JSON.stringify({ ...r, from: r.unit === 'year' ? r.from.slice(5) : undefined });
   return rule(old) === rule(wanted) && Math.min(x.remindAt ?? Infinity, x.nextAt ?? Infinity) <= (timing.remindAt ?? 0);
 }
 

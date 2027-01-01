@@ -624,12 +624,15 @@ describe('接着说', () => {
     at(bj('2027-01-05 10:00'));
     expect((await say('每天早上8点提醒我吃药')).text).toContain('已经设过了');
     at(TEN);
+    await say('每年3月3日提醒我买蛋糕');
+    await say('每年6月5日提醒我买蛋糕');
+    expect((await todos()).filter((x) => x.text === '买蛋糕')).toHaveLength(2);
     // 说法多了“一直催”的，改的是原来那条
     ai.answers = [call('add_reminder', { text: '开会', date: '2027-01-05', time: '15:00', nag: 'on' }), { content: '' }];
     await say('明天下午三点那个会帮我安排一下，没去就一直催');
     expect((await todos()).filter((x) => x.text === '开会')).toMatchObject([{ nag: 'on' }]);
     await say('明天下午四点提醒我开会');
-    expect(await todos()).toHaveLength(3);
+    expect(await todos()).toHaveLength(5);
   });
 
   it('“早上吃药”说的是早上那件', async () => {
