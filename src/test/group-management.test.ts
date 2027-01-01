@@ -185,22 +185,42 @@ describe('群', () => {
   });
 
   it('QQ 没说能不能收到全部群消息：收到一条就算能，改了范围重新等', async () => {
-    const { noteCommunity, getCommunity } = await communities();
+    const { noteCommunity, getCommunity, noteLeft } = await communities();
     const { recheckAccess } = await import('@/lib/groups/access');
-    const bot = { id: BOT, platform: 'qq', checkAccess: async () => ({ state: 'unknown', can: {} }) } as unknown as Bot;
-    const event = (t: string, more = {}) => ({ id: t, type: 'message', subType: 'group', platform: 'qq', botId: BOT, timestamp: Date.now(), groupId: 'QG', sender: { userId: '1' }, content: [], rawContent: '', messageId: t, raw: { t, d: {} }, ...more }) as unknown as BotEvent;
+    const unknown = { state: 'unknown', can: {} };
+    const look = vi.fn(async () => unknown as unknown);
+    const sendMessage = vi.fn(async () => ({ success: true }));
+    const bot = { id: BOT, name: '机器人', platform: 'qq', checkAccess: look, sendMessage } as unknown as Bot;
+    const note = async (t: string, more = {}) => {
+      await noteCommunity(bot, { id: t, type: 'message', subType: 'group', platform: 'qq', botId: BOT, timestamp: Date.now(), groupId: 'QG', sender: { userId: '1' }, content: [], rawContent: '', messageId: t, raw: { t, d: {} }, ...more } as unknown as BotEvent);
+      await Promise.all(state.work);
+    };
+    const scopeChanged = () => note('GROUP_BOT_RECV_SCOPE_CHANGE', { type: 'notice', subType: 'custom', ownStatus: 'changed' });
     const hear = async () => (await getCommunity(BOT, 'QG'))?.access?.can.hear;
-    await noteCommunity(bot, event('GROUP_AT_MESSAGE_CREATE'));
-    await recheckAccess(bot, 'QG');
+    await (await settings()).saveGroupSettings(BOT, '', 'cleanup', { enabled: true });
+    await (await import('@/lib/bots/bot-settings')).updateBotSettings(BOT, (old) => ({ ...old, notifyTo: { type: 'private', id: '1', name: '老板' } }));
+    await note('GROUP_AT_MESSAGE_CREATE');
     expect(await hear()).toBeUndefined();
-    await noteCommunity(bot, event('GROUP_MESSAGE_CREATE'));
+    await note('GROUP_MESSAGE_CREATE');
     expect(await hear()).toBe(true);
     await recheckAccess(bot, 'QG');
     expect(await hear()).toBe(true);
-    await noteCommunity(bot, event('GROUP_BOT_RECV_SCOPE_CHANGE', { type: 'notice', subType: 'custom', ownStatus: 'changed' }));
+    // 第一次查到的就没有权限，不是刚丢的
+    look.mockResolvedValueOnce({ state: 'in', can: { delete: false, mute: false } });
+    await scopeChanged();
     expect(await hear()).toBeUndefined();
-    await noteCommunity(bot, event('GROUP_MESSAGE_CREATE'));
+    expect(sendMessage).not.toHaveBeenCalled();
+    // 正在查的时候来了一条，不能被盖掉
+    let done!: (x: unknown) => void;
+    look.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+    const checking = recheckAccess(bot, 'QG');
+    await vi.waitFor(() => expect(look).toHaveBeenCalledTimes(3));
+    const heard = note('GROUP_MESSAGE_CREATE');
+    done(unknown);
+    await Promise.all([checking, heard]);
     expect(await hear()).toBe(true);
+    await noteLeft(BOT, 'QG');
+    expect((await getCommunity(BOT, 'QG'))?.access).toBeNull();
   });
 
   it('迎接新人只要求打开了的那一半的权限', async () => {

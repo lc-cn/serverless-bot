@@ -100,7 +100,8 @@ async function noteChannel(botId: string, channelId: string, communityId: string
 /** 机器人离开了这个群；过后 purge.ts 会删掉它的数据 */
 export async function noteLeft(botId: string, id: string, at = Date.now()): Promise<void> {
   known.delete(communityKey(botId, id));
-  await db.execute('UPDATE communities SET active = 0, left_at = ? WHERE bot_id = ? AND community_id = ? AND active = 1', [at, botId, id]);
+  known.delete(hearsKey(botId, id));
+  await db.execute('UPDATE communities SET access_json = NULL, active = 0, left_at = ? WHERE bot_id = ? AND community_id = ? AND active = 1', [at, botId, id]);
 }
 
 /** Telegram 的普通群升级成超级群时换了编号，设置、记录和聊天都跟着走。新编号的消息可能先到，所以那边可能已经有几行 */
@@ -163,11 +164,12 @@ export async function noteCommunity(bot: Bot, event: BotEvent): Promise<void> {
       const { t } = (event.raw ?? {}) as { t?: string };
       const key = hearsKey(bot.id, id);
       if (t === 'GROUP_MESSAGE_CREATE' && !isKnown(key, '')) {
-        await noteHears(bot.id, id, true);
         remember(key, '');
+        // 正在查权限时要等它查完，不耽误回答
+        inBackground(noteHears(bot.id, id, true).catch((e) => (known.delete(key), console.warn('[groups] note hears failed', String(e).slice(0, 200)))));
       } else if (t === 'GROUP_BOT_RECV_SCOPE_CHANGE') {
         known.delete(key);
-        await noteHears(bot.id, id, false);
+        inBackground(noteHears(bot.id, id, false).catch((e) => console.warn('[groups] note hears failed', String(e).slice(0, 200))));
       }
     }
     if (status) inBackground(recheckAccess(bot, id).catch((e) => console.warn('[groups] check access failed', e)));

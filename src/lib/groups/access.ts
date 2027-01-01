@@ -24,8 +24,13 @@ const NAMES: Record<GroupAbility, { zh: string; en: string }> = {
  */
 export function recheckAccess(bot: Bot, communityId: string, refused?: GroupAbility): Promise<GroupAccess> {
   // 一波广告里好几条同时删不掉：一个个来，后面的看到已经记下了就不再查、不再通知
-  const key = `${bot.id}\n${communityId}`;
-  const mine = (checking.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => check(bot, communityId, refused));
+  return inTurn(bot.id, communityId, () => check(bot, communityId, refused));
+}
+
+/** 改同一个群的权限记录时一个个来，免得互相盖掉 */
+function inTurn<T>(botId: string, communityId: string, work: () => Promise<T>): Promise<T> {
+  const key = `${botId}\n${communityId}`;
+  const mine = (checking.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
   checking.set(key, mine);
   const done = () => void (checking.get(key) === mine && checking.delete(key));
   mine.then(done, done);
@@ -54,15 +59,16 @@ async function check(bot: Bot, communityId: string, refused?: GroupAbility): Pro
   await db.execute('UPDATE communities SET access_json = ?, access_at = ? WHERE bot_id = ? AND community_id = ?', [JSON.stringify(access), Date.now(), bot.id, communityId]);
   const lost = (Object.keys(can) as GroupAbility[]).filter((x) => can[x] === false && before?.access?.can[x] !== false);
   // 第一次检查是主人正在设置，页面上就看得到
-  if (before && lost.length && (refused || (before.access && !onlyHeard(before.access)))) await tellLost(bot, before, lost);
+  if (before && lost.length && (refused || (before.access && knew(before.access)))) await tellLost(bot, before, lost);
   return access;
 }
 
-/** 还没检查过，只是收到过群里的消息 */
-const onlyHeard = ({ state, can }: GroupAccess) => state === 'unknown' && Object.keys(can).join() === 'hear';
+/** 以前知道有哪些权限。只是收到过群里的消息不算 */
+const knew = ({ state, can }: GroupAccess) => state !== 'unknown' || Object.keys(can).some((x) => x !== 'hear');
 
 /** QQ 不一定让查有没有打开“接收全部消息”：收到一条就是打开了，主人改了范围就重新等 */
-export async function noteHears(botId: string, communityId: string, hears: boolean): Promise<void> {
+export const noteHears = (botId: string, communityId: string, hears: boolean) => inTurn(botId, communityId, () => saveHears(botId, communityId, hears));
+async function saveHears(botId: string, communityId: string, hears: boolean): Promise<void> {
   const row = await getCommunity(botId, communityId);
   if (!row || Boolean(row.access?.can.hear) === hears) return;
   const { hear: _, ...can } = row.access?.can ?? {};

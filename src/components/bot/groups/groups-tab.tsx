@@ -63,7 +63,7 @@ export function GroupsTab({
   const refresh = useRefresh();
   const [data, setData] = useState<GroupsOverview | null>(null);
   const [error, setError] = useState('');
-  const [scope, setScope] = useState('');
+  const [picked, setScope] = useState('');
   const [busy, setBusy] = useState<CardName | null>(null);
   const [step, setStep] = useState<Step>(null);
   /** 刚停用的流程：页面上的 flows 要等刷新才变 */
@@ -100,13 +100,18 @@ export function GroupsTab({
     const before = shown.current;
     // 查的时候主人改了设置，就不用这份旧的了；没查成也不打扰
     fetch(`${base}/groups/access`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .then(async (res) => res.ok && shown.current === before && show(await res.json()))
+      .then(async (res) => {
+        const next = res.ok && (await res.json());
+        if (next && shown.current === before) show(next);
+      })
       .catch(() => undefined);
   }, [data, canEdit, base, show]);
 
   if (!data) return error ? <ErrorAlert error={error} /> : <LoadingBlock label={t('loading')} lines={6} />;
 
   const { communities, shared, own, notify } = data;
+  /** 选着的群已经不在了，就回到共用的一套 */
+  const scope = communities.some((c) => c.id === picked) ? picked : '';
   const hasNotify = Boolean(notify.notifyTo || notify.notifyUrl);
   const mine = own.find((x) => x.communityId === scope);
   const settings = mine?.settings ?? shared;
@@ -264,6 +269,7 @@ export function GroupsTab({
           first={Boolean(step.then)}
           onClose={cancel}
           onDone={(next) => {
+            shown.current += 1;
             setData({ ...data, notify: next });
             onNotify();
             if (step.then) void proceed(step.then, { notify: true });
