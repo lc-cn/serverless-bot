@@ -78,7 +78,7 @@ On Discord you can only send to channels, because its rules don’t let bots mes
 These used to be called “scheduled messages”; the ones you set up are still there. Under “Automatic” on the left, choose “New automatic message”, then pick when to send:
 
 - **At a set time**: daily, weekly, monthly or just once. For example, remind everyone about the daily report at 9 every morning. Times use your local time zone, and you can change it.
-- **A website posts something new**: paste an address and we tell you when a new notice or article appears. You can also paste a public GitHub project to follow its releases.
+- **A website posts something new**: paste an address and we tell you when a new notice or article appears. You can also paste a public GitHub project to follow its releases. The site needs to have a feed, as most blogs and news sites do; press “Check” to find out. We look about every 30 minutes, or every 5 minutes on the paid plan.
 - **GitHub, a form or other software has news**: we give you a receiving address to paste into the other service. For example, hear about a sign-up as soon as the form is filled in. The address works like a key, so keep it private. If it leaks, change it and the old one stops working right away.
 
 The “Replies” tab of a bot also shows how many automatic messages it has, and opens a list with only those.

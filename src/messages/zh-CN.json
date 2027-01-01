@@ -239,6 +239,21 @@
         "failed": "没能移出，请稍后再试"
       }
     },
+    "feedNotice": {
+      "bad": "这个网址不能用，请检查有没有写错",
+      "unsupported": "微博、B 站、公众号、淘宝、小红书这些不让外面的程序读，暂时不支持",
+      "banned": "管理员不让看这个网站",
+      "refused": "这个网站不让我们读，换一个网站试试",
+      "gone": "找不到这个网页，请检查网址。GitHub 的私有仓库看不了",
+      "down": "打不开这个网站，请检查网址，或者过一会儿再试",
+      "busy": "这个网站让我们等一会儿，请过一会儿再试",
+      "tooBig": "这个网页太大，读不了",
+      "odd": "读不懂这个网址里的内容，请换成文章列表那一页",
+      "none": "在这一页上没有认出文章列表。请换成“通知公告”“新闻”这样的列表页",
+      "needFeed": "这个网站没有自带更新列表，暂时还看不了。GitHub 仓库、大多数博客和新闻网站可以",
+      "often": "看得太频繁了，请过一会儿再试",
+      "crowded": "现在看网站的人太多，请过一会儿再试"
+    },
     "notices": {
       "incomplete": "请填好名字、机器人和发给谁",
       "cannotReach": "这个平台不能主动发给选中的人或群",
@@ -769,6 +784,10 @@
     "linkToAuth": "→ 认证设置（ProfileHub、发信邮箱）",
     "noticesTitle": "自动消息",
     "noticesDesc": "网站有新内容、外部软件发来消息时自动发的。到点就发的不受影响。",
+    "noticesBlocked": "不许看的网站",
+    "noticesBlockedHint": "一行一个域名，例如 example.com，下级域名也算。已经在看的会停下，并告诉主人。",
+    "noticesBlockedSave": "保存名单",
+    "noticesBlockedSaved": "名单保存好了",
     "noticesEnabled": "允许自动消息",
     "noticesList": "最近建的",
     "noticesNone": "没有找到。",
@@ -4610,7 +4629,7 @@
       "time": "到了某个时间",
       "timeHint": "每天、每周，或只发一次",
       "feed": "网站有新内容",
-      "feedHint": "学校通知、公告、GitHub 新版本",
+      "feedHint": "博客、新闻网站、GitHub 新版本",
       "hook": "GitHub、表单或其他软件有新消息",
       "hookHint": "有人报名、出了新问题，就告诉群里"
     },
@@ -4671,7 +4690,25 @@
     }
   },
   "FeedNotice": {
-    "soon": "还在做，过些天再来看"
+    "url": "网址",
+    "placeholder": "例如：博客、新闻网站或 GitHub 仓库的网址",
+    "look": "看一下",
+    "again": "重新看一下",
+    "looking": "正在看…",
+    "hint": "贴上经常有新内容的那一页。从现在开始，只发新出现的。",
+    "needLook": "请先点“看一下”，确认找到的内容",
+    "needPick": "请选出要通知的是哪一组",
+    "found": "找到了，最新的是这些：",
+    "empty": "现在还没有内容，有了就会发。",
+    "every": "大约每 {minutes} 分钟看一次，有新的就发标题和链接。",
+    "pick": "哪一组是你要的？",
+    "yes": "对，就是这些",
+    "count": "共 {count} 条",
+    "home": "这看起来是首页。用“通知公告”那样的列表页会更准。",
+    "suggest": "也可以试试这些页面：",
+    "failed": "没看成，请再试一次",
+    "nameGithub": "{repo} 新版本",
+    "placeholderLists": "例如：学校通知公告页，或 GitHub 仓库的网址"
   },
   "HookNotice": {
     "soon": "还在做，过些天再来看"

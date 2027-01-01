@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { sendJson } from '@/lib/http/send-json';
 import type { AdminNotice } from '@/lib/notices/store';
 
-type Data = { enabled: boolean; notices: AdminNotice[]; stoppedUsers: string[] };
+type Data = { enabled: boolean; blockedHosts: string[]; notices: AdminNotice[]; stoppedUsers: string[] };
 
 /** 管理员停掉全部、某个人的或某一条自动消息。点了马上生效 */
 export function NoticesCard() {
@@ -20,10 +22,12 @@ export function NoticesCard() {
   const [busy, setBusy] = useState(false);
 
   const [find, setFind] = useState('');
+  /** 改到一半的名单；没改过时是 null */
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   const load = useCallback(async (q = '') => {
     const [list, platform] = await Promise.all([`/api/admin/notices?q=${encodeURIComponent(q)}`, '/api/admin/platform-settings'].map((url) => fetch(url).then((r) => (r.ok ? r.json() : null), () => null)));
-    if (list && platform) setData({ ...list, enabled: platform.settings.noticesEnabled });
+    if (list && platform) setData({ ...list, enabled: platform.settings.noticesEnabled, blockedHosts: platform.settings.noticesBlockedHosts });
   }, []);
   useEffect(() => {
     void load();
@@ -34,6 +38,17 @@ export function NoticesCard() {
     setBusy(true);
     await sendJson(url, method, body, t('noticeFailed'));
     await load(find);
+    setBusy(false);
+  };
+  const saveBlocked = async () => {
+    // 贴了整个网址的，只留域名
+    const noticesBlockedHosts = [...new Set((blocked ?? '').split(/[\s,，]+/).map((x) => x.toLowerCase().replace(/^https?:\/\//, '').replace(/^\*?\.|[/:?#].*$/g, '')).filter(Boolean))];
+    setBusy(true);
+    if (await sendJson('/api/admin/platform-settings', 'PATCH', { noticesBlockedHosts }, t('noticeFailed'))) {
+      toast.success(t('noticesBlockedSaved'));
+      await load(find);
+      setBlocked(null);
+    }
     setBusy(false);
   };
   const set = (body: object) => void change('/api/admin/notices', 'POST', body);
@@ -92,6 +107,14 @@ export function NoticesCard() {
         ) : (
           <p className="text-sm text-muted-foreground">{t('noticesNone')}</p>
         )}
+        <div className="space-y-2">
+          <Label htmlFor="notices-blocked">{t('noticesBlocked')}</Label>
+          <Textarea id="notices-blocked" rows={3} value={blocked ?? data.blockedHosts.join('\n')} placeholder="example.com" onChange={(e) => setBlocked(e.target.value)} />
+          <p className="text-xs text-muted-foreground">{t('noticesBlockedHint')}</p>
+          <Button type="button" variant="outline" size="sm" disabled={busy || blocked === null} onClick={() => void saveBlocked()}>
+            {t('noticesBlockedSave')}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
