@@ -33,10 +33,13 @@ export type SourceDef = {
   tell: { what: Words; subject: string; path: string; by?: 'email' };
 };
 
+/** 到点发的和有新情况才发的，在页面上都叫自动消息 */
+const TELL: SourceDef['tell'] = { what: { zh: '自动消息', en: 'Automatic message' }, subject: 'Serverless Bot：自动消息没有发成 / An automatic message was not sent', path: '/schedule' };
+
 /** 定时的画布只用来记晚了没运行，不经过这里发 */
 const canvas: SourceDef = {
   load: async () => null,
-  tell: { what: { zh: '定时消息', en: 'Scheduled message' }, subject: 'Serverless Bot：定时消息没有发成 / A scheduled message was not sent', path: '/schedule' },
+  tell: TELL,
 };
 
 const schedule: SourceDef = {
@@ -44,7 +47,7 @@ const schedule: SourceDef = {
     const row = await db.queryOne<Record<string, unknown>>('SELECT owner_id, bot_id, enabled, name FROM scheduled_tasks WHERE id = ?', [id]);
     return row && { ownerId: String(row.owner_id), botId: String(row.bot_id), enabled: Number(row.enabled) === 1, name: String(row.name) };
   },
-  tell: canvas.tell,
+  tell: TELL,
 };
 
 const notice: SourceDef = {
@@ -62,7 +65,7 @@ const notice: SourceDef = {
   ownBot: true,
   respectsOptOut: true,
   keepsLate: true,
-  tell: { what: { zh: '自动消息', en: 'Automatic message' }, subject: 'Serverless Bot：自动消息没有发成 / An automatic message was not sent', path: '/schedule' },
+  tell: TELL,
 };
 
 export const SOURCES: Record<SourceKind, SourceDef> = { schedule, canvas, notice };

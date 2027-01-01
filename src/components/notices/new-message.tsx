@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from 'react';
 import { useTranslations } from 'next-intl';
 import { Clock, Globe, Webhook } from 'lucide-react';
 import { ScheduleForm } from '@/components/schedule/schedule-form';
+import type { HookConfig } from '@/lib/notices/hook/config';
 import { isNoticeReady, NOTICE_KINDS, type NoticeKind } from '@/lib/notices/settings';
 import { cn } from '@/lib/shared/utils';
 import { NoticeForm } from './notice-form';
@@ -12,7 +13,7 @@ type Start = 'time' | NoticeKind;
 const ICON = { time: Clock, feed: Globe, hook: Webhook } as const;
 
 /** 新建时先选什么时候发。只有定时一种时不显示选择，和以前一样 */
-export function NewMessage({ start: first = 'time', ...form }: ComponentProps<typeof ScheduleForm> & { start?: Start }) {
+export function NewMessage({ start: first = 'time', suggestedName, suggestedConfig, ...form }: ComponentProps<typeof ScheduleForm> & { start?: Start; suggestedName?: string; suggestedConfig?: Partial<HookConfig> }) {
   const t = useTranslations('Notices.kind');
   const starts: Start[] = ['time', ...NOTICE_KINDS.filter(isNoticeReady)];
   const [start, setStart] = useState<Start>(starts.includes(first) ? first : 'time');
@@ -37,5 +38,5 @@ export function NewMessage({ start: first = 'time', ...form }: ComponentProps<ty
       </div>
     </fieldset>
   );
-  return start === 'time' ? <ScheduleForm {...form}>{picker}</ScheduleForm> : <NoticeForm key={start} kind={start} bots={form.bots} botId={form.botId}>{picker}</NoticeForm>;
+  return start === 'time' ? <ScheduleForm {...form}>{picker}</ScheduleForm> : <NoticeForm key={start} kind={start} bots={form.bots} botId={form.botId} suggestedName={start === first ? suggestedName : undefined}>{picker}</NoticeForm>;
 }

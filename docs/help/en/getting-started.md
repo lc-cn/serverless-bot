@@ -75,7 +75,7 @@ Bots of individual developers can only join groups where the developer is the ow
 2. Open the channel in the LINE Developers Console. Copy the Channel secret from Basic settings and the Channel access token from the bottom of the Messaging API tab, paste them here and choose “Connect”.
 3. The address is filled in for you. Turn on “Use webhook” on the Messaging API tab, then turn off auto-response in LINE Official Account Manager so people don’t get two replies.
 
-To use the bot in groups, also turn on “Allow bot to join group chats”. The first reply within 1 minute of a message is free. Later replies, scheduled messages and broadcasts use the monthly allowance of your LINE plan.
+To use the bot in groups, also turn on “Allow bot to join group chats”. The first reply within 1 minute of a message is free. Later replies, automatic messages and broadcasts use the monthly allowance of your LINE plan.
 
 ### Discord
 

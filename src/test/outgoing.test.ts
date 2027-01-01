@@ -24,6 +24,8 @@ const MINUTE = 60_000;
 const NINE = Date.parse('2027-01-04T01:00:00Z');
 
 let sent: { to: string; text: string }[] = [];
+/** 平台收到的原样 */
+let bodies: Record<string, unknown>[] = [];
 /** 平台怎么回答；返回 Error 表示连接断了 */
 let respond: (to: string, text: string) => object | Error;
 const ok = { ok: true, result: { message_id: 1 } };
@@ -97,6 +99,7 @@ beforeAll(async () => {
   tick = (await import('@/app/api/internal/cron/tick/route')).POST;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body ?? '{}'));
+    bodies.push(body);
     const to = url.startsWith('https://open.feishu.cn') ? 'feishu' : String(body.chat_id);
     const text = body.text ?? body.content?.text;
     const answer = respond(to, text);
@@ -108,6 +111,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  bodies = [];
   session.id = 'alice';
   sent = [];
   later.length = 0;
@@ -466,10 +470,29 @@ it('补发时机器人正好停着，恢复以后还能再补', async () => {
   expect(toOthers()).toHaveLength(1);
 });
 
-it('改成了图片或模板的，由流程照原样发', async () => {
+it('能带图片和按钮：飞书的群只收文字，打开网页的按钮写成网址；没填好的不保存', async () => {
+  const image = `${'a'.repeat(32)}.jpg`;
+  const extras = { image, buttons: [{ text: '报名', url: 'https://a.test/x' }, { text: '营业时间' }] };
+  const id = await create({ message: { targets: [group('1'), { type: 'hook', name: '值班群', address: FEISHU }], text: '早上好', extras } });
+  const [job] = await data.listJobsForUser('alice');
+  expect(job.steps[0].config).toMatchObject({ content: '早上好', ...extras });
+  const listed = async () => (await (await tasks.GET()).json()).tasks[0].message;
+  expect(await listed()).toMatchObject({ text: '早上好', extras });
+  expect(await minute(NINE)).toMatchObject({ queued: 1, pipelines: 0 });
+  expect(bodies.find((x) => x.photo)).toMatchObject({ chat_id: '1', photo: `https://bot.test/api/reply-images/${image}`, caption: '早上好', reply_markup: { inline_keyboard: expect.anything() } });
+  expect(sent.find((x) => x.to === 'feishu')!.text).toBe('早上好\n报名 https://a.test/x');
+  expect(await outcomes(id)).toEqual(['ok']);
+
+  const change = (message: object) => one.PATCH(req({ message: { targets: [group('1')], text: '早', ...message } }, 'PATCH'), on(id));
+  expect((await change({ extras: { buttons: [{ text: '报名', url: 'javascript:alert(1)' }] } })).status).toBe(400);
+  expect((await change({})).status).toBe(200);
+  expect(await listed()).toEqual({ text: '早', targets: [group('1')] });
+});
+
+it('改成了模板的，由流程照原样发', async () => {
   const id = await create();
   const [job] = await data.listJobsForUser('alice');
-  await data.saveJob({ ...job, steps: job.steps.map((s) => ({ ...s, config: { ...s.config, buttons: [{ text: '打开', url: 'https://a.test' }] } })) });
+  await data.saveJob({ ...job, steps: job.steps.map((s) => ({ ...s, config: { ...s.config, messageType: 'template', template: '早上好' } })) });
   expect(await minute(NINE)).toMatchObject({ queued: 0, pipelines: 1 });
   expect(toOthers()).toHaveLength(1);
   expect(await outcomes(id)).toEqual(['ok']);

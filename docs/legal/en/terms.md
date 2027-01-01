@@ -4,7 +4,7 @@ By using this site you agree to the terms below.
 
 ## What we provide
 
-This site connects your chat bots and replies to messages automatically or with your help. The pricing page shows how many bots, flows and scheduled tasks you can have, and how much built-in AI is included.
+This site connects your chat bots and replies to messages automatically or with your help. The pricing page shows how many bots, flows and automatic messages you can have, and how much built-in AI is included.
 
 ## Your account and bots
 

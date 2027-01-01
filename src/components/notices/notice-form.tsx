@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { TargetsPicker, type PickedTarget } from '@/components/schedule/targets-picker';
-import type { ScheduleBot } from '@/components/schedule/schedule-form';
+import { defaultBot, type ScheduleBot } from '@/components/schedule/schedule-form';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -27,16 +27,16 @@ import { HookForm } from './hook-form';
 const splitWords = (text: string) => [...new Set(text.split(/[,，、;；\n]+/).map((x) => x.trim()).filter(Boolean))];
 
 /** 新建和修改自动消息：什么时候发（各来源自己的表单）、发给谁、写什么名字 */
-export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { kind: NoticeKind; bots: ScheduleBot[]; notice?: PublicNotice; botId?: string; /** 新建时放“什么时候发”的选择 */ children?: ReactNode }) {
+export function NoticeForm({ kind, bots, notice, botId: firstBot, suggestedName = '', suggestedConfig, children }: { kind: NoticeKind; bots: ScheduleBot[]; notice?: PublicNotice; botId?: string; /** 从例子新建时先填好的名字 */ suggestedName?: string; suggestedConfig?: Partial<HookConfig>; /** 新建时放“什么时候发”的选择 */ children?: ReactNode }) {
   const t = useTranslations('Notices');
   const s = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [botId, setBotId] = useState(notice?.botId ?? firstBot ?? bots[0]?.id ?? '');
-  const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? configDefaults(kind));
+  const [botId, setBotId] = useState(notice?.botId ?? firstBot ?? defaultBot(bots) ?? '');
+  const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? { ...configDefaults(kind), ...(kind === 'hook' ? suggestedConfig : {}) });
   const [to, setTo] = useState<PickedTarget[]>(notice?.targets ?? []);
-  const [name, setName] = useState(notice?.name ?? '');
+  const [name, setName] = useState(notice?.name ?? suggestedName);
   const [words, setWords] = useState(notice?.words.join(readsChinese(...notice.words) ? '，' : ', ') ?? '');
   const bot = bots.find((b) => b.id === botId);
 
@@ -81,7 +81,6 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
       <Card className="p-5">
         <form onSubmit={submit} className="space-y-6">
           {children}
-          {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} saved={notice?.config as HookConfig | undefined} value={config as HookConfig} onChange={setConfig} />}
           <div className="space-y-2">
             <Label htmlFor="notice-bot">{s('bot')}</Label>
             <Select
@@ -105,6 +104,7 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
             </Select>
             {bot && !canPush(bot.platform) ? <p className="text-sm text-warning">{s('hookOnly')}</p> : null}
           </div>
+          {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} saved={notice?.config as HookConfig | undefined} value={config as HookConfig} onChange={setConfig} />}
           {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ url: '/api/notices/test', body: { kind, config, name: name || t('namePlaceholder'), noticeId: notice?.id }, ready: true }} /> : null}
           <div className="space-y-2">
             <Label htmlFor="notice-name">{t('name')}</Label>

@@ -15,7 +15,7 @@ const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const KEEP_DAYS = [0, 30, 90, 180, 365] as const;
 
 /** 机器人拿来做什么，只决定先显示什么，不关任何功能 */
-export const BOT_USES = ['answer', 'groups'] as const;
+export const BOT_USES = ['answer', 'groups', 'notices'] as const;
 export type BotUse = (typeof BOT_USES)[number];
 const isUse = (x: unknown): x is BotUse => BOT_USES.includes(x as BotUse);
 
