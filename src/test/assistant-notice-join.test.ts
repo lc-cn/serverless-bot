@@ -44,3 +44,13 @@ it('拿不准是不是同一件时都留下，日子、钟点和提醒也不丢'
   expect(joinEntries([on('交表', null, { ask: { words: '', days: [d] } })], [on('交表', '2027-01-08')])[0].ask?.days).toEqual([d, '2027-01-08']);
   expect(joinEntries([on('交表格', d, { remind: '2027-01-05 20:00' })], [on('交表格', '2027-01-08')])[0]).toMatchObject({ remind: '2027-01-05 20:00', remindFor: d });
 });
+
+it('数字写法不同、一遍中文一遍英文的，还是同一件', () => {
+  const d = '2027-01-06';
+  const same = (a: string, b: string, more: Partial<Entry> = {}) => expect(joinEntries([on(a, d, more)], [on(b, d, more)])).toHaveLength(1);
+  same('还信用卡1,230.15元', '还信用卡1230.15元');
+  same('早会，每人说3分钟', '早会，每人说三分钟');
+  same('打印四级准考证', '打印四六级准考证');
+  same('参加期中考试2（B厅）', 'Midterm 2 in Hall B', { time: '10:00' });
+  expect(joinEntries([on('第一次彩排', d)], [on('第二次彩排', d)])).toHaveLength(2);
+});

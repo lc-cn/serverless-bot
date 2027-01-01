@@ -1,3 +1,4 @@
+import { toNumber } from './dates';
 import type { Entry } from './list';
 
 /**
@@ -19,7 +20,7 @@ function alike(a: string, b: string, whole = false): number {
 }
 /** “第一次彩排”和“第二次彩排”，form A 和 form B：像，但是两件 */
 function numbered(a: string, b: string): boolean {
-  const [x, y] = [a, b].map((t) => new Set(t.toLowerCase().match(/(?<![a-z])[a-z](?![a-z])|\d+|[一二三四五六七八九十]+/g) ?? []));
+  const [x, y] = [a, b].map((t) => new Set((t.toLowerCase().replace(/(?<=\d),(?=\d{3})/g, '').match(/(?<![a-z])[a-z](?![a-z])|\d+|[一二三四五六七八九十]+(?=\s*(?:次|场|場|批|轮|輪|班|期|节|節|组|組|号|號|[点點]|分|日|天))/g) ?? []).map((n) => (/^[一-龥]/.test(n) ? String(toNumber(n)) : n))));
   return x.size > 0 && y.size > 0 && ![...x].every((n) => y.has(n)) && ![...y].every((n) => x.has(n));
 }
 const daysOf = (e: Entry) => (e.day ? [e.day] : (e.ask?.days ?? []));
@@ -61,6 +62,11 @@ function settleOn(a: Entry, b: Entry): Entry {
 export function joinEntries(one: Entry[], two: Entry[]): Entry[] {
   const [base, other] = two.length > one.length ? [two, one] : [one, two];
   const scored = other.flatMap((e, j) => base.map((b, i) => ({ i, j, score: match(b, e) }))).filter((s) => s.score > 0);
+  // 一遍用中文、一遍用英文写的，字对不上：同一天同一刻各只有一件，就是同一件
+  const alone = (list: Entry[], e: Entry) => list.filter((x) => x.time === e.time && meet(x, e)).length === 1;
+  const chinese = (e: Entry) => /\p{Script=Han}/u.test(e.what);
+  for (const [j, e] of other.entries())
+    for (const [i, b] of base.entries()) if (e.time && e.time === b.time && meet(b, e) && chinese(b) !== chinese(e) && alone(base, b) && alone(other, e)) scored.push({ i, j, score: 0.9 });
   const out = [...base];
   const taken = new Set<number>();
   const paired = new Set<number>();
