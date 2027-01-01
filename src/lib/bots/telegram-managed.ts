@@ -24,9 +24,14 @@ import { callTelegram, type TelegramManager } from './telegram-manager';
 const LIFE_SEC = 30 * 60;
 /** 剩下的时间不够做完时，重新给一个链接 */
 const MIN_LEFT_MS = 10 * 60_000;
+/** 没接上的机器人只剩这点时间时，不再拿来接 */
+const MIN_SPARE_MS = 3 * 60_000;
+/** 刚接好就刷新了页面的，告诉他已经好了 */
+const JUST_DONE_MS = 2 * 60_000;
 const MAX_TRIES = 5;
 
-type MadeBot = { id: number; username: string };
+/** endsAt 从建好那时算起，换链接也不延长：拖得久了，机器人可能已经转给了别人 */
+type MadeBot = { id: number; username: string; endsAt: number };
 type Attempt = {
   code: string;
   locale: string;
@@ -36,6 +41,7 @@ type Attempt = {
   made?: { bot: MadeBot; pin: string };
   /** 接好以后在本站的编号 */
   botId?: string;
+  doneAt?: number;
 };
 
 const attemptKey = (userId: string) => `tg-managed:user:${userId}`;
@@ -57,25 +63,34 @@ const saveAttempt = (userId: string, attempt: Attempt) =>
 
 // ==================== 网页这边 ====================
 
-/** 给网页的链接和二维码。刷新页面时还是原来那个，不让已经点开的链接作废 */
-export async function startCreating(userId: string, locale: string, managerUsername: string): Promise<{ url: string; image: string }> {
+/** 给网页的链接和二维码。刷新页面时还是原来那个，不让已经点开的链接和收到的确认码作废；fresh 是用户要换一个 */
+export async function startCreating(
+  userId: string,
+  locale: string,
+  managerUsername: string,
+  fresh = false,
+): Promise<{ url: string; app: string; image: string } | { doneBotId: string }> {
   let attempt = await readAttempt(userId);
-  if (!attempt || attempt.botId || attempt.endsAt - Date.now() < MIN_LEFT_MS) {
+  if (!fresh && attempt?.botId && Date.now() - (attempt.doneAt ?? 0) < JUST_DONE_MS) return { doneBotId: attempt.botId };
+  if (fresh || !attempt || attempt.botId || (!attempt.made && attempt.endsAt - Date.now() < MIN_LEFT_MS)) {
+    if (attempt) await getKvRedis().del(codeKey(attempt.code));
     attempt = { code: randomBytes(16).toString('base64url'), locale, endsAt: Date.now() + LIFE_SEC * 1000 };
     await saveAttempt(userId, attempt);
     await getKvRedis().set(codeKey(attempt.code), { userId }, { ex: LIFE_SEC });
   }
   const url = `https://t.me/${managerUsername}?start=${attempt.code}`;
-  return { url, image: qrImage(url) };
+  // 有的网络打不开 t.me，装了 Telegram 的可以直接唤起
+  return { url, app: `tg://resolve?domain=${managerUsername}&start=${attempt.code}`, image: qrImage(url) };
 }
 
-export type CreatingState = { state: 'waiting' | 'opened' | 'over' } | { state: 'made'; username: string } | { state: 'done'; botId: string };
+export type CreatingState = { state: 'waiting' | 'opened' | 'made' | 'over' } | { state: 'done'; botId: string };
 
+/** 不说机器人叫什么：点了别人链接的人，不该让那个人看到 */
 export async function checkCreating(userId: string): Promise<CreatingState> {
   const attempt = await readAttempt(userId);
   if (!attempt) return { state: 'over' };
   if (attempt.botId) return { state: 'done', botId: attempt.botId };
-  if (attempt.made) return { state: 'made', username: attempt.made.bot.username };
+  if (attempt.made) return { state: attempt.made.bot.endsAt > Date.now() ? 'made' : 'over' };
   return { state: attempt.telegramId ? 'opened' : 'waiting' };
 }
 
@@ -94,12 +109,14 @@ export async function finishCreating<T>(
 ): Promise<FinishResult<T>> {
   const kv = getKvRedis();
   // 连点两次只接一个
-  if (!(await kv.set(lockKey(userId), 1, { ex: 180, nx: true }))) return { ok: false, why: 'busy' };
+  const mine = randomBytes(8).toString('hex');
+  if (!(await kv.set(lockKey(userId), { mine }, { ex: 180, nx: true }))) return { ok: false, why: 'busy' };
   try {
     const attempt = await readAttempt(userId);
     if (attempt?.botId) return { ok: true, botId: attempt.botId };
     if (!attempt?.made || !attempt.telegramId) return { ok: false, why: 'over' };
     const { bot, pin: expected } = attempt.made;
+    if (bot.endsAt <= Date.now()) return { ok: false, why: 'over' };
     const tries = triesKey(attempt.code, expected);
     // 先计数再核对
     if ((await kv.incr(tries, LIFE_SEC)) > MAX_TRIES) {
@@ -120,13 +137,15 @@ export async function finishCreating<T>(
 
     // 机器人已经接好，下面的没做成也不算失败
     await Promise.all([
-      saveAttempt(userId, { ...attempt, botId: created.botId }),
+      saveAttempt(userId, { ...attempt, botId: created.botId, doneAt: Date.now() }),
       kv.del(spareKey(attempt.telegramId), codeKey(attempt.code)),
       say(manager, attempt.telegramId, attempt.locale, 'connected', { bot: bot.username }),
     ]).catch((e) => console.warn('[telegram-managed] 收尾没有做完', e instanceof Error ? e.message : String(e)));
     return { ok: true, botId: created.botId };
   } finally {
-    await kv.del(lockKey(userId)).catch(() => undefined);
+    // 太慢时锁已经过期，可能是别的请求的了
+    const lock = await kv.get<{ mine: string }>(lockKey(userId)).catch(() => null);
+    if (lock?.mine === mine) await kv.del(lockKey(userId)).catch(() => undefined);
   }
 }
 
@@ -152,8 +171,8 @@ const say = (manager: TelegramManager, chatId: number, locale: string, key: stri
   callTelegram(manager.token, 'sendMessage', { chat_id: chatId, text: text(locale, key, { site: siteHost(), ...values }), reply_markup: markup });
 
 /** 按一下就弹出 Telegram 自己的创建窗口，名字和用户名都能改 */
-const askToCreate = (manager: TelegramManager, chatId: number, locale: string) =>
-  say(manager, chatId, locale, 'create', {}, {
+const askToCreate = (manager: TelegramManager, chatId: number, locale: string, key: 'create' | 'createAnother' = 'create') =>
+  say(manager, chatId, locale, key, {}, {
     keyboard: [
       [
         {
@@ -179,11 +198,11 @@ export async function handleManagerUpdate(manager: TelegramManager, update: Mana
   // 只在私聊里用，私聊的编号就是对方的编号
   if (!from || from.is_bot || chat?.type !== 'private' || chat.id !== from.id) return;
   if (created) {
-    if (created.bot?.id && created.bot.username) await onCreated(manager, from, { id: created.bot.id, username: created.bot.username });
+    if (created.bot?.id && created.bot.username) await onCreated(manager, from, { id: created.bot.id, username: created.bot.username, endsAt: Date.now() + LIFE_SEC * 1000 });
     return;
   }
-  if (!(await allowManagerReply(from.id))) return;
   const code = /^\/start ([\w-]{22})$/.exec(said?.trim() ?? '')?.[1];
+  if (!(await allowManagerReply(from.id, code ? 'start' : 'other'))) return;
   if (code) await onStart(manager, from, code);
   else await quietly(say(manager, from.id, localeOf(from), 'fromWeb'));
 }
@@ -202,10 +221,13 @@ async function onStart(manager: TelegramManager, from: TelegramUser, code: strin
 
   await kv.set(personKey(from.id), owner, { ex: LIFE_SEC });
   const spare = attempt.made ? null : await kv.get<MadeBot>(spareKey(from.id));
-  const made = attempt.made ?? (spare ? { bot: spare, pin: newPin() } : undefined);
+  const made = attempt.made ?? (spare && spare.endsAt - Date.now() > MIN_SPARE_MS ? { bot: spare, pin: newPin() } : undefined);
   await saveAttempt(owner.userId, { ...attempt, telegramId: from.id, made });
-  if (made) await quietly(sendPin(manager, from.id, locale, made));
-  else {
+  if (made) {
+    await quietly(sendPin(manager, from.id, locale, made));
+    // 可能不想用上次建的那个
+    if (!attempt.made) await quietly(askToCreate(manager, from.id, locale, 'createAnother'));
+  } else {
     await askToCreate(manager, from.id, locale).catch(async (e) => {
       console.error('[telegram-managed] 创建按钮没有发出去，可能没有打开 Bot Management Mode', e instanceof Error ? e.message : String(e));
       await quietly(say(manager, from.id, locale, 'unavailable'));

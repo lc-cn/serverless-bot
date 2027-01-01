@@ -62,6 +62,12 @@ export const getTelegramManager = (): Promise<TelegramManager | null> =>
 
 const webhookUrl = () => `${getPublicAppUrl()}/api/webhook/telegram-manager`;
 
+const connect = ({ token, secret }: TelegramManager) =>
+  callTelegram(token, 'setWebhook', { url: webhookUrl(), secret_token: secret, allowed_updates: ['message'] });
+
+/** Telegram 最近一次投递失败在这段时间内，才算正在出错 */
+const FAILING_SEC = 10 * 60;
+
 export type ManagerProblem = 'noPublicUrl' | 'tokenInvalid' | 'notManager' | 'inUse' | 'connectFailed';
 
 /** 核对并接上管理机器人，有问题时返回原因，原来的设置不变 */
@@ -83,11 +89,11 @@ export async function saveTelegramManager(token: string): Promise<ManagerProblem
   const manager = { token, secret: randomBytes(24).toString('base64url'), username };
   const json = JSON.stringify(mapManagerSecrets(manager, sealString));
   try {
-    await callTelegram(token, 'setWebhook', { url: webhookUrl(), secret_token: manager.secret, allowed_updates: ['message'] });
+    await connect(manager);
   } catch {
     return 'connectFailed';
   }
-  await db.execute(
+  const write = db.execute(
     getSqlDialect() === 'mysql'
       ? `INSERT INTO platform_settings (id, settings_json, updated_at) VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)`
@@ -95,6 +101,11 @@ export async function saveTelegramManager(token: string): Promise<ManagerProblem
          ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at`,
     [TELEGRAM_MANAGER_ID, json, new Date().toISOString()],
   );
+  await write.catch(async (e) => {
+    // 没存上：Telegram 那边换回原来的，不然两边的密钥对不上，什么都收不到
+    await (before?.token === token ? connect(before) : callTelegram(token, 'deleteWebhook')).catch(() => undefined);
+    throw e;
+  });
   cache.clear();
   if (before && before.username !== username) await callTelegram(before.token, 'deleteWebhook').catch(() => undefined);
   return null;
@@ -118,9 +129,10 @@ export async function telegramManagerStatus(): Promise<ManagerStatus> {
   try {
     const [me, hook] = await Promise.all([
       callTelegram<{ can_manage_bots?: boolean }>(token, 'getMe'),
-      callTelegram<{ url?: string }>(token, 'getWebhookInfo'),
+      callTelegram<{ url?: string; last_error_date?: number }>(token, 'getWebhookInfo'),
     ]);
-    return { username, state: !me.can_manage_bots ? 'notManager' : hook.url !== webhookUrl() ? 'connectFailed' : 'ready' };
+    const failing = Date.now() / 1000 - (hook.last_error_date ?? 0) < FAILING_SEC;
+    return { username, state: !me.can_manage_bots ? 'notManager' : hook.url !== webhookUrl() || failing ? 'connectFailed' : 'ready' };
   } catch (e) {
     return { username, state: /unauthorized|not found/i.test(String(e)) ? 'tokenInvalid' : 'unknown' };
   }

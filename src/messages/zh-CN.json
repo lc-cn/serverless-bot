@@ -772,7 +772,7 @@
         "ready": "@{bot} 已接好，用户可以一键创建",
         "notManager": "@{bot} 的 Bot Management Mode 关着，现在建不了。请到 @BotFather 里打开",
         "tokenInvalid": "@{bot} 的 Token 已经失效，请换成新的",
-        "connectFailed": "@{bot} 的消息没有发到本站，请重新填一次 Token",
+        "connectFailed": "Telegram 没能把 @{bot} 的消息发到本站。请重新填一次 Token；还是不行时，检查本站能不能从外网打开",
         "unknown": "暂时查不到 @{bot} 的情况，可能是没有连上 Telegram"
       }
     }
@@ -2459,7 +2459,7 @@
     },
     "create": {
       "title": "在 Telegram 里点几下就建好",
-      "step1": "打开 Telegram，点“开始”。",
+      "step1": "打开 Telegram，点“开始”（Start）。",
       "step2": "点聊天下方的“创建机器人”，取个名字，确认。",
       "step3": "把收到的 6 位确认码填回这里。",
       "open": "打开 Telegram",
@@ -2468,7 +2468,7 @@
       "loading": "正在准备",
       "opened": "已经打开，等你建好机器人",
       "owner": "机器人归你自己所有。本站会取得它的密钥，用来收发消息。",
-      "made": "@{bot} 建好了，就差一步。",
+      "made": "机器人建好了，就差一步。",
       "pin": "Telegram 里收到的确认码",
       "pinHint": "6 位数字",
       "submit": "接入",
@@ -2477,7 +2477,13 @@
       "again": "重新开始",
       "failed": "没有成功，请检查网络后再试",
       "manual": "我有 Token，自己填",
-      "back": "改用一键创建"
+      "back": "改用一键创建",
+      "resend": "没收到？去 Telegram 点“开始”重发",
+      "openApp": "网页打不开？直接打开 App",
+      "renew": "换一个链接",
+      "done": "刚才的机器人已经接好了。",
+      "goOn": "去设置它",
+      "another": "再建一个"
     },
     "uses": {
       "title": "接好了，打算拿它做什么？",
@@ -4564,9 +4570,10 @@
     "copyPin": "复制确认码",
     "connected": "@{bot} 已经接到 {site}。去和它说句话试试：https://t.me/{bot}",
     "expired": "这个链接已经失效。回到 {site} 的添加机器人页面，重新打开一次。",
-    "taken": "这个链接已经有别的 Telegram 账号用过了。回到 {site} 的添加机器人页面，重新打开一次。",
+    "taken": "这个链接已经有别的 Telegram 账号用过了。回到 {site} 的添加机器人页面，点“换一个链接”。",
     "madeLate": "@{bot} 建好了，还没有接到 {site}。30 分钟内在 {site} 点“添加机器人”，选 Telegram，再打开一次链接，就能接着用它。",
     "fromWeb": "请先在 {site} 点“添加机器人”，选 Telegram，再从那里打开我。",
-    "unavailable": "现在没法在这里创建。请回到 {site} 的页面，选“我有 Token，自己填”。"
+    "unavailable": "现在没法在这里创建。请回到 {site} 的页面，选“我有 Token，自己填”。",
+    "createAnother": "不想用它的话，可以点“创建机器人”再建一个。"
   }
 }

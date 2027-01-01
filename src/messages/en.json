@@ -772,7 +772,7 @@
         "ready": "@{bot} is connected. Users can create bots with it.",
         "notManager": "Bot Management Mode is off for @{bot}, so it can’t create bots. Turn it on in @BotFather.",
         "tokenInvalid": "The token of @{bot} no longer works. Enter a new one.",
-        "connectFailed": "Messages to @{bot} aren’t reaching this site. Enter its token again.",
+        "connectFailed": "Telegram can’t deliver messages for @{bot} to this site. Enter its token again. If that doesn’t help, check that this site can be reached from the internet.",
         "unknown": "Couldn’t check @{bot}. Telegram may be unreachable."
       }
     }
@@ -2468,7 +2468,7 @@
       "loading": "Getting ready",
       "opened": "Opened. Waiting for you to create the bot",
       "owner": "The bot belongs to you. This site gets its token to send and receive messages.",
-      "made": "@{bot} is ready. One step left.",
+      "made": "Your bot is ready. One step left.",
       "pin": "Code you received in Telegram",
       "pinHint": "6 digits",
       "submit": "Connect",
@@ -2477,7 +2477,13 @@
       "again": "Start again",
       "failed": "That didn’t work. Check your connection and try again.",
       "manual": "I have a token",
-      "back": "Create it in Telegram instead"
+      "back": "Create it in Telegram instead",
+      "resend": "No code? Tap Start in Telegram to get it again",
+      "openApp": "Page won’t load? Open the app",
+      "renew": "Get a new link",
+      "done": "The bot you just created is connected.",
+      "goOn": "Set it up",
+      "another": "Create another"
     },
     "uses": {
       "title": "Connected. What will you use it for?",
@@ -4564,9 +4570,10 @@
     "copyPin": "Copy the code",
     "connected": "@{bot} is connected to {site}. Say hello to it: https://t.me/{bot}",
     "expired": "This link is no longer valid. Go back to the Add a bot page on {site} and open it again.",
-    "taken": "Another Telegram account has already used this link. Go back to the Add a bot page on {site} and open it again.",
+    "taken": "Another Telegram account has already used this link. Go back to the Add a bot page on {site} and choose “Get a new link”.",
     "madeLate": "@{bot} is ready but not connected to {site} yet. Within 30 minutes, choose Add a bot on {site}, pick Telegram and open the link again to use it.",
     "fromWeb": "Choose Add a bot on {site}, pick Telegram, and open me from there.",
-    "unavailable": "Bots can’t be created here right now. Go back to {site} and choose “I have a token”."
+    "unavailable": "Bots can’t be created here right now. Go back to {site} and choose “I have a token”.",
+    "createAnother": "Don’t want to use it? Tap “Create a bot” to make another."
   }
 }

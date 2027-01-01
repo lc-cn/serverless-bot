@@ -126,8 +126,8 @@ export async function allowPersonalReply(chat: string): Promise<boolean> {
 }
 
 /** 建机器人用的那个 Telegram 账号谁都能找到，同一个人发得太多就不理 */
-export const allowManagerReply = (telegramUserId: number): Promise<boolean> =>
-  hit([{ name: 'telegram-manager', subject: String(telegramUserId), limit: 20, windowSec: 600 }]);
+export const allowManagerReply = (telegramUserId: number, kind: 'start' | 'other'): Promise<boolean> =>
+  hit([{ name: `telegram-manager-${kind}`, subject: String(telegramUserId), limit: kind === 'start' ? 20 : 5, windowSec: 600 }]);
 
 /** 控制台代用户调用大模型时，与流程里的大模型请求共用次数 */
 export async function allowAiRequest(ownerId: string): Promise<boolean> {

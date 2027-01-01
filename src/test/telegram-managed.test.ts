@@ -34,7 +34,8 @@ const make = (id: number, botId: number) => update({ ...person(id), managed_bot_
 const said = (id: number) => calls.filter((c) => c.method === 'sendMessage' && c.token === MANAGER && c.body.chat_id === id).map((c) => c.body);
 const pinOf = (id: number) => said(id).map((b) => b.reply_markup?.inline_keyboard?.[0][0].copy_text?.text).filter(Boolean).pop() as string;
 const as = (id: string) => void (me.id = id);
-const begin = async () => (await (await route.POST()).json()).url as string;
+const post = (fresh = false) => route.POST(new NextRequest(`http://x/api/telegram-managed${fresh ? '?fresh=1' : ''}`, { method: 'POST' }));
+const begin = async (fresh = false) => (await (await post(fresh)).json()).url as string;
 const state = async () => (await route.GET()).json();
 const enter = async (pin: string) => {
   const res = await route.PUT(new NextRequest('http://x/api/telegram-managed', { method: 'PUT', body: JSON.stringify({ pin }) }));
@@ -92,7 +93,7 @@ it('管理员填 Token：只有管理员能填，核对过才保存，加密存�
   const { listAddBotPlatforms } = await import('@/lib/bots/add-bot-platforms');
   const offered = async () => (await listAddBotPlatforms()).find((p) => p.platform === 'telegram')?.create;
   expect(await offered()).toBe(false);
-  expect((await route.POST()).status).toBe(404);
+  expect((await post()).status).toBe(404);
   expect((await save()).status).toBe(403);
   expect((await admin.GET()).status).toBe(403);
 
@@ -138,8 +139,7 @@ it('从头到尾：点开始，建好，填确认码，Token 不经过浏览器'
   await make(1, 501); // Telegram 又发了一次
   expect(pinOf(1)).toBe(pin);
   const seen = await state();
-  expect(seen).toEqual({ state: 'made', username: 'shop501_bot' });
-  expect(JSON.stringify(seen)).not.toContain(pin);
+  expect(seen).toEqual({ state: 'made' }); // 不含确认码和机器人的名字
 
   expect(await enter(notThis(pin))).toMatchObject({ status: 400, error: expect.stringContaining('确认码不对') });
   expect(tokenReads()).toEqual([]);
@@ -151,8 +151,9 @@ it('从头到尾：点开始，建好，填确认码，Token 不经过浏览器'
   expect(JSON.stringify([a, b, await state()])).not.toContain('secret-501');
   expect(await state()).toEqual({ state: 'done', botId: mine[0].id });
   expect(calls.find((c) => c.token.startsWith('501:') && c.method === 'setWebhook')?.body.url).toBe(`https://bot.test/api/webhook/telegram/${mine[0].id}`);
-  // 再加一个要用新的链接
-  expect(await begin()).not.toBe(url);
+  // 刚接好就刷新了页面；再加一个要用新的链接
+  expect(await (await post()).json()).toEqual({ doneBotId: mine[0].id });
+  expect(await begin(true)).not.toBe(url);
 });
 
 it('bob 把自己的链接骗 11 号去点：确认码只有 11 号收到，bob 猜不出来，也取不到 Token', async () => {
@@ -202,7 +203,14 @@ it('一个链接只认第一个 Telegram 账号；第二个建的不算在里面
   expect(pinOf(32)).toBeUndefined();
   expect(await state()).toEqual({ state: 'opened' });
   await make(31, 531);
-  expect(await state()).toEqual({ state: 'made', username: 'shop531_bot' });
+  expect(await state()).toEqual({ state: 'made' });
+  // 被别人先点了也能换一个，原来的作废
+  const next = await begin(true);
+  expect(next).not.toBe(url);
+  await press(31, url);
+  expect(said(31).pop()!.text).toContain('失效');
+  await press(31, next);
+  expect(said(31).at(-1)!.reply_markup.keyboard).toBeDefined(); // 上次建的不想用，可以再建
 });
 
 it('换成另一个机器人后，旧的确认码不能用', async () => {
@@ -237,7 +245,7 @@ it('取不到 Token 或数量满了时说清楚，还能再试', async () => {
   await db.execute("UPDATE platform_settings SET settings_json = '{\"maxBotsPerUser\":1}' WHERE id = 'default'");
   (await import('@/lib/platform-settings')).invalidatePlatformSettingsCache();
   expect(await enter(pin)).toMatchObject({ state: 'done' });
-  expect((await route.POST()).status).toBe(403); // 满了就不让白跑一趟
+  expect((await post()).status).toBe(403); // 满了就不让白跑一趟
 });
 
 it('过期、用过的链接和闲聊只给提示，KV 出错时让 Telegram 重发', async () => {
@@ -259,8 +267,45 @@ it('过期、用过的链接和闲聊只给提示，KV 出错时让 Telegram 重
 });
 
 it('同一个陌生人发得太多就不再理', async () => {
-  for (let i = 0; i < 25; i++) await update({ ...person(61), text: 'hi' });
-  expect(said(61)).toHaveLength(20);
+  for (let i = 0; i < 10; i++) await update({ ...person(61), text: 'hi' });
+  expect(said(61)).toHaveLength(5);
+});
+
+it('拿到确认码以后快到时间了，刷新也不作废；过了 30 分钟，换链接也不能再接', async () => {
+  as('hank');
+  await press(71, await begin());
+  await make(71, 571);
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 25 * 60_000);
+  await begin();
+  expect(await state()).toEqual({ state: 'made' });
+  await press(71, await begin(true));
+  clock.mockReturnValue(now + 29 * 60_000);
+  const pin = pinOf(71);
+  clock.mockReturnValue(now + 31 * 60_000);
+  expect((await enter(pin)).status).toBe(400);
+  clock.mockRestore();
+  expect(tokenReads()).toEqual([]);
+});
+
+it('已经用 Token 接过的同一个机器人，不会再接一遍', async () => {
+  as('gina');
+  await press(81, await begin(true));
+  const { createBot } = await import('@/lib/bots/create-bot');
+  const first = (await createBot({ id: 'gina' }, { platform: 'telegram', config: { accessToken: '581:old' } })) as any;
+  await make(81, 581);
+  expect(await enter(pinOf(81))).toMatchObject({ state: 'done', botId: first.bot.id });
+  expect((await bots('telegram', 'gina')).map((b) => b.config.accessToken)).toEqual(['581:secret-581']);
+});
+
+it('存不进数据库时，Telegram 那边换回原来的密钥', async () => {
+  me.role = 'ADMIN';
+  const { secret } = telegram;
+  const broken = vi.spyOn(db, 'execute').mockRejectedValue(new Error('down'));
+  await expect(save()).rejects.toThrow('down');
+  broken.mockRestore();
+  me.role = 'MEMBER';
+  expect(telegram.secret).toBe(secret);
 });
 
 it('停用后不再提供，原来的推送也不认', async () => {
@@ -270,6 +315,6 @@ it('停用后不再提供，原来的推送也不认', async () => {
   me.role = 'MEMBER';
   expect(telegram.url).toBe('');
   as('hank');
-  expect((await route.POST()).status).toBe(404);
+  expect((await post()).status).toBe(404);
   expect((await update({ ...person(1), text: 'hi' }, secret)).status).toBe(401);
 });

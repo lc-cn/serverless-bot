@@ -10,21 +10,26 @@ import { ErrorAlert } from '@/components/ui/page';
 import { errorText } from '@/lib/http/api-wire-error';
 
 const POLL_MS = 2_000;
+const LINK = 'text-brand underline-offset-4 hover:underline';
 const URL_PATH = '/api/telegram-managed';
 
-type State = { state: 'waiting' | 'opened' | 'over' } | { state: 'made'; username: string } | { state: 'done'; botId: string };
+type State = { state: 'waiting' | 'opened' | 'made' | 'over' } | { state: 'done'; botId: string };
 
 /** 在 Telegram 里点几下就建好机器人，回来填一个确认码，不用复制 Token */
 export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) {
   const t = useTranslations('AddBot.create');
   const [round, setRound] = useState(0);
-  const [link, setLink] = useState<{ url: string; image: string } | null>(null);
+  const [link, setLink] = useState<{ url: string; app: string; image: string } | null>(null);
   const [now, setNow] = useState<State>({ state: 'waiting' });
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   /** 开始不了的原因 */
   const [blocked, setBlocked] = useState('');
   const [error, setError] = useState('');
+  /** 刷新页面之前就已经接好的 */
+  const [doneBotId, setDoneBotId] = useState('');
+  const fresh = useRef(false);
+  /** 已经接好或换到别的平台去了 */
   const finished = useRef(false);
 
   const finish = (botId: string) => {
@@ -35,6 +40,7 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
 
   useEffect(() => {
     let left = false;
+    finished.current = false;
     let timer: ReturnType<typeof setTimeout>;
     let started = false;
     const ask = async () => {
@@ -42,8 +48,8 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
       const res = await fetch(URL_PATH).catch(() => null);
       const reply = res?.ok ? ((await res.json().catch(() => null)) as State | null) : null;
       if (left) return;
-      if (reply) setNow(reply);
       if (reply?.state === 'done') return finish(reply.botId);
+      if (reply) setNow(reply);
       if (reply?.state === 'over') return;
       // 断网时也接着问
       clearTimeout(timer);
@@ -54,9 +60,11 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
     document.addEventListener('visibilitychange', back);
     // 开发模式会连着挂载两次，晚一点再开始就只请求一次
     timer = setTimeout(async () => {
-      const res = await fetch(URL_PATH, { method: 'POST' }).catch(() => null);
+      const res = await fetch(`${URL_PATH}${fresh.current ? '?fresh=1' : ''}`, { method: 'POST' }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (left) return;
+      fresh.current = false;
+      if (res?.ok && data?.doneBotId) return setDoneBotId(data.doneBotId);
       if (!res?.ok || !data?.url) return setBlocked(errorText(data, t('failed')));
       setLink(data);
       started = true;
@@ -64,6 +72,7 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
     }, 50);
     return () => {
       left = true;
+      finished.current = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', back);
     };
@@ -71,7 +80,10 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round]);
 
+  /** 换一个新链接，原来的作废 */
   const again = () => {
+    fresh.current = true;
+    setDoneBotId('');
     setLink(null);
     setNow({ state: 'waiting' });
     setPin('');
@@ -91,6 +103,18 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
     setBusy(false);
   };
 
+  if (doneBotId) {
+    return (
+      <div className="space-y-4">
+        <p role="status" className="text-sm text-muted-foreground">{t('done')}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => finish(doneBotId)}>{t('goOn')}</Button>
+          <Button type="button" variant="outline" onClick={again}>{t('another')}</Button>
+        </div>
+      </div>
+    );
+  }
+
   if (blocked || now.state === 'over') {
     return (
       <div className="space-y-4">
@@ -106,7 +130,7 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
   if (now.state === 'made') {
     return (
       <form onSubmit={submit} className="max-w-sm space-y-4">
-        <p role="status" className="text-sm text-muted-foreground">{t('made', { bot: now.username })}</p>
+        <p role="status" className="text-sm text-muted-foreground">{t('made')}</p>
         <div className="space-y-2">
           <Label htmlFor="telegram-pin">{t('pin')}</Label>
           <Input
@@ -127,6 +151,17 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
           {t(busy ? 'connecting' : 'submit')}
         </Button>
+        {/* 再点一次开始，会把确认码重发一遍 */}
+        <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {link ? (
+            <a href={link.url} target="_blank" rel="noopener noreferrer" className={LINK}>
+              {t('resend')}
+            </a>
+          ) : null}
+          <button type="button" className={LINK} disabled={busy} onClick={again}>
+            {t('renew')}
+          </button>
+        </p>
       </form>
     );
   }
@@ -160,15 +195,23 @@ export function TelegramCreate({ onDone }: { onDone: (botId: string) => void }) 
             {t('open')}
           </Button>
         )}
+        {link ? (
+          <p className="flex flex-wrap gap-x-4 gap-y-2">
+            <a href={link.app} className={LINK}>
+              {t('openApp')}
+            </a>
+            <button type="button" className={LINK} onClick={again}>
+              {t('renew')}
+            </button>
+          </p>
+        ) : null}
         <p className="max-sm:hidden">{t('scan')}</p>
-        <p role="status" className="flex items-center gap-2">
-          {now.state === 'opened' ? (
-            <>
-              <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-              {t('opened')}
-            </>
-          ) : null}
-        </p>
+        {now.state === 'opened' ? (
+          <p role="status" className="flex items-center gap-2">
+            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+            {t('opened')}
+          </p>
+        ) : null}
         <p className="text-xs">{t('owner')}</p>
       </div>
     </div>
