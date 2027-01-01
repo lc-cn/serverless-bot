@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { BotSettingsSchema, getBotSettings, updateBotSettings } from '@/lib/bots/bot-settings';
+import { ownerPlace } from '@/lib/bots/owner-place';
 import { purgeOldChats } from '@/lib/chat/retention';
 import { apiMessage } from '@/lib/i18n/api-message';
 
@@ -10,7 +11,9 @@ type Route = { params: Promise<{ bot_id: string }> };
 export async function GET(_request: NextRequest, { params }: Route) {
   const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'read');
   if (error) return error;
-  return NextResponse.json({ settings: await getBotSettings(bot!.id) });
+  const [settings, place] = await Promise.all([getBotSettings(bot!.id), ownerPlace(bot!.id, { notifyTo: null, notifyUrl: '', notifyAuto: true }).catch(() => null)]);
+  // auto：什么都不选时会告诉谁，由别的机器人去说的写上是哪个
+  return NextResponse.json({ settings, auto: place && { name: place.to.name || place.to.id, ...(place.via.id !== bot!.id && { via: place.via.name }) } });
 }
 
 export async function PUT(request: NextRequest, { params }: Route) {

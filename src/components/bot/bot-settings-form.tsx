@@ -30,7 +30,7 @@ import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
 import { usePlatformText } from './platform-text';
-import { HoursFields, NotifyFields } from './owner-settings';
+import { type AutoPlace, HoursFields, NotifyFields } from './owner-settings';
 import { ReplyExtrasFields } from './reply-extras-fields';
 import { SettingsGroup } from './settings-group';
 import type { BotFlow } from './special-cases';
@@ -96,6 +96,7 @@ export function BotSettingsForm({
   const [form, setForm] = useState<typeof saved>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [autoPlace, setAutoPlace] = useState<AutoPlace>(null);
   const [exporting, setExporting] = useState(false);
   /** 保存后会删掉旧记录，先问一句 */
   const [confirming, setConfirming] = useState(false);
@@ -113,6 +114,7 @@ export function BotSettingsForm({
         const loaded = { settings: data.settings as BotSettings, access: { name: bot.name, config: bot.config } };
         setSaved(loaded);
         setForm(loaded);
+        setAutoPlace(data.auto ?? null);
       } else setError(errorText(data, t('loadFailed')));
     })();
     return () => {
@@ -404,7 +406,7 @@ export function BotSettingsForm({
           <div className="grid min-w-0 gap-4">
           {canEdit ? (
             <SettingsGroup icon={BellRing} title={t('group.alerts')} hint={t('group.alertsHint')}>
-              <NotifyFields bot={bot} settings={settings} set={set} />
+              <NotifyFields bot={bot} settings={settings} auto={autoPlace} set={set} />
               {/* 管理员没配置发信邮箱时用不了，不显示 */}
               {mailReady ? toggle('alertEmail') : null}
               <HoursFields settings={settings} set={set} />

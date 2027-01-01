@@ -66,7 +66,7 @@ const NodeDataSchema = z.discriminatedUnion('kind', [
     tag: text(20).optional(),
     value: z.object({ name: NameSchema, op: z.enum(VALUE_OPS), to: text(200) }).optional(),
   }),
-  z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000) }),
+  z.object({ kind: z.literal('notify'), to: RecipientSchema, text: text(2000), /** 是“叫我来”，同时照常自动回复：也记到“等你回复”里 */ calls: z.boolean().optional() }),
   // 叫主人来回；to 不填就只在控制台里提醒
   z.object({ kind: z.literal('human'), to: RecipientSchema }),
   z.object({

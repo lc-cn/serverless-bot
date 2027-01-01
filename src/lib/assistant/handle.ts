@@ -99,8 +99,8 @@ async function greet(bot: Bot, mine: Exclude<Mine, { who: 'person' }>): Promise<
   return say(bot, event, { text: zh ? '这是私人助手，只有主人能用。你就是主人的话，请到网页上连上你的账号。' : 'This is a private assistant. If you are the owner, connect your account on the website.' });
 }
 
-/** 引用了客人来消息的提醒：是要回客人的话，不是对助手说的 */
-const passQuoted = async (bot: Bot, event: MessageEvent) => Boolean(quoteOf(event)?.messageId && (await passAnswer(bot, event, { quiet: true })));
+/** 引用了客人来消息的提醒，或者发“回复 …”：是要回客人的话，不是对助手说的 */
+const passQuoted = (bot: Bot, event: MessageEvent) => passAnswer(bot, event, { quiet: true });
 
 /** 他自己说的字，用来看是什么话。点按钮送来的是编号，转来的是别人写的，都不算 */
 const ownWords = (event: MessageEvent) => (event.tapped !== undefined || event.forwarded ? '' : textOf(event));

@@ -58,6 +58,8 @@ export async function executeSendMessage(
     replyToEvent?: boolean;
     /** 发给主人的提醒，说的是这条消息的发送人 */
     aboutSender?: boolean;
+    /** 是在叫主人来，要记到“等你回复”里 */
+    calls?: boolean;
     /** 说的是“晚点回你”，要记到“等你回复”里 */
     later?: boolean;
   } & ReplyExtras;
@@ -102,7 +104,7 @@ export async function executeSendMessage(
     type: 'send_message',
     message,
     sendResult,
-    ...(config.later ? { needs: 'left' } : {}),
+    ...(config.calls ? { needs: 'human' } : config.later ? { needs: 'left' } : {}),
   };
 }
 

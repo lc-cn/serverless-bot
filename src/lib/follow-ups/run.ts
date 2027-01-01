@@ -82,7 +82,7 @@ async function act(x: FollowUp, config: BotConfig): Promise<void> {
   }
   if (!outcome) return;
   await markWaiting(config.id, peer, outcome.needs);
-  await tellWaiting(bot, settings, { ...peer, name: (await platformName(config, x.peerId)) || x.peerId, reason: outcome.needs, said: outcome.said }, false);
+  await tellWaiting(bot, settings, { ...peer, name: (await platformName(config, x.peerId)) || x.peerId, reason: outcome.needs, said: outcome.said }, new Set());
 }
 
 async function runOne(x: FollowUp): Promise<void> {

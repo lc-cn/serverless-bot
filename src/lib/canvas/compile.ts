@@ -207,7 +207,7 @@ function stepsOf({ id, data: d }: CanvasNode, index: number, { quick, later, can
         { type: 'conditional', config: { condition: `${saved} === true` }, goto: null },
       ];
     case 'notify':
-      return [{ type: 'send_message', config: { content: fillNote(d.text, names), target: target(d.to), ...aboutSender } }];
+      return [{ type: 'send_message', config: { content: fillNote(d.text, names), target: target(d.to), ...aboutSender, ...(d.calls && event === 'message' ? { calls: true } : {}) } }];
     case 'human':
       return [
         {

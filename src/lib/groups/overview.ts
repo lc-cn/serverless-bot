@@ -1,5 +1,6 @@
 import { liveState } from '@/lib/bots/discord-socket';
 import type { BotSettings } from '@/lib/bots/bot-settings';
+import { ownerPlace } from '@/lib/bots/owner-place';
 import type { BotConfig, GroupAccess } from '@/types';
 import type { Card, GroupSettings } from './cards';
 import { listAllChannels, listCommunities, type Community } from './communities';
@@ -10,7 +11,8 @@ export type GroupsOverview = {
   communities: (Community & { channels: { id: string; name: string }[] })[];
   shared: GroupSettings;
   own: { communityId: string; settings: GroupSettings; changed: Partial<Record<Card, string[]>> }[];
-  notify: Pick<BotSettings, 'notifyTo' | 'notifyUrl'>;
+  /** auto：没选过时，会自动告诉谁 */
+  notify: Pick<BotSettings, 'notifyTo' | 'notifyUrl'> & { auto?: string };
   paused: boolean;
 };
 
@@ -21,13 +23,13 @@ export function withLive(bot: BotConfig, access: GroupAccess): GroupAccess {
   return { ...access, can: { ...access.can, hear: live.on && live.hears, join: live.on && live.members } };
 }
 
-export async function groupsOverview(bot: BotConfig, { notifyTo, notifyUrl, paused }: BotSettings): Promise<GroupsOverview> {
-  const [communities, channels, settings] = await Promise.all([listCommunities(bot.id), listAllChannels(bot.id), listGroupSettings(bot.id)]);
+export async function groupsOverview(bot: BotConfig, { notifyTo, notifyUrl, notifyAuto, paused }: BotSettings): Promise<GroupsOverview> {
+  const [communities, channels, settings, place] = await Promise.all([listCommunities(bot.id), listAllChannels(bot.id), listGroupSettings(bot.id), notifyTo || notifyUrl ? null : ownerPlace(bot.id, { notifyTo, notifyUrl, notifyAuto })]);
   const byCommunity = Map.groupBy(channels, (c) => c.communityId);
   return {
     communities: communities.map((c) => ({ ...c, access: c.access && withLive(bot, c.access), channels: (byCommunity.get(c.id) ?? []).map(({ id, name }) => ({ id, name })) })),
     ...settings,
-    notify: { notifyTo, notifyUrl },
+    notify: { notifyTo, notifyUrl, ...(place && { auto: place.to.name || place.to.id }) },
     paused,
   };
 }

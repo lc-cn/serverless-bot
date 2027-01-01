@@ -70,6 +70,12 @@ export async function platformName(bot: { id: string; platform: string }, userId
   return row?.name && row.name !== userId ? row.name : '';
 }
 
+/** 群名，不知道时为空 */
+export async function platformNameOfGroup(bot: { id: string; platform: string }, groupId: string): Promise<string> {
+  const [row] = await db.query<{ name: string | null }>('SELECT name FROM `groups` WHERE platform = ? AND bot_id = ? AND group_id = ?', [bot.platform, bot.id, groupId]);
+  return row?.name && row.name !== groupId ? row.name : '';
+}
+
 /** 页面取头像用的地址；知道没有头像时返回 null。Telegram 的消息里不带头像，要问了才知道 */
 export function avatarUrl(bot: { id: string; platform: string }, peer: Peer, saved: string | null): string | null {
   if (!saved && bot.platform !== 'telegram') return null;

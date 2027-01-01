@@ -2,6 +2,7 @@ import { adapterRegistry } from '@/core';
 import { getUserPermissions } from '@/lib/auth/admin';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
+import { ownerPlace } from '@/lib/bots/owner-place';
 import { getKvRedis } from '@/lib/data-layer';
 import { hasPermission, storage } from '@/lib/persistence';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
@@ -12,7 +13,7 @@ import '@/adapters';
 const KEEP_SEC = 10 * 86_400;
 const TRIES = 3;
 
-/** 发到主人收机器人提醒的地方。没有设置过的只在控制台里提醒 */
+/** 发到主人收机器人提醒的地方。没有这样的地方时只在控制台里提醒 */
 export async function remindExpiry(userId: string): Promise<void> {
   const plan = await getUserActivePlan(userId);
   const stage = reminderStage(plan);
@@ -20,9 +21,10 @@ export async function remindExpiry(userId: string): Promise<void> {
 
   const id = `plan.reminder:${userId}:${plan.endedAt ?? plan.expiresAt}:${stage}`;
   if (await getEvent(id)) return;
-  const bots = (await Promise.all((await storage.getBots(userId)).map(async (bot) => ({ bot, settings: await getBotSettings(bot.id) })))).filter(
-    ({ bot, settings }) => adapterRegistry.get(bot.platform) && (settings.notifyTo || settings.notifyUrl),
-  );
+  const bots = (await Promise.all((await storage.getBots(userId)).map(async (bot) => {
+    const settings = await getBotSettings(bot.id);
+    return { bot, settings, told: Boolean(adapterRegistry.get(bot.platform) && (settings.notifyUrl || (await ownerPlace(bot.id, settings)))) };
+  }))).filter((x) => x.told);
   if (bots.length === 0) return;
 
   const kv = getKvRedis();

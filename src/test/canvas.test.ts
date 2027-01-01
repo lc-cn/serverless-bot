@@ -528,7 +528,7 @@ describe('叫我来回', () => {
     await receive('我要人工', '83');
     state.sent.length = 0;
     await receive('没引用', '500');
-    expect(texts()).toEqual([expect.stringContaining('没有发给任何人')]);
+    expect(texts()).toEqual([expect.stringMatching(/^这句还没有发出去。要发给谁？回数字：\n1\. 小明 · .+\n2\. 小明 · /)]);
     expect(state.sent.filter((s) => (s.target as { userId?: string }).userId === '81')).toEqual([]);
     await remove(body.canvas.id);
   });

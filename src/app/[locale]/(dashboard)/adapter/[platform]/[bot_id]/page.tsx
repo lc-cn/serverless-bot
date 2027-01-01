@@ -15,6 +15,7 @@ import { getAuthSettings } from '@/lib/auth/auth-settings';
 import { getAccessibleBot, requireAuth } from '@/lib/auth/permissions';
 import { getBotSettings, isBotPaused } from '@/lib/bots/bot-settings';
 import { isMember } from '@/lib/bots/members';
+import { ownerPlace } from '@/lib/bots/owner-place';
 import { listBotItems } from '@/lib/bots/bot-list';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { getReplyOptions } from '@/lib/bots/reply-options';
@@ -83,6 +84,7 @@ export default async function BotPage({ params, searchParams }: BotPageProps) {
     </>
   );
   const person = isOwner && item.does.assistant ? await orMissing(personOfOwner(bot.id, user.id), null) : null;
+  const untold = canEdit && settings !== null && !settings.notifyUrl && (await ownerPlace(bot.id, settings).catch(() => null)) === null;
   const showToken = platform === 'wechat_mp' && canEdit && item.state === 'address' && typeof bot.config.token === 'string';
 
   return (
@@ -108,7 +110,7 @@ export default async function BotPage({ params, searchParams }: BotPageProps) {
       canDelete={can('bots:delete', 'bots:manage')}
       canInvite={canEdit && bot.ownerId === user.id}
       others={own.filter((b) => b.id !== bot.id).map(({ id, name, platform }) => ({ id, name, platform }))}
-      untold={canEdit && settings !== null && !settings.notifyTo && !settings.notifyUrl}
+      untold={untold}
     />
   );
 }

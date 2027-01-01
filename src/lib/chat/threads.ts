@@ -1,4 +1,5 @@
 import { listChatPauses } from '@/lib/bots/bot-settings';
+import { ownersPeers } from '@/lib/bots/owner-place';
 import { listMoods, peersByTagText } from '@/lib/customers/profile';
 import { db } from '@/lib/data-layer';
 import { BROADCAST_ROLE, type PeerType } from '@/lib/persistence/chat-store';
@@ -74,7 +75,7 @@ async function findSaid(bot: { id: string; platform: string }, words: string): P
 /** 聊过的会话，最近的在前；words：只要名字里有、说过这些字的，或编号就是它的 */
 export async function listThreads(bot: { id: string; platform: string }, words = '', locale?: string): Promise<ChatThread[]> {
   const said = words ? await findSaid(bot, words) : null;
-  const [rows, asks, pauses, marks, moods, tagged] = await Promise.all([
+  const [rows, asks, pauses, marks, moods, tagged, mine] = await Promise.all([
     db.query<Row>(
       `SELECT m.peer_type, m.peer_id, m.id, m.role, m.content, m.created_at
        FROM messages m
@@ -101,6 +102,7 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     listWaiting(bot.id).catch(() => null),
     listMoods(bot.id).catch(() => null),
     words ? peersByTagText(bot.id, words).catch(() => null) : null,
+    ownersPeers(bot.id),
   ]);
   // 约好跟进的人可能很久没说话，不在最近的会话里，也要列出来
   const listed = new Set(rows.map((r) => `${r.peer_type}:${r.peer_id}`));
@@ -137,11 +139,13 @@ export async function listThreads(bot: { id: string; platform: string }, words =
     const at = new Date(row.created_at).getTime();
     const mark = marks?.get(key);
     const unseen = mark?.reason !== 'done' || at > mark.at;
-    const isNew = row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
+    // 主人自己试的时候没答上来，不用催他去回自己
+    const own = row.peer_type === 'contact' && mine.has(row.peer_id);
+    const isNew = !own && row.peer_type === 'contact' && from === 'them' && !row.content.startsWith('/start') && unseen && at < Date.now() - JUST_NOW_MS;
     const peer = { type: row.peer_type, id: row.peer_id };
     const { name, unnamed, nick, avatar } = looks.get(keyOfPeer(peer))!;
     const since = isPlanned(mark?.reason) ? mark!.at : at;
-    const waiting = since < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' ? mark.reason : isNew ? 'new' : null;
+    const waiting = since < Date.now() - WAITING_MS ? null : mark && mark.reason !== 'done' && !(own && (mark.reason === 'unsure' || mark.reason === 'missed')) ? mark.reason : isNew ? 'new' : null;
     threads.set(key, {
       ...peer,
       name,
