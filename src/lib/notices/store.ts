@@ -93,7 +93,7 @@ export const newNoticeId = () => `notice_${generateId()}`;
 /** stopped 不在这里改，主人打不开管理员停掉的 */
 export async function updateNotice(before: Notice, next: Notice): Promise<void> {
   // 重新打开的先清掉以前见过的：中途断了，再点一次就好
-  if (next.enabled && !before.enabled) await resetState(next);
+  if (next.enabled && !before.enabled) await resetState(next, Date.now());
   const { changes } = await db.execute('UPDATE notices SET bot_id = ?, name = ?, enabled = ?, config_json = ?, targets_json = ?, updated_at = ? WHERE id = ? AND owner_id = ?', [
     next.botId,
     next.name,
@@ -107,7 +107,12 @@ export async function updateNotice(before: Notice, next: Notice): Promise<void> 
   if (!changes) throw new Error('notice was not saved');
   // 换了网站：从现在开始算新的。这里断了的话，claimCheck 也认得出
   const other = JSON.stringify(before.config) !== JSON.stringify(next.config);
-  if (other) await resetState(next);
+  if (other) {
+    // 还是原来的网站：看过以后、保存以前照常查到的已经发过，不再发一遍
+    const [was, is] = [before, next].map(({ config }) => ('source' in config ? config.source : null));
+    const row = is && is === was && before.enabled ? await db.queryOne<{ last_ok_at: number | null }>('SELECT last_ok_at FROM notice_state WHERE notice_id = ?', [next.id]) : null;
+    await resetState(next, Math.max(sinceConfirmed(next), Number(row?.last_ok_at ?? 0)));
+  }
   // 换了收件人、机器人或网站，停用了：排好没发的不再发。只改名字不影响
   const moved = before.botId !== next.botId || JSON.stringify(before.targets) !== JSON.stringify(next.targets) || (next.kind === 'feed' && other);
   if (moved || !next.enabled) await cancelPending(next.id, moved ? 'edited' : 'disabled');
@@ -122,11 +127,19 @@ export async function cancelPending(id: string, reason: string): Promise<void> {
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const configHash = (notice: Notice) => hash(JSON.stringify(notice.config)).slice(0, 24);
 
-/** 忘掉网站上见过的，下次查的时候重新记。正在查的那次写不进来 */
-export async function resetState(notice: Notice): Promise<void> {
+const HOUR_MS = 60 * 60_000;
+/** 刚确认过网站的，从确认时算起，那以后发的主人没看到过。隔久了的从现在算 */
+function sinceConfirmed({ config }: Notice): number {
+  const now = Date.now();
+  const at = 'at' in config ? Number(config.at) : 0;
+  return at > now - HOUR_MS && at < now ? at : now;
+}
+
+/** 忘掉网站上见过的，下次查的时候重新记。since 以后发的才算新的，记在 generation 里。正在查的那次写不进来 */
+export async function resetState(notice: Notice, since = sinceConfirmed(notice)): Promise<void> {
   const { id } = notice;
   await db.execute(`${insertIgnore()} INTO notice_state (notice_id) VALUES (?)`, [id]);
-  await db.execute('UPDATE notice_state SET generation = ?, next_check_at = 0, etag = NULL, last_modified = NULL, seen_json = NULL, fail_count = 0, failing_since = NULL, problem = NULL WHERE notice_id = ?', [`${configHash(notice)}:${randomBytes(6).toString('hex')}`, id]);
+  await db.execute('UPDATE notice_state SET generation = ?, next_check_at = 0, etag = NULL, last_modified = NULL, seen_json = NULL, fail_count = 0, failing_since = NULL, problem = NULL WHERE notice_id = ?', [`${configHash(notice)}:${randomBytes(6).toString('hex')}:${since}`, id]);
 }
 
 export async function deleteNotice(id: string): Promise<void> {
@@ -166,7 +179,7 @@ export async function dueChecks(now = Date.now(), limit = 200): Promise<string[]
   return rows.map((r) => String(r.notice_id));
 }
 
-export type Check = { generation: string; etag: string | null; lastModified: string | null; /** 见过的摘要，新的在前；null 表示还没记过，这次只记不发 */ seen: string[] | null; failCount: number; failingSince: number | null };
+export type Check = { generation: string; /** 从什么时候开始算新的 */ since: number; etag: string | null; lastModified: string | null; /** 见过的摘要，新的在前；null 表示还没记过，这次只发 since 以后的 */ seen: string[] | null; failCount: number; failingSince: number | null };
 
 /** 占住这次，同时排下一次。别人占了、还没到时间的返回 null */
 export async function claimCheck(notice: Notice, nextAt: number, now = Date.now()): Promise<Check | null> {
@@ -182,7 +195,8 @@ export async function claimCheck(notice: Notice, nextAt: number, now = Date.now(
   }
   if (!row) return null;
   const text = (x: unknown) => (x == null ? null : String(x));
-  return { generation: String(row.generation), etag: text(row.etag), lastModified: text(row.last_modified), seen: row.seen_json == null ? null : parse<string[]>(row.seen_json, []), failCount: Number(row.fail_count), failingSince: row.failing_since == null ? null : Number(row.failing_since) };
+  const generation = String(row.generation);
+  return { generation, since: Number(generation.split(':')[2]) || now, etag: text(row.etag), lastModified: text(row.last_modified), seen: row.seen_json == null ? null : parse<string[]>(row.seen_json, []), failCount: Number(row.fail_count), failingSince: row.failing_since == null ? null : Number(row.failing_since) };
 }
 
 export const MAX_SEEN = 500;
@@ -202,14 +216,24 @@ export const noteFailed = async (id: string, generation: string, problem: string
 export const noteProblem = async (id: string, problem: string): Promise<void> => void (await db.execute('UPDATE notice_state SET problem = ? WHERE notice_id = ?', [problem.slice(0, 200), id]));
 export const clearProblem = async (id: string): Promise<void> => void (await db.execute('UPDATE notice_state SET problem = NULL WHERE notice_id = ? AND problem IS NOT NULL', [id]));
 
+/** 收到了一份对得上、读得懂的。solved：以前说的问题不在了。记录删掉以后，还看得出接通过 */
+export const noteReceived = async (id: string, solved: boolean, now = Date.now()): Promise<void> => void (await db.execute(`UPDATE notice_state SET last_ok_at = ?${solved ? ', problem = NULL' : ''} WHERE notice_id = ?`, [now, id]));
+
 export const isCurrent = async (id: string, generation: string): Promise<boolean> => (await db.queryOne<{ generation: string }>('SELECT generation FROM notice_state WHERE notice_id = ?', [id]))?.generation === generation;
 
 export type NoticeState = { problem: string | null; lastOkAt: number | null; dropped: number; droppedAt: number | null };
 
+const num = (x: unknown) => (x == null ? null : Number(x));
+const rowToState = (r: Record<string, unknown>): NoticeState => ({ problem: r.problem == null ? null : String(r.problem), lastOkAt: num(r.last_ok_at), dropped: Number(r.dropped), droppedAt: num(r.dropped_at) });
+
 export async function listStates(ownerId: string): Promise<Map<string, NoticeState>> {
   const rows = await db.query<Record<string, unknown>>('SELECT s.* FROM notice_state s JOIN notices n ON n.id = s.notice_id WHERE n.owner_id = ?', [ownerId]);
-  const num = (x: unknown) => (x == null ? null : Number(x));
-  return new Map(rows.map((r) => [String(r.notice_id), { problem: r.problem == null ? null : String(r.problem), lastOkAt: num(r.last_ok_at), dropped: Number(r.dropped), droppedAt: num(r.dropped_at) }]));
+  return new Map(rows.map((r) => [String(r.notice_id), rowToState(r)]));
+}
+
+export async function noticeState(id: string): Promise<NoticeState | null> {
+  const row = await db.queryOne<Record<string, unknown>>('SELECT * FROM notice_state WHERE notice_id = ?', [id]);
+  return row ? rowToState(row) : null;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -338,6 +362,9 @@ export async function listForAdmin(find = '', limit = 200): Promise<AdminNotice[
 }
 
 export async function stopNotice(id: string, stopped: boolean): Promise<boolean> {
+  const notice = stopped ? null : await getNotice(id);
+  // 停着的时候网站上发的不补
+  if (notice?.stopped && notice.kind === 'feed') await resetState(notice, Date.now());
   const { changes } = await db.execute('UPDATE notices SET stopped = ? WHERE id = ?', [stopped ? 1 : 0, id]);
   if (changes && stopped) await cancelPending(id, 'stopped');
   return changes > 0;

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CircleCheck, Loader2 } from 'lucide-react';
+import { CircleAlert, CircleCheck, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -29,7 +29,7 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const { app, events } = config;
-  const { since, setSince } = received;
+  const { since, setSince, lastAt, problem } = received;
   const url = `/api/notices/${noticeId}/address`;
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
 
   const boxes = events.map((x) => (app === 'gitee' ? GITEE_BOX : GITHUB_BOX)[x]).filter(Boolean).join(t('comma'));
   // 换地址以前收到的不算，不然会忘了去对方那里改
-  const last = received.events?.find((x) => x.at > since);
+  const connected = lastAt > since;
   /** 照着填：对方页面上的哪一格，填什么 */
   const fill: [string, string, boolean?][] =
     app === 'github'
@@ -115,10 +115,20 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
       </section>
 
       <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-        {last ? (
+        {problem ? (
+          <>
+            <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+            <span className="min-w-0 flex-1 break-words font-medium text-destructive">{problem}</span>
+            {received.waiting ? null : (
+              <Button type="button" variant="outline" size="sm" onClick={received.reload}>
+                {t('recheck')}
+              </Button>
+            )}
+          </>
+        ) : connected ? (
           <>
             <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
-            <span>{t.rich('connected', { datetime: () => <LocalTime value={last.at} /> })}</span>
+            <span>{t.rich('connected', { datetime: () => <LocalTime value={lastAt} /> })}</span>
             {received.choosing && !received.waiting ? (
               <Button type="button" variant="outline" size="sm" onClick={received.reload}>
                 {t('waitMore')}

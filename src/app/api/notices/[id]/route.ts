@@ -1,8 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/audit';
 import { isBotOn } from '@/lib/bots/is-bot-on';
+import { checkSoon } from '@/lib/notices/feed/poll';
 import { checkConfig, checkTargets, failed, loadNotice, NoticeInputSchema, ownBot, reaches, refuse } from '@/lib/notices/input';
 import { clearProblem, deleteNotice, publicNotice, setSigning, updateNotice, type Notice } from '@/lib/notices/store';
+import { allowFeedLook } from '@/lib/security/rate-limit';
+
+/** 保存以后马上看一次网站，有新的就发 */
+export const maxDuration = 300;
 
 type Route = { params: Promise<{ id: string }> };
 
@@ -54,6 +59,8 @@ export async function PATCH(req: NextRequest, { params }: Route) {
     }
     await updateNotice(notice, next);
     await writeAuditLog({ actorUserId: userId, action: 'notice.update', entityType: 'notice', entityId: notice.id, payload: { enabled, botId: bot.id }, request: req });
+    const restarted = enabled && (!notice.enabled || JSON.stringify(notice.config) !== JSON.stringify(next.config));
+    if (notice.kind === 'feed' && restarted && (await allowFeedLook(userId))) after(() => checkSoon(notice.id));
     return NextResponse.json({ success: true, notice: publicNotice(next) });
   } catch (e) {
     return failed('notices PATCH', e);

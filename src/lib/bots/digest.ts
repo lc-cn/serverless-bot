@@ -73,7 +73,7 @@ export async function writeDigest(bot: BotConfig, settings: BotSettings, { today
         sum.filled ? `${sum.filled} 份资料问齐了，在“客户”里看` : '',
         sum.needed ? `${sum.needed} 条要你来回` : '',
         waiting ? `现在还有 ${waiting} 个会话在等你` : '',
-        sum.failed ? `${sum.failed} 条没有回成功，原因在“记录”里` : '',
+        sum.failed ? `${sum.failed} 条没有回成功，原因在“概览”里` : '',
         asked.length ? `没答上来的，补上答案下次就会了：\n${asked.slice(0, QUESTIONS).map((q) => `· ${q.question}`).join('\n')}` : '',
       ]
     : [
@@ -83,7 +83,7 @@ export async function writeDigest(bot: BotConfig, settings: BotSettings, { today
         sum.filled ? `Details collected: ${sum.filled}. See “Customers”` : '',
         sum.needed ? `Needed you: ${sum.needed}` : '',
         waiting ? `Chats still waiting for you: ${waiting}` : '',
-        sum.failed ? `Failed: ${sum.failed}. See the reason under “Activity”` : '',
+        sum.failed ? `Failed: ${sum.failed}. See the reason under “Overview”` : '',
         asked.length ? `Not answered yet. Add an answer and the bot will know next time:\n${asked.slice(0, QUESTIONS).map((q) => `· ${q.question}`).join('\n')}` : '',
       ];
   if (site) lines.push(`${site}/adapter/${bot.platform}/${bot.id}`);

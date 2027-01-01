@@ -126,7 +126,7 @@ export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
   if ((await getKvRedis().set(`bots:broken-notice:${bot.id}`, 1, { nx: true, ex: BROKEN_SEC })) == null) return;
   const zh = ownerReadsChinese(bot.name, settings);
   const text = zh
-    ? `⚠️ 机器人「${bot.name}」刚才有一条消息没有回成功，客人可能还在等。原因和办法在控制台的「记录」里。`
-    : `⚠️ Your bot (机器人) “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Activity in the console.`;
+    ? `⚠️ 机器人「${bot.name}」刚才有一条消息没有回成功，客人可能还在等。原因和办法在控制台里这个机器人的「概览」里。`
+    : `⚠️ Your bot (机器人) “${bot.name}” just failed to answer a message, and the customer may still be waiting. See the reason under Overview on the bot’s page.`;
   await tellOwner(bot, settings, text);
 }

@@ -1,6 +1,6 @@
 # Set up auto replies
 
-On the bot page, “Replies” has two parts: how it usually answers, and what to do in special cases.
+On the bot page, “Replies” has two parts: how it usually answers, and what to do in special cases. The welcome message, chat menu and similar are at the bottom.
 
 ## When certain words come up, send a reply
 
@@ -101,7 +101,7 @@ You can describe its role, its tone and what it must not answer. For example:
 
 ## Other settings
 
-In “Settings”:
+At the bottom of “Replies”:
 
 - **Welcome message**: sent when someone first opens the Telegram chat, adds the bot on QQ or LINE, follows the WeChat account, or adds the Discord bot to their own account. A few buttons show people what they can ask. Write {name} to insert their name. This also works in fixed replies and broadcasts.
 - **Reply when something fails**: sent when the AI fails, so people don’t think they are being ignored.
@@ -119,7 +119,7 @@ When one shop is on several platforms, set up one bot and reuse it. Open the new
 
 ## The menu at the bottom of the chat
 
-WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” in “Settings”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.
+WeChat accounts can show a menu at the bottom of the chat. Edit it under “Chat menu” at the bottom of “Replies”, then choose “Publish”. Each item can have the bot answer, open a web page, open a mini program, or show sub-items. With “The bot answers”, a tap works as if the person had said the line you wrote, and your usual replies apply.
 
 Telegram bots have one too, next to the message box, with up to 10 items. A tap is the same as saying the item’s name, and it can’t open web pages. In the chat it shows up as something like `/menu1`, but the bot reads the name. Commands you added in BotFather stay as they are.
 

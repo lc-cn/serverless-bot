@@ -7,9 +7,13 @@ import { Menu } from 'lucide-react';
 import { Breadcrumb, SidebarNav } from '@/components/layout/sidebar';
 import { UserMenu, type DashboardShellUser } from '@/components/layout/user-menu';
 import { Button } from '@/components/ui/button';
+import { usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/shared/utils';
 
 const SIDEBAR_COLLAPSED_KEY = 'dashboard-sidebar-collapsed';
+/** 机器人里面的页面自己有一栏导航，侧栏先收成图标；展开过的单独记 */
+const IN_BOT_KEY = 'dashboard-sidebar-collapsed-in-bot';
+const IN_BOT = /^\/(adapter\/(?!new)[^/]+\/[^/]+|schedule(\/.*)?)$/;
 
 /** 平板和更窄的屏幕。和 zhin-shell.css 里 data-auto 的宽度一致 */
 const NARROW = '(width < 75rem)';
@@ -38,21 +42,23 @@ export function DashboardAppShell({
   /** null：用户没选过，按屏幕宽度来 */
   const [chosen, setChosen] = useState<boolean | null>(null);
   const narrow = useNarrow();
-  const collapsed = chosen ?? narrow;
+  const inBot = IN_BOT.test(usePathname());
+  const storageKey = inBot ? IN_BOT_KEY : SIDEBAR_COLLAPSED_KEY;
+  const collapsed = chosen ?? (inBot || narrow);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-      if (saved) setChosen(saved === '1');
+      const saved = localStorage.getItem(storageKey);
+      setChosen(saved ? saved === '1' : null);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [storageKey]);
 
   const toggleCollapsed = () => {
     setChosen(!collapsed);
     try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '0' : '1');
+      localStorage.setItem(storageKey, collapsed ? '0' : '1');
     } catch {
       /* ignore */
     }
@@ -89,7 +95,7 @@ export function DashboardAppShell({
           </header>
         </div>
 
-        <main id="main" tabIndex={-1} className="console-main min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
+        <main id="main" tabIndex={-1} className="console-main relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
           <div className="console-main-inner">{children}</div>
         </main>
       </div>

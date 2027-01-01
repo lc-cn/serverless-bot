@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Overlay } from '@/components/ui/overlay';
 import { cn } from '@/lib/shared/utils';
+
+/** 一个页面里有几块、切走后还留着的，用它说清是哪一块没保存 */
+export const SaveBarPlace = createContext<{ names: () => string; onDirty: (dirty: boolean) => void; open: () => void } | null>(null);
 
 /** 有没保存的修改时才出现在底部；关闭页面前浏览器会提醒，点别的页面前先问一句 */
 export function SaveBar({
@@ -24,6 +27,12 @@ export function SaveBar({
   className?: string;
 }) {
   const t = useTranslations('SaveBar');
+  const place = useContext(SaveBarPlace);
+  const report = place?.onDirty;
+  useEffect(() => {
+    report?.(dirty);
+    return () => report?.(false);
+  }, [report, dirty]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -65,15 +74,18 @@ export function SaveBar({
           {t('save')}
         </Button>
       </div>
-      <Overlay isOpen={leaving !== null} onClose={() => setLeaving(null)} title={t('leaveTitle')}>
+      <Overlay isOpen={leaving !== null} onClose={() => setLeaving(null)} title={place ? t('leaveTitleAt', { name: place.names() }) : t('leaveTitle')}>
         <div className="space-y-5">
           <p className="text-sm">{t('leaveText')}</p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => leaving && router.push(leaving)}>
               {t('leave')}
             </Button>
-            <Button type="button" onClick={() => setLeaving(null)}>
-              {t('stay')}
+            <Button type="button" onClick={() => {
+              setLeaving(null);
+              place?.open();
+            }}>
+              {t(place ? 'back' : 'stay')}
             </Button>
           </div>
         </div>

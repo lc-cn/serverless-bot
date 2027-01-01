@@ -18,8 +18,8 @@ export const sampleOf = (kind: NoticeKind, config: NoticeConfig, zh: boolean): N
 export type NoticeItem = {
   title: string;
   url?: string;
-  /** 表单里的一项项内容。personal：手机号这类，发到群里遮住中间几位 */
-  lines?: { label?: string; value: string; personal?: boolean }[];
+  /** 表单里的一项项内容。personal：手机号这类，发到群里遮住中间几位。blank：没填的，找有没有设好的字时不算 */
+  lines?: { label?: string; value: string; personal?: boolean; blank?: boolean }[];
 };
 
 export const MAX_WORDS = 20;

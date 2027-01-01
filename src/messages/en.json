@@ -283,7 +283,7 @@
       "secret": "This looks like a password or ID number, so it can’t be saved. You could note where you keep it instead",
       "notConnected": "Your account is not connected yet",
       "unsupported": "Bots on this platform cannot message you first, so they cannot remind you",
-      "off": "Turn on “Use it myself” in Settings first",
+      "off": "Turn it on under Assistant on the bot’s page first",
       "linkGone": "This code has expired or someone else just used it. Please connect again",
       "noteGone": "This note no longer exists",
       "noteChanged": "This note was just changed in the chat. Check the latest version and edit again",
@@ -430,7 +430,6 @@
     "navTrigger": "Triggers",
     "navFlow": "Event routing",
     "navJob": "Step pipelines",
-    "navSchedule": "Automatic",
     "navStep": "Step types",
     "navVendors": "Model connections",
     "navAgents": "Agents",
@@ -1638,7 +1637,7 @@
         "6": "Saturday"
       },
       "addBot": "Add a bot",
-      "description": "Sent to the groups or people you choose, at a set time or when something new happens. These used to be called “scheduled messages”; the ones you set up are all here.",
+      "description": "Sent to the groups or people you choose, at a set time or when something new happens.",
       "emptyTitle": "No automatic messages yet. Start from an example",
       "emptyHint": "You can change the time, the text and who gets it.",
       "examples": {
@@ -1731,14 +1730,15 @@
         "rotated": "The receiving address was changed",
         "erased": "What was received has been deleted"
       },
-      "onlyBot": "Only “{name}”",
-      "showAll": "Show all",
+      "showAll": "Auto messages of all bots",
       "botEmpty": "“{name}” has no automatic messages yet. Start from an example",
       "imageGone": "The bot changed, so please add the picture again",
       "hookTextOnly": "Feishu, WeCom and DingTalk groups only take text: the picture is left out, buttons that open a page become links, and other buttons are dropped.",
       "extrasGone": "This bot can only send text. Links from your buttons are now in the message; the picture and other buttons were removed",
       "botIsOff": "“{name}” is off. Turn it on first, then add an automatic message",
-      "openBot": "Open the bot"
+      "openBot": "Open the bot",
+      "titleAll": "Automatic messages of all bots",
+      "usingBot": "Sent by “{name}”"
     }
   },
   "FlowTemplateHint": {
@@ -1927,17 +1927,38 @@
     "copyHint": "Bring over replies, documents, saved replies and settings instead of filling them in again.",
     "noMessages": "Not receiving",
     "tab": {
-      "reply": "Replies",
+      "overview": "Overview",
       "chat": "Chats",
+      "reply": "Replies",
       "groups": "Groups",
-      "log": "Activity",
+      "auto": "Auto messages",
+      "window": "Chat window",
       "settings": "Settings",
-      "window": "Window",
       "assistant": "Assistant"
     },
     "failing": "A reply failed",
     "openChat": "Open",
-    "addToServer": "Add to server"
+    "addToServer": "Add to server",
+    "hint": {
+      "reply": "How it answers people. Try it as you go.",
+      "groups": "Turn on what you need and it looks after your groups.",
+      "settings": "Who gets notified, connection details, teammates and chat history.",
+      "assistant": "Your own assistant. It reminds you and keeps notes for you."
+    },
+    "features": "What it can do",
+    "navLabel": "Pages of {name}",
+    "switchBot": "Switch bot",
+    "allBots": "All bots",
+    "addBot": "Add a bot",
+    "notOn": "Off",
+    "isOn": "On",
+    "waiting": "{count} waiting for you",
+    "unsaved": "Unsaved",
+    "isPaused": "Paused",
+    "isTodo": "One step left",
+    "replyPaused": "The bot is paused, so nobody gets an answer. Turn it on with the switch next to its name.",
+    "notListening": "People can only reach it with commands or buttons now. To let it hear channel messages and look after the server, turn on “Listen to channel messages” in Settings.",
+    "goSettings": "Open Settings"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -1970,7 +1991,8 @@
       "manual": "The bot is stopped, needs your reply",
       "handled": "The bot was stopped. You handled it",
       "waiting": "The bot answered, but this still needs you",
-      "unsure": "Could not answer. Waiting for you"
+      "unsure": "Could not answer. Waiting for you",
+      "stopped": "Not answered. The bot was paused"
     },
     "sent": "Sent",
     "optOutName": "Broadcast opt-out",
@@ -2053,7 +2075,7 @@
     },
     "loading": "Loading",
     "group": {
-      "texts": "Automatic messages",
+      "texts": "Set phrases",
       "textsHint": "Sent as written at these moments.",
       "limits": "AI usage",
       "limitsHint": "Keep spending under control.",
@@ -2153,7 +2175,8 @@
       "image": "The picture in “{name}” wasn’t copied. Please add it again",
       "usual": "“{name}” wasn’t copied. A flow here already handles every message, or your account can’t use AI",
       "failed": "“{name}” wasn’t copied. Please try again"
-    }
+    },
+    "blocked": "Save or discard your changes before copying"
   },
   "Knowledge": {
     "shared": "Use documents from your other bots",
@@ -2221,7 +2244,6 @@
     "today": "Today",
     "nobodyToday": "Nobody has written today.",
     "nobody": "Nobody wrote in this period.",
-    "noneMissed": "Nobody is waiting now",
     "people": "People who wrote",
     "peopleSub": "{count} new · {total} messages",
     "messages": "{total} messages",
@@ -2230,9 +2252,9 @@
     "solvedAi": "{count} messages, nothing for you to do · {ai} AI answers",
     "filled": "Details collected",
     "filledSub": "See “Customers”",
-    "needed": "Needed you",
-    "waitingNow": "Chats waiting now: {count}",
-    "failedNow": "Failed to answer: {count}. See the reason in the activity below."
+    "needed": "Waiting for you now",
+    "failedNow": "Failed to answer: {count}. See the reason in the activity below.",
+    "neededSub": "{range}: {count} needed you"
   },
   "DeleteAccount": {
     "title": "Delete account",
@@ -2830,7 +2852,8 @@
     "lineCost": "LINE counts a message for everyone who gets it. Sending this once uses about {cost}.",
     "lineUnsure": "Some groups could not be counted and are not included.",
     "lineLeft": "{left} left this month.",
-    "lineShort": "Only {left} left this month, not enough to send this once."
+    "lineShort": "Only {left} left this month, not enough to send this once.",
+    "missingDiscord": "Not listed? Turn on “Listen to channel messages” in the bot’s Settings, say something in the channel, then"
   },
   "Canvas": {
     "tag": {
@@ -3456,33 +3479,32 @@
     "laterUsual": "If nothing has been said by this step, the bot first answers the usual way."
   },
   "AutoReplySwitch": {
-    "label": "Auto reply",
-    "named": "Auto reply for {name}",
+    "named": "Run {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused: no replies, no notifications to you and no automatic messages. Chats wait under “Waiting for you”",
-    "resumed": "Auto reply is back on",
+    "paused": "Paused: no replies, no notifications to you and no automatic messages. Group cleanup keeps working",
+    "resumed": "Running again",
     "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
   },
   "BotCard": {
     "state": {
-      "on": "Replying",
+      "on": "Running",
       "off": "Paused",
       "address": "One step left",
-      "silent": "No replies set up yet",
+      "silent": "Not set up yet",
       "stopped": "Replies are off",
       "plan": "Paused, plan ended"
     },
     "noChats": "Nobody has messaged it lately. Send it something and see how it answers.",
     "todo": {
       "address": "Add the address in {platform} so it can receive messages",
-      "silent": "It can receive messages. Now tell it how to answer",
+      "silent": "It can receive messages. Now choose what it should do",
       "stopped": "Every reply is turned off, so nobody gets an answer",
       "plan": "Your paid plan has ended and you have more bots than the free plan allows, so this one is paused"
     },
     "fix": {
       "address": "Get the address",
-      "silent": "Set up replies",
+      "silent": "Choose",
       "stopped": "Turn on",
       "plan": "Renew or switch"
     },
@@ -3493,7 +3515,8 @@
     "try": "Try it",
     "dayNone": "No messages in the last 24 hours",
     "waiting": "{count} waiting for you",
-    "shared": "Shared with you"
+    "shared": "Shared with you",
+    "doesLabel": "What {name} does"
   },
   "SpecialCases": {
     "title": "Special cases",
@@ -3551,7 +3574,9 @@
     "leaveTitle": "Not saved yet",
     "leaveText": "Your latest changes will be lost if you leave.",
     "leave": "Leave without saving",
-    "stay": "Stay"
+    "stay": "Stay",
+    "leaveTitleAt": "Changes in “{name}” are not saved",
+    "back": "Go back and save"
   },
   "Teach": {
     "title": {
@@ -3617,7 +3642,7 @@
       "upset": "They seem upset.",
       "human": "They asked for you.",
       "unsure": "The bot couldn’t answer one of their questions.",
-      "failed": "The bot ran into an error, so this question is still open. See Activity for the cause.",
+      "failed": "The bot ran into an error, so this question is still open. See Overview for the cause.",
       "missed": "The bot was stopped when they wrote this. It won’t go back to it, so please answer.",
       "new": "Nobody has answered the last message.",
       "humanGroup": "Someone in this group asked for you. The bot keeps answering in groups.",
@@ -3666,7 +3691,8 @@
     "untold": "When someone waits for you, it only shows here.",
     "untoldSet": "Send me a message instead",
     "untoldClose": "No, thanks",
-    "becomeMine": "I’ll take over"
+    "becomeMine": "I’ll take over",
+    "autoNone": "No replies set up"
   },
   "Composer": {
     "placeholder": "Reply to {name}",
@@ -4310,7 +4336,7 @@
     "changed": "Customized",
     "reset": "Use the same settings as other groups",
     "onlyHere": "Changes here only apply to “{name}”. Everything else follows the settings for all groups.",
-    "stillCleaning": "Auto reply is off, but cleanup is still running. To stop it, turn off the Cleanup card.",
+    "stillCleaning": "The bot is paused and doesn’t welcome anyone, but cleanup keeps working. To stop it too, turn off “Cleanup”.",
     "where": "Groups this bot is in ({count})",
     "alsoCleaning": "Your own flow “{name}” also deletes messages or punishes people, and acts for real even during the trial. Turn it off under Replies, or turn off Cleanup.",
     "yielding": "Your own flow “{name}” also handles new members. It takes care of that, so nothing is done twice.",
@@ -4320,19 +4346,7 @@
       "refresh": "Refresh",
       "qq": "Add the bot to a group, mention it there once, then refresh.",
       "telegram": "Add the bot to a group, say something there, then refresh.",
-      "discord": "Use “Add to a server” at the top of the page, turn on “Listen to channel messages” in Settings, say something in a channel, then refresh."
-    },
-    "links": {
-      "answer": "Choose how it answers mentions in groups",
-      "schedule": "Set up automatic messages"
-    },
-    "uses": {
-      "title": "Manage groups",
-      "hint": "Cleanup, welcoming new members and chat summaries.",
-      "label": "Use this bot to manage groups",
-      "about": "Adds a Groups tab to this page.",
-      "anyOn": "Some cards under Groups are on. Turn them all off first.",
-      "failed": "Not saved. Please try again"
+      "discord": "Use “Add to server” under the bot’s name, turn on “Listen to channel messages” in Settings, say something in a channel, then refresh."
     },
     "ability": {
       "hear": "read all group messages",
@@ -4648,7 +4662,7 @@
   },
   "Notices": {
     "kind": {
-      "label": "When to send",
+      "label": "Send when",
       "time": "At a set time",
       "timeHint": "Daily, weekly or just once",
       "feed": "A website posts something new",
@@ -4826,7 +4840,8 @@
     },
     "connected": "Connected. Last received <datetime></datetime>",
     "waiting": "Waiting for the first one. This updates by itself.",
-    "stillWaiting": "Nothing in the last seven days. Check that the whole address was pasted and that it is turned on over there.",
+    "recheck": "Check again",
+    "stillWaiting": "Nothing yet. Check that the whole address was pasted and that it is turned on over there.",
     "waitMore": "Keep waiting",
     "pick": {
       "title": "What to send",
@@ -4860,13 +4875,6 @@
     "saveApp": "You changed the source but have not saved yet. Click Save at the bottom first, then follow the new steps.",
     "gather": "The first one goes out right away. Any others within the next minute are combined into one, which can take a minute or two."
   },
-  "AutoMessages": {
-    "title": "Automatic messages",
-    "hint": "Sent to the groups or people you choose, at a set time or when something new happens.",
-    "count": "{count, plural, one {# message} other {# messages}}",
-    "open": "View",
-    "add": "New"
-  },
   "TelegramManager": {
     "create": "Tap “Create a bot” below, pick a name and confirm.\n\nNo button? Tap the keyboard icon next to the message box, or update Telegram.",
     "createButton": "Create a bot",
@@ -4881,6 +4889,35 @@
     "unavailable": "Bots can’t be created here right now. Go back to {site} and choose “I have a token”.",
     "createAnother": "Don’t want to use it? Tap “Create a bot” to make another."
   },
+  "BotOverview": {
+    "title": "What it does",
+    "hint": "Choose one to change it. Turn on the rest whenever you like.",
+    "titleNew": "What should it do?",
+    "hintNew": "Pick one to start with. You can add the others any time.",
+    "comma": ", ",
+    "reply": "Answers when people write: AI using your documents, or text you wrote.",
+    "replyStopped": "Set up, but everything is turned off, so nobody gets an answer.",
+    "replyUsual": "{how}",
+    "replyBoth": "{how}, plus {count, plural, one {# special case} other {# special cases}}",
+    "replySpecial": "Only answers in {count, plural, one {# special case} other {# special cases}}",
+    "how": {
+      "ai": "Usually answers with AI",
+      "text": "Usually sends text you wrote"
+    },
+    "auto": "Sent to the groups or people you choose, at a set time or when something new happens.",
+    "autoOn": "{count} in use",
+    "autoStopped": "{count}, all turned off",
+    "window": "Put it on your website, or send people the link.",
+    "groupsSome": "{on}. Off: {off}",
+    "onlyCleaning": "The bot is paused and doesn’t welcome anyone. Cleanup keeps working.",
+    "assistant": "Your private assistant, which messages you when something is due.",
+    "assistantOn": "Connected to your account. It messages you when something is due.",
+    "assistantWaiting": "Your account isn’t connected yet. Continue here.",
+    "onlyMe": "Only you can use it now. It doesn’t answer anyone else.",
+    "hintChosen": "The ones marked “One step left” are what you chose. Open them to finish.",
+    "trial": "{name} (trial, nothing deleted yet)",
+    "assistantPaused": "It doesn’t message you while the bot is paused. It catches up afterwards."
+  },
   "Assistant": {
     "loading": "Loading",
     "loadFailed": "Could not load. Please refresh the page",
@@ -4890,7 +4927,7 @@
     "deleteItem": "Delete: {name}",
     "more": "{count} more not shown",
     "unreadable": "This one can no longer be read. You can delete it",
-    "paused": "The bot is paused, so it will not remind you. Turn on auto reply at the top right and it will catch up.",
+    "paused": "The bot is paused, so it won’t message you. Turn it on with the switch next to its name and it catches up.",
     "trouble": "Your latest reminder did not arrive. Check whether you blocked or deleted the bot or, on LINE, used up this month’s free messages. Time:",
     "noAi": "No AI is available, so it only knows common phrases. Add an AI answer under Replies and it will use the same AI.",
     "connected": "Your account is connected",
@@ -4904,10 +4941,14 @@
       "title": "For myself",
       "hint": "Your private assistant, which messages you when something is due.",
       "label": "Use it myself",
-      "off": "Adds an Assistant tab to this page. Once your account is connected, your messages go to the assistant. Everyone else gets the usual answers.",
+      "off": "It messages you when something is due and keeps notes for you. Connect your account to start. Everyone else gets the usual answers.",
       "on": "Your messages go to the assistant and everyone else gets the usual answers. Turning this off stops reminders but keeps your content.",
       "only": "Only you can use it now. Turning this off stops reminders, and the bot will answer other people too.",
-      "failed": "Not saved. Please try again"
+      "failed": "Not saved. Please try again",
+      "startTitle": "Let it help you too",
+      "start": "Turn on",
+      "onlyMe": "Only you can use this bot now. It doesn’t answer anyone else.",
+      "openToOthers": "Answer others too"
     },
     "connect": {
       "title": "Connect your account first",
