@@ -187,6 +187,7 @@ it('早先就在等的人，机器人停着时又来说话，也要告诉主人�
   await say(61, '听到了吗');
   expect(toOwner()).toEqual([expect.stringMatching(/^🔔 小李 发来消息，机器人停着\n乐乐周日想请假/)]);
   await say(99, '回复：好的，已经记下');
+  await say(99, '1');
   await say(61, '好的谢谢');
   expect(toOwner().at(-1)).toBe('💬 小李：好的谢谢');
   expect(await getWaiting('b1', peer)).toBeNull();
