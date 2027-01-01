@@ -105,6 +105,7 @@ it('短标题、套了红字的置顶、大汉的列表都在；分类和摘要�
   const li = (n: number, title: string) => `<li><a href="/c/1">[计算机学院]</a><a href="/i/${n}.htm">${title}</a></li>`;
   const look = readListPage(page(`<ul class="l"><li><font color="red"><b><a href="/i/9.htm">关于元旦放假安排的通知</a></b></font></li>${li(8, '停水通知')}${li(7, '关于举办运动会的通知')}${li(6, '关于图书馆闭馆的通知')}<li><a href="/more">更多</a></li></ul>`), URL_);
   expect(titles(bestOf(look.groups, 5)[0].items)).toEqual(['关于元旦放假安排的通知', '停水通知', '关于举办运动会的通知', '关于图书馆闭馆的通知']);
+  expect(look.suggest).toEqual([]);
   const hanweb = readListPage(page(`<div id="list"><script type="text/xml"><datastore><nextgroup><![CDATA[<a href="/n"></a>]]></nextgroup><recordset>${[3, 2, 1].map((n) => `<record><![CDATA[<li><a href="/art/${n}.html" title="关于第${n}批项目公示的公告">关于第${n}批…</a><span>2026-12-0${n}</span></li>]]></record>`).join('')}</recordset></datastore></script></div>`), URL_);
   expect(titles(bestOf(hanweb.groups, 5)[0].items)).toEqual([3, 2, 1].map((n) => `关于第${n}批项目公示的公告`));
   const wide = Array.from({ length: 20 }, (_, i) => `<li><a href="/i/${i}.htm">第${i}篇写得很长的文章</a></li>`).join('');

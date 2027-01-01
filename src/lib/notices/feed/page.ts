@@ -226,8 +226,10 @@ export function readListPage(source: string, address: string, lists = true): Pag
   const { title, links, feeds, short } = readLinks(source, address);
   const host = new URL(address).host.replace(/^www\./, '').split('.').slice(-2).join('.');
   const suggest = new Map<string, { title: string; url: string }>();
-  for (const x of short) if (NEWS.test(x.title) && sameAddress(x.url) !== sameAddress(address) && suggest.size < 6) suggest.set(sameAddress(x.url), suggest.get(sameAddress(x.url)) ?? x);
-  return { title, feeds: [...new Set(feeds)], groups: lists ? groupsOf(links, host) : [], suggest: [...suggest.values()] };
+  const groups = lists ? groupsOf(links, host) : [];
+  const posts = new Set(groups.filter((g) => !g.chrome).flatMap((g) => g.items.map((x) => x.url)));
+  for (const x of short) if (!posts.has(x.url) && NEWS.test(x.title) && sameAddress(x.url) !== sameAddress(address) && suggest.size < 6) suggest.set(sameAddress(x.url), suggest.get(sameAddress(x.url)) ?? x);
+  return { title, feeds: [...new Set(feeds)], groups, suggest: [...suggest.values()] };
 }
 
 /** 找回主人选的那一组。网页改了一点、位置对不上时，看哪一组里大多是见过的 */

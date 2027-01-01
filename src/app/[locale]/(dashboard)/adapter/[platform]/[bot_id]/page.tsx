@@ -13,6 +13,7 @@ import { toPublicBot } from '@/lib/bots/bot-secrets';
 import { getReplyOptions } from '@/lib/bots/reply-options';
 import { listBotCanvases } from '@/lib/canvas/store';
 import { getSmtpReadyError } from '@/lib/mail/smtp';
+import { listNotices } from '@/lib/notices/store';
 import { hasAnyPermission, storage } from '@/lib/persistence';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
@@ -35,7 +36,7 @@ export default async function BotPage({ params }: BotPageProps) {
 
   const can = (...permissions: string[]) => hasAnyPermission(user.permissions || [], permissions);
   const canEdit = can('bots:update', 'bots:manage', 'adapters:manage');
-  const [[item], replyOptions, canvases, auth, tasks, settings, own, groupsOn] = await Promise.all([
+  const [[item], replyOptions, canvases, auth, tasks, settings, own, groupsOn, notices] = await Promise.all([
     listBotItems([bot], await getLocale()),
     getReplyOptions(user),
     // 升级后还没更新数据库时没有这张表，页面照常打开
@@ -45,6 +46,7 @@ export default async function BotPage({ params }: BotPageProps) {
     getBotSettings(bot.id).catch(() => null),
     storage.getBots(user.id),
     isAnyOn(bot.id),
+    listNotices(user.id).catch(() => []),
   ]);
   const adapter = adapterRegistry.get(platform);
   const showToken = platform === 'wechat_mp' && canEdit && item.state === 'address' && typeof bot.config.token === 'string';
@@ -58,7 +60,8 @@ export default async function BotPage({ params }: BotPageProps) {
       token={showToken ? (bot.config.token as string) : undefined}
       replyOptions={replyOptions}
       flows={canvases.map(({ id, name, enabled, graph }) => ({ id, name, enabled, graph }))}
-      schedules={tasks.filter((task) => task.botId === bot.id).length}
+      // 和自动消息页面上列出来的一致：在画布里搭的、到点开始的也算
+      schedules={[...tasks, ...notices].filter((x) => x.botId === bot.id).length + (bot.ownerId === user.id ? canvases.filter((c) => c.event === 'time').length : 0)}
       mailReady={!getSmtpReadyError(auth)}
       canEdit={canEdit}
       canEditReplies={canEdit && bot.ownerId === user.id && can('flows:update', 'flows:manage')}

@@ -90,7 +90,7 @@ export function BotHomeClient({
   token?: string;
   replyOptions: ReplyOptions;
   flows: BotFlow[];
-  /** 用这个机器人的定时消息有几条 */
+  /** 用这个机器人的自动消息有几条 */
   schedules: number;
   mailReady: boolean;
   canEdit: boolean;

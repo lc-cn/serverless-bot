@@ -16,6 +16,7 @@ const MAX_MESSAGES = 5;
 /** 回复用的 token 要在收到消息后 1 分钟内用掉，留一点余地 */
 const REPLY_MS = 50_000;
 const NAME_SEC = 24 * 60 * 60;
+const COUNT_SEC = 60 * 60;
 /** 群里引用机器人说过的话也算找它，编号记这么久 */
 const SENT_SEC = 3 * 24 * 60 * 60;
 /** 对方看到“正在输入”的最长时间，消息发出后自动消失 */
@@ -165,6 +166,33 @@ export class LineBot extends Bot {
     const to = target.type === 'group' ? target.groupId : target.userId;
     if (!to) return { success: false, error: '没有填写接收人' };
     return this.deliver(to, this.toMessages(message));
+  }
+
+  /** 群里有多少人，不含机器人自己；查不到是 null。一小时查一次 */
+  private async memberCount(groupId: string): Promise<number | null> {
+    const key = `bots:line-count:${this.id}:${groupId}`;
+    const kv = getKvRedis();
+    const known = await kv.get<number>(key).catch(() => null);
+    if (known !== null) return known;
+    const { count } = await this.callApi<{ count?: number }>('GET', `${roomPath(groupId)}/members/count`).catch(() => ({ count: undefined }));
+    if (typeof count !== 'number') return null;
+    await kv.set(key, count, { ex: COUNT_SEC }).catch(() => undefined);
+    return count;
+  }
+
+  /**
+   * 往这些群主动发一次要用掉几条：LINE 按收到的人数算。有的群查不到时 unsure 是 true。
+   * left 是这个月还剩几条，不限或查不到时是 null。
+   * https://developers.line.biz/en/reference/messaging-api/#get-quota
+   */
+  async pushCost(groupIds: readonly string[]): Promise<{ cost: number; unsure: boolean; left: number | null }> {
+    const [counts, quota, used] = await Promise.all([
+      Promise.all(groupIds.map((id) => this.memberCount(id))),
+      this.callApi<{ type?: string; value?: number }>('GET', '/message/quota').catch(() => null),
+      this.callApi<{ totalUsage?: number }>('GET', '/message/quota/consumption').catch(() => null),
+    ]);
+    const limited = quota?.type === 'limited' && typeof quota.value === 'number' && typeof used?.totalUsage === 'number';
+    return { cost: counts.reduce<number>((sum, n) => sum + (n ?? 0), 0), unsure: counts.includes(null), left: limited ? Math.max(0, quota.value! - used!.totalUsage!) : null };
   }
 
   // ==================== 收到的事件 ====================

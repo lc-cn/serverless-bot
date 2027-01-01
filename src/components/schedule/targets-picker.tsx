@@ -18,6 +18,7 @@ import { keyOfTarget, MAX_TARGETS, type PublicTarget } from '@/lib/notices/targe
 /** 刚填的群地址带 address，保存以后只剩名字 */
 export type PickedTarget = PublicTarget & { address?: string };
 type Peer = { id: string; name: string };
+type Cost = { cost: number; unsure: boolean; left: number | null };
 const MANUAL = 'manual';
 const HOOK = 'hook';
 const ICON = { private: User, group: Users, hook: Bell } as const;
@@ -33,13 +34,15 @@ export function TargetsPicker({
   value: PickedTarget[];
   onChange: (value: PickedTarget[]) => void;
   /** 试发：ready 是内容写好了，body 连同选中的收件人一起交给 url */
-  test?: { url: string; body: object; ready: boolean };
+  test?: { url: string; body: object; ready: boolean; /** 没写好的是什么，不填就是内容 */ why?: string };
 }) {
   const t = useTranslations('TargetsPicker');
   const [peers, setPeers] = useState<PickedTarget[] | null>(null);
   const [round, setRound] = useState(0);
   const [adding, setAdding] = useState<typeof MANUAL | typeof HOOK | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
+  /** 只有一种能选时直接打开，不抢光标 */
+  const [opened, setOpened] = useState(false);
   const push = canPush(bot.platform);
   const people = canBroadcastToPeople(bot.platform);
 
@@ -47,7 +50,11 @@ export function TargetsPicker({
     let stale = false;
     setPeers(null);
     setAdding(null);
-    if (!push) return void setPeers([]);
+    if (!push) {
+      setAdding(HOOK);
+      setOpened(true);
+      return void setPeers([]);
+    }
     const query = new URLSearchParams({ platform: bot.platform, bot_id: bot.id });
     void Promise.all([
       getJson<{ groups?: Peer[] }>(`/api/chat/groups?${query}`, '').catch(() => ({ groups: [] })),
@@ -71,7 +78,7 @@ export function TargetsPicker({
     if (!chosen.has(keyOfTarget(target))) onChange([...value, target]);
   };
   const tryOne = async (target: PickedTarget) => {
-    if (!test?.ready) return void toast.error(t('needText'));
+    if (!test?.ready) return void toast.error(test?.why ?? t('needText'));
     setTesting(keyOfTarget(target));
     const { type, id, name, address } = target;
     const to = type === 'hook' && address ? { type, name, address } : { type, id, name };
@@ -111,13 +118,14 @@ export function TargetsPicker({
       ) : null}
       {full ? (
         <p className="text-xs text-muted-foreground">{t('full', { max: MAX_TARGETS })}</p>
-      ) : adding ? (
-        adding === HOOK ? <HookFields onAdd={add} onCancel={() => setAdding(null)} /> : <ManualFields groupsOnly={!people} onAdd={add} onCancel={() => setAdding(null)} />
+      ) : adding && !(opened && value.length) ? (
+        adding === HOOK ? <HookFields quiet={opened} onAdd={add} onCancel={() => setAdding(null)} /> : <ManualFields groupsOnly={!people} onAdd={add} onCancel={() => setAdding(null)} />
       ) : (
         <Select
           value=""
           disabled={peers === null}
           onValueChange={(key) => {
+            setOpened(false);
             if (key === MANUAL || key === HOOK) return setAdding(key);
             const picked = options.find((p) => keyOfTarget(p) === key);
             if (picked) add(picked);
@@ -137,6 +145,7 @@ export function TargetsPicker({
           </SelectContent>
         </Select>
       )}
+      {bot.platform === 'line' ? <LineCost botId={bot.id} value={value} /> : null}
       {push && !full && !adding && peers ? (
         <p className="text-xs text-muted-foreground">
           {people ? null : `${t('discord')} `}
@@ -147,6 +156,32 @@ export function TargetsPicker({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** LINE 按收到的人数扣条数，选好以后说清楚这样发一次用几条、够不够 */
+function LineCost({ botId, value }: { botId: string; value: PickedTarget[] }) {
+  const t = useTranslations('TargetsPicker');
+  const groups = value.filter((x) => x.type === 'group').map((x) => x.id);
+  const people = value.filter((x) => x.type === 'private').length;
+  const query = new URLSearchParams(groups.map((id) => ['group', id])).toString();
+  const some = groups.length + people > 0;
+  const [found, setFound] = useState<Cost | null>(null);
+  useEffect(() => {
+    let stale = false;
+    setFound(null);
+    if (some) void getJson<Cost>(`/api/bots/${encodeURIComponent(botId)}/push-cost?${query}`, '').then((x) => void (stale || setFound(x)), () => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [botId, query, some]);
+  if (!found || found.cost + people === 0) return <p className="text-xs text-muted-foreground">{t('line')}</p>;
+  const cost = found.cost + people;
+  const short = found.left !== null && found.left < cost;
+  return (
+    <p className={short ? 'text-xs text-warning' : 'text-xs text-muted-foreground'}>
+      {[t('lineCost', { cost }), found.unsure ? t('lineUnsure') : '', found.left === null ? '' : t(short ? 'lineShort' : 'lineLeft', { left: found.left })].filter(Boolean).join(' ')}
+    </p>
   );
 }
 
@@ -188,7 +223,7 @@ function ManualFields({ groupsOnly, onAdd, onCancel }: { groupsOnly: boolean; on
   );
 }
 
-function HookFields({ onAdd, onCancel }: { onAdd: (target: PickedTarget) => void; onCancel: () => void }) {
+function HookFields({ quiet, onAdd, onCancel }: { quiet?: boolean; onAdd: (target: PickedTarget) => void; onCancel: () => void }) {
   const t = useTranslations('TargetsPicker');
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -198,7 +233,7 @@ function HookFields({ onAdd, onCancel }: { onAdd: (target: PickedTarget) => void
   const add = () => onAdd({ type: 'hook', id: crypto.randomUUID(), name: name.trim() || t('defaultHook'), address: address.trim() });
   return (
     <div className="space-y-3 rounded-xl border border-border bg-sunken p-3">
-      <Input autoFocus id="targets-add" inputMode="url" autoComplete="off" aria-label={t('hookUrl')} placeholder={t('hookUrl')} maxLength={500} value={address} aria-invalid={bad} onChange={(e) => setAddress(e.target.value)} onKeyDown={onEnter(Boolean(kind), add)} />
+      <Input autoFocus={!quiet} id="targets-add" inputMode="url" autoComplete="off" aria-label={t('hookUrl')} placeholder={t('hookUrl')} maxLength={500} value={address} aria-invalid={bad} onChange={(e) => setAddress(e.target.value)} onKeyDown={onEnter(Boolean(kind), add)} />
       <Input aria-label={t('hookName')} placeholder={t('hookName')} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter(Boolean(kind), add)} />
       <p className={bad ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{t(bad ? 'hookBad' : kind === 'dingtalk' ? 'dingtalk' : 'hookHint')}</p>
       <Actions ready={Boolean(kind)} onAdd={add} onCancel={onCancel} />

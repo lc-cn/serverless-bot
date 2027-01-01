@@ -8,7 +8,7 @@ import { interpolate } from '../step-template';
 import { cleanExtras, type ReplyExtras } from '@/lib/bots/reply-extras';
 import { addExtras } from '@/lib/bots/reply-images';
 import { sendToHook } from '@/lib/bots/owner-notice';
-import { messageText } from '@/lib/chat/message-text';
+import { plainText } from '@/lib/chat/message-text';
 import { openAddress, targetsOf, type Target } from '@/lib/notices/targets';
 
 type Content = Parameters<typeof buildMessage>[0];
@@ -29,7 +29,7 @@ function byOwner(message: Message, config: Content, context: JobContext): Messag
 function sendTo({ bot }: JobContext, target: Target, message: Message): Promise<SendResult> {
   // 试运行时只看会发什么，不真的发到群里
   if (target.type === 'hook' && bot.platform === 'sandbox') return bot.sendMessage({ type: 'group', groupId: target.name || target.id }, message);
-  if (target.type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
+  if (target.type === 'hook') return sendToHook(bot, openAddress(target), plainText(message));
   return bot.sendMessage(target.type === 'group' ? { type: 'group', groupId: target.id } : { type: 'private', userId: target.id }, message);
 }
 

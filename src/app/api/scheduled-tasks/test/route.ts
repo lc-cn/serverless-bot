@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { isBotOn, whyOff } from '@/lib/bots/is-bot-on';
+import { ReplyExtrasSchema } from '@/lib/bots/reply-extras';
 import { readMessageJob, renderScheduled } from '@/lib/bots/scheduled-message';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { sendTo } from '@/lib/notices/deliver';
@@ -19,6 +20,7 @@ const Body = z.object({
   taskId: z.string().max(200).optional(),
   to: TargetInputSchema,
   text: z.string().trim().min(1).max(4000),
+  extras: ReplyExtrasSchema.optional(),
 });
 
 /** 照还没保存的内容发一条试试：只发给选中的一个，开头写“试发”，不算进发送记录 */
@@ -28,7 +30,7 @@ export async function POST(req: NextRequest) {
   const userId = session!.user.id;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('schedule.incomplete') }, { status: 400 });
-  const { botId, taskId, to, text } = parsed.data;
+  const { botId, taskId, to, text, extras } = parsed.data;
 
   const config = await storage.getBot(botId);
   if (!config) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
@@ -44,7 +46,7 @@ export async function POST(req: NextRequest) {
   if (!bot) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });
   const now = Date.now();
   const event = buildCronSyntheticNotice({ id: taskId ?? 'test', botId } as ScheduledTask, config.platform);
-  const message = renderScheduled(`${await apiMessage('schedule.testPrefix')}${text}`, { id: 'test', name: 'test', enabled: true, steps: [], createdAt: now, updatedAt: now }, bot, event, { scheduledTaskId: taskId ?? '', cronFiredAt: now });
+  const message = renderScheduled({ text: `${await apiMessage('schedule.testPrefix')}${text}`, extras }, { id: 'test', name: 'test', enabled: true, steps: [], createdAt: now, updatedAt: now }, bot, event, { scheduledTaskId: taskId ?? '', cronFiredAt: now });
   const sent = await sendTo(bot, target, { message, byOwner: true, quiet: true }).catch((e) => ({ success: false, error: e instanceof Error ? e.message : String(e) }));
   if (!sent.success) return NextResponse.json({ error: await apiMessage('notify.failed', { reason: (sent.error || 'send failed').slice(0, 200) }) }, { status: 400 });
   return NextResponse.json({ ok: true });

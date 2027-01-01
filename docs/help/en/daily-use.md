@@ -73,17 +73,44 @@ Under “Chats”, choose “Broadcast”, write the message, choose who gets it
 
 On Discord you can only send to channels, because its rules don’t let bots message people who haven’t agreed. WeChat Official Accounts can only reply, so they can’t broadcast.
 
-## Scheduled messages
+## Automatic messages
 
-Under “Scheduled messages”, choose “New scheduled message”, then pick the bot, who to send to, the message and the time. For example, remind a group every morning at 9. To send something a single time, choose “Once” and pick the date.
+These used to be called “scheduled messages”; the ones you set up are still there. Under “Automatic” on the left, choose “New automatic message”, then pick when to send:
 
-“Send to” lists the people and groups that have talked to the bot. If you don’t see yourself, send the bot a message from your account. Times use your local time zone, and you can change it.
+- **At a set time**: daily, weekly, monthly or just once. For example, remind everyone about the daily report at 9 every morning. Times use your local time zone, and you can change it.
+- **A website posts something new**: paste an address and we tell you when a new notice or article appears. You can also paste a public GitHub project to follow its releases. The site needs to have a feed, as most blogs and news sites do; press “Check” to find out. We look about every 30 minutes, or every 5 minutes on the paid plan.
+- **GitHub, a form or other software has news**: we give you a receiving address to paste into the other service. For example, hear about a sign-up as soon as the form is filled in. The address works like a key, so keep it private. If it leaks, change it and the old one stops working right away.
 
-One message can go to up to 10 chats, including groups in Feishu, WeCom and DingTalk: add a custom bot in that group and paste its URL. Choose “Test” next to a name to see how it looks first.
+The “Replies” tab of a bot also shows how many automatic messages it has, and opens a list with only those.
 
-If a message can’t be delivered we try a few more times, then tell you who missed it and why. Fix the cause and choose “Send now”. If the service was down for over 30 minutes, that message isn’t sent and you’re told. Nothing is sent while the bot is off, and it isn’t sent later either.
+### Who gets it
 
-WeChat only delivers to people who contacted you in the last 48 hours. QQ allows up to 1,000 a day for each person or group, and people and group owners can turn them off.
+One message can go to up to 10 groups or people. To reach many people at once, use a broadcast.
+
+“Send to” lists the people and groups that have talked to the bot. If you don’t see yourself, send the bot a message from your own account. You can also send to Feishu, WeCom and DingTalk groups: add a group bot there and paste the address it gives you.
+
+Platforms differ:
+
+- **WeChat Official Accounts and web chat** cannot send first. They can only send to a Feishu, WeCom or DingTalk group.
+- **QQ** allows up to 1000 messages a day to each person or group, and none once they turn off messages from the bot. QQ sometimes refuses messages with links. We then send the message again without the link and say which website to visit. A button that opens a page may not appear if its address is not registered with QQ.
+- **LINE** counts a message for everyone who gets it, so one message to a group of 100 uses 100 of your monthly allowance. Once you choose the groups, the page shows about how many one message uses and how many are left.
+- **Discord** only allows channels.
+
+### Pictures and buttons
+
+A message sent at a set time can carry one picture and a few buttons. A button opens a page, or counts as something the person said so that the bot answers it. Feishu, WeCom and DingTalk groups only take text: the picture is left out and buttons that open a page become links.
+
+### How news is sent
+
+The first item goes out right away. Anything else within the next minute is put into one message, listed item by item. To get only some of it, fill in “Only send items containing”. Phone numbers, email addresses and ID numbers are partly hidden in groups and shown in full in private chats.
+
+What we receive is kept for up to 7 days. You can read all of it on the page of that message, or delete it at once.
+
+### Test messages and failures
+
+Choose “Test” next to a name to see how it looks first.
+
+If a message can’t be sent, we try a few more times, then tell you who missed it and why. Fix the cause and choose “Send now”. If the service was down for more than half an hour, a message due at a set time is not sent late, and we tell you. Nothing is sent while the bot is off, and nothing is made up for afterwards.
 
 ## Export and delete chats
 
