@@ -77,6 +77,23 @@ it('AI 说的日期和原文对不上、漏了括号里的周几、没有依据�
   expect(first('1月10日至15日开会', { kind: 'at', day: '2027-01-10', words: '1月10日至15日' })?.day).toBe('2027-01-10');
 });
 
+it('“节前”“过两天”问他；几天里挑一天去办的也问', () => {
+  expect(first('围棋课还差600元，节前麻烦补一下', { day: null, words: '' })).toMatchObject({ day: null, ask: { words: '节前', days: [] } });
+  expect(first('补充协议过两天给我', { day: null, words: '过两天' })?.ask).toEqual({ words: '过两天', days: [] });
+  // 有两件没写日期的，说不准是哪件
+  const two = items({ what: '交表', kind: 'by' }, { what: '带伞', kind: 'by' });
+  expect(readOutput(two, notice('节前交表，记得带伞'))!.list.entries.map((e) => e.ask)).toEqual([undefined, undefined]);
+  const pick = (text: string, what: string, day: string, words: string, kind = 'at') => first(text, { what, kind, day, words });
+  expect(pick('报到时间是2月27日、28日两天', '报到', '2027-02-27', '2月27日、28日两天')).toMatchObject({ kind: 'by', day: null, ask: { days: ['2027-02-27', '2027-02-28'] } });
+  expect(pick('报到时间是2月27日、28日两天', '报到', '2027-02-28', '2月27日、28日两天', 'by')?.day).toBe('2027-02-28');
+  // 各班各有日子的，也不替他定
+  expect(pick('一班、二班分别于2月27日、28日报到', '报到', '2027-02-27', '2月27日、28日')?.ask?.days).toEqual(['2027-02-27', '2027-02-28']);
+  // 连着几天的活动照旧从第一天算
+  expect(pick('1月10日至12日注册会计师培训', '参加注册会计师培训', '2027-01-10', '1月10日至12日')).toMatchObject({ kind: 'at', day: '2027-01-10' });
+  expect(pick('1月6日前报名，1月10日至12日比赛', '报名', '2027-01-06', '1月6日前报名，1月10日至12日', 'by')?.day).not.toBe('2027-01-12');
+  expect(first('1月6日、7日期末考试', { what: '期末考试', kind: 'at', day: '2027-01-06', words: '1月6日、7日' })).toMatchObject({ kind: 'at', day: '2027-01-06' });
+});
+
 it('“明天”从原文发出的那天算；落款和转发不是同一天的，问他', () => {
   const sentAt = NOW - 2 * 86_400_000;
   expect(readOutput(items({ what: '带彩笔', day: '2027-01-05', words: '后天' }), notice('后天带彩笔', { sentAt: NOW - 86_400_000 }))!.list.entries[0].day).toBe('2027-01-05');

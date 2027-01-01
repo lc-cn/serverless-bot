@@ -57,11 +57,15 @@ export type Basis = {
   own: boolean;
 };
 
+/** 多半是几天里挑一天去办的事 */
+const PICK_A_DAY = /报到|注册|领取|办理|补办|体检|报名|缴费|check.?in|register|pick up|collect/i;
+const WHOLE_EVENT = /参加|培训|会议|开会|考试|活动|attend|conference|training|exam/i;
+
 /** AI 交来的一条，对着原文核对 */
 export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry: Entry; past: boolean } | null {
   const what = typeof raw.what === 'string' ? oneLine(raw.what, MAX_WHAT) : '';
   if (!what) return null;
-  const kind = raw.kind === 'at' ? 'at' : 'by';
+  let kind: Entry['kind'] = raw.kind === 'at' ? 'at' : 'by';
   const said = typeof raw.day === 'string' && isDay(raw.day) ? raw.day : null;
   const words = typeof raw.words === 'string' ? oneLine(plain(raw.words), 60) : '';
   const today = todayIn(basis.zone, basis.now);
@@ -94,6 +98,13 @@ export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry:
     if (days.length + wrong.length === 1) [day] = days;
     else ask = { words: match.text, days: unique([...days, ...wrong]).slice(0, 3) };
   } else if (said || words) ask = { words, days: said && said >= today ? [said] : [] };
+  // “27日、28日两天报到”：可以哪天去，还是各班各有一天，原文说不准，问他
+  const last = all.some((f) => f.joined || f.ends) ? all.at(-1)?.days.at(-1) : undefined;
+  if (day && last && last > day && last >= today && PICK_A_DAY.test(what) && !WHOLE_EVENT.test(what)) {
+    ask = { words: unique(all.map((f) => f.text)).join('、').slice(0, 60), days: unique([day, last]).filter((d) => d >= today) };
+    day = null;
+    kind = 'by';
+  }
   // “每周三”：先设最近的一次，说清楚
   const weekly = /每个?(?:周|星期|礼拜)([一二三四五六日天])/.exec(words);
   if (!match && weekly) {

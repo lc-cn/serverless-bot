@@ -2,7 +2,10 @@
 
 转来的通知认错日期，用户就会误事，所以先考过再放出来：300 条通知，**日期认错和漏掉的合计不超过 1 条**。拿不准来问用户的不算错。
 
-题目由三个没看过代码的子 agent 出，日期用程序核对过；60 条以截图来考。每个域（A 学校、B 大学、C 上班和生活）前 50 条用来改过提示，后 50 条没有。
+题目由三个没看过代码的子 agent 出，日期用程序核对过；60 条以截图来考。
+
+- `questions.json`：考卷（D 学校、E 大学、F 上班和生活）。没有拿来改过代码和提示，只考一次；考过就移去练习，另出一套。
+- `practice.json`：练习卷（A、B、C）。2027-01-01 用它考过第一次，错 3 处，没通过；那 3 处已经照着改了，所以它再考多少次都不算数，只用来看改动有没有弄坏别的。
 
 ## 怎么考
 
@@ -10,11 +13,10 @@
 
 ```sh
 pnpm install
-npx --yes esbuild@0.28.2 scripts/notice-exam/run.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.mjs \
-  --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+npx --yes esbuild@0.28.2 scripts/notice-exam/run.ts --bundle --platform=node --format=cjs --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.cjs
 node scripts/notice-exam/shots.mjs scripts/notice-exam/questions.json /tmp/shots    # 要有 playwright 和中文字体
-EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.mjs ask scripts/notice-exam/questions.json /tmp/shots /tmp/answers.json
-node /tmp/notice-exam.mjs score scripts/notice-exam/questions.json /tmp/answers.json
+EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.cjs ask scripts/notice-exam/questions.json /tmp/shots /tmp/answers.json
+node /tmp/notice-exam.cjs score scripts/notice-exam/questions.json /tmp/answers.json
 ```
 
 密钥只放在环境变量里，不写进文件。要考用户实际会用的那个模型；换模型要重新考。
