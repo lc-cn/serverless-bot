@@ -10,6 +10,7 @@ const CONFIG_TABLES = new Set([
   'bot_canvases',
   'bot_documents',
   'community_settings',
+  'notices',
   'flows',
   'flow_jobs',
   'flow_triggers',
@@ -75,6 +76,10 @@ export class ConfigCachedDb implements DbClient {
   private known = new Map<string, boolean>();
 
   constructor(public inner: DbClient) {}
+
+  connected(): boolean {
+    return this.inner.connected?.() ?? true;
+  }
 
   private clear(): void {
     this.version++;

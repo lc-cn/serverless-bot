@@ -8,7 +8,7 @@ import { sendTo } from '@/lib/notices/deliver';
 import { sealTargets, TargetInputSchema } from '@/lib/notices/targets';
 import { storage } from '@/lib/persistence';
 import { buildCronSyntheticNotice } from '@/lib/runtime/scheduled-task-runner';
-import { allowBotAction } from '@/lib/security/rate-limit';
+import { allowBotAction, allowTestSend } from '@/lib/security/rate-limit';
 import { adapterRegistry } from '@/core';
 import type { ScheduledTask } from '@/types';
 import '@/adapters';
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   const saved = task ? readMessageJob(await storage.getJobForUser(task.jobId, userId)) : null;
   const target = sealTargets([to], saved?.targets)?.[0];
   if (!target) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
-  if (!(await allowBotAction(config.ownerId || userId))) return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
+  if (!(await allowTestSend(userId)) || !(await allowBotAction(config.ownerId || userId))) return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
 
   const bot = adapterRegistry.get(config.platform)?.getOrCreateBot(config);
   if (!bot) return NextResponse.json({ error: await apiMessage('schedule.botMissing') }, { status: 404 });

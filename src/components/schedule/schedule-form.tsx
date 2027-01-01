@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,6 +31,7 @@ export function ScheduleForm({
   jobName,
   botId: firstBot,
   example,
+  children,
 }: {
   bots: ScheduleBot[];
   task?: ScheduledItem;
@@ -39,6 +40,8 @@ export function ScheduleForm({
   botId?: string;
   /** 从例子新建时先填好的时间和内容 */
   example?: { at: ScheduleTime; text: string };
+  /** 新建时放在最上面的“什么时候发”选择 */
+  children?: ReactNode;
 }) {
   const t = useTranslations('Dashboard.schedule');
   const ui = useTranslations('Ui');
@@ -88,6 +91,7 @@ export function ScheduleForm({
     <div className={cn('grid items-start gap-6', !isJob && 'xl:grid-cols-[minmax(0,1fr)_24rem]')}>
     <Card className="p-5">
       <form onSubmit={submit} className="space-y-6">
+        {children}
         {isJob ? <p className="text-sm text-muted-foreground">{t('jobNote', { name: jobName ?? '' })}</p> : null}
         <div className="space-y-2">
           <Label htmlFor="task-bot">{t('bot')}</Label>
@@ -115,7 +119,7 @@ export function ScheduleForm({
 
         {isJob ? null : (
           <>
-            {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ text, taskId: task?.id }} /> : null}
+            {bot ? <TargetsPicker bot={bot} value={to} onChange={setTo} test={{ url: '/api/scheduled-tasks/test', body: { text, taskId: task?.id }, ready: Boolean(text.trim()) }} /> : null}
             <div className="space-y-2">
               <Label htmlFor="task-text">{t('text')}</Label>
               <Textarea
