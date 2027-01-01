@@ -75,7 +75,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     }
     const targets = input && sealTargets(input.targets, saved?.targets);
     if (input && !targets) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
-    const message = input && targets ? { text: input.text, targets } : undefined;
+    const message = input && targets ? { ...input, targets } : undefined;
 
     const enabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
     const bot = await storage.getBot(botId);

@@ -5,10 +5,11 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/ui/page';
 import { Link } from '@/i18n/navigation';
 import { requireAuth } from '@/lib/auth/permissions';
+import { canSendImages } from '@/lib/bots/reply-images';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { NOTICE_KINDS } from '@/lib/notices/settings';
 import { storage } from '@/lib/persistence';
-import { SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
+import { NOTICE_EXAMPLES, SCHEDULE_EXAMPLES } from '@/lib/shared/schedule-examples';
 
 export default async function NewSchedulePage({ searchParams }: { searchParams: Promise<{ example?: string; bot?: string; start?: string }> }) {
   const { user } = await requireAuth();
@@ -16,12 +17,16 @@ export default async function NewSchedulePage({ searchParams }: { searchParams: 
   const bots = (await storage.getBots(user.id)).filter(isBotOn);
   const { example: key, bot, start } = await searchParams;
   const example = SCHEDULE_EXAMPLES.find((e) => e.key === key);
+  const notice = NOTICE_EXAMPLES.find((e) => e.key === key);
+  const n = await getTranslations('Notices.examples');
   return (
     <div className="mx-auto max-w-3xl space-y-6 xl:max-w-6xl">
       <PageHeader title={t('newTask')} />
       {bots.length > 0 ? (
         <NewMessage
-          start={NOTICE_KINDS.find((x) => x === start)}
+          start={notice?.kind ?? NOTICE_KINDS.find((x) => x === start)}
+          suggestedName={notice && n(`${notice.key}.name`)}
+          canUseImages={await canSendImages()}
           bots={bots.map(({ id, name, platform }) => ({ id, name, platform }))}
           botId={bots.some((b) => b.id === bot) ? bot : undefined}
           example={example && { at: example.at, text: t(`examples.${example.key}.text`) }}

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readMessageJob, renderScheduled } from '@/lib/bots/scheduled-message';
+import { readMessageJob, renderScheduled, type ScheduledMessage } from '@/lib/bots/scheduled-message';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { usableBot } from '@/lib/notices/deliver';
 import { enqueue, saveLate, type Body } from '@/lib/notices/outbox';
@@ -50,9 +50,9 @@ export async function startDueTasks(now = Date.now()): Promise<DueTasks> {
   return out;
 }
 
-const bodyOf = (task: ScheduledTask, job: Job, text: string, targets: Body['targets'], bot: Parameters<typeof renderScheduled>[2], firedAt: number): Body => ({
-  message: renderScheduled(text, job, bot, buildCronSyntheticNotice(task, bot.platform), { scheduledTaskId: task.id, cronFiredAt: firedAt }),
-  targets,
+const bodyOf = (task: ScheduledTask, job: Job, scheduled: ScheduledMessage, bot: Parameters<typeof renderScheduled>[2], firedAt: number): Body => ({
+  message: renderScheduled(scheduled, job, bot, buildCronSyntheticNotice(task, bot.platform), { scheduledTaskId: task.id, cronFiredAt: firedAt }),
+  targets: scheduled.targets,
   byOwner: true,
 });
 
@@ -70,7 +70,7 @@ async function startOne(task: ScheduledTask, dueAt: number, now: number, out: Du
   const message = readMessageJob(job);
   const entry = { botId: task.botId, source: { kind: 'schedule' as const, id: task.id }, key: String(dueAt), expiresAt: dueAt + LATE_MS };
   const tellLate = () => tellTrouble({ botId: task.botId, ownerId: task.ownerId, source: entry.source, name: task.name, trouble: 'late' });
-  const body = message && bodyOf(task, job, message.text, message.targets, bot, now);
+  const body = message && bodyOf(task, job, message, bot, now);
   try {
     if (now - dueAt > LATE_MS) {
       const row = await saveLate({ ...entry, body });

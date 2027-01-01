@@ -115,13 +115,20 @@ const refused = (error: unknown) => /QQ API error: 4/.test(String(error)) && !HO
 /** 消息里的网址没登记过，QQ 不收 */
 const URL_REFUSED = /\b40054010\b/;
 const WEB_ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"'，。！？、；：（）【】《》「」]+/gi;
-/** 去掉消息里的网址；没有网址、或去掉后什么都不剩时返回 null */
-function withoutUrls(body: Record<string, unknown>): Record<string, unknown> | null {
+/** 只留域名，点换成全角的：看得懂去哪看，QQ 不会当成网址 */
+const siteIn = (address: string) => {
+  const url = /^http/i.test(address) ? address : `https://${address}`;
+  return URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '').replaceAll('.', '．') : '';
+};
+/** 去掉消息里的网址，最后写上到哪个网站看；没有网址、或去掉后什么都不剩时返回 null。bare：连网站也不写 */
+function withoutUrls(body: Record<string, unknown>, bare = false): Record<string, unknown> | null {
   const { markdown, content } = body as { markdown?: { content: string }; content?: string };
   const before = markdown?.content ?? content ?? '';
   const after = before.replace(WEB_ADDRESS, '').trim();
   if (!after || after === before.trim()) return null;
-  return { ...body, ...(markdown ? { markdown: { content: after } } : { content: after }) };
+  const sites = bare ? [] : [...new Set((before.match(WEB_ADDRESS) ?? []).map(siteIn).filter(Boolean))].slice(0, 3);
+  const text = `${after}${sites.length ? `\n（网址发不了，请到 ${sites.join('、')} 查看）` : ''}`;
+  return { ...body, ...(markdown ? { markdown: { content: text } } : { content: text }) };
 }
 
 /** 管理群时 QQ 给的编号 */
@@ -335,7 +342,11 @@ export class QQBot extends Bot {
         submit(body).catch((error) => {
           const plain = URL_REFUSED.test(String(error)) ? withoutUrls(body) : null;
           if (!plain) throw error;
-          return submit(plain);
+          // 换了写法还被当成网址时，连网站也不写
+          return submit(plain).catch((e) => {
+            if (!URL_REFUSED.test(String(e))) throw e;
+            return submit(withoutUrls(body, true)!);
+          });
         });
       const sent = await send().catch((error) => {
         if (!v2 || !(source.msg_id || source.event_id) || !REPLY_USED_UP.test(String(error))) throw error;

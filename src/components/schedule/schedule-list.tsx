@@ -17,6 +17,7 @@ import { localTimeZone } from '@/lib/shared/time-zone';
 import { toast } from 'sonner';
 import { cn } from '@/lib/shared/utils';
 import type { ScheduledTaskRun } from '@/types';
+import { useExtrasText } from '@/components/bot/reply-extras-fields';
 import { RunError } from './run-error';
 import { useWhenText } from './use-when-text';
 
@@ -43,6 +44,12 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
   const router = useRouter();
   const whenText = useWhenText();
   const zoneName = useZoneName();
+  const extrasText = useExtrasText();
+  const c = useTranslations('Canvas');
+  const said = ({ text, extras }: NonNullable<ScheduleRow['message']>) => {
+    const more = extrasText(extras);
+    return more ? c('withExtras', { text, extras: more }) : text;
+  };
   const [myZone, setMyZone] = useState('Asia/Shanghai');
   useEffect(() => setMyZone(localTimeZone()), []);
   const [removing, setRemoving] = useState<ScheduleRow | null>(null);
@@ -84,7 +91,7 @@ export function ScheduleList({ tasks }: { tasks: ScheduleRow[] }) {
                   {whenText(task.cronExpr)}
                   {task.timezone === myZone ? null : <span className="text-xs font-normal text-muted-foreground">{zoneName(task.timezone)}</span>}
                 </p>
-                <p className="line-clamp-2 break-words text-sm">{message ? message.text : t('runsJob', { name: task.jobName })}</p>
+                <p className="line-clamp-2 break-words text-sm">{message ? said(message) : t('runsJob', { name: task.jobName })}</p>
                 <p className="break-words text-xs text-muted-foreground">
                   {to?.length ? t('fromTo', { bot: task.botName, to: to.length > 3 ? t('toMany', { names: to.slice(0, 3).join(t('comma')), count: to.length }) : to.join(t('comma')) }) : task.botName}
                   {' · '}

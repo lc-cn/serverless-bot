@@ -67,7 +67,7 @@
 2. 到 LINE Developers Console 打开这个 Channel，复制 Basic settings 页的 Channel secret，和 Messaging API 页最下面的 Channel access token，粘贴进来，点“接入”。
 3. 接收地址会自动填好。在 Messaging API 页打开“Use webhook”，再到 LINE Official Account Manager 关掉自动回应，免得同一句话回两次。
 
-想让机器人进群，还要打开“Allow bot to join group chats”。对方说话后 1 分钟内的第一次回复不收费；更晚的回复、定时消息和群发会占用 LINE 套餐每月的免费条数。
+想让机器人进群，还要打开“Allow bot to join group chats”。对方说话后 1 分钟内的第一次回复不收费；更晚的回复、自动消息和群发会占用 LINE 套餐每月的免费条数。
 
 ### Discord
 

@@ -2,23 +2,31 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, MessageSquareText, Users } from 'lucide-react';
+import { BellRing, Loader2, MessageSquareText, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page';
 import type { BotUse } from '@/lib/bots/bot-settings';
+import { canPush } from '@/lib/bots/platform-abilities';
+import { canManageGroups } from '@/lib/groups/cards';
+import { cn } from '@/lib/shared/utils';
 import { sendJson } from '@/lib/http/send-json';
 
 const CHOICES = [
   { use: 'answer', icon: MessageSquareText },
   { use: 'groups', icon: Users },
+  { use: 'notices', icon: BellRing },
 ] as const satisfies { use: BotUse; icon: unknown }[];
 
+/** 这个平台做得到的。只剩回答一种时不用问 */
+export const usesFor = (platform: string): BotUse[] => ['answer', ...(canManageGroups(platform) ? (['groups'] as const) : []), ...(canPush(platform) ? (['notices'] as const) : [])];
+
 /** 接好以后问一句拿来做什么，只决定先显示什么 */
-export function AskUses({ botId, onDone }: { botId: string; /** 跳过时是空的 */ onDone: (uses: BotUse[]) => void }) {
+export function AskUses({ botId, platform, onDone }: { botId: string; platform: string; /** 跳过时是空的 */ onDone: (uses: BotUse[]) => void }) {
   const t = useTranslations('AddBot.uses');
   const [uses, setUses] = useState<BotUse[]>([]);
   const [busy, setBusy] = useState(false);
+  const choices = CHOICES.filter(({ use }) => usesFor(platform).includes(use));
   const next = async () => {
     setBusy(true);
     if (await sendJson(`/api/bots/${encodeURIComponent(botId)}/uses`, 'PUT', { uses }, t('failed'))) return onDone(uses);
@@ -28,8 +36,8 @@ export function AskUses({ botId, onDone }: { botId: string; /** 跳过时是空�
     <div className="mx-auto w-full max-w-3xl space-y-6">
       <PageHeader title={t('title')} description={t('hint')} />
       <Card className="gap-5 p-5">
-        <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label={t('title')}>
-          {CHOICES.map(({ use, icon: Icon }) => (
+        <div className={cn('grid gap-3', choices.length === 2 && 'sm:grid-cols-2')} role="group" aria-label={t('title')}>
+          {choices.map(({ use, icon: Icon }) => (
             <label
               key={use}
               className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 transition-colors hover:border-primary-line has-checked:border-primary-line has-checked:bg-primary-soft has-focus-visible:outline-2 has-focus-visible:outline-ring"

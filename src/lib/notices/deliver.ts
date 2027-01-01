@@ -8,7 +8,7 @@ import { canHoldSockets } from '@/lib/bots/gateway-socket';
 import { hookKind } from '@/lib/bots/hook-notice';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { hookParts, sendToHook } from '@/lib/bots/owner-notice';
-import { messageText } from '@/lib/chat/message-text';
+import { plainText } from '@/lib/chat/message-text';
 import { platformName } from '@/lib/chat/peer-name';
 import { recordBotMessage } from '@/lib/chat/record-history';
 import { db } from '@/lib/data-layer';
@@ -180,7 +180,7 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
 /** 发给这里要占几条的次数：群机器人的长内容会分几条 */
 function postsFor(target: Target, { message }: Body): number {
   const kind = target.type === 'hook' && hookKind(openAddress(target));
-  return kind ? hookParts(kind, messageText(message)).length : 1;
+  return kind ? hookParts(kind, plainText(message)).length : 1;
 }
 
 /** 没连上数据库时什么都查不到，不能当成删了、停了 */
@@ -239,7 +239,7 @@ export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message
     : type === 'private' && body.full
       ? body.full
       : body.message;
-  if (type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
+  if (type === 'hook') return sendToHook(bot, openAddress(target), plainText(message));
   const result = await bot.sendMessage(type === 'group' ? { type, groupId: id } : { type, userId: id }, message);
   if (result.success) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
   return result;

@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, MessageSquareText, Pencil, Plus, Settings2, Sparkles, Trash2, type LucideIcon, Hand } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventPicker } from '@/components/canvas/event-picker';
 import { lookOf, useDescribe } from '@/components/canvas/kinds';
@@ -71,7 +71,6 @@ export function SpecialCases({
   usual,
   flows,
   order,
-  schedules,
   options,
   canEdit,
   managesGroups,
@@ -84,8 +83,6 @@ export function SpecialCases({
   flows: BotFlow[];
   /** 主人排过的先后 */
   order: string[];
-  /** 用这个机器人的定时消息有几条，在“定时消息”里改 */
-  schedules: number;
   options: ReplyOptions;
   canEdit: boolean;
   managesGroups: boolean;
@@ -111,7 +108,7 @@ export function SpecialCases({
 
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   const flowPage = (id: string) => `/adapter/${bot.platform}/${bot.id}/flow/${id}`;
-  const empty = replies.length === 0 && flows.length === 0 && schedules === 0;
+  const empty = replies.length === 0 && flows.length === 0;
   if (!canEdit && empty) return null;
 
   const run = async (request: Promise<unknown>) => {
@@ -400,18 +397,6 @@ export function SpecialCases({
               {flows.filter(isEvent).map(flowRow)}
             </>
           )}
-          {schedules > 0 && !moved ? (
-            <Row
-              icon={CalendarClock}
-              actions={
-                <Button asChild variant="ghost" size="sm">
-                  <Link href="/schedule">{r('open')}</Link>
-                </Button>
-              }
-            >
-              <p className="font-medium">{t('schedules', { count: schedules })}</p>
-            </Row>
-          ) : null}
         </ul>
         </>
       )}
