@@ -11,6 +11,7 @@ import type { Target } from './targets';
  * 数据库没有事务，所以每一步都能重做：写一行 → 补齐收件人 → 改成 ready。中途断了，下一分钟接着做。
  */
 
+/** 每种来源的规矩和文案在 sources.ts */
 export type SourceKind = 'schedule' | 'canvas' | 'notice';
 export type Source = { kind: SourceKind; id: string };
 /** open 还在收内容；filling 正在写收件人；ready 可以发；late 晚了没发，主人可以补发 */
@@ -27,6 +28,8 @@ export type Body = {
   byOwner?: boolean;
   /** 聊天记录里只写这一句，不写原文 */
   note?: string;
+  /** 聊天记录里什么都不写 */
+  private?: boolean;
 };
 
 export type Outgoing = {

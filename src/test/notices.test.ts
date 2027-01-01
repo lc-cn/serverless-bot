@@ -540,6 +540,51 @@ it('停掉的人也不能试发；签名的密钥存下来但不给看；没连�
   Reflect.deleteProperty(down, 'connected');
 });
 
+it('来源可以在发之前才写正文、不符就取消，也可以不留聊天记录；出错的过一分钟再试，不堵后面的', async () => {
+  const { SOURCES } = await import('@/lib/notices/sources');
+  const { enqueue, listTargets, getOutgoing } = await import('@/lib/notices/outbox');
+  const id = await add();
+  const say = (text: string) => [{ type: 'text' as const, data: { text } }];
+  const put = (key: string) => enqueue({ botId: 'tg', source: { kind: 'notice', id }, key, body: { message: say('排的时候'), targets: [group('1') as never], private: true }, expiresAt: Date.now() + HOUR });
+  const before = { ...SOURCES.notice };
+  let broken = true;
+  SOURCES.notice.check = async ({ key }) => {
+    if (key === 'x1' && broken) throw new Error('boom');
+    return key === 'x2' ? 'changed' : null;
+  };
+  SOURCES.notice.compose = async ({ key }) => (key === 'x3' ? { message: say('发之前') } : null);
+  SOURCES.notice.tell = { ...before.tell, by: 'email' };
+  try {
+    const rows = [await put('x1'), await put('x2'), await put('x3')];
+    await deliver();
+    expect(sent.map((x) => x.text)).toEqual(['发之前']);
+    expect(await getOutgoing(rows[1])).toMatchObject({ status: 'cancelled', reason: 'changed' });
+    expect((await listTargets([rows[0]])).get(rows[0])).toMatchObject([{ state: 'todo' }]);
+    broken = false;
+    await minute(START + 2 * MINUTE);
+    expect(sent.map((x) => x.text)).toEqual(['发之前', '排的时候']);
+    expect(JSON.stringify(await db.query('SELECT * FROM messages'))).not.toMatch(/发之前|排的时候/);
+    // 没发成时只发邮件，不发到“有事通知哪里”
+    respond = (to) => (to === '1' ? kicked : ok);
+    sent = [];
+    at(START + 4 * MINUTE);
+    const failed = await put('x4');
+    await deliver();
+    expect((await listTargets([failed])).get(failed)).toMatchObject([{ state: 'blocked' }]);
+    expect(sent).toEqual([]);
+    // 退回旧版本时不认识的来源：取消掉，不堵后面的
+    respond = () => ok;
+    const unknown = await enqueue({ botId: 'tg', source: { kind: 'reminder' as never, id: 'r' }, key: '1', body: { message: say('不认识的'), targets: [group('1') as never] }, expiresAt: Date.now() + HOUR });
+    at(START + 6 * MINUTE);
+    await put('x5');
+    await deliver();
+    expect(await getOutgoing(unknown)).toMatchObject({ status: 'cancelled', reason: 'gone' });
+    expect(sent.map((x) => x.text)).toEqual(['排的时候']);
+  } finally {
+    Object.assign(SOURCES.notice, before, { compose: undefined });
+  }
+});
+
 it('还没执行数据库迁移时，定时消息和页面照常', async () => {
   await db.execute('ALTER TABLE notices RENAME TO notices_gone');
   await db.execute('ALTER TABLE notice_events RENAME TO events_gone');

@@ -18,11 +18,9 @@ import { isOptedOut } from '@/lib/broadcast/store';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
-import { fillNotice } from './fill';
-import { isStopped } from './stops';
-import { getNotice } from './store';
 import { notePaced, paceWait } from './pace';
 import { troubleOf, waitOf } from './send-errors';
+import { sourceOf } from './sources';
 import { openAddress, type Target } from './targets';
 import { tellTrouble } from './tell';
 import '@/adapters';
@@ -72,13 +70,15 @@ export async function deliverOutgoing(budgetMs = BUDGET_MS): Promise<void> {
 /** 接着做中途断了的：没写完收件人的、占用过期的、发完了还没记结果的 */
 async function recover(): Promise<void> {
   const now = Date.now();
-  for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => (row.source_kind === 'notice' ? fillNotice : fillTargets)(toOutgoing(row)));
+  for (const row of await db.query<Record<string, unknown>>("SELECT * FROM outgoing WHERE status = 'filling' ORDER BY created_at LIMIT 200")) await guard(String(row.id), () => fill(toOutgoing(row)));
   await db.execute("UPDATE outgoing_targets SET state = 'unknown', lease_token = NULL WHERE state = 'sending' AND lease_until < ?", [now]);
   const finished = await db.query<{ id: string }>(
     "SELECT id FROM outgoing WHERE status = 'ready' AND total > 0 AND NOT EXISTS (SELECT 1 FROM outgoing_targets t WHERE t.outgoing_id = outgoing.id AND t.state IN ('todo', 'sending')) LIMIT 200",
   );
   for (const { id } of finished) await guard(id, () => settle(id));
 }
+
+const fill = (row: Outgoing) => (sourceOf(row.source.kind).fill ?? fillTargets)(row);
 
 /** 一条出错不耽误别的 */
 const guard = (id: string, run: () => Promise<unknown>) => run().catch((e) => console.error('[notices] failed', { id }, String(e).slice(0, 300)));
@@ -116,15 +116,26 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   const ready = await whoSends(row);
   if (typeof ready === 'string') return cancelOne(row.id, row.source.kind, ready);
   const target = row.body.targets[position];
-  // 主人刚换了收件人，排着的还没来得及取消
-  if (row.source.kind === 'notice' && !(await getNotice(row.source.id))?.targets.some((t) => JSON.stringify(t) === JSON.stringify(target))) return cancelOne(row.id, 'notice', 'edited');
+  const from = sourceOf(row.source.kind);
+  const postpone = (ms: number) => db.execute("UPDATE outgoing_targets SET next_at = ? WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [Date.now() + ms, row.id, position]);
+  let body = row.body;
+  try {
+    const invalid = await from.check?.(row, target);
+    if (invalid) return cancelOne(row.id, row.source.kind, invalid);
+    const fresh = await from.compose?.(row, target);
+    // 两种写法一起换，不能留着排的时候的那份
+    if (fresh) body = { ...body, full: undefined, ...fresh };
+  } catch (e) {
+    // 一条有问题不能堵住这个机器人后面的
+    console.error('[notices] check failed', { id: row.id }, String(e).slice(0, 300));
+    return void (await postpone(MINUTE_MS));
+  }
   // 退订了群发的人，也不给他发自动消息。定时消息是主人约好的，照发
-  if (row.source.kind === 'notice' && target.type === 'private' && (await isOptedOut(row.botId, target.id))) {
+  if (from.respectsOptOut && target.type === 'private' && (await isOptedOut(row.botId, target.id))) {
     await db.execute("UPDATE outgoing_targets SET state = 'skipped', error = 'optedOut' WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [row.id, position]);
     return settle(row.id);
   }
   const wait = paceWait(row.botId, ready.platform, target);
-  const postpone = (ms: number) => db.execute("UPDATE outgoing_targets SET next_at = ? WHERE outgoing_id = ? AND position = ? AND state = 'todo'", [Date.now() + ms, row.id, position]);
   if (wait > 0) return void (await postpone(wait));
 
   // 和自动回复共用每分钟的次数，用完了等下一分钟
@@ -154,8 +165,8 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   }, RENEW_MS);
   let result: SendResult;
   try {
-    for (let n = postsFor(target, row.body); n > 0; n--) notePaced(row.botId, ready.platform, target);
-    result = await sendTo(ready, target, row.body).catch((e) => ({ success: false, error: String(e) }));
+    for (let n = postsFor(target, body); n > 0; n--) notePaced(row.botId, ready.platform, target);
+    result = await sendTo(ready, target, body).catch((e) => ({ success: false, error: String(e) }));
   } finally {
     clearInterval(renew);
   }
@@ -190,7 +201,8 @@ export function assertConnected(): void {
 
 /** 现在还能不能发：每个人发之前都看一遍，停用、暂停、换了主人都马上算数。不能时返回原因 */
 async function whoSends(row: Outgoing): Promise<Bot | string> {
-  const source = await sourceOf(row);
+  const from = sourceOf(row.source.kind);
+  const source = await from.load(row.source.id);
   if (!source) {
     assertConnected();
     return 'gone';
@@ -198,8 +210,8 @@ async function whoSends(row: Outgoing): Promise<Bot | string> {
   if (source.stopped) return 'stopped';
   if (!source.enabled && !isRetry(row)) return 'disabled';
   if (source.botId !== row.botId) return 'changed';
-  // 自动消息只有主人能建，机器人归别人以后不再发
-  if (row.source.kind === 'notice' && (await storage.getBot(row.botId))?.ownerId !== source.ownerId) {
+  // 只有主人能建的，机器人归别人以后不再发
+  if (from.ownBot && (await storage.getBot(row.botId))?.ownerId !== source.ownerId) {
     assertConnected();
     return 'owner';
   }
@@ -217,20 +229,8 @@ export async function usableBot(config: BotConfig | null, ownerId: string): Prom
   return adapterRegistry.get(config.platform)?.getOrCreateBot(config) ?? 'platform';
 }
 
-type SourceRow = { ownerId: string; botId: string; enabled: boolean; /** 管理员停掉的，补发也不行 */ stopped?: boolean; name: string };
-
-async function sourceOf({ source }: Outgoing): Promise<SourceRow | null> {
-  if (source.kind === 'notice') {
-    const notice = await getNotice(source.id);
-    return notice && { ...notice, stopped: await isStopped(notice.ownerId, notice) };
-  }
-  if (source.kind !== 'schedule') return null;
-  const row = await db.queryOne<Record<string, unknown>>('SELECT owner_id, bot_id, enabled, name FROM scheduled_tasks WHERE id = ?', [source.id]);
-  return row && { ownerId: String(row.owner_id), botId: String(row.bot_id), enabled: Number(row.enabled) === 1, name: String(row.name) };
-}
-
 /** 发一次。试发也用它 */
-export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'full' | 'byOwner' | 'note'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
+export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message' | 'full' | 'byOwner' | 'note' | 'private'> & { /** 试发时不真的提醒全体 */ quiet?: boolean }): Promise<SendResult> {
   const { type, id } = target;
   const named = body.byOwner && body.message.some((s) => s.type === 'text' && hasName(String(s.data.text)));
   const name = named && type === 'private' ? await platformName(bot, id).catch(() => '') : '';
@@ -241,7 +241,7 @@ export async function sendTo(bot: Bot, target: Target, body: Pick<Body, 'message
       : body.message;
   if (type === 'hook') return sendToHook(bot, openAddress(target), messageText(message));
   const result = await bot.sendMessage(type === 'group' ? { type, groupId: id } : { type, userId: id }, message);
-  if (result.success) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
+  if (result.success && !body.private) await recordBotMessage(bot, { peerType: type === 'group' ? 'group' : 'contact', peerId: id }, body.note ? [{ type: 'text', data: { text: body.note } }] : message);
   return result;
 }
 
@@ -274,10 +274,9 @@ async function settle(id: string): Promise<void> {
     await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome, errorMessage: missed.find((t) => t.error)?.error ?? undefined });
   }
   if (outcome !== 'ok') {
-    const source = await sourceOf(row);
+    const source = await sourceOf(row.source.kind).load(row.source.id);
     if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: outcome, missed: outcome === 'late' ? [] : missed });
   }
   await db.execute("UPDATE outgoing SET status = ? WHERE id = ? AND status = 'ready'", [outcome === 'late' ? 'late' : 'done', id]);
-  // 自动消息每一条说的都是不同的事，不能只留最近一次
-  if (outcome === 'late' && row.source.kind !== 'notice') await dropOldLate(row);
+  if (outcome === 'late' && !sourceOf(row.source.kind).keepsLate) await dropOldLate(row);
 }
