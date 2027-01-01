@@ -176,6 +176,24 @@ it('连着两句都没答上来，只提醒一次', async () => {
   expect(toOwner()).toHaveLength(1);
 });
 
+it('早先就在等的人，机器人停着时又来说话，也要告诉主人；回过以后他道谢，不算还在等', async () => {
+  const { markWaiting, getWaiting } = await import('@/lib/chat/waiting');
+  const peer = { peerType: 'contact' as const, peerId: '61' };
+  await set({ notifyTo: { type: 'private', id: '99', name: '我' } });
+  await markWaiting('b1', peer, 'unsure');
+  await new Promise((r) => setTimeout(r, 5));
+  await set({ notifyTo: { type: 'private', id: '99', name: '我' }, paused: true });
+  await say(61, '乐乐周日想请假');
+  await say(61, '听到了吗');
+  expect(toOwner()).toEqual([expect.stringMatching(/^🔔 小李 发来消息，机器人停着\n乐乐周日想请假/)]);
+  await say(99, '回复：好的，已经记下');
+  await say(61, '好的谢谢');
+  expect(toOwner().at(-1)).toBe('💬 小李：好的谢谢');
+  expect(await getWaiting('b1', peer)).toBeNull();
+  await say(61, '还有一件事');
+  expect(await getWaiting('b1', peer)).not.toBeNull();
+});
+
 it('下班留言记到“等你回复”，不再加一句休息时间的话', async () => {
   await set({ hours: closed(), timezone: 'UTC' });
   await flow(line(start(), { kind: 'reply', texts: ['下班了，明早回'], later: true }));

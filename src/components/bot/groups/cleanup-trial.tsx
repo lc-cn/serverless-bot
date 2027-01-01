@@ -29,10 +29,10 @@ export function CleanupTrial({ bot, scope, settings, communities, canEdit, reloa
   const rules = JSON.stringify([links, sites, words]);
   const trial = waiting.length > 0;
   useEffect(() => {
+    setResult(null);
     if (!trial) return;
     let gone = false;
     void sendJson<Preview>(`${base}/preview`, 'POST', { communityId: scope }, t('previewFailed')).then((x) => !gone && setPreview(x));
-    setResult(null);
     return () => {
       gone = true;
     };
@@ -41,6 +41,39 @@ export function CleanupTrial({ bot, scope, settings, communities, canEdit, reloa
   }, [base, scope, trial, rules]);
 
   if (!communities.length) return null;
+  const test = async () => {
+    setBusy(true);
+    setResult(await sendJson<{ hit: Hit | null }>(`${base}/preview`, 'POST', { communityId: scope, text }, t('previewFailed')));
+    setBusy(false);
+  };
+  /** 正式开始以后加了新词，也要能先试 */
+  const tryIt = (
+    <>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void test();
+        }}
+      >
+        <Input
+          className="min-w-0 flex-1 bg-card"
+          value={text}
+          maxLength={4000}
+          aria-label={t('tryLabel')}
+          placeholder={t('tryLabel')}
+          onChange={(e) => {
+            setText(e.target.value);
+            setResult(null);
+          }}
+        />
+        <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
+          {t('try')}
+        </Button>
+      </form>
+      {result ? <p role="status">{result.hit ? t('wouldHandle', { rule: t(`rule.${result.hit.rule}`), found: result.hit.found ?? '' }) : t('wouldKeep')}</p> : null}
+    </>
+  );
   if (!trial) {
     // 删不了的群，上面已经说了缺什么，不能又说正在清理
     const cannot = communities.some((c) => {
@@ -49,10 +82,13 @@ export function CleanupTrial({ bot, scope, settings, communities, canEdit, reloa
     });
     if (cannot) return null;
     return (
-      <p className="flex items-start gap-2 text-sm">
-        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-        {t('live')}
-      </p>
+      <div className="space-y-3 text-sm">
+        <p className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+          {t('live')}
+        </p>
+        {tryIt}
+      </div>
     );
   }
   const start = async () => {
@@ -62,11 +98,6 @@ export function CleanupTrial({ bot, scope, settings, communities, canEdit, reloa
       await reload();
       setAsking(false);
     }
-    setBusy(false);
-  };
-  const test = async () => {
-    setBusy(true);
-    setResult(await sendJson<{ hit: Hit | null }>(`${base}/preview`, 'POST', { communityId: scope, text }, t('previewFailed')));
     setBusy(false);
   };
   return (
@@ -98,29 +129,7 @@ export function CleanupTrial({ bot, scope, settings, communities, canEdit, reloa
       ) : preview ? (
         <p className="text-[13px] text-muted-foreground">{preview.looked ? t('previewNone', { looked: preview.looked }) : t('previewEmpty')}</p>
       ) : null}
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void test();
-        }}
-      >
-        <Input
-          className="min-w-0 flex-1 bg-card"
-          value={text}
-          maxLength={4000}
-          aria-label={t('tryLabel')}
-          placeholder={t('tryLabel')}
-          onChange={(e) => {
-            setText(e.target.value);
-            setResult(null);
-          }}
-        />
-        <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
-          {t('try')}
-        </Button>
-      </form>
-      {result ? <p role="status">{result.hit ? t('wouldHandle', { rule: t(`rule.${result.hit.rule}`), found: result.hit.found ?? '' }) : t('wouldKeep')}</p> : null}
+      {tryIt}
       <Overlay isOpen={asking} onClose={() => setAsking(false)} title={t('startTitle')}>
         <div className="space-y-4 text-sm">
           <p>{t('startText', { count: waiting.length })}</p>

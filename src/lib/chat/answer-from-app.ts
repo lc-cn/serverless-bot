@@ -36,7 +36,7 @@ const HELD_SEC = 10 * 60;
 const nudgeKey = (botId: string, chat: ChatPeer) => `bots:notified:${botId}:${chat.peerId}`;
 const recentKey = (botId: string, chat: ChatPeer) => `bots:told-about:${botId}:${chat.peerId}`;
 const heldKey = (botId: string, chat: ChatPeer) => `bots:to-pass:${botId}:${chat.peerId}`;
-/** 刚回过的那个人 */
+/** 刚回过、机器人还停着的几个人，新的在前 */
 const lastKey = (botId: string, chat: ChatPeer) => `bots:last-answered:${botId}:${chat.peerId}`;
 const keyOf = (botId: string, chat: ChatPeer, messageId: string) => `bots:notice:${botId}:${chat.peerType}:${chat.peerId}:${messageId}`;
 const samePerson = (a: About, b: About) => a.peerType === b.peerType && a.peerId === b.peerId && a.botId === b.botId;
@@ -48,16 +48,17 @@ const readKv = async <T>(key: string): Promise<T | null> => {
 const SAID = 40;
 
 /** 两位客人同时说话时排队改：漏了一位，“回复：…”就会直接发给另一位 */
-async function changeRecent(botId: string, chat: ChatPeer, change: (old: About[]) => About[]): Promise<void> {
+const changeRecent = (botId: string, chat: ChatPeer, change: (old: About[]) => About[]) => changeList(recentKey(botId, chat), RECENT_SEC, change);
+
+async function changeList(key: string, sec: number, change: (old: About[]) => About[]): Promise<void> {
   const kv = getKvRedis();
-  const key = recentKey(botId, chat);
   let mine = false;
   for (let i = 0; i < 25 && !mine; i++) {
     if (i) await new Promise((r) => setTimeout(r, 60));
     mine = (await kv.set(`${key}:lock`, 1, { nx: true, ex: 5 }).catch(() => 1)) != null;
   }
   try {
-    await kv.set(key, JSON.stringify(change((await readKv<About[]>(key)) ?? [])), { ex: RECENT_SEC });
+    await kv.set(key, JSON.stringify(change((await readKv<About[]>(key)) ?? [])), { ex: sec });
   } finally {
     if (mine) await kv.del(`${key}:lock`).catch(() => undefined);
   }
@@ -180,7 +181,9 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   if (quoted?.messageId && canQuote(bot.platform)) {
     const about = await readKv<About>(keyOf(bot.id, chat, quoted.messageId));
     if (!about) return false;
-    await pass(about, said);
+    // 引用着说“接着答”，是交还这一位，不是要发给他的话
+    if (HAND_BACK.test(said)) await answer(await giveBack(bot, chat, [about]));
+    else await pass(about, said);
     return true;
   }
   if (chat.peerType !== 'contact') return false;
@@ -196,18 +199,28 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
     return true;
   }
   if (HAND_BACK.test(said)) {
-    const last = await readKv<About>(lastKey(bot.id, chat));
-    if (!last) return false;
+    const last = await readKv<About[]>(lastKey(bot.id, chat));
+    if (!last?.length) return false;
     await answer(await giveBack(bot, chat, last));
     return true;
   }
   const nudge = await (peeked ?? peekNudge(bot, event));
+  // 问发给谁时，直接说了名字也行
+  if (nudge === 'held' && said && command === undefined) {
+    const held = await readKv<Held>(heldKey(bot.id, chat));
+    const named = held?.to.filter((x) => x.name === said || (said.length > 1 && x.name.includes(said))) ?? [];
+    if (held && named.length === 1) {
+      await forgetHeld(bot.id, chat);
+      await pass(named[0], held.text);
+      return true;
+    }
+  }
   // 问过发给谁，他却说起别的：那句就不发了，免得后面随口的一个数字把它发出去
   if (nudge === 'held') await forgetHeld(bot.id, chat);
   if (command === undefined && (quiet || nudge !== 'told')) return false;
-  const [recent, last] = await Promise.all([readKv<About[]>(recentKey(bot.id, chat)), readKv<About>(lastKey(bot.id, chat))]);
+  const [recent, last] = await Promise.all([readKv<About[]>(recentKey(bot.id, chat)), readKv<About[]>(lastKey(bot.id, chat))]);
   // 刚回过的那位也算：可能还没说完
-  const to = await withNames(bot, [...(recent ?? []), ...(last && !recent?.some((x) => samePerson(x, last)) ? [last] : [])]);
+  const to = await withNames(bot, [...(recent ?? []), ...(last ?? []).filter((x) => !recent?.some((y) => samePerson(x, y)))].slice(0, 9));
   if (!to.length) {
     // 提醒过、都回过了或者太久了：写明了“回复：”的，一定要让他知道没发出去
     if (!recent || !STRICT_COMMAND.test(said)) return false;
@@ -273,11 +286,18 @@ export async function nameForOwner(bot: Pick<Bot, 'id' | 'platform'>, peer: Chat
 /** “接着答”：他和客人说完了，机器人不用等满一小时 */
 const HAND_BACK = /^(?:接着答|继续答|交还|交还给?机器人|让机器人(?:接着|继续)?答|resume)[。.!！]?$/i;
 
-async function giveBack(bot: Bot, chat: ChatPeer, about: About): Promise<string> {
+async function giveBack(bot: Bot, chat: ChatPeer, list: About[]): Promise<string> {
+  const named = await withNames(bot, list);
+  const said: string[] = [];
+  for (const x of named) said.push(await giveOneBack(bot, chat, x));
+  return said.join('\n');
+}
+
+async function giveOneBack(bot: Bot, chat: ChatPeer, about: About): Promise<string> {
   const from = await botOfAbout(bot, about);
   const zh = /\p{Script=Han}/u.test(about.name + (about.said ?? '')) || !/[a-z]{3}/i.test(about.said ?? '');
   if (!from) return zh ? '没有交还：那个机器人已经停了' : 'Nothing changed: that bot is off';
-  await getKvRedis().del(lastKey(bot.id, chat)).catch(() => undefined);
+  await changeList(lastKey(bot.id, chat), CHATTING_SEC, (old) => old.filter((x) => !samePerson(x, { ...about, botId: from.id }))).catch(() => undefined);
   // 一直停着的是有人在网页上点了接手，也可能是同事
   if ((await getChatPausedUntil(from.id, about)) === PAUSE_FOREVER) return zh ? `没有交还：有人在网页上接手了${about.name}，要交还请到“会话”里点。` : `Nothing changed: someone took over ${about.name} on the website. Hand it back under Chats.`;
   const unanswered = await handBack(from, about);
@@ -293,7 +313,7 @@ export async function passToOwner(bot: Bot, peer: ChatPeer, name: string, said: 
   if (!via || !(await allowBotAction(bot.ownerId || 'global'))) return false;
   const shown = await nameForOwner(bot, peer, name, said);
   const target: SendTarget = { type: 'private', userId: saved.to };
-  const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: `💬 ${shown}：${said.slice(0, 1200)}${said.length > 1200 ? '……（太长，剩下的在网页上看）' : ''}` } }]));
+  const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: `💬 ${shown}：${said.slice(0, 1200)}${said.length > 1200 ? '……' : ''}` } }]));
   await rememberNotice(via, target, sent, { ...peer, name: shown, said }, bot.id);
   return sent.success;
 }
@@ -308,7 +328,8 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
   const sent: Awaited<ReturnType<typeof sendAsOwner>> = allowed ? await sendAsOwner(from, about, text) : { success: false, pausedUntil: null, error: zh ? '发得太快了，过一分钟再试' : 'too many messages, try again in a minute' };
   if (!sent.success) return zh ? `没有发出去：${sent.error ?? ''}` : `Not sent: ${sent.error ?? ''}`;
   if (chat.peerType === 'contact') {
-    await forgetHeld(bot.id, chat);
+    // 正问着另一句发给谁时，那句还留着等他选
+    if ((await getKvRedis().get(nudgeKey(bot.id, chat)).catch(() => null)) !== 'held') await forgetHeld(bot.id, chat);
     // 回过的不再问“发给谁”
     await changeRecent(bot.id, chat, (old) => old.filter((x) => !samePerson(x, { botId: bot.id, ...about }))).catch(() => undefined);
   }
@@ -320,10 +341,13 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
   const going = await kv.get(chattingKey(from.id, about)).catch(() => null);
   await Promise.all([
     kv.set(chattingKey(from.id, about), JSON.stringify({ via: bot.id, to: chat.peerId }), { ex: CHATTING_SEC }),
-    kv.set(lastKey(bot.id, chat), JSON.stringify({ ...about, botId: from.id, at: Date.now() } satisfies About), { ex: CHATTING_SEC }),
+    changeList(lastKey(bot.id, chat), CHATTING_SEC, (old) => [{ ...about, botId: from.id, at: Date.now() }, ...old.filter((x) => (x.at ?? 0) > Date.now() - CHATTING_SEC * 1000 && !samePerson(x, { ...about, botId: from.id }))].slice(0, RECENT)),
   ]).catch((e) => console.warn('[Chat] remember chatting failed', e));
   if (going) return done;
   return zh
     ? `${done}。接下来 1 小时他说的话都转给你，机器人先不答。聊完了想让它马上接着答，发“接着答”。`
     : `${done}. For the next hour the bot stays quiet with them and passes on what they say. Done talking? Send “resume” and it answers again.`;
 }
+
+/** 主人刚在聊天软件里回过他 */
+export const isChatting = async (botId: string, peer: ChatPeer): Promise<boolean> => (await getKvRedis().get(chattingKey(botId, peer)).catch(() => null)) != null;

@@ -3508,7 +3508,7 @@
   "AutoReplySwitch": {
     "named": "Run {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused: no replies and no automatic messages. You still hear about people who write, and group cleanup keeps working",
+    "paused": "Paused: no replies and no automatic messages. Group cleanup keeps working",
     "resumed": "Running again",
     "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
@@ -4379,7 +4379,7 @@
       "title": "No groups seen yet",
       "refresh": "Refresh",
       "qq": "Add the bot to a group, mention it there once, then refresh.",
-      "telegram": "Add the bot to a group, say something there, then refresh.",
+      "telegram": "Add the bot to a group and make it an admin (otherwise it can’t hear the group), say something there, then refresh.",
       "discord": "Use “Add to server” under the bot’s name, turn on “Listen to channel messages” in Settings, say something in a channel, then refresh."
     },
     "ability": {

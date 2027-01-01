@@ -5,10 +5,10 @@ import type { SendTarget } from '@/types';
 type Called = { type: 'private' | 'group'; id: string };
 const keyOf = (botId: string, peer: ChatPeer) => `bots:called:${botId}:${peer.peerType}:${peer.peerId}`;
 
-/** 机器人停下等主人来回时记住叫了谁，对方接着说的话也转给他 */
 /** 主人在聊天软件里回过这位客人，停着的时候他接着说的话转给谁 */
 export const chattingKey = (botId: string, peer: ChatPeer) => `bots:chatting:${botId}:${peer.peerId}`;
 
+/** 机器人停下等主人来回时记住叫了谁，对方接着说的话也转给他 */
 export async function rememberCalled(botId: string, peer: ChatPeer, to: Called): Promise<void> {
   // 顾客本人就是收件人时（自己试），不把话再发回给他
   if (to.type === 'private' && peer.peerType === 'contact' && to.id === peer.peerId) return;

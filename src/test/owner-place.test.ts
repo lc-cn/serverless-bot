@@ -173,8 +173,22 @@ it('没有名字的访客写明是谁；回过以后他接着说的话转过来�
   await waits('site', 'v9', '访客九');
   await pass.passAnswer(mine, said('回复：好的'), { quiet: true });
   expect(sent.at(-1)!.text).toContain('1. 访客九（说：能开发票吗）\n2. 访客 · d9f1（说：抬头写什么）');
+  // 说名字也行；引用着说“接着答”是交还那一位，不会发给他；不引用的都交还
+  await pass.passAnswer(mine, said('访客九'), { quiet: true });
+  expect(sent.at(-1)!.text).toMatch(/^已发给访客九。/);
+  const v8 = { peerType: 'contact' as const, peerId: 'v8' };
+  await waits('site', 'v8', '访客八');
+  const quoting = { ...said('在的'), content: [{ type: 'reply', data: { messageId: String(sent.length) } }, { type: 'text', data: { text: '在的' } }] } as never;
+  await pass.passAnswer(mine, quoting, { quiet: true });
+  expect(sent.at(-1)!.text).toMatch(/^已发给访客八。/);
+  const back = { ...(quoting as object), id: 'back', content: [(quoting as MessageEvent).content[0], { type: 'text', data: { text: '接着答' } }] } as never;
+  expect(await pass.passAnswer(mine, back, { quiet: true })).toBe(true);
+  expect(sent.at(-1)!.text).toBe('好，访客八再说话由机器人答。');
+  expect(await settings.getChatPausedUntil('site', v8)).toBeNull();
+  const { getChatStore } = await import('@/lib/persistence');
+  expect((await getChatStore().listMessages({ platform: 'web', botId: 'site', peerId: 'v8', peerType: 'contact' })).map((m) => m.text)).toEqual(['在的']);
   expect(await pass.passAnswer(mine, said('接着答'), { quiet: true })).toBe(true);
-  expect(sent.at(-1)!.text).toBe('好，访客 · d9f1再说话由机器人答。');
+  expect(sent.at(-1)!.text).toBe('好，访客九再说话由机器人答。\n好，访客 · d9f1再说话由机器人答。');
   expect(await settings.getChatPausedUntil('site', v)).toBeNull();
   expect(await pass.passToOwner(site, v, v.peerId, '谢谢')).toBe(false);
   expect(await pass.passAnswer(mine, said('接着答'), { quiet: true })).toBe(false);
