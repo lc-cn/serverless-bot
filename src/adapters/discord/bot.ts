@@ -1,7 +1,7 @@
 import { pathForLog } from '@/lib/shared/log-privacy';
 import { Bot } from '@/core/bot';
 import { platformFetch } from '@/lib/http/platform-fetch';
-import { extrasOf } from '@/lib/bots/reply-extras';
+import { callbackOf, extrasOf } from '@/lib/bots/reply-extras';
 import { splitText } from '@/lib/shared/split-text';
 import { isGatewayEvent, isGatewayMessage } from './gateway';
 import { EPHEMERAL, isChinese, isConversation, isHidden, isManager, sayButton, type Interaction } from './interaction';
@@ -148,7 +148,7 @@ export class DiscordBot extends Bot {
     const { image, buttons } = extrasOf(message);
     if (!content && !image) return [];
     // 每行最多 5 个按钮
-    const keys: object[] = buttons.map(({ text, url }) => (url ? { type: 2, style: 5, label: text, url } : { type: 2, style: 2, label: text, custom_id: text }));
+    const keys: object[] = buttons.map((b) => (b.url ? { type: 2, style: 5, label: b.text, url: b.url } : { type: 2, style: 2, label: b.text, custom_id: callbackOf(b) }));
     if (say) keys.push(sayButton(isChinese(say.locale, content)));
     const rows = Array.from({ length: Math.ceil(keys.length / 5) }, (_, i) => ({ type: 1, components: keys.slice(i * 5, i * 5 + 5) }));
     const extras = { ...(image ? { embeds: [{ image: { url: image } }] } : {}), ...(rows.length ? { components: rows } : {}) };
@@ -211,7 +211,7 @@ export class DiscordBot extends Bot {
       let messageId: string | undefined;
       for (const body of bodies) {
         const first = !this.answered.has(it.id);
-        const result = await this.withoutBadImage(body, (b) => (first ? this.editOriginal(base, b) : this.callApi<{ id: string }>('POST', base, hidden ? { ...b, flags: EPHEMERAL } : b)));
+        const result = await this.withoutBadImage(body, (b) => (first ? this.onOriginal<{ id: string }>('PATCH', base, b) : this.callApi<{ id: string }>('POST', base, hidden ? { ...b, flags: EPHEMERAL } : b)));
         this.markAnswered(it.id);
         messageId = result?.id;
         if (messageId && it.channel_id && !hidden) this.remember(messageId, it.channel_id);
@@ -314,14 +314,14 @@ export class DiscordBot extends Bot {
   }
 
   /** “正在思考”刚发出、Discord 还没处理完时会返回 404，稍等再试一次 */
-  private async editOriginal(base: string, body: Record<string, unknown>): Promise<{ id: string }> {
+  private async onOriginal<T>(method: 'PATCH' | 'DELETE', base: string, body?: Record<string, unknown>): Promise<T> {
     const path = `${base}/messages/@original`;
     try {
-      return await this.callApi('PATCH', path, body);
+      return await this.callApi(method, path, body);
     } catch (error) {
       if (!String(error).includes('Discord API error: 404')) throw error;
       await new Promise((r) => setTimeout(r, 1000));
-      return this.callApi('PATCH', path, body);
+      return this.callApi(method, path, body);
     }
   }
 
@@ -336,7 +336,7 @@ export class DiscordBot extends Bot {
     const it = event.raw as Interaction | undefined;
     if (!it?.token || !it.application_id || !it.id || this.answered.has(it.id)) return;
     this.markAnswered(it.id);
-    await this.callApi('DELETE', `/webhooks/${it.application_id}/${it.token}/messages/@original`).catch(() => {});
+    await this.onOriginal('DELETE', `/webhooks/${it.application_id}/${it.token}`).catch(() => {});
   }
 
   async sendMessage(target: SendTarget, message: Message): Promise<SendResult> {
