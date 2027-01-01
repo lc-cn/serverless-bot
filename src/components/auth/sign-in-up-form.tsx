@@ -240,7 +240,7 @@ export function SignInForm({ autoSso = false, signedOut = false }: { autoSso?: b
 
   return (
     <AuthCard
-      title={tForm('signInTitle')}
+      title={tForm(withProfilehub && cfg.registrationEnabled ? 'signInOrUpTitle' : 'signInTitle')}
       hint={tForm(changed ? 'passwordChanged' : withProfilehub && cfg.registrationEnabled ? 'signInOrUpHint' : 'signInHint')}
       error={error}
       footer={
@@ -265,11 +265,12 @@ export function SignInForm({ autoSso = false, signedOut = false }: { autoSso?: b
         <>
           <Button type="button" size="lg" className="w-full" onClick={() => void viaProfilehub()} disabled={loading !== null}>
             {loading === 'profilehub' ? <Loader2 className="animate-spin" aria-hidden /> : null}
-            {tForm('profilehub')}
+            {tForm(cfg.registrationEnabled ? 'profilehubBoth' : 'profilehub')}
           </Button>
+          <p className="text-center text-xs text-muted-foreground">{tForm(cfg.registrationEnabled ? 'profilehubNote' : 'profilehubNoteSignIn')}</p>
           {passwordForm ? (
             <details open={changed} className="group text-sm">
-              <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 text-muted-foreground">
+              <summary className="mx-auto flex min-h-11 w-fit cursor-pointer items-center gap-1 text-xs text-muted-foreground">
                 {tForm('emergency')}
                 <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
               </summary>

@@ -1,6 +1,6 @@
 import { db } from '@/lib/data-layer';
 import { personalAccounts, splitPeer } from '@/adapters/telegram/personal-accounts';
-import { listRemarks } from '@/lib/customers/profile';
+import { listCallNames, listRemarks } from '@/lib/customers/profile';
 import { apiMessage } from '@/lib/i18n/api-message';
 import type { PeerType } from '@/lib/persistence/chat-store';
 import { tailOf } from './peer-tail';
@@ -43,6 +43,8 @@ export async function lookOfPeers(bot: { id: string; platform: string }, peers: 
     }
   };
   const [remarks] = await Promise.all([listRemarks(bot.id), Promise.all([load('contact', 'contacts', 'peer_id'), load('group', '`groups`', 'group_id')]).catch((e) => console.warn('[Chat] load names failed', e))]);
+  // 网页访客没有名字，留了称呼就用称呼
+  const called = bot.platform === 'web' ? await listCallNames(bot.id) : null;
   // 同一个人可以既找机器人、又找主人本人，要看得出是哪个聊天
   const accounts = bot.platform === 'telegram' && peers.some((p) => splitPeer(p.id).accountId) ? await personalAccounts(bot.id).catch(() => []) : [];
   const platform = NAMED.includes(bot.platform) ? bot.platform : 'other';
@@ -51,7 +53,7 @@ export async function lookOfPeers(bot: { id: string; platform: string }, peers: 
     const row = saved.get(keyOfPeer(peer));
     const remark = peer.type === 'contact' ? remarks.get(peer.id) : undefined;
     const nick = [row?.name, peer.name].find((x) => x && x !== peer.id);
-    const name = remark || nick;
+    const name = remark || nick || (peer.type === 'contact' ? called?.get(peer.id) : undefined);
     const { accountId } = bot.platform === 'telegram' ? splitPeer(peer.id) : {};
     const to = accountId ? ` → ${accounts.find((a) => a.id === accountId)?.name ?? accountId}` : '';
     looks.set(keyOfPeer(peer), {

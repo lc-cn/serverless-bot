@@ -218,7 +218,8 @@ export function BotSettingsForm({
     setExporting(true);
     const query = new URLSearchParams({ timezone: localTimeZone() });
     const day = new Date().toLocaleDateString('sv-SE');
-    await downloadFile(`/api/bots/${encodeURIComponent(bot.id)}/export?${query}`, `${saved.access.name} ${day}.csv`, t('records.exportFailed'));
+    const name = `${saved.access.name} ${day}.csv`;
+    if (await downloadFile(`/api/bots/${encodeURIComponent(bot.id)}/export?${query}`, name, t('records.exportFailed'))) toast.success(t('records.exported', { name }));
     setExporting(false);
   };
   const save = async () => {
@@ -334,6 +335,46 @@ export function BotSettingsForm({
         <fieldset disabled={!canEdit || busy} className="grid items-start gap-4 xl:grid-cols-2">
           <div className="grid min-w-0 gap-4">
           {canEdit ? (
+            <SettingsGroup icon={BellRing} title={t('group.alerts')} hint={t('group.alertsHint')}>
+              <NotifyFields bot={bot} settings={settings} auto={autoPlace} set={set} />
+              {/* 管理员没配置发信邮箱时用不了，不显示 */}
+              {mailReady ? toggle('alertEmail') : null}
+              <HoursFields settings={settings} set={set} />
+            </SettingsGroup>
+          ) : null}
+          {business ? (
+            <SettingsGroup icon={UserRound} title={t('business.title')} hint={t('business.hint')}>
+              {business.accounts.some((x) => x.allowed && x.connected) ? null : (
+                <ol className="list-decimal space-y-2 pl-5 text-sm">
+                  {business.canConnect ? null : <li>{t('business.step1')}</li>}
+                  <li>{t('business.step2')}</li>
+                  <li>{t('business.step3')}</li>
+                  <li>{t('business.step4')}</li>
+                </ol>
+              )}
+              {business.accounts.length ? (
+                <ul className="space-y-3 text-sm">
+                  {business.accounts.map(({ id, name, canReply, connected, allowed }) => (
+                    <li key={id} className="flex items-center gap-3">
+                      <p className="min-w-0 flex-1 break-words">
+                        {t(!allowed ? 'business.asks' : !connected ? 'business.gone' : canReply ? 'business.on' : 'business.noReply', { name })}
+                      </p>
+                      {canEdit ? (
+                        <Button type="button" size="sm" variant={allowed ? 'outline' : 'default'} disabled={!allowAccount} onClick={() => allowAccount?.(id, !allowed)}>
+                          {t(!allowed ? 'business.allow' : connected ? 'business.stop' : 'business.remove')}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <p className="text-xs text-muted-foreground">{t('business.note')}</p>
+            </SettingsGroup>
+          ) : null}
+          {extra}
+          </div>
+          <div className="grid min-w-0 gap-4">
+          {canEdit ? (
             <SettingsGroup icon={KeyRound} title={a('configTitle')}>
               {bot.configUnreadable ? (
                 <Alert variant="destructive">
@@ -402,46 +443,6 @@ export function BotSettingsForm({
               </div>
             </SettingsGroup>
           ) : null}
-          </div>
-          <div className="grid min-w-0 gap-4">
-          {canEdit ? (
-            <SettingsGroup icon={BellRing} title={t('group.alerts')} hint={t('group.alertsHint')}>
-              <NotifyFields bot={bot} settings={settings} auto={autoPlace} set={set} />
-              {/* 管理员没配置发信邮箱时用不了，不显示 */}
-              {mailReady ? toggle('alertEmail') : null}
-              <HoursFields settings={settings} set={set} />
-            </SettingsGroup>
-          ) : null}
-          {business ? (
-            <SettingsGroup icon={UserRound} title={t('business.title')} hint={t('business.hint')}>
-              {business.accounts.some((x) => x.allowed && x.connected) ? null : (
-                <ol className="list-decimal space-y-2 pl-5 text-sm">
-                  {business.canConnect ? null : <li>{t('business.step1')}</li>}
-                  <li>{t('business.step2')}</li>
-                  <li>{t('business.step3')}</li>
-                  <li>{t('business.step4')}</li>
-                </ol>
-              )}
-              {business.accounts.length ? (
-                <ul className="space-y-3 text-sm">
-                  {business.accounts.map(({ id, name, canReply, connected, allowed }) => (
-                    <li key={id} className="flex items-center gap-3">
-                      <p className="min-w-0 flex-1 break-words">
-                        {t(!allowed ? 'business.asks' : !connected ? 'business.gone' : canReply ? 'business.on' : 'business.noReply', { name })}
-                      </p>
-                      {canEdit ? (
-                        <Button type="button" size="sm" variant={allowed ? 'outline' : 'default'} disabled={!allowAccount} onClick={() => allowAccount?.(id, !allowed)}>
-                          {t(!allowed ? 'business.allow' : connected ? 'business.stop' : 'business.remove')}
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <p className="text-xs text-muted-foreground">{t('business.note')}</p>
-            </SettingsGroup>
-          ) : null}
-          {extra}
           </div>
         </fieldset>
       )}

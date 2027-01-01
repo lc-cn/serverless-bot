@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getBotsByPlatform } from '@/lib/persistence';
 import { toPublicBot } from '@/lib/bots/bot-secrets';
+import { writeAuditLog } from '@/lib/audit';
 import { createBot } from '@/lib/bots/create-bot';
 import { apiRequireAuth, apiRequireWrite } from '@/lib/auth/permissions';
 
@@ -42,7 +43,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const created = await createBot(session!.user, { platform, name: body.name, enabled: body.enabled, config: body.config });
     if (created instanceof NextResponse) return created;
-    return NextResponse.json({ success: true, bot: toPublicBot(created.bot), connection: created.connection });
+    if (created.existed) await writeAuditLog({ actorUserId: session!.user.id, action: 'bot.update', entityType: 'bot', entityId: created.bot.id, payload: { source: 'added-again', platform }, request });
+    return NextResponse.json({ success: true, existed: created.existed, bot: toPublicBot(created.bot), connection: created.connection });
   } catch (error) {
     console.error('Failed to create bot:', error);
     return NextResponse.json(

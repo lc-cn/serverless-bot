@@ -10,6 +10,7 @@ import type { BotConfig } from '@/types';
 import { DEFAULT_BOT_SETTINGS, saveBotSettings } from './bot-settings';
 import { missingBotFields } from './bot-secrets';
 import { connectDiscord, prepareDiscord } from './discord-connect';
+import { syncDiscordSockets } from './discord-socket';
 import { connectLine, prepareLine } from './line-connect';
 import { prepareQQ } from './prepare-qq';
 import { prepareTelegram } from './prepare-telegram';
@@ -19,7 +20,7 @@ import { isWebhookSeen } from './webhook-seen';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
-type Created = { bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram | typeof connectDiscord>> | null };
+type Created = { /** 以前就接过，没有另外添加一个 */ existed?: boolean; bot: BotConfig; connection: Awaited<ReturnType<typeof connectTelegram | typeof connectDiscord>> | null };
 
 /** 检查、保存并接通一个新机器人；填的内容不对或超过数量时返回要给浏览器的响应 */
 export async function createBot(
@@ -58,18 +59,15 @@ export async function createBot(
     const invalid = await prepareQQ(bot);
     if (invalid) return NextResponse.json({ error: await apiMessage(invalid) }, { status: 400 });
   }
-  // 公众平台要求两边填同一个 Token，没填就生成一个，在机器人页面给主人复制过去
-  if (platform === 'wechat_mp' && !String(bot.config.token ?? '').trim()) {
-    bot.config.token = randomBytes(16).toString('hex');
-  }
+  if (platform === 'wechat_mp') for (const key of ['appId', 'appSecret', 'token', 'encodingAESKey']) if (typeof bot.config[key] === 'string') bot.config[key] = bot.config[key].trim();
   // 由我们去连 QQ，不用主人填地址
   const byQQSocket = platform === 'qq' && canHoldSockets();
-  if (byQQSocket) {
-    // 同一个 QQ 机器人连两次会回两遍，所以再添加一次只是换密钥
-    const existing = (await getBotsByPlatform('qq', user.id)).find((b) => b.config.appId && b.config.appId === bot.config.appId);
-    if (existing) return { bot: await renewQQ(existing, bot.config.appSecret), connection: null };
-    bot.config.receive = 'socket';
-  }
+  if (byQQSocket) bot.config.receive = 'socket';
+  // 平台只把消息发到一个地址，同一个机器人接两次，原来那个就收不到了
+  const existing = platform in CREDENTIALS ? (await getBotsByPlatform(platform, user.id)).find((b) => isSameAccount(b, bot)) : undefined;
+  if (existing) return renew(existing, bot);
+  // 公众平台要求两边填同一个 Token，没填就生成一个，在机器人页面给主人复制过去
+  if (platform === 'wechat_mp' && !bot.config.token) bot.config.token = randomBytes(16).toString('hex');
   bot.name ||= adapter.getInfo().name;
   const missing = missingBotFields(bot);
   if (missing.length > 0) {
@@ -115,13 +113,27 @@ export async function createBot(
   return { bot, connection };
 }
 
-async function renewQQ(existing: BotConfig, appSecret: unknown): Promise<BotConfig> {
-  const config: BotConfig['config'] = { ...existing.config, appSecret };
-  // 以前填好地址的照旧
-  if (!config.receive && !(await isWebhookSeen(existing.id))) config.receive = 'socket';
+/** 哪几项能认出是平台上的哪个机器人，有一项一样就是同一个。LINE 的密钥会换，编号不变 */
+const ACCOUNT: Record<string, string[]> = { telegram: ['accessToken'], discord: ['publicKey'], line: ['lineUserId', 'channelSecret'], wechat_mp: ['appId'], qq: ['appId'] };
+/** Telegram 的 token 换过以后，冒号前面的编号不变 */
+const accountIn = ({ platform, config }: BotConfig, key: string) => (platform === 'telegram' ? String(config[key] ?? '').split(':')[0] : String(config[key] ?? '').trim());
+const isSameAccount = (a: BotConfig, b: BotConfig) => ACCOUNT[b.platform].some((key) => accountIn(b, key) !== '' && accountIn(a, key) === accountIn(b, key));
+/** 再添加一次只是换成新填的密钥，没填的和其他设置都留着 */
+const CREDENTIALS: Record<string, string[]> = { telegram: ['accessToken'], discord: ['token'], line: ['channelSecret', 'accessToken', 'lineUserId'], wechat_mp: ['appSecret', 'token', 'encodingAESKey'], qq: ['appSecret'] };
+
+async function renew(existing: BotConfig, { config: given }: BotConfig): Promise<Created> {
+  const config: BotConfig['config'] = { ...existing.config, ...Object.fromEntries(CREDENTIALS[existing.platform].flatMap((key) => (given[key] ? [[key, given[key]]] : []))) };
+  const { platform } = existing;
+  // 以前填好地址的 QQ 机器人照旧
+  if (platform === 'qq' && canHoldSockets() && !config.receive && !(await isWebhookSeen(existing.id))) config.receive = 'socket';
   const bot = { ...existing, configUnreadable: undefined, config, updatedAt: Date.now() };
   await storage.updateBot(bot);
-  await syncQQSockets();
-  if (isBotOn(bot) && config.receive) await waitForSocket(bot.id);
-  return bot;
+  if (platform === 'qq') await syncQQSockets();
+  if (platform === 'discord') await syncDiscordSockets();
+  // 停着的只换密钥，不去接通
+  if (!isBotOn(bot)) return { existed: true, bot, connection: null };
+  if (platform === 'qq' && config.receive) await waitForSocket(bot.id);
+  if (platform === 'line') await connectLine(bot);
+  const connection = platform === 'telegram' ? await connectTelegram(bot) : platform === 'discord' ? await connectDiscord(bot) : null;
+  return { existed: true, bot, connection };
 }

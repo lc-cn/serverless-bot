@@ -194,6 +194,12 @@ export async function listRemarks(botId: string): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.peer_id, r.remark]));
 }
 
+/** 平台没给名字的人留下的称呼 */
+export async function listCallNames(botId: string): Promise<Map<string, string>> {
+  const rows = await db.query<{ peer_id: string; fields_json: string }>("SELECT peer_id, fields_json FROM customer_profiles WHERE bot_id = ? AND fields_json LIKE '%callName%'", [botId]).catch(() => []);
+  return new Map(rows.flatMap((r) => (JSON.parse(r.fields_json) as CustomerField[]).flatMap((f) => (f.key === 'callName' && f.value ? [[r.peer_id, f.value] as const] : []))));
+}
+
 /** 记下对方为什么着急；at 是引起它的那句话的时间 */
 export const saveMood = (botId: string, peerId: string, mood: string, at: number) =>
   setColumns(botId, peerId, { mood: Array.from(mood).slice(0, 200).join(''), mood_at: at });

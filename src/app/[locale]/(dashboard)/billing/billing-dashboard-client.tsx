@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Bot, CalendarClock, Gauge, Workflow } from 'lucide-react';
+import { Bot, CalendarClock, ChevronDown, Gauge, Workflow } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,7 +11,6 @@ import { ShortTime } from '@/components/ui/short-time';
 import { Link } from '@/i18n/navigation';
 import { formatCents } from '@/lib/billing/format-cents';
 import type { BuyerOrderStatus } from '@/lib/billing/orders/store';
-import { formatUsd } from '@/lib/billing/format-usd';
 
 interface BillingSummary {
   billingMonth: string;
@@ -121,7 +120,9 @@ export function BillingDashboardClient({ children }: { /** 放在标题下面的
   const { plan, aiUsage, resourceCounts } = data;
   const n = (value: number) => value.toLocaleString(locale);
   const answers = aiUsage.requestCount + (data.ownUsage?.requestCount ?? 0);
-  const tokens = [aiUsage, data.ownUsage].reduce((sum, x) => sum + (x ? x.totalInputTokens + x.totalOutputTokens : 0), 0);
+  /** 两个额度里用得多的那个说了算 */
+  const share = Math.max(...[[aiUsage.tokens, plan.monthlyTokens], [aiUsage.costUsdMicros, plan.monthlyCreditUsdMicros]].map(([used, total]) => (total > 0 ? used / total : 0)));
+  const percent = Math.min(100, share > 0 ? Math.max(1, Math.round(share * 100)) : 0);
   const usable = data.models.filter((m) => m.accessible);
   const counts = [
     { label: t('bots'), icon: Bot, used: resourceCounts.bots, max: plan.limits.maxBotsPerUser },
@@ -185,7 +186,7 @@ export function BillingDashboardClient({ children }: { /** 放在标题下面的
             footer={max ? <ProgressMeter value={used} max={max} tone={used >= max ? 'warning' : 'primary'} label={label} /> : undefined}
           />
         ))}
-        <StatCard icon={<Gauge aria-hidden />} label={t('requests')} value={n(answers)} sub={t('thisMonthTokens', { value: n(tokens) })} />
+        <StatCard icon={<Gauge aria-hidden />} label={t('requests')} value={n(answers)} sub={t('thisMonth')} />
       </StatGrid>
 
       {usable.length > 0 ? (
@@ -196,18 +197,10 @@ export function BillingDashboardClient({ children }: { /** 放在标题下面的
           </div>
           <Meter
             label={t('used')}
-            used={aiUsage.tokens}
-            total={plan.monthlyTokens}
-            text={`${n(aiUsage.tokens)} / ${n(plan.monthlyTokens)} token`}
+            used={percent}
+            total={100}
+            text={t('usedShare', { used: percent, left: 100 - percent })}
           />
-          {plan.monthlyCreditUsdMicros > 0 ? (
-            <Meter
-              label={t('usedCost')}
-              used={aiUsage.costUsdMicros}
-              total={plan.monthlyCreditUsdMicros}
-              text={`${formatUsd(aiUsage.costUsdMicros)} / ${formatUsd(plan.monthlyCreditUsdMicros)}`}
-            />
-          ) : null}
           <p className="text-sm text-muted-foreground">{t('modelsAre', { names: usable.map((m) => m.displayName).join('、') })}</p>
         </Card>
       ) : null}
@@ -244,14 +237,17 @@ export function BillingDashboardClient({ children }: { /** 放在标题下面的
       ) : null}
 
       <Card className="gap-1 p-5">
-        <h2 className="text-base font-semibold">{t('ledgerTitle')}</h2>
         {data.ledger.length === 0 ? (
           <EmptyState illustration="record" title={t('ledgerEmpty')} description={t('ledgerEmptyHint')} />
         ) : (
-          <>
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-1 text-sm text-muted-foreground">
+              {t('ledgerTitle')}
+              <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
             <p className="text-sm text-muted-foreground">{t('ledgerDesc')}</p>
             <Ledger rows={data.ledger} />
-          </>
+          </details>
         )}
       </Card>
     </div>

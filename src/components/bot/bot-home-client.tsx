@@ -432,14 +432,31 @@ export function BotHomeClient({
             </div>
           </>,
         )}
-        {section('window', <WebChatTab bot={bot} canEdit={canEdit} canUseImages={replyOptions.canUseImages} />)}
+        {section(
+          'window',
+          <div className="space-y-4">
+            {does.reply !== 'on' && canEditReplies ? (
+              <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 text-sm" role="status">
+                <Reply className="size-5 shrink-0 text-brand" aria-hidden />
+                <div className="min-w-0 flex-1 basis-56">
+                  <h2 className="font-semibold">{t('answerFirst')}</h2>
+                  <p className="text-muted-foreground">{t('answerFirstText')}</p>
+                </div>
+                <Button type="button" size="sm" onClick={() => go('reply')}>
+                  {t('answerFirstGo')}
+                </Button>
+              </Card>
+            ) : null}
+            <WebChatTab bot={bot} canEdit={canEdit} canUseImages={replyOptions.canUseImages} />
+          </div>,
+        )}
         {section(
           'settings',
           <>
             <SectionHead title={t('tab.settings')} hint={t('hint.settings')} />
             <div className="space-y-4">
               <BotSettingsForm part="settings" extra={bot.platform === 'discord' ? <DiscordLiveSwitch link={link} enabled={bot.enabled} canEdit={canEdit} /> : null} key={copies} bot={bot} fields={fields} canEdit={canEdit} mailReady={mailReady} business={link.connection?.business} allowAccount={link.busy ? undefined : (account, allowed) => link.load('PATCH', { account, allowed })}>
-                {isTelegram || bot.platform === 'web' || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
+                {isTelegram || bot.platform === 'web' || bot.noAddress || state === 'address' ? null : <WebhookAddress platform={bot.platform} botId={bot.id} />}
               </BotSettingsForm>
               <div className="grid items-start gap-4 empty:hidden xl:grid-cols-2">
                 {canEdit && canInvite && state !== 'address' ? <TeamSettings botId={bot.id} /> : null}

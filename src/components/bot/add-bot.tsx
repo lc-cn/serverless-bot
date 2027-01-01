@@ -4,6 +4,7 @@ import { cn } from '@/lib/shared/utils';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { AdapterSetupGuide } from '@/components/adapter/adapter-setup-guide';
 import { PlatformMark } from '@/components/bot/platform-mark';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import { useRouter } from '@/i18n/navigation';
 import { errorText } from '@/lib/http/api-wire-error';
 import { trackOneTrackClient } from '@/components/analytics/onetrack-bridge';
 import type { BotUse } from '@/lib/bots/bot-settings';
+import { isBotOn } from '@/lib/bots/is-bot-on';
 import { AskUses, usesFor } from './add-bot-uses';
 import { QQScan } from './qq-scan';
 import { TelegramCreate } from './telegram-create';
@@ -118,6 +120,15 @@ export function AddBot({
     else show(botId, platformId === 'web' ? 'window' : undefined);
   };
 
+  /** 扫码、一键创建的：以前接过、已经选过拿来做什么的，不再问一遍，免得把选过的冲掉 */
+  const scanned = async (botId: string) => {
+    const before = await fetch(`/api/bots/${encodeURIComponent(botId)}/uses`).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+    if (!before?.uses.length) return open(botId);
+    toast.info(t(before.on ? 'existed' : 'existedOff', { name: before.name }));
+    await complete().catch(() => undefined);
+    show(botId);
+  };
+
   if (added) {
     const next = (uses: BotUse[]) => {
       // 只拿来自动发消息的，直接去建第一条
@@ -142,6 +153,12 @@ export function AddBot({
       if (!res.ok) {
         setError(errorText(data, t('failed')));
         setBusy(null);
+        return;
+      }
+      if (data.existed) {
+        toast.info(t(isBotOn(data.bot) ? 'existed' : 'existedOff', { name: data.bot.name }));
+        await complete().catch(() => undefined);
+        show(data.bot.id);
         return;
       }
       await open(data.bot.id);
@@ -222,7 +239,7 @@ export function AddBot({
         {quick && !manual ? (
           <div className="space-y-5">
             <h2 className="text-sm font-semibold">{t(`${quick}.title`)}</h2>
-            <Quick onDone={open} />
+            <Quick onDone={scanned} />
             {error ? <ErrorAlert error={error} /> : null}
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
               <Button type="button" size="lg" variant="outline" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(true)}>

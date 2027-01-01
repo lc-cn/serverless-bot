@@ -5,11 +5,11 @@ import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { useRouter } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import { sendJson } from '@/lib/http/send-json';
 import { PlatformMark } from './platform-mark';
 
-export function JoinTeam({ token, bot, me }: { token: string; bot: { name: string; platform: string }; me: string }) {
+export function JoinTeam({ token, bot, me }: { token: string; bot: { name: string; platform: string }; /** 还没登录时是 null */ me: string | null }) {
   const t = useTranslations('Team');
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -26,11 +26,19 @@ export function JoinTeam({ token, bot, me }: { token: string; bot: { name: strin
         <h1 className="text-lg font-semibold">{t('joinTitle', { name: bot.name })}</h1>
         <p className="text-sm text-muted-foreground">{t('joinHint')}</p>
       </div>
-      <Button type="button" className="w-full" disabled={busy} onClick={() => void join()}>
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-        {t('join')}
-      </Button>
-      <p className="text-xs text-muted-foreground">{t('joinAs', { name: me })}</p>
+      {me === null ? (
+        <Button asChild className="w-full">
+          <Link href={`/sign-in?${new URLSearchParams({ callbackUrl: `/join/${token}` })}`}>{t('joinSignIn')}</Link>
+        </Button>
+      ) : (
+        <>
+          <Button type="button" className="w-full" disabled={busy} onClick={() => void join()}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+            {t('join')}
+          </Button>
+          <p className="text-xs text-muted-foreground">{t('joinAs', { name: me })}</p>
+        </>
+      )}
     </Card>
   );
 }

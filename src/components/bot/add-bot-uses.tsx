@@ -46,7 +46,7 @@ export function AskUses({ botId, platform, onDone }: { botId: string; platform: 
               <Icon className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{t(`${use}.title`)}</span>
-                <span className="block text-[13px] text-muted-foreground">{t(`${use}.hint`)}</span>
+                <span className="block text-[13px] text-muted-foreground">{t(use === 'groups' && platform === 'qq' ? 'groups.hintQQ' : `${use}.hint`)}</span>
               </span>
               <input
                 type="checkbox"

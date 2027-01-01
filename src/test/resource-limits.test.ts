@@ -21,6 +21,8 @@ vi.mock('@/i18n/server-redirect', () => ({ localizedRedirect: async () => undefi
 vi.mock('@/lib/http/outbound-fetch', () => ({
   outboundFetch: async () => Response.json({ ok: true, result: { first_name: 'b', url: '' } }),
 }));
+// 不连真的平台
+vi.mock('@/lib/http/platform-fetch', async (original) => ({ ...(await original<object>()), platformFetch: async () => Promise.reject(new TypeError('fetch failed')) }));
 vi.mock('@/lib/audit', () => ({ writeAuditLog: async () => undefined }));
 const safeFetch = vi.hoisted(() => vi.fn(async () => new Response('ok')));
 vi.mock('@/lib/net/safe-fetch', () => ({ safeFetch }));
@@ -72,7 +74,8 @@ beforeAll(async () => {
   };
   // 流程必须关联一条步骤流水线，用没有归属的，不占用户的数量
   await data.saveJob({ id: 'shared', name: 's', enabled: true, steps: [], ownerId: null, createdAt: 0, updatedAt: 0 });
-  create = async (kind, body = { name: 'x', jobIds: ['shared'], config: { accessToken: 't' } }) => {
+  let made = 0;
+  create = async (kind, body = { name: 'x', jobIds: ['shared'], config: { accessToken: `${++made}:t` } }) => {
     const req = new NextRequest('http://test.local/api', { method: 'POST', body: JSON.stringify(body) });
     const ctx = { params: Promise.resolve({ platform: 'telegram' }) };
     const res = await (routes[kind].POST as (r: NextRequest, c: object) => Promise<Response>)(req, ctx);
@@ -111,6 +114,42 @@ it('同时创建也不会超过上限，别人的数量不受影响', async () =
   await create('flows');
   expect(await data.countOwned('flows', 'bob')).toBe(2);
   expect(await data.countOwned('flows', 'alice')).toBe(2);
+});
+
+it('同一个 Telegram 机器人再添加一次，打开原来那个，不多出一个', async () => {
+  state.user = { id: 'bob', permissions: member };
+  const { POST } = await import('@/app/api/adapters/[platform]/bots/route');
+  const add = async (accessToken: string) => (await POST(new NextRequest('http://x/', { method: 'POST', body: JSON.stringify({ name: '再来', config: { accessToken } }) }), { params: Promise.resolve({ platform: 'telegram' }) })).json();
+  const first = await add('7777:old');
+  const again = await add('7777:new');
+  expect(again).toMatchObject({ existed: true, bot: { id: first.bot.id, name: first.bot.name } });
+  expect((await data.getBot(first.bot.id))!.config.accessToken).toBe('7777:new');
+  expect(await data.countOwned('bots', 'bob')).toBe(1);
+  await data.deleteBot(first.bot.id);
+});
+
+it('公众号、QQ 再添加一次也是原来那个；没填的密钥不动，停着的还停着', async () => {
+  state.user = { id: 'bob', permissions: member };
+  const { POST } = await import('@/app/api/adapters/[platform]/bots/route');
+  const add = async (platform: string, config: object) => (await POST(new NextRequest('http://x/', { method: 'POST', body: JSON.stringify({ name: '号', config }) }), { params: Promise.resolve({ platform }) })).json();
+  const stored = async (id: string) => (await data.getBot(id))!;
+
+  const wx = (await add('wechat_mp', { appId: 'wx1', appSecret: 's1' })).bot.id;
+  const { token } = (await stored(wx)).config;
+  expect(token).toMatch(/^[0-9a-f]{32}$/);
+  await data.updateBot({ ...(await stored(wx)), enabled: false });
+  expect(await add('wechat_mp', { appId: ' wx1 ', appSecret: 's2' })).toMatchObject({ existed: true, bot: { id: wx } });
+  expect(await stored(wx)).toMatchObject({ enabled: false, config: { appSecret: 's2', token } });
+  await add('wechat_mp', { appId: 'wx1', appSecret: 's2', token: 'mine', encodingAESKey: 'k' });
+  expect((await stored(wx)).config).toMatchObject({ token: 'mine', encodingAESKey: 'k' });
+  await data.deleteBot(wx);
+
+  // 换个人，免得碰到每分钟几次的限制
+  state.user = { id: 'carol', permissions: member };
+  const qq = (await add('qq', { appId: '102', appSecret: 'a' })).bot.id;
+  expect(await add('qq', { appId: '102', appSecret: 'b' })).toMatchObject({ existed: true, bot: { id: qq } });
+  expect((await stored(qq)).config.appSecret).toBe('b');
+  await data.deleteBot(qq);
 });
 
 it('定时任务到上限后不能再创建', async () => {

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Serverless Bot",
-    "description": "把 Telegram、微信公众号、QQ、LINE 和 Discord 机器人接进来，用关键词或 AI 自动回答客户的问题。"
+    "description": "一个机器人，回答客人、管理群、到点提醒。支持 QQ、Telegram、微信公众号、LINE、Discord 和你自己的网站，不用写代码。"
   },
   "Api": {
     "unauthorized": "未登录或会话已失效",
@@ -569,9 +569,9 @@
     "ctaSignUp": "免费注册",
     "ctaDashboard": "进入控制台",
     "ctaDocs": "使用帮助",
-    "heroTitle": "客户发来消息，机器人马上回复",
-    "heroSubtitle": "把 Telegram、微信公众号、QQ、LINE 和 Discord 机器人接进来，或者在自己的网站放一个聊天窗口，用关键词或 AI 自动回答客户的问题。需要时，你可以在控制台里接手。",
-    "heroNote": "不用写代码，三步就能用上。",
+    "heroTitle": "一个机器人，回客人、管群、到点提醒",
+    "heroSubtitle": "接到你平时用的 QQ、Telegram、微信公众号、LINE、Discord，或者放到自己的网站上。客人来问它先答，群里有它看着，你要记的事到点叫你；要你出面时，马上告诉你。",
+    "heroNote": "不用写代码，几分钟就能用上。",
     "closed": "目前不开放注册，已有账号可以直接登录。",
     "demo": {
       "label": "对话示例",
@@ -585,55 +585,55 @@
     },
     "featuresTitle": "能做什么",
     "features": {
-      "ai": {
-        "title": "AI 按你的资料回答",
-        "desc": "放进产品介绍和常见问题，AI 从中查找答案；资料里没有的，会说不确定。"
+      "answer": {
+        "title": "回答客人",
+        "desc": "写好价格、地址、常见问题，客人来问就照着回答。没写到的它会说不清楚，再来找你。"
       },
-      "keyword": {
-        "title": "关键词固定回复",
-        "desc": "营业时间、地址、价格这类问题，每次都回同一段话，不花模型费用。"
+      "groups": {
+        "title": "管理群",
+        "desc": "删广告、迎接新人；Telegram 和 Discord 的群还能每天总结聊了什么。删广告先试运行给你看，满意了再真的动手。"
+      },
+      "auto": {
+        "title": "到点自动发",
+        "desc": "每周的活动、每天的提醒，或者学校、网站出了新通知，自动发到群里。"
+      },
+      "assistant": {
+        "title": "你的私人助手",
+        "desc": "说一句“明天下午三点开会”，到点私聊叫你。把长通知转给它，要做的事自动列好。"
       },
       "human": {
-        "title": "需要时人工接手",
-        "desc": "在控制台里看到每个会话。你在私聊里一回复，机器人就在这个会话里暂停。"
+        "title": "随时换你来回",
+        "desc": "客人要找真人、它答不上来时会告诉你，在手机上直接回一句就行。"
       },
-      "alert": {
-        "title": "出错会告诉你",
-        "desc": "模型额度用完、密钥失效时，页面会显示原因和处理办法。还可以给对方回一句说明。"
-      },
-      "stats": {
-        "title": "看得到效果",
-        "desc": "每天收到多少消息、自动回复了多少，近 7 天或 30 天有多少人来问，一目了然。"
-      },
-      "advanced": {
-        "title": "复杂需求也能做",
-        "desc": "先判断再回答、定时发送、查你自己的系统，像搭积木一样连起来。"
+      "web": {
+        "title": "放到网站，或发个链接",
+        "desc": "放到自己的网站上，或者发一个聊天链接给客人，对方不用装软件、不用登录。"
       }
     },
     "stepsTitle": "三步开始",
     "steps": {
       "connect": {
-        "title": "接入机器人",
-        "desc": "填写平台给你的令牌。Telegram 保存后自动接通，其他平台按提示复制一个地址。"
+        "title": "接上机器人",
+        "desc": "选你平时用的软件，照着页面一步步点。网页聊天什么都不用准备。"
       },
       "reply": {
-        "title": "选回复方式",
-        "desc": "写一段固定内容，或者填写你的模型密钥，让 AI 回答。"
+        "title": "告诉它做什么",
+        "desc": "回答客人、管群、自动发消息，还是自己用，选一样先用起来。"
       },
       "try": {
         "title": "试一试",
-        "desc": "先在网页里假装客户问几句，再到真实聊天里用。"
+        "desc": "先在网页里假装客人问几句，满意了再给别人用。"
       }
     },
     "faqTitle": "常见问题",
     "faq": {
       "code": {
         "q": "需要会写代码吗？",
-        "a": "不需要。接入、自动回复、资料库都在网页上填写。"
+        "a": "不需要，都在网页上填写和点选，手机上也能操作。"
       },
       "cost": {
         "q": "AI 回答的费用怎么算？",
-        "a": "使用你自己的模型密钥，费用由模型厂商直接向你收取。平台启用内置 AI 时，也可以在额度内直接使用。你可以限制每个人每天最多问几次。"
+        "a": "固定回复、删广告和定好时间的提醒不用 AI。要 AI 回答时，本站开通了内置 AI 的，在额度内直接用；也可以填你自己的模型密钥，费用由模型厂商收。你可以限制每个人每天最多问几次。"
       },
       "wechat": {
         "q": "个人微信能用吗？",
@@ -646,7 +646,7 @@
     },
     "moreFaq": "查看全部帮助",
     "ctaBandTitle": "现在就接入第一个机器人",
-    "footerTagline": "Serverless Bot：聊天平台自动回复"
+    "footerTagline": "Serverless Bot：回客人、管群、到点提醒的聊天机器人"
   },
   "InstallWizard": {
     "title": "安装 Serverless Bot",
@@ -1002,7 +1002,7 @@
     "errEmailTaken": "该邮箱已被使用",
     "errSignUpValidation": "请检查输入格式",
     "errSignUpFailed": "注册失败",
-    "profilehub": "使用 ProfileHub 登录",
+    "profilehub": "登录",
     "errProfilehub": "ProfileHub 登录失败",
     "installSecretLabel": "安装密钥（INSTALL_SECRET）",
     "firstAdminHint": "填写部署时设置的安装密钥。这个账号用密码登录，之后留作应急；其他人都用 ProfileHub 登录。",
@@ -1014,16 +1014,20 @@
     "noAdminPrefix": "还没有管理员？",
     "noAdminLink": "创建管理员",
     "signInTitle": "登录",
-    "signInHint": "让机器人替你回复每一条消息",
+    "signInHint": "回客人、管群、到点提醒，都交给机器人",
     "signUpUsernameHint": "用字母、数字或下划线，登录时要用。",
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
     "passwordChanged": "密码已修改，所有设备都已退出。请用新密码登录",
     "errOffline": "连不上网络，请检查后再点一次登录",
-    "signInOrUpHint": "没有账号也点这里，会带你去注册",
-    "emergency": "管理员应急登录",
+    "signInOrUpHint": "第一次来，也点下面的按钮",
+    "emergency": "网站管理员入口",
     "emergencyHint": "只给安装时创建的管理员用，ProfileHub 打不开时从这里进。",
-    "noProfilehub": "还没有连接 ProfileHub，现在只有管理员能登录。"
+    "noProfilehub": "还没有连接 ProfileHub，现在只有管理员能登录。",
+    "profilehubBoth": "登录 / 注册",
+    "profilehubNote": "会先到 ProfileHub（我们的账号中心）登录或注册，完成后自动回到这里。",
+    "profilehubNoteSignIn": "会先到 ProfileHub（我们的账号中心）登录，完成后自动回到这里。",
+    "signInOrUpTitle": "登录 / 注册"
   },
   "LogoutPage": {
     "signingOut": "正在退出登录…"
@@ -1965,7 +1969,10 @@
     "goSettings": "去打开",
     "untoldTitle": "还差一步：答不上时告诉谁",
     "untoldText": "现在有人等你时，只有打开这个网页才看得到。设好以后，它会发消息到你手机上。",
-    "untoldGo": "去设置"
+    "untoldGo": "去设置",
+    "answerFirst": "先让它会回答，再放出去",
+    "answerFirstText": "现在客人打开窗口，说什么都没有人回。写几条常见问题就行。",
+    "answerFirstGo": "去设置怎么回答"
   },
   "RunLog": {
     "empty": "还没有收到消息。",
@@ -2105,7 +2112,8 @@
       "export": "导出聊天记录",
       "exporting": "正在导出",
       "exportHint": "下载成表格文件（CSV），可以用 Excel 或 WPS 打开。里面有客户说的话，请妥善保管。",
-      "exportFailed": "没有导出成功，请重试"
+      "exportFailed": "没有导出成功，请重试",
+      "exported": "已经下载：{name}"
     },
     "notify": {
       "to": "用这个机器人发给谁",
@@ -2323,7 +2331,7 @@
   },
   "UserBilling": {
     "title": "套餐与用量",
-    "description": "看看还能建多少、AI 用了多少。",
+    "description": "看看还能建多少、本月的 AI 还剩多少。",
     "loadFailed": "读取失败，请刷新页面重试。",
     "unlimited": "不限",
     "viewPlans": "查看套餐",
@@ -2338,9 +2346,8 @@
     "aiTitle": "内置 AI 用量（{month}）",
     "aiDesc": "使用自己的模型不占用这个额度。每月 1 日 08:00（北京时间）重新计算。",
     "used": "本月已用",
-    "usedCost": "折合费用",
     "requests": "AI 回答次数",
-    "ledgerTitle": "最近的 AI 调用",
+    "ledgerTitle": "看每次 AI 调用的明细",
     "ledgerDesc": "最近 30 次，包括内置 AI 和你自己的模型。",
     "ledgerEmpty": "还没有 AI 回答",
     "sourceBuiltIn": "内置",
@@ -2353,7 +2360,6 @@
     "tokensOf": "输入 {input} · 输出 {output} token",
     "ledgerEmptyHint": "机器人用 AI 回答后，这里会列出每次用了多少 token。",
     "titlePlain": "用量",
-    "thisMonthTokens": "本月共 {value} token",
     "buy": "购买付费版",
     "renew": "续费",
     "ordersTitle": "我的订单",
@@ -2370,7 +2376,9 @@
       "takenBack": "已收回",
       "ignored": "未开通"
     },
-    "orderNo": "订单编号 {id}"
+    "orderNo": "订单编号 {id}",
+    "thisMonth": "本月",
+    "usedShare": "用了 {used}%，还剩 {left}%"
   },
   "OrderPage": {
     "title": "订单",
@@ -2507,7 +2515,7 @@
     "how": {
       "telegram": "给 @BotFather 发送 /newbot，按提示取名，它会回你一串 Token。已经有机器人的，发送 /token 可以再看一次。",
       "wechat_mp": "登录后打开「开发」里的「基本配置」，能看到 AppID 和 AppSecret。",
-      "qq": "登录后打开你的机器人，在「开发设置」里能看到 AppID 和 AppSecret。",
+      "qq": "登录后打开你的机器人，在「开发设置」里能看到 AppID 和 AppSecret。还没有机器人的，先在那里注册并创建一个，个人也可以。",
       "discord": "打开应用的 Bot 页，点「Reset Token」就能复制到 Token。还没有应用的，先点右上角的「New Application」。",
       "other": "在平台后台找到下面几项，复制过来。",
       "line": "在 LINE Developers Console 打开你的 Channel。Channel secret 在 Basic settings 页，Channel access token 在 Messaging API 页最下面。"
@@ -2561,7 +2569,8 @@
       "over": "二维码过期了，换一个再扫。",
       "failed": "没有连上 QQ，请换一个二维码再试",
       "manual": "手动填 AppID",
-      "back": "改用扫码"
+      "back": "改用扫码",
+      "phone": "就在这台手机上时，点下面的按钮。打不开的话，长按二维码存成图片，再用 QQ“扫一扫”从相册里选它。"
     },
     "create": {
       "title": "在 Telegram 里点几下就建好",
@@ -2600,20 +2609,23 @@
       },
       "groups": {
         "title": "管理群",
-        "hint": "管好你的群，迎接新来的人。"
+        "hint": "删广告、迎接新来的人，每天总结群里聊了什么。",
+        "hintQQ": "删广告、迎接新来的人、审批入群申请。"
       },
       "next": "继续",
       "skip": "以后再说",
       "failed": "没有保存成功，请重试",
       "notices": {
         "title": "自动发消息",
-        "hint": "到了时间，或有新情况时，主动告诉群或人。"
+        "hint": "每周的活动、每天的提醒，或者学校、网站出了新通知，自动发到群里。"
       },
       "self": {
         "title": "自己用",
-        "hint": "当你的私人助手，到点私聊叫你。只选这一项时，别人用不了它。"
+        "hint": "到点私聊叫你、帮你记事。你记的事别人看不到；只选这一项时，别人也用不了它。"
       }
-    }
+    },
+    "existed": "「{name}」以前就接过，已经帮你打开。密钥换成了刚填的，原来的设置都在。",
+    "existedOff": "「{name}」以前就接过，已经帮你打开，密钥也换好了。它现在停着，原因写在这个页面上。"
   },
   "DeleteBot": {
     "title": "删除机器人",
@@ -4310,7 +4322,8 @@
     "leaveTitle": "不再接待「{name}」的客人？",
     "leaveHint": "退出后就看不到这里的会话了。想回来，要请主人再发一条邀请链接。",
     "stay": "再想想",
-    "removedLink": "原来的邀请链接也已经失效"
+    "removedLink": "原来的邀请链接也已经失效",
+    "joinSignIn": "登录后加入"
   },
   "PlanNotice": {
     "soon": "付费版将在 {date} 到期。提前续费，时间会接在后面。",
