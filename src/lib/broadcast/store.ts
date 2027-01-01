@@ -1,3 +1,4 @@
+import { assistantPeers } from '@/lib/assistant/people';
 import { canBroadcastToPeople } from '@/lib/bots/platform-abilities';
 import { db } from '@/lib/data-layer';
 import type { PeerType } from '@/lib/persistence/chat-store';
@@ -34,7 +35,7 @@ export const MAX_LISTED = 300;
 
 /** 能群发给谁：私聊过机器人的人（不含退订的）和机器人所在的群。找的是主人个人账号的不算：会以他个人的名义发，像骚扰 */
 export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Promise<{ peers: Peer[]; optedOut: number }> {
-  const [people, groups, out, tagged] = await Promise.all([
+  const [talked, groups, out, tagged, helped] = await Promise.all([
     canBroadcastToPeople(bot.platform)
       ? db.query<{ id: string }>(
           `SELECT m.peer_id AS id FROM messages m
@@ -52,7 +53,9 @@ export async function listAudience(bot: Pick<BotConfig, 'id' | 'platform'>): Pro
     db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM broadcast_optouts WHERE bot_id = ?', [bot.id]),
     // 还没执行数据库迁移时没有这张表
     db.query<{ peer_id: string; tag: string }>('SELECT peer_id, tag FROM customer_tags WHERE bot_id = ? ORDER BY tag', [bot.id]).catch(() => []),
+    assistantPeers([bot.id]),
   ]);
+  const people = talked.filter((x) => !helped.has(`${bot.id}\n${x.id}`));
   const tagsOf = Map.groupBy(tagged, (x) => String(x.peer_id));
   const peers = [...people.map((x) => ({ type: 'contact' as const, id: String(x.id) })), ...groups.map((x) => ({ type: 'group' as const, id: String(x.id) }))];
   const looks = await lookOfPeers(bot, peers);

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
-import { BOT_USES, updateBotSettings } from '@/lib/bots/bot-settings';
+import { BOT_USES, updateBotSettings, type BotUse } from '@/lib/bots/bot-settings';
+import { canPush } from '@/lib/bots/platform-abilities';
 import { apiMessage } from '@/lib/i18n/api-message';
 
 const Body = z.object({ uses: z.array(z.enum(BOT_USES)).max(BOT_USES.length) });
@@ -13,8 +14,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (error) return error;
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('botSettingsInvalid') }, { status: 400 });
-  const uses = BOT_USES.filter((x) => parsed.data.uses.includes(x));
-  await updateBotSettings(bot!.id, (old) => ({ ...old, uses }));
+  let uses: BotUse[] = [];
+  await updateBotSettings(bot!.id, (old) => {
+    // 给不给自己用由主人定，别人改其他几样时不动它；不能主动发消息的平台叫不了人
+    const self = bot!.ownerId === session!.user.id ? parsed.data.uses.includes('self') && canPush(bot!.platform) : old.uses.includes('self');
+    uses = BOT_USES.filter((x) => (x === 'self' ? self : parsed.data.uses.includes(x)));
+    return { ...old, uses };
+  });
   await writeAuditLog({ actorUserId: session!.user.id, action: 'bot.update', entityType: 'bot', entityId: bot!.id, payload: { source: 'uses', uses }, request });
   return NextResponse.json({ uses });
 }

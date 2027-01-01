@@ -19,6 +19,7 @@ import {
   releaseWebhookEvent,
   settleWebhookEvent,
 } from '@/lib/webhook/webhook-flow-queue';
+import { whoseMessage } from '@/lib/assistant/who';
 import { noteCommunity } from '@/lib/groups/communities';
 import { keepDbConnected } from '@/lib/database/keep-connected';
 import { markWebhookSeen } from '@/lib/bots/webhook-seen';
@@ -279,13 +280,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     console.debug('[Webhook] Bot instance ready', { platform: bot.platform, botId: bot.id });
 
     await bot.completeEvent(event).catch((e) => console.warn('[Webhook] complete event failed', errorForLog(e)));
+    // 主人对私人助手说的话：不进联系人，也不写进队列
+    const mine = await whoseMessage(bot, event);
 
     // 记下机器人在哪些群里；事件里的群名要上一步补好才有
     const community = noteCommunity(bot, event);
 
     // 9. 预处理：缓存联系人/群组，便于聊天面板读取
     // 回复用不到，不等它写完
-    const directory = cacheWebhookChatDirectory({ platform, botId, event }).then(
+    const directory = mine ? undefined : cacheWebhookChatDirectory({ platform, botId, event }).then(
       () => inBackground(lookUpSender(bot, event)),
       (cacheErr) =>
         console.warn(
@@ -320,7 +323,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     let results: Awaited<ReturnType<typeof runWebhookFlowPipeline>>;
     if (gotRest || (event.type === 'notice' && event.recordOnly)) {
       results = [];
-    } else if (webhookAsync) {
+    } else if (webhookAsync && !mine) {
       await enqueueWebhookFlowJob({
         v: 2,
         platform,
@@ -333,7 +336,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       console.info(`[trace:${traceId}] [Webhook] Event enqueued for async flow`, { eventId: eventIdForLog(event) });
       results = [];
     } else {
-      results = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId, onAnswered });
+      results = await runWebhookFlowPipeline({ platform, botId, event, bot, traceId, onAnswered, mine });
       console.info(`[trace:${traceId}] [Webhook] Event processed`, {
         eventId: eventIdForLog(event),
         eventType: event.type,

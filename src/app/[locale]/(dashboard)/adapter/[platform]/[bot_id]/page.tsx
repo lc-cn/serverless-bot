@@ -67,6 +67,7 @@ export default async function BotPage({ params }: BotPageProps) {
       others={own.filter((b) => b.id !== bot.id).map(({ id, name, platform }) => ({ id, name, platform }))}
       uses={settings?.uses ?? []}
       groupsOn={groupsOn}
+      isOwner={bot.ownerId === user.id}
       untold={canEdit && settings !== null && !settings.notifyTo && !settings.notifyUrl}
     />
   );

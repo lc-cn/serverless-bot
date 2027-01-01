@@ -119,11 +119,11 @@ async function nudge(bot: Bot, event: MessageEvent, chat: ChatPeer, peeked = pee
 }
 
 /** 引用了一条提醒：把这句话发给对方，再告诉说话的人发到了没有。不是引用提醒时返回 false */
-export async function passAnswer(bot: Bot, event: MessageEvent, peeked?: Promise<string | null>): Promise<boolean> {
+export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet }: { peeked?: Promise<string | null>; /** 用助手的人：回他的话不写进聊天记录，没引用时也不提醒 */ quiet?: boolean } = {}): Promise<boolean> {
   const quoted = event.content.find((seg) => seg.type === 'reply')?.data as { messageId?: string } | undefined;
   const chat = resolveChatMemoryPeer(event);
   if (!chat || !canQuote(bot.platform)) return false;
-  if (!quoted?.messageId) return nudge(bot, event, chat, peeked);
+  if (!quoted?.messageId) return !quiet && nudge(bot, event, chat, peeked);
   const saved = await getKvRedis()
     .get<string | About>(keyOf(bot.id, chat, quoted.messageId))
     .catch(() => null);
@@ -142,6 +142,6 @@ export async function passAnswer(bot: Bot, event: MessageEvent, peeked?: Promise
         ? zh ? '已发到那个群里，群里的人都看得到' : 'Sent to that group. Everyone there can see it'
         : zh ? `已发给${about.name}` : `Sent to ${about.name}`
       : zh ? `没有发出去：${sent.error ?? ''}` : `Not sent: ${sent.error ?? ''}`;
-  await withHistory(bot).reply(event, [{ type: 'text', data: { text: say } }]);
+  await (quiet ? bot : withHistory(bot)).reply(event, [{ type: 'text', data: { text: say } }]);
   return true;
 }

@@ -1,0 +1,47 @@
+import type { Bot } from '@/core/bot';
+import { getBotSettings, type BotSettings } from '@/lib/bots/bot-settings';
+import { canPush } from '@/lib/bots/platform-abilities';
+import { storage } from '@/lib/persistence';
+import type { BotEvent, MessageEvent } from '@/types';
+import { claimLink, codeIn } from './links';
+import { findPerson, orMissing, stillTheirs, type Person } from './people';
+
+/** 一条消息是不是归助手管。归它的不进聊天记录、联系人、运行记录和队列 */
+
+export type Mine = { settings: BotSettings; event: MessageEvent } & (
+  | { who: 'person'; person: Person }
+  /** 发来了连账号的码；ok 是对上了 */
+  | { who: 'code'; ok: boolean }
+  /** 只给主人自己用的机器人，别人来找它 */
+  | { who: 'stranger' }
+  /** 在群里叫它 */
+  | { who: 'group' }
+);
+
+/**
+ * 要在消息写进任何地方之前问。返回 null 的照常走客服流程。
+ * 读设置出错时抛出，让平台重发：当成没开的话，主人的私事就进了聊天记录
+ */
+export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | null> {
+  if (event.type !== 'message' || event.platform === 'sandbox' || event.inPersonalAccount || !canPush(bot.platform)) return null;
+  const settings = await orMissing(getBotSettings(bot.id), null);
+  if (!settings?.uses.includes('self')) return null;
+  /** 没说还要回答客户或管理群的，就是私人助手 */
+  const onlySelf = settings.uses.every((use) => use === 'self');
+  const mine = { settings, event };
+  if (event.subType !== 'private') return onlySelf && !event.edited && event.tapped === undefined && (await bot.isAddressed(event)) ? { ...mine, who: 'group' } : null;
+
+  const peerId = event.sender?.userId;
+  if (!peerId) return null;
+  const [config, person] = await Promise.all([storage.getBot(bot.id), orMissing(findPerson(bot.id, peerId), undefined)]);
+  // 还没执行数据库迁移
+  if (person === undefined || !config) return null;
+  const code = event.edited || event.tapped !== undefined ? null : codeIn(event.rawContent);
+  if (code) {
+    const ok = await claimLink(bot.id, code.code, { id: peerId, name: event.sender.fullName || event.sender.nickname || '' });
+    // 8 位数字也可能是订单号，对不上就当成普通的话
+    if (ok || code.kind === 'start') return { ...mine, who: 'code', ok };
+  }
+  if (person && stillTheirs(person, config)) return { ...mine, who: 'person', person };
+  return onlySelf ? { ...mine, who: 'stranger' } : null;
+}

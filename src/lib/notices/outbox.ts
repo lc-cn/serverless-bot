@@ -12,7 +12,7 @@ import type { Target } from './targets';
  */
 
 /** 每种来源的规矩和文案在 sources.ts */
-export type SourceKind = 'schedule' | 'canvas' | 'notice';
+export type SourceKind = 'schedule' | 'canvas' | 'notice' | 'assistant';
 export type Source = { kind: SourceKind; id: string };
 /** open 还在收内容；filling 正在写收件人；ready 可以发；late 晚了没发，主人可以补发 */
 export type OutgoingStatus = 'open' | 'filling' | 'ready' | 'done' | 'late' | 'cancelled';

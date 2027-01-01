@@ -10,7 +10,7 @@ import { isManagedModelRef } from '@/lib/billing/managed-llm-settings';
 import { decryptAgentApiKey } from '@/lib/crypto/agent-key-crypto';
 import { getChatStore } from '@/lib/persistence';
 import { getConfiguredModelRuntimeSource } from '@/lib/persistence/data';
-import type { ChatMessage, LlmChatResult } from '@/llm/types';
+import type { ChatMessage, LlmChatRequest, LlmChatResult } from '@/llm/types';
 import { getLlmAdapter } from '@/llm/registry';
 import { parseVendorProfileExtraJson } from '@/llm/vendor-http-options';
 import type { BotConfig } from '@/types';
@@ -32,10 +32,13 @@ export async function findBrain(bot: BotConfig): Promise<Brain | null> {
   return model ? { modelRef: model.id, prompt: '' } : null;
 }
 
-export async function ask(bot: BotConfig, modelRef: string, messages: ChatMessage[], maxTokens: number): Promise<string> {
+export const ask = async (bot: BotConfig, modelRef: string, messages: ChatMessage[], maxTokens: number): Promise<string> => (await chatAs(bot, modelRef, { messages, maxTokens })).content;
+
+/** 以机器人主人的身份问一次 AI，记在他的用量里 */
+export async function chatAs(bot: BotConfig, modelRef: string, request: Pick<LlmChatRequest, 'messages' | 'maxTokens' | 'tools'>): Promise<LlmChatResult> {
   const ownerId = bot.ownerId!;
-  const params = { messages, maxTokens, timeoutMs: TIMEOUT_MS };
-  if (isManagedModelRef(modelRef)) return (await managedChat(ownerId, modelRef, params, { botId: bot.id })).content;
+  const params = { ...request, timeoutMs: TIMEOUT_MS };
+  if (isManagedModelRef(modelRef)) return managedChat(ownerId, modelRef, params, { botId: bot.id });
 
   const source = await getConfiguredModelRuntimeSource(modelRef, ownerId);
   if (!source) throw new Error('model not found');
@@ -50,7 +53,7 @@ export async function ask(bot: BotConfig, modelRef: string, messages: ChatMessag
       model: source.modelId,
       vendorHttp: parseVendorProfileExtraJson(source.profileExtraJson),
     });
-    return result.content;
+    return result;
   } catch (e) {
     failure = e;
     throw e;

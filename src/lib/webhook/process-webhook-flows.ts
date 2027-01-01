@@ -23,6 +23,8 @@ import {
   type BotSettings,
   type ChatPeer,
 } from '@/lib/bots/bot-settings';
+import { handleMine } from '@/lib/assistant/handle';
+import { whoseMessage, type Mine } from '@/lib/assistant/who';
 import { isAnyOn, getGroupSettings } from '@/lib/groups/settings';
 import { CARDS } from '@/lib/groups/cards';
 import type { GroupContext } from '@/lib/groups/context';
@@ -314,10 +316,25 @@ export async function runWebhookFlowPipeline(params: {
   onReplied?: () => void;
   /** 要对对方说的都说完了，剩下的只是记录和告诉主人 */
   onAnswered?: () => void;
+  /** 归不归私人助手管；没传时在这里问 */
+  mine?: Mine | null;
 }): Promise<Awaited<ReturnType<typeof flowProcessor.process>>> {
   const { platform, botId, event, traceId, onlyFlowIds } = params;
   if (event.type === 'notice' && event.ownerSaid) {
     await noteOwnerSaid(params.bot, event.ownerSaid);
+    return [];
+  }
+  // 要在写进任何地方之前
+  const mine = onlyFlowIds ? null : params.mine === undefined ? await whoseMessage(params.bot, event) : params.mine;
+  if (mine) {
+    await params.bot.noteIncoming(event).catch((e) => console.warn(`[trace:${traceId}] [Webhook] noteIncoming failed`, e));
+    try {
+      await handleMine(params.bot, mine);
+    } finally {
+      await params.bot.finishEvent(event);
+    }
+    params.onAnswered?.();
+    if ((await getPlatformSettings()).webhookFlowDedupeOnSuccessOnly) await markWebhookFlowDedupeAfterSuccess(platform, botId, event.id).catch((e) => console.warn('[Webhook] markWebhookFlowDedupeAfterSuccess failed', e));
     return [];
   }
   // 点了带编号的按钮：不是对方说的话，没人认领就应答一下、丢掉
@@ -433,7 +450,7 @@ export async function runWebhookFlowPipeline(params: {
   let handledBy: 'group' | 'off' | 'paused' | 'welcome' | 'limited' | 'passed' | 'merged' | 'optout' | undefined;
   try {
     // 主人引用提醒回话，转给对方；暂停时也可以
-    if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent, nudged))) {
+    if (event.type === 'message' && !onlyFlowIds && (await passAnswer(params.bot, event as MessageEvent, { peeked: nudged }))) {
       handledBy = 'passed';
       answered = true;
     } else if (event.type === 'message' && platform !== 'sandbox' && !onlyFlowIds && (await handleOptOut(bot, event as MessageEvent))) {

@@ -259,6 +259,12 @@
       "notManager": "This bot can’t create other bots yet. Open its settings in the @BotFather mini app, turn on Bot Management Mode, then save again.",
       "inUse": "This bot is already used somewhere else, and connecting it here would cut that off. Create a separate one in @BotFather.",
       "connectFailed": "Couldn’t reach Telegram. Try again later."
+    },
+    "assistant": {
+      "notConnected": "Your account is not connected yet",
+      "unsupported": "Bots on this platform cannot message you first, so they cannot remind you",
+      "off": "Turn on “Use it myself” in Settings first",
+      "linkGone": "This code has expired or someone else just used it. Please connect again"
     }
   },
   "Common": {
@@ -1891,7 +1897,8 @@
       "groups": "Groups",
       "log": "Activity",
       "settings": "Settings",
-      "window": "Window"
+      "window": "Window",
+      "assistant": "Assistant"
     },
     "failing": "A reply failed",
     "openChat": "Open",
@@ -4652,5 +4659,78 @@
     "fromWeb": "Choose Add a bot on {site}, pick Telegram, and open me from there.",
     "unavailable": "Bots can’t be created here right now. Go back to {site} and choose “I have a token”.",
     "createAnother": "Don’t want to use it? Tap “Create a bot” to make another."
+  },
+  "Assistant": {
+    "loading": "Loading",
+    "loadFailed": "Could not load. Please refresh the page",
+    "failed": "That did not work. Please try again",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "deleteItem": "Delete: {name}",
+    "more": "{count} more not shown",
+    "unreadable": "This one can no longer be read. You can delete it",
+    "paused": "The bot is paused, so it will not remind you. Turn on auto reply at the top right and it will catch up.",
+    "trouble": "The latest reminder did not reach you. Check that you have not blocked or removed the bot. Time:",
+    "noAi": "No AI is available, so it only knows common phrases. Add an AI answer under Replies and it will use the same AI.",
+    "connected": "Your account is connected",
+    "connectedAs": "Connected to {name}",
+    "move": "Change account",
+    "unlink": "Disconnect",
+    "wipe": "Delete everything",
+    "wipeTitle": "Delete everything?",
+    "wipeAbout": "Your reminders, notes and chat with it are deleted right away and cannot be restored. Your account stays connected.",
+    "unlinkTitle": "Disconnect your account?",
+    "unlinkAbout": "Your reminders, notes and chat are deleted too and cannot be restored. To switch accounts and keep them, use “Change account”.",
+    "unlinkSubmit": "Disconnect and delete",
+    "self": {
+      "title": "For myself",
+      "hint": "Your private assistant, which messages you when something is due.",
+      "label": "Use it myself",
+      "off": "Adds an Assistant tab to this page. Once your account is connected, your messages go to the assistant. Everyone else gets the usual answers.",
+      "on": "Your messages go to the assistant and everyone else gets the usual answers. Turning this off stops reminders but keeps your content.",
+      "only": "Only you can use it now. Turning this off stops reminders, and the bot will answer other people too.",
+      "failed": "Not saved. Please try again"
+    },
+    "connect": {
+      "title": "Connect your account first",
+      "hint": "So it knows which one is you. Other people cannot see your content.",
+      "staleTitle": "Connect your account again",
+      "staleHint": "This bot now uses a different account, so the old connection no longer works. Your reminders and notes are still here.",
+      "start": "Connect my account",
+      "again": "Connect again",
+      "open": "Open Telegram",
+      "send": "From your own {platform} account, send this to the bot “{name}” in a private chat:",
+      "waitingStart": "Tap Start in Telegram, then come back here. Valid for 10 minutes.",
+      "waiting": "Come back here after sending it. Valid for 10 minutes.",
+      "isItYou": "{name}: is this you?",
+      "isItYouNoName": "A {platform} account just sent it. Is this you?",
+      "isItYouHint": "After you confirm, only this account can use the assistant. If you did not just send it, choose “Not me”.",
+      "yes": "That’s me",
+      "no": "Not me",
+      "cancel": "Cancel",
+      "failed": "That did not work. Please try again"
+    },
+    "agree": {
+      "title": "Before you start",
+      "hint": "Nothing is saved until you agree.",
+      "stored": "What you ask it to remember is encrypted and kept until you delete it. Your chat is kept for 24 hours. The operator can access the database when maintaining the server.",
+      "ai": "Messages it cannot work out by itself go to {model}, the AI you added.",
+      "aiManaged": "Messages it cannot work out by itself go to {model}, the AI built into this site.",
+      "aiNone": "No AI is available now, so your messages are not sent to one. If you add one later, messages it cannot work out will go there.",
+      "platform": "{platform} also keeps a copy of your chat, which we do not control.",
+      "secrets": "Do not send passwords or ID numbers. Those we recognise are not saved or sent to the AI.",
+      "qq": "QQ requires AI models to be properly licensed. Please check that the one you chose is.",
+      "submit": "Agree and start"
+    },
+    "todo": {
+      "title": "To do",
+      "hint": "It messages you when something is due.",
+      "empty": "Nothing to do right now."
+    },
+    "note": {
+      "title": "Notes",
+      "hint": "Things you asked it to remember.",
+      "empty": "No notes yet."
+    }
   }
 }

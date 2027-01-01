@@ -1,6 +1,7 @@
 import { errorForLog } from '@/lib/shared/log-privacy';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { assertCronTickAuthorized } from '@/lib/runtime/cron-tick-env';
+import { queueDueItems } from '@/lib/assistant/due';
 import { runBilling } from '@/lib/billing/run';
 import { resumeBroadcasts } from '@/lib/broadcast/send';
 import { sendDigestsIfDue } from '@/lib/bots/digest';
@@ -51,6 +52,9 @@ export async function POST(request: NextRequest) {
   const { checked, queued, late, skipped, errors, pipelines, notices } = await startDueTasks();
   // 到点的消息不等自动消息合并
   after(() => deliverOutgoing());
+  after(async () => {
+    if (await queueDueItems()) await deliverOutgoing();
+  });
   after(async () => {
     await collectNotices();
     await deliverOutgoing(180_000);

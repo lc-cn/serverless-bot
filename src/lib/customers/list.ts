@@ -1,3 +1,4 @@
+import { assistantPeers } from '@/lib/assistant/people';
 import { clock, csvRow } from '@/lib/chat/export';
 import { avatarUrl, keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { db } from '@/lib/data-layer';
@@ -49,7 +50,7 @@ async function loadPeople(bots: Bot[]): Promise<Person[]> {
   if (bots.length === 0) return [];
   const ids = bots.map((b) => b.id);
   const byId = new Map(bots.map((b) => [b.id, b]));
-  const [talked, profiles, tags] = await Promise.all([
+  const [talked, profiles, tags, helped] = await Promise.all([
     // 一个机器人查一次、带上平台，才能只读索引（idx_messages_thread），不翻每一条消息
     Promise.all(
       bots.map((bot) =>
@@ -66,6 +67,8 @@ async function loadPeople(bots: Bot[]): Promise<Person[]> {
       ids,
     ),
     db.query<{ bot_id: string; peer_id: string; tag: string }>(`SELECT bot_id, peer_id, tag FROM customer_tags WHERE bot_id IN (${marks(ids)}) ORDER BY tag`, ids),
+    // 用助手的是主人自己，不是客户
+    assistantPeers(ids),
   ]);
   const people = new Map<string, Person>();
   const of = (botId: string, peerId: string) => {
@@ -77,6 +80,7 @@ async function loadPeople(bots: Bot[]): Promise<Person[]> {
   for (const x of talked.flat()) of(x.bot_id, x.peer_id).lastAt = new Date(x.last_at).getTime();
   for (const x of profiles) Object.assign(of(x.bot_id, x.peer_id), { remark: x.remark, note: x.note, fields: readFields(x.fields_json) });
   for (const x of tags) of(x.bot_id, x.peer_id).tags.push(x.tag);
+  for (const key of helped) people.delete(key);
   return [...people.values()].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
 }
 
