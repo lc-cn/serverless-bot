@@ -94,6 +94,13 @@ it('“节前”“过两天”问他；几天里挑一天去办的也问', () =
   expect(first('1月6日、7日期末考试', { what: '期末考试', kind: 'at', day: '2027-01-06', words: '1月6日、7日' })).toMatchObject({ kind: 'at', day: '2027-01-06' });
 });
 
+it('漏掉的“下周一”“明天”也提一句；已经列了的不提', () => {
+  const text = '下周一开始暑期实践，这周四晚上8点开行前会';
+  const meeting = { what: '行前会', kind: 'at', day: '2027-01-07', time: '20:00', words: '这周四晚上8点' };
+  expect(readOutput(items(meeting), notice(text))!.list.more).toEqual(['下周一']);
+  expect(readOutput(items(meeting, { what: '暑期实践', kind: 'at', day: '2027-01-11', words: '下周一' }), notice(text))!.list.more).toEqual([]);
+});
+
 it('“明天”从原文发出的那天算；落款和转发不是同一天的，问他', () => {
   const sentAt = NOW - 2 * 86_400_000;
   expect(readOutput(items({ what: '带彩笔', day: '2027-01-05', words: '后天' }), notice('后天带彩笔', { sentAt: NOW - 86_400_000 }))!.list.entries[0].day).toBe('2027-01-05');

@@ -8,6 +8,8 @@
 // 打分：node /tmp/notice-exam.cjs score 题目.json 回答.json
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { datesIn, plain } from '../../src/lib/assistant/notes/dates';
+import type { Entry } from '../../src/lib/assistant/notes/list';
 import { MAX_TOKENS, promptFor, readOutput, type Notice } from '../../src/lib/assistant/notes/prompt';
 import { getLlmAdapterByProtocol } from '../../src/llm/registry';
 import type { LlmChatResult } from '../../src/llm/types';
@@ -66,6 +68,12 @@ async function ask(questions: Question[], images: string, out: string) {
   console.log(`答了 ${Object.keys(answers).length} / ${questions.length}`, used);
 }
 
+type Expect = Question['expect'][number];
+/** 日期对得上；来问他的，给出的几天里有对的，或者没给 */
+const fitting = (e: Expect, x: Entry) => !e.dates.length || (x.ask ? !x.ask.days.length || x.ask.days.some((d) => e.dates.includes(d)) : e.dates.includes(x.day ?? ''));
+const flat = (x: string) => x.replace(/\s/g, '').toLowerCase();
+const namedBy = (e: Expect, x: Entry) => e.words.some((w) => flat(`${x.what}${x.ask?.words ?? ''}`).includes(flat(w)));
+
 function score(questions: Question[], answers: Record<string, string>) {
   const bad: string[] = [];
   const look: string[] = [];
@@ -87,13 +95,16 @@ function score(questions: Question[], answers: Record<string, string>) {
     const { entries, more, past } = read.list;
     const free = new Set(entries);
     const show = () => JSON.stringify(entries.map((e) => [e.what, e.day, e.time, e.ask]));
-    for (const e of q.expect) {
+    const dated = (e: Expect, x: string) => datesIn(plain(x), (q.sent ?? q.now).slice(0, 10)).some((f) => f.days.some((d) => e.dates.includes(d)));
+    const fitsIn = (e: Expect) => [...free].some((x) => fitting(e, x) && namedBy(e, x));
+    // 先配日期对得上的：一条里带着别件事的名字时，不会被别件事抢走，一处错不算成两处
+    for (const e of [...q.expect].sort((a, b) => Number(fitsIn(b)) - Number(fitsIn(a)))) {
       count.事项++;
-      const fits = (x: (typeof entries)[number]) => (e.dates.length ? (x.ask ? x.ask.days.length === 0 || x.ask.days.some((d) => e.dates.includes(d)) : e.dates.includes(x.day ?? '')) : true);
-      const named = [...free].filter((x) => e.words.some((w) => `${x.what}${x.ask?.words ?? ''}`.replace(/\s/g, '').toLowerCase().includes(w.replace(/\s/g, '').toLowerCase())));
+      const fits = (x: Entry) => fitting(e, x);
+      const named = [...free].filter((x) => namedBy(e, x));
       const found = named.find(fits) ?? named[0] ?? [...free].find((x) => e.dates.length > 0 && x.day !== null && fits(x));
       if (!found) {
-        if (more.length || past.some((p) => e.words.some((w) => p.includes(w)))) {
+        if (more.some((x) => dated(e, x) || e.words.some((w) => x.includes(w))) || past.some((p) => e.words.some((w) => p.includes(w)))) {
           count.提到没列++;
           look.push(`${q.id} 没列“${e.words[0]}”${e.dates}，只提了 ${[...more, ...past]}`);
         } else {
