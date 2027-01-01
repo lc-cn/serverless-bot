@@ -5,6 +5,7 @@ import { db, getKvRedis } from '@/lib/data-layer';
 import type { GroupAbility, GroupAccess } from '@/types';
 import { CARDS, needsOf } from './cards';
 import { getCommunity, noteLeft, type Community } from './communities';
+import { groupLabel } from './label';
 import { getGroupSettings } from './settings';
 
 const NAMES: Record<GroupAbility, { zh: string; en: string }> = {
@@ -43,19 +44,34 @@ async function check(bot: Bot, communityId: string, refused?: GroupAbility): Pro
     return found;
   }
   // 平台不让查时，以前碰壁知道的还算数；查得到时以查到的为准
-  const can = refused ? { ...(found.state === 'unknown' ? before?.access?.can : {}), ...found.can, ...(found.can[refused] ? {} : { [refused]: false }) } : found.can;
+  const can: GroupAccess['can'] = {
+    // 收到过群里的消息才知道的，平台没说时也留着
+    ...(found.state === 'unknown' && refused ? before?.access?.can : before?.access?.can.hear ? { hear: true } : {}),
+    ...found.can,
+    ...(refused && !found.can[refused] ? { [refused]: false } : {}),
+  };
   const access: GroupAccess = { ...found, can };
   await db.execute('UPDATE communities SET access_json = ?, access_at = ? WHERE bot_id = ? AND community_id = ?', [JSON.stringify(access), Date.now(), bot.id, communityId]);
   const lost = (Object.keys(can) as GroupAbility[]).filter((x) => can[x] === false && before?.access?.can[x] !== false);
   // 第一次检查是主人正在设置，页面上就看得到
-  if (before && lost.length && (before.access || refused)) await tellLost(bot, before, lost);
+  if (before && lost.length && (refused || (before.access && !onlyHeard(before.access)))) await tellLost(bot, before, lost);
   return access;
+}
+
+/** 还没检查过，只是收到过群里的消息 */
+const onlyHeard = ({ state, can }: GroupAccess) => state === 'unknown' && Object.keys(can).join() === 'hear';
+
+/** QQ 不一定让查有没有打开“接收全部消息”：收到一条就是打开了，主人改了范围就重新等 */
+export async function noteHears(botId: string, communityId: string, hears: boolean): Promise<void> {
+  const row = await getCommunity(botId, communityId);
+  if (!row || Boolean(row.access?.can.hear) === hears) return;
+  const { hear: _, ...can } = row.access?.can ?? {};
+  const access: GroupAccess = { state: 'unknown', ...row.access, can: hears ? { ...can, hear: true } : can };
+  await db.execute('UPDATE communities SET access_json = ? WHERE bot_id = ? AND community_id = ?', [JSON.stringify(access), botId, communityId]);
 }
 
 const DAY_SEC = 24 * 60 * 60;
 const PER_DAY = 10;
-/** 群名是别人起的，里面可能有网址、@ 和排版符号 */
-export const plainName = (name: string) => Array.from(name.replace(/[\n\r@＠<>[\]()*_~`|]/g, ' ').replace(/\./g, '·')).slice(0, 40).join('').trim();
 
 /** 谁都能把机器人拉进自己的群，反复改权限来刷通知：一个群的同一件事一天只说一次，还没正式开始清理的群合起来一天最多十次 */
 async function tellLost(bot: Bot, { id, name, liveAt }: Community, lost: GroupAbility[]): Promise<void> {
@@ -70,7 +86,7 @@ async function tellLost(bot: Bot, { id, name, liveAt }: Community, lost: GroupAb
   const settings = await getBotSettings(bot.id);
   const zh = ownerReadsChinese(bot.name, settings);
   const list = missing.map((x) => NAMES[x][zh ? 'zh' : 'en']).join(zh ? '、' : ', ');
-  const where = plainName(name) || id;
+  const where = groupLabel(bot.platform, { id, name }, zh);
   const sent = await tellOwner(
     bot,
     settings,

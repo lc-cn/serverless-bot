@@ -11,7 +11,7 @@ import { claimAction, finishAction } from './actions';
 import type { CleanupRule, CleanupSettings } from './cleanup-settings';
 import { getCommunity, type Community } from './communities';
 import type { GroupContext } from './context';
-import { isAdName, plainLabel } from './label';
+import { groupLabel, isAdName, memberLabel, plainLabel } from './label';
 import { addStrike, getGroupMember } from './members';
 import { digestOf, MINUTE_MS, noteSaid, withRecent } from './recent';
 import { badLink, contentHit, excerptOf, type Hit } from './rules';
@@ -210,8 +210,8 @@ const TOLD_PER_DAY = 20;
 async function tellRepeat(bot: Bot, settings: BotSettings, x: { community: Community; userId: string; name?: string; strikes: number; rule: CleanupRule; mutedFor: number }): Promise<void> {
   if ((await getKvRedis().incr(`groups:repeat:${bot.id}:${x.community.id}:${Math.floor(Date.now() / 1000 / DAY_SEC)}`, DAY_SEC)) > TOLD_PER_DAY) return;
   const zh = ownerReadsChinese(bot.name, settings);
-  const where = plainLabel(x.community.name) || x.community.id;
-  const person = plainLabel(x.name ?? '') || x.userId;
+  const where = groupLabel(bot.platform, x.community, zh);
+  const person = memberLabel(bot.platform, { id: x.userId, name: x.name }, zh);
   const what = { link: ['发没放行的链接', 'posting links'], word: ['说违禁词', 'using a banned word'], flood: ['刷屏', 'flooding the chat'], newcomer: ['刚进群就发链接或图片', 'posting links or pictures right after joining'] }[x.rule][zh ? 0 : 1];
   await tellOwner(
     bot,

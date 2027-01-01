@@ -495,7 +495,7 @@ describe('Discord', () => {
     expect(sent).toHaveLength(2);
     await (await import('@/lib/data-layer')).getKvRedis().del(`groups:summary:d1:g1:${NINE_PM}:wait`);
     await run(NINE_PM + 60_000);
-    expect(sent.map((x) => /#(c\d)/.exec(x.text)![1])).toEqual(['c1', 'c3', 'c2']);
+    expect(sent.map((x) => /#.*(c\d)/.exec(x.text)![1])).toEqual(['c1', 'c3', 'c2']);
     expect(ai.asked).toHaveLength(3);
     live.mockRestore();
     warn.mockRestore();

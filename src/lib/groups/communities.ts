@@ -6,7 +6,7 @@ import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { canModerate } from '@/lib/bots/platform-abilities';
 import { inBackground } from '@/lib/shared/in-background';
 import type { BotEvent, GroupAccess, MessageEvent, NoticeEvent } from '@/types';
-import { recheckAccess } from './access';
+import { noteHears, recheckAccess } from './access';
 import { noteMissing, tablesMissing } from './missing-tables';
 import { rememberHome } from './homes';
 import { communityIdOf } from './ids';
@@ -77,6 +77,7 @@ const remember = (key: string, name: string) => {
   known.set(key, { name, at: Date.now() });
 };
 const communityKey = (botId: string, id: string) => `${botId}\n${id}`;
+const hearsKey = (botId: string, id: string) => `${botId}\n!${id}`;
 const channelKey = (botId: string, id: string) => `${botId}\n#${id}`;
 async function noteIn(botId: string, id: string, name: string | undefined, at: number): Promise<void> {
   const key = communityKey(botId, id);
@@ -157,6 +158,18 @@ export async function noteCommunity(bot: Bot, event: BotEvent): Promise<void> {
     const discord = bot.platform === 'discord';
     await noteIn(bot.id, id, discord ? guildName : groupName, event.timestamp);
     if (discord && groupId && event.type === 'message') await noteChannel(bot.id, groupId, id, groupName ?? groupId);
+    if (bot.platform === 'qq') {
+      // 群主打开了“接收全部消息”才有 GROUP_MESSAGE_CREATE，只 @ 机器人的是另一种
+      const { t } = (event.raw ?? {}) as { t?: string };
+      const key = hearsKey(bot.id, id);
+      if (t === 'GROUP_MESSAGE_CREATE' && !isKnown(key, '')) {
+        await noteHears(bot.id, id, true);
+        remember(key, '');
+      } else if (t === 'GROUP_BOT_RECV_SCOPE_CHANGE') {
+        known.delete(key);
+        await noteHears(bot.id, id, false);
+      }
+    }
     if (status) inBackground(recheckAccess(bot, id).catch((e) => console.warn('[groups] check access failed', e)));
   } catch (e) {
     if (!noteMissing(e)) console.warn('[groups] note community failed', { botId: bot.id }, String(e).slice(0, 200));

@@ -13,10 +13,14 @@ import { useCommunityName } from './community-name';
 type Community = GroupsOverview['communities'][number] & { needs: Needs };
 const SHOWN = 5;
 
-/** 这张卡片在一个群里还缺什么。unknown：平台不让查，或者还没查过 */
-export function missingIn({ access, needs: { must, nice } }: Pick<Community, 'access' | 'needs'>) {
+/**
+ * 这张卡片在一个群里还缺什么。unknown：平台不让查，或者还没查过。
+ * unheard：QQ 没说有没有打开“接收全部消息”，也从没收到过不 @ 机器人的话，很可能没打开
+ */
+export function missingIn(platform: string, { access, needs: { must, nice } }: Pick<Community, 'access' | 'needs'>) {
   const lacks = (x: GroupAbility) => access?.can[x] === false;
-  return { must: must.filter(lacks), nice: nice.filter(lacks), unknown: !access || access.state === 'unknown' || must.some((x) => access.can[x] === undefined) };
+  const unheard = platform === 'qq' && must.includes('hear') && access?.can.hear === undefined;
+  return { unheard, must: must.filter(lacks), nice: nice.filter(lacks), unknown: !access || access.state === 'unknown' || must.some((x) => access.can[x] === undefined) };
 }
 
 /** 缺的权限去哪里开 */
@@ -95,11 +99,12 @@ export function AccessPart({
   const [checking, setChecking] = useState(false);
   const [all, setAll] = useState(false);
   if (!communities.length) return null;
-  const rows = communities.map((community) => ({ community, ...missingIn(community) }));
+  const rows = communities.map((community) => ({ community, ...missingIn(bot.platform, community) }));
   const blocked = rows.filter((x) => x.must.length);
   const partly = rows.filter((x) => !x.must.length && x.nice.length);
+  const unheard = rows.filter((x) => !x.must.length && !x.nice.length && x.unheard);
   const unknown = rows.filter((x) => !x.must.length && !x.nice.length && x.unknown);
-  const broken = [...blocked, ...partly];
+  const broken = [...blocked, ...partly, ...unheard];
   /** 只开了审批的群，缺的不是发欢迎语 */
   const onlyReview = blocked.every((x) => x.must.every((need) => need === 'approve'));
   const again = (
@@ -127,21 +132,22 @@ export function AccessPart({
           <Icon className={unknown.length ? 'mt-0.5 size-4 shrink-0' : 'mt-0.5 size-4 shrink-0 text-success'} aria-hidden />
           {t(unknown.length ? (bot.platform === 'qq' ? 'unknownQq' : 'unknown') : 'ready')}
         </p>
-        {unknown.length && canEdit ? again : null}
+        {canEdit ? again : null}
       </div>
     );
   }
-  const missing = [...new Set(broken.flatMap((x) => [...x.must, ...x.nice]))];
+  const missing = [...new Set(broken.flatMap((x) => [...x.must, ...x.nice, ...(x.unheard ? (['hear'] as const) : [])]))];
   return (
     <div className="space-y-3 rounded-lg bg-warning-soft px-3 py-3 text-[13px]" role="status">
       <div className="flex items-start gap-2">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-        <p className="min-w-0 font-medium">{blocked.length ? (onlyReview ? t('cantApprove', { count: blocked.length }) : g(`${card}.blocked`, { count: blocked.length })) : t('partly')}</p>
+        <p className="min-w-0 font-medium">{blocked.length ? (onlyReview ? t('cantApprove', { count: blocked.length }) : g(`${card}.blocked`, { count: blocked.length })) : partly.length ? t('partly') : t('unheard', { count: unheard.length })}</p>
       </div>
       <ul className="space-y-1">
-        {broken.slice(0, all ? undefined : SHOWN).map(({ community, must, nice }) => (
+        {broken.slice(0, all ? undefined : SHOWN).map(({ community, must, nice, unheard: silent }) => (
           <li key={community.id} className="break-words">
-            {t('lacks', { name: nameOf(community), rights: [...must, ...nice].map((x) => a(x)).join(t('comma')) })}
+            {must.length + nice.length ? <p>{t('lacks', { name: nameOf(community), rights: [...must, ...nice].map((x) => a(x)).join(t('comma')) })}</p> : null}
+            {silent ? <p>{t('silent', { name: nameOf(community) })}</p> : null}
           </li>
         ))}
       </ul>

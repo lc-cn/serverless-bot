@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Bot } from '@/core/bot';
 import type { BotEvent, MessageEvent } from '@/types';
 
 /** 群管理的共用部分：设置、成员、处理记录、发送前检查、流水线里的接入点、接口的权限 */
@@ -167,6 +168,39 @@ describe('群', () => {
     const { getEventLogs } = await import('@/lib/kv/kv-logs');
     expect((await getEventLogs('telegram', BOT)).filter((x) => x.summary?.text === '升级前').map((x) => x.groupId)).toEqual(['-200']);
     expect(await sql('SELECT DISTINCT peer_id FROM messages')).toEqual([{ peer_id: '-200' }]);
+  });
+
+  it('群名、人名不知道时，通知、页面、会话里是同一种叫法，不出现整串编号', async () => {
+    const { groupLabel, memberLabel, unnamedGroup } = await import('@/lib/groups/label');
+    for (const [locale, zh] of [['zh-CN', true], ['en', false]] as const) {
+      const { Api } = JSON.parse(readFileSync(`src/messages/${locale}.json`, 'utf8'));
+      const fill = (text: string) => text.replace('{tail}', 'UP2A');
+      for (const platform of ['qq', 'telegram']) expect(unnamedGroup(platform, 'QQGRO_UP2A', zh)).toBe(fill(Api.unnamed.group[platform]));
+      expect(unnamedGroup('discord', 'X_UP2A', zh, 'channel')).toBe(fill(Api.unnamed.group.discord));
+      for (const platform of ['qq', 'telegram', 'discord']) expect(memberLabel(platform, { id: 'X_UP2A' }, zh)).toBe(fill(Api.unnamed.contact[platform]));
+    }
+    expect(groupLabel('qq', { id: 'A_UP2A', name: '' }, true)).toBe('QQ 群 · UP2A');
+    expect(groupLabel('discord', { id: '1234567', name: '1234567' }, true)).toBe('Discord 服务器 · 4567');
+    expect(groupLabel('qq', { id: 'A', name: '客户@群' }, true)).toBe('客户 群');
+  });
+
+  it('QQ 没说能不能收到全部群消息：收到一条就算能，改了范围重新等', async () => {
+    const { noteCommunity, getCommunity } = await communities();
+    const { recheckAccess } = await import('@/lib/groups/access');
+    const bot = { id: BOT, platform: 'qq', checkAccess: async () => ({ state: 'unknown', can: {} }) } as unknown as Bot;
+    const event = (t: string, more = {}) => ({ id: t, type: 'message', subType: 'group', platform: 'qq', botId: BOT, timestamp: Date.now(), groupId: 'QG', sender: { userId: '1' }, content: [], rawContent: '', messageId: t, raw: { t, d: {} }, ...more }) as unknown as BotEvent;
+    const hear = async () => (await getCommunity(BOT, 'QG'))?.access?.can.hear;
+    await noteCommunity(bot, event('GROUP_AT_MESSAGE_CREATE'));
+    await recheckAccess(bot, 'QG');
+    expect(await hear()).toBeUndefined();
+    await noteCommunity(bot, event('GROUP_MESSAGE_CREATE'));
+    expect(await hear()).toBe(true);
+    await recheckAccess(bot, 'QG');
+    expect(await hear()).toBe(true);
+    await noteCommunity(bot, event('GROUP_BOT_RECV_SCOPE_CHANGE', { type: 'notice', subType: 'custom', ownStatus: 'changed' }));
+    expect(await hear()).toBeUndefined();
+    await noteCommunity(bot, event('GROUP_MESSAGE_CREATE'));
+    expect(await hear()).toBe(true);
   });
 
   it('迎接新人只要求打开了的那一半的权限', async () => {

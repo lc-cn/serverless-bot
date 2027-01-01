@@ -27,6 +27,8 @@ import { WelcomeCard } from './welcome-card';
 
 /** 选择框的值不能是空的 */
 const ALL = 'all';
+/** 权限这么久没查过，打开页面时在后台查一遍：机器人可能已经被移出去了 */
+const STALE_MS = 10 * 60_000;
 
 type Saving = { card: CardName; patch: Record<string, unknown> | null; resolve: (done: boolean) => void };
 type Step = { type: 'notify'; then?: Saving } | { type: 'flow'; flow: BotFlow; then: Saving } | { type: 'data'; community: { id: string; name: string } } | null;
@@ -69,7 +71,10 @@ export function GroupsTab({
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   const changed = useRef(onChanged);
   changed.current = onChanged;
+  /** 页面上的内容换过几次 */
+  const shown = useRef(0);
   const show = useCallback((next: GroupsOverview) => {
+    shown.current += 1;
     setData(next);
     setError('');
     changed.current([next.shared, ...next.own.map((x) => x.settings)].some((s) => Object.values(s).some((c) => c.enabled)));
@@ -85,6 +90,19 @@ export function GroupsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, show]);
   useEffect(() => void load(), [load]);
+
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!data || !canEdit || checked.current) return;
+    checked.current = true;
+    const on = [data.shared, ...data.own.map((x) => x.settings)].some((s) => Object.values(s).some((c) => c.enabled));
+    if (!on || !data.communities.some((c) => Date.now() - (c.accessAt ?? 0) > STALE_MS)) return;
+    const before = shown.current;
+    // 查的时候主人改了设置，就不用这份旧的了；没查成也不打扰
+    fetch(`${base}/groups/access`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(async (res) => res.ok && shown.current === before && show(await res.json()))
+      .catch(() => undefined);
+  }, [data, canEdit, base, show]);
 
   if (!data) return error ? <ErrorAlert error={error} /> : <LoadingBlock label={t('loading')} lines={6} />;
 
