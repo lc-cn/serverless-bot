@@ -14,6 +14,8 @@ export type Found = {
   relative: boolean;
   /** 和前一个连成一段，例如“10日至15日”里的 15 日 */
   ends?: boolean;
+  /** 和前一个连着写的，一段时间或并列的几天 */
+  joined?: boolean;
 };
 
 const DAY_MS = 86_400_000;
@@ -120,7 +122,10 @@ const RULES: Rule[] = [
   // 农历和节日算不出来，要问他
   rule('(?:农历|農曆|阴历|腊月|臘月|正月|冬月)(?:[一二三四五六七八九十腊臘正冬]{1,2}月)?(?:初?[一二三四五六七八九十廿]{1,3}|\\d{1,2})?[日号]?|除夕|元宵节?|大年(?:初[一二三四五六七八]|三十)|(?:春节|五一|国庆|國慶|中秋|端午|清明|元旦|寒假|暑假|放假|开学|節|节|期末|年)(?:假期|长假)?(?:之?前|以前)', () => sure([])),
   rule(`(?:(下个?月|本月|这个?月|當月|当月))\\s*(${NUM})\\s*[日号號]`, ([, which, d], base) => sure(inMonth(monthStart(base, /^下/.test(which) ? 1 : 0), toNumber(d)))),
-  rule(`(?<!\\d)(\\d{1,2}|十[一二]?|[一二三四五六七八九元])\\s*月\\s*(?:份\\s*)?(\\d{1,2}|[二三]?十[一二三四五六七八九]?|廿[一二三四五六七八九]?|[一二三四五六七八九])(?!\\d|个|個|月)\\s*[日号號]?`, ([, m, d], base) => sure(nearest(base, toNumber(m), toNumber(d)))),
+  rule(`(?<!\\d)(\\d{1,2}|十[一二]?|[一二三四五六七八九元])\\s*月\\s*(?:份\\s*)?(\\d{1,2}|[二三]?十[一二三四五六七八九]?|廿[一二三四五六七八九]?|[一二三四五六七八九])(?!\\d|个|個|月)\\s*[日号號]?`, ([all, m, d], base) =>
+    // “八月十五晚上”这样写的多半是农历
+    /[日号號]$/.test(all.trim()) || /\d/.test(d) ? sure(nearest(base, toNumber(m), toNumber(d))) : sure([]),
+  ),
   rule(`(下个?月|本月|这个?月|当月)?(?:月底|月末|底)(?![下层層部])`, ([all, which], base) => (all === '底' ? null : from([monthEnd(base, which?.startsWith('下') ? 1 : 0)]))),
   rule('(\\d{1,2})\\s*/\\s*(\\d{1,2})(?![\\d/])', ([, a, b], base) => {
     // 英文里 13/1 只能是 1 月 13 日
@@ -214,7 +219,7 @@ export function datesIn(text: string, base: string): Found[] {
       continue;
     }
     const ends = joined && RANGE.test(between!);
-    found.push({ text: text.slice(i, end), from: i, to: end, days, relative: hit.relative, ...(ends ? { ends } : {}) });
+    found.push({ text: text.slice(i, end), from: i, to: end, days, relative: hit.relative, ...(ends ? { ends } : {}), ...(joined ? { joined } : {}) });
     i = end;
   }
   return found;

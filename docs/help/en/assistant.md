@@ -26,6 +26,14 @@ A reminder is set only once it replies with the date and time. The Assistant tab
 
 While the bot is paused it does not message you. It catches up when you turn it back on, and says how late it is.
 
+## Save notes
+
+Say “note: locker code 5-2-3017” in the chat. Later, ask “what is my locker code” and it finds your exact words and the date you saved them.
+
+- Say “note”, then forward a message right after it, and the whole message is saved. Pictures and files cannot be saved.
+- Say “my notes” to see the latest ones. To change or delete one, just say so, or use the Assistant tab.
+- If you never saved it, it tells you so.
+
 ## If your phone did not ring
 
 - **The message came without a sound:** allow notifications for the chat app in your phone settings, turn off Do Not Disturb, and unmute the chat.
@@ -43,7 +51,7 @@ Chat messages can be silenced at any time. For anything you cannot miss, such as
 
 - Reminders and notes are encrypted and kept until you delete them. Finished ones are deleted after 30 days. Your chat is kept for 24 hours.
 - Only your own Assistant tab shows them. Teammates and admins cannot see them on the website. The operator can access the database when maintaining the server.
-- Messages it cannot work out by itself go, with your recent chat, to the AI the bot uses. Without an AI nothing is sent, and it understands only common phrases.
+- Messages it cannot work out by itself, and notices, pictures and pages you forward to it, go with your recent chat to the AI the bot uses. Without an AI nothing is sent, and it understands only common phrases.
 - Do not send passwords or ID numbers. Those it recognises are not saved or sent to the AI, but it may miss some, and it cannot recognise them in pictures.
 - Say “delete everything” in the chat, or choose “Delete everything” in the Assistant tab. After you confirm, it is deleted right away and cannot be restored. Copies in the chat app and at the AI provider are not ours to delete.
 

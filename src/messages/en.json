@@ -279,7 +279,10 @@
       "notConnected": "Your account is not connected yet",
       "unsupported": "Bots on this platform cannot message you first, so they cannot remind you",
       "off": "Turn on “Use it myself” in Settings first",
-      "linkGone": "This code has expired or someone else just used it. Please connect again"
+      "linkGone": "This code has expired or someone else just used it. Please connect again",
+      "noteGone": "This note no longer exists",
+      "noteChanged": "This note was just changed in the chat. Check the latest version and edit again",
+      "noteSecret": "This looks like it contains an ID, card number or password, so it was not saved"
     }
   },
   "Common": {
@@ -4932,11 +4935,11 @@
       "title": "Before you start",
       "hint": "Nothing is saved until you agree.",
       "stored": "What you ask it to remember is encrypted and kept until you delete it. Your chat is kept for 24 hours. The operator can access the database when maintaining the server.",
-      "ai": "Messages it cannot work out by itself go, with your recent chat, to {model}, the AI you added.",
-      "aiManaged": "Messages it cannot work out by itself go, with your recent chat, to {model}, the AI built into this site.",
+      "ai": "Messages it cannot work out by itself, and notices, pictures and pages you forward, go with your recent chat to {model}, the AI you added.",
+      "aiManaged": "Messages it cannot work out by itself, and notices, pictures and pages you forward, go with your recent chat to {model}, the AI built into this site.",
       "aiNone": "No AI is available now, so your messages are not sent to one. If you add one later, messages it cannot work out will go there.",
       "platform": "{platform} also keeps a copy of your chat, which we do not control.",
-      "secrets": "Do not send passwords or ID numbers. Those we recognise are not saved or sent to the AI.",
+      "secrets": "Do not send passwords or ID numbers. Those we recognise are not saved or sent to the AI, but we cannot recognise them in pictures.",
       "qq": "QQ requires AI models to be properly licensed. Please check that the one you chose is.",
       "submit": "Agree and start"
     },
@@ -4947,7 +4950,11 @@
     },
     "note": {
       "title": "Notes",
-      "hint": "Things you asked it to remember.",
+      "hint": "In the chat, say “note: …”, then just ask for it later.",
+      "search": "Find a note",
+      "notFound": "No matching notes.",
+      "edit": "Edit",
+      "save": "Save",
       "empty": "No notes yet."
     },
     "unsure": "We are not sure the latest reminder reached you. Please check the chat. Time:",
@@ -4967,7 +4974,7 @@
       "silentAgain": "Then send the message above again. Phones stay quiet while the chat is open, so lock the screen first.",
       "alarm": "Chat messages can be silenced. Use an alarm clock for anything you cannot miss, such as waking up.",
       "notice": "Forward a real one, or copy this example. It lists what you need to do.",
-      "noticeExample": "[Class notice] Bring colored pens next Wednesday. Pay the $20 materials fee by next Friday.",
+      "noticeExample": "[Class notice] Bring colored pens the day after tomorrow. Pay the $20 materials fee by next Monday.",
       "noticeTitle": "Now forward it a notice",
       "noticeDone": "Got it"
     }

@@ -69,7 +69,14 @@ export function checkEntry(raw: Record<string, unknown>, basis: Basis): { entry:
   const firsts = all.filter((f, i) => all[i + 1]?.ends && !f.ends);
   const pool = ending.length ? (kind === 'by' ? ending : firsts.length ? firsts : all) : all;
   const match = (said && pool.find((f) => f.days.includes(said))) || (kind === 'by' ? pool.at(-1) : pool[0]);
-  const readings = match ? unique(pool.filter((f) => f.text === match.text).flatMap((f) => f.days)) : [];
+  const daysOf = (f: Found) => unique(pool.filter((x) => x.text === f.text).flatMap((x) => x.days));
+  let readings = match ? daysOf(match) : [];
+  // “下周五（1月15日）”：旁边写明了是哪天
+  const exact = pool.find((f) => !f.relative && f.days.length === 1 && readings.includes(f.days[0]));
+  if (exact) readings = exact.days;
+  // 前面说 24 日、后面说 25 日，不是一段时间也不是并列的几天：原文自己矛盾
+  const others = match ? pool.filter((f) => !f.relative && !f.joined && f.days.length > 0 && !f.days.some((d) => readings.includes(d))) : [];
+  if (match && !match.relative && !match.joined && !ending.length && others.length) readings = unique([...readings, ...others.flatMap(daysOf)]);
 
   let day: string | null = null;
   let ask: Entry['ask'];
