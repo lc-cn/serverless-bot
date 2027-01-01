@@ -42,6 +42,7 @@ export type GroupCardProps<C extends CardName = CardName> = {
 export function GroupCard<C extends CardName>({
   card,
   icon: Icon,
+  hint,
   children,
   settings,
   scope,
@@ -52,7 +53,7 @@ export function GroupCard<C extends CardName>({
   save,
   reset,
   ...rest
-}: GroupCardProps<C> & { card: C; icon: LucideIcon; children?: ReactNode }) {
+}: GroupCardProps<C> & { card: C; icon: LucideIcon; /** 这个平台上的说明不一样时才写 */ hint?: string; children?: ReactNode }) {
   const t = useTranslations('Groups');
   const id = useId();
   const name: CardName = card;
@@ -74,7 +75,7 @@ export function GroupCard<C extends CardName>({
             </h2>
             {scope && changed.length > 0 ? <Badge variant="secondary">{t('changed')}</Badge> : null}
           </div>
-          <p className="text-sm text-muted-foreground">{t(`${name}.hint`)}</p>
+          <p className="text-sm text-muted-foreground">{hint ?? t(`${name}.hint`)}</p>
         </div>
         {busy ? <Loader2 className="mt-1 size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : null}
         <Switch checked={on} disabled={!canEdit || busy} aria-labelledby={id} onCheckedChange={(enabled) => void save({ enabled } as Partial<GroupSettings[C]>)} />

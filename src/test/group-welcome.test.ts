@@ -92,6 +92,16 @@ describe('答案', () => {
     for (const [said, answer] of [['我是从小红书上看到的！', '小红书'], ['小 红 书', '小红书'], ['ＡＢＣ', 'abc'], ['是 12 楼', '12'], ['3.5', '3.5'], ['C++', 'c++']]) expect(isRight(said, [answer]), said).toBe(true);
     for (const [said, answer] of [['10', '1'], ['3.5', '3'], ['abcd', 'abc'], ['', '小红书'], ['小红书'.repeat(100), '小红书'], ['！', '？']]) expect(isRight(said, [answer]), said).toBe(false);
   });
+  it('否定、把可能的都写上、夹带广告的不算对；平常的说法照样通过', () => {
+    for (const said of ['老周', '是老周吧', '群主叫老周', '老 周', '应该是老周吧？', '没错，是老周', '你好，老周', '别人告诉我是老周', '我不太记得了，老周', '群主是老周，麻烦通过一下', '不好意思，老周', '我想进群学习，老周介绍的']) expect(isRight(said, ['老周']), said).toBe(true);
+    for (const said of ['不是老周', '肯定不是老周', '我觉得不应该是老周', '老周不是', '老王老李老张老周周叔张三李四', '老王、老李、老周', '老王 老李 老张 老周', '老周或者老王', '老周。加微信abc123赚钱', '老周 vx 888', '老周 t.me/abc', '老周 12345678']) expect(isRight(said, ['老周']), said).toBe(false);
+    expect(isRight('老王老李张三周叔李四', ['周叔'])).toBe(false);
+    for (const said of ['我是从小红书上看到的', '朋友在小红书上刷到推荐给我的', '小红书、朋友', '微信群里朋友说的']) expect(isRight(said, ['小红书', '朋友']), said).toBe(true);
+    for (const said of ['newsletter', 'I found you through the newsletter last week', 'The newsletter!']) expect(isRight(said, ['newsletter']), said).toBe(true);
+    for (const said of ['not the newsletter', 'facebook twitter google reddit newsletter', "it isn't the newsletter"]) expect(isRight(said, ['newsletter']), said).toBe(false);
+    expect(isRight('老周 兼职', ['老周'], ['兼职'])).toBe(false);
+    expect(isRight('微信', ['微信'])).toBe(true);
+  });
   it('很短的答案要更准；不会因为否定、多写几个或别的字母文字碰对', () => {
     for (const [said, answer] of [['是的！', '是'], ['选 B', 'b'], ['朋友介绍的', '朋友'], ['5 个', '5'], ['Да!', 'да'], ['b站看到的', 'B站'], ['친구가 알려줬어요', '친구']]) expect(isRight(said, [answer]), said).toBe(true);
     for (const [said, answer] of [['不是', '是'], ['是不是啊', '是'], ['1 2 3 4 5 6 7', '5'], ['a b c d', 'b'], ['когда', 'да'], ['不同意', '同意'], ['caféine', 'café']]) expect(isRight(said, [answer]), said).toBe(false);
@@ -295,6 +305,14 @@ describe('QQ 入群申请', () => {
     for (const x of ['抖音', '微博', '不知道', '小红书']) await apply(x);
     expect(decisions()).toEqual([1, 2].map(() => expect.objectContaining({ op: 'decline', reject_reason: '请在申请里回答：从哪来' })));
     expect(calls.filter((c) => c.path.endsWith(`/v2/users/${OWNER}/messages`))).toHaveLength(2);
+  });
+
+  it('附言里连问题一起写着时只看答案；夹带联系方式的不放行', async () => {
+    await set('qq', { enabled: true, review: true, question: '群主叫什么', answers: ['老周'] });
+    await apply('', { verify_info: { method: 'x', verify_message: '问题：群主姓王还是姓李还是别的什么\n答案：老周' } });
+    expect(decisions()).toEqual([expect.objectContaining({ op: 'approve' })]);
+    await apply('老周。加微信abc123赚钱');
+    expect(decisions().at(-1)).toMatchObject({ op: 'decline' });
   });
 
   it('答对通过；被邀请的不处理', async () => {

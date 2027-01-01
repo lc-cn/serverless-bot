@@ -50,7 +50,7 @@ When someone joins, the bot mentions them and posts your message. You can put th
 
 ### Join requests
 
-Write a question and the correct answers. Mentioning any one of them is enough to be let in. Discord has no join requests, so the option isn’t shown there.
+Write a question and the correct answers. Giving any one of them is enough to be let in. Several guesses at once, denials like “not Alex”, links and contact details don’t count. Discord has no join requests, so the option isn’t shown there.
 
 - **Telegram**: make the bot an admin that can invite users, and turn on “Request Admin Approval” for the group’s invite link. The bot messages each applicant. After 3 wrong answers it stops asking and hands the request to you.
 - **QQ**: make the bot a group admin, set a question in the group’s join settings, and enter the same question and its answers in the card. Wrong answers are declined with a note that they can apply again. After 3 wrong answers from the same person, the request is left for you. People invited by a member can’t answer, so they are left for you too.
