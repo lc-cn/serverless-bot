@@ -526,11 +526,19 @@ describe('控制台接口', () => {
     await say('有人做兼职吗');
     const { groupsOverview } = await import('@/lib/groups/overview');
     const week = async () => (await groupsOverview((await (await import('@/lib/persistence')).storage.getBot(BOT))!, { paused: false } as never)).week;
-    expect(await week()).toEqual([{ communityId: GROUP, deleted: 1, muted: 0, joined: 0 }]);
+    expect(await week()).toEqual([{ communityId: GROUP, deleted: 1, muted: 0, joined: 0, failed: 0, trial: 0 }]);
     const { items } = await (await call('log', 'GET')).json();
     await call('action', 'POST', { do: 'undo', word: '兼职' }, { action: items[0].id });
     expect((await (await import('@/lib/groups/settings')).getGroupSettings(BOT)).cleanup.words).toEqual(['刷单']);
     expect((await week())[0]?.deleted ?? 0).toBe(0);
+  });
+
+  it('“常见的广告词”不会删掉平常的话', async () => {
+    const { badWord } = await import('@/lib/groups/rules');
+    const { splitWords } = await import('@/lib/bots/match-words');
+    const words = await Promise.all(['zh-CN', 'en'].map(async (x) => splitWords((await import(`@/messages/${x}.json`)).default.Groups.cleanup.commonWords)));
+    for (const text of ['活动今日结束', '这套现在多少钱', '学校举办证书颁发仪式', '我自带单反', '刷单词一百个', '周末做兼职吗', 'I will AirDrop you the photos', 'I was betting on rain']) expect(badWord({ text }, words.flat())).toBeUndefined();
+    expect(badWord({ text: '招人，日结工资三百' }, words.flat())).toBe('日结工资');
   });
 
   it('后来又被禁言过，撤销前一次不会把他放出来', async () => {

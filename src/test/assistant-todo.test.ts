@@ -621,6 +621,13 @@ describe('接着说', () => {
     expect((await say('明天下午三点提醒我开会')).text).toBe('这条已经设过了，没有再设一遍。明天（1月5日 周二）下午3:00 叫你：开会');
     await say('每天早上8点提醒我吃药');
     expect((await say('每天早上8点提醒我吃药')).text).toContain('已经设过了');
+    at(bj('2027-01-05 10:00'));
+    expect((await say('每天早上8点提醒我吃药')).text).toContain('已经设过了');
+    at(TEN);
+    // 说法多了“一直催”的，改的是原来那条
+    ai.answers = [call('add_reminder', { text: '开会', date: '2027-01-05', time: '15:00', nag: 'on' }), { content: '' }];
+    await say('明天下午三点那个会帮我安排一下，没去就一直催');
+    expect((await todos()).filter((x) => x.text === '开会')).toMatchObject([{ nag: 'on' }]);
     await say('明天下午四点提醒我开会');
     expect(await todos()).toHaveLength(3);
   });
@@ -653,6 +660,7 @@ describe('接着说', () => {
   it.each([
     ['周五前交表', '2027-01-08'], ['下周一之前交表', '2027-01-11'], ['15号截止报名', '2027-01-15'], ['3号前还书', '2027-02-03'], ['最晚明天还书', '2027-01-05'],
     ['1月2日前交税', '2028-01-02'], ['明天下午5点前交作业', '2027-01-05'], ['周五开会', null], ['吃饭前洗手', null], ['提前 3 天订票', null],
+    ['明天前往北京', null], ['周五前端评审', null], ['1月5日前后订票', null],
   ])('截止日：%s', async (text, date) => {
     const { deadlineIn } = await import('@/lib/assistant/todo/deadline');
     expect(deadlineIn(text, '2027-01-04')).toBe(date);

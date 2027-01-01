@@ -2787,7 +2787,6 @@
       "stay": "You just get notified. The bot keeps answering follow-up questions.",
       "follow": "What they say next is forwarded too."
     },
-    "groupHintQQ": "In groups, it replies when someone @mentions the bot and uses one of these words. To have it reply without an @mention, the group owner must let it receive all messages in the QQ app. See the help pages.",
     "groupHint": "In groups it replies to these words without being mentioned.",
     "groupHintQQ": "In groups it replies when someone @mentions it and uses one of these words. To have it reply without an @mention, the group owner has to allow it to receive all messages in the QQ app. See Help.",
     "wordsPlaceholderHuman": "e.g. real person, refund",
@@ -4364,8 +4363,8 @@
     "changed": "Customized",
     "reset": "Use the same settings as other groups",
     "week": {
-      "did": "Last 7 days: {deleted, plural, one {# message} other {# messages}} deleted, {muted, plural, one {# person} other {# people}} muted, {joined, plural, one {# new member} other {# new members}}.",
-      "none": "Last 7 days: nothing broke the rules and nobody new joined.",
+      "did": "Last 7 days: {deleted, plural, one {# message} other {# messages}} deleted, {muted, plural, one {# person} other {# people}} muted or removed, {joined, plural, one {# new member} other {# new members}}.{failed, plural, =0 {} one { # message could not be deleted.} other { # messages could not be deleted.}}{trial, plural, =0 {} one { The trial noted # message and left it there.} other { The trial noted # messages and left them there.}}",
+      "none": "Last 7 days: no messages deleted and nobody new joined.",
       "log": "See what was handled"
     },
     "onlyHere": "Changes here only apply to “{name}”. Everything else follows the settings for all groups.",
@@ -4509,7 +4508,7 @@
       "words": "Banned words",
       "wordsPlaceholder": "For example: crypto, giveaway",
       "common": "Add common ad words ({words} and more)",
-      "commonWords": "free crypto, airdrop, guaranteed profit, passive income, casino, betting, easy money, earn from home, double your money",
+      "commonWords": "free crypto, crypto airdrop, guaranteed profit, online casino, earn easy money, earn from home, double your money, DM me to invest",
       "comma": ", ",
       "longWord": "Up to {max} characters each",
       "add": "Add",

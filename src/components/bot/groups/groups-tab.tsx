@@ -116,7 +116,8 @@ export function GroupsTab({
   const settings = mine?.settings ?? shared;
   const current = communities.find((c) => c.id === scope);
   const inScope = scope ? communities.filter((c) => c.id === scope) : communities;
-  const did = data.week.filter((x) => inScope.some((c) => c.id === x.communityId)).reduce((sum, x) => ({ deleted: sum.deleted + x.deleted, muted: sum.muted + x.muted, joined: sum.joined + x.joined }), { deleted: 0, muted: 0, joined: 0 });
+  const did = data.week.filter((x) => inScope.some((c) => c.id === x.communityId)).reduce((sum, x) => ({ deleted: sum.deleted + x.deleted, muted: sum.muted + x.muted, joined: sum.joined + x.joined, failed: sum.failed + x.failed, trial: sum.trial + x.trial }), { deleted: 0, muted: 0, joined: 0, failed: 0, trial: 0 });
+  const handled = did.deleted + did.muted + did.failed + did.trial;
   const settingsOf = (id: string) => own.find((x) => x.communityId === id)?.settings ?? shared;
 
   const recheck = async () => {
@@ -169,6 +170,7 @@ export function GroupsTab({
     reset: () => save(card, null),
     recheck,
     reload: load,
+    settingsIn: (id) => settingsOf(id)[card] as GroupSettings[C],
     invite,
   });
   /** 打开清理以后才启用的撤回流程：试运行时它会真的动手 */
@@ -220,8 +222,8 @@ export function GroupsTab({
       </div>
       {communities.length > 0 && Object.values(settings).some((c) => c.enabled) ? (
         <p className="text-sm text-muted-foreground" role="status">
-          {did.deleted + did.muted + did.joined > 0 ? t('week.did', did) : t('week.none')}
-          {did.deleted + did.muted > 0 && settings.cleanup.enabled ? (
+          {handled + did.joined > 0 ? t('week.did', did) : t('week.none')}
+          {handled > 0 && settings.cleanup.enabled ? (
             <>
               {' '}
               <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => document.getElementById('cleanup-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>

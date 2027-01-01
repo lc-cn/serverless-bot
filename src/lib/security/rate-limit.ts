@@ -172,7 +172,7 @@ export async function allowAiRequest(ownerId: string): Promise<boolean> {
 /** 连助手账号时，一个人在一个机器人上能试几次码 */
 export const allowLinkTry = (botId: string, peerId: string): Promise<boolean> => hit([{ name: 'assistant-link', subject: `${botId}\n${peerId}`, limit: 5, windowSec: 600 }]);
 
-/** 别人找私人助手，一小时只告诉他一次 */
+/** 别人找私人助手，一小时最多告诉他三次 */
 export const allowStrangerReply = (botId: string, peerId: string): Promise<boolean> => hit([{ name: 'assistant-stranger', subject: `${botId}\n${peerId}`, limit: 3, windowSec: 3600 }]);
 
 /** 助手替主人读转来的网页 */

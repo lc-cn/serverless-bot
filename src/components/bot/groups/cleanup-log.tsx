@@ -23,7 +23,7 @@ const REFRESH_MS = 15_000;
 const REASONS = ['no_permission', 'is_admin', 'too_late', 'gone', 'needs_supergroup', 'too_fast'] as const;
 
 /** 处理记录：做了什么、没做成是为什么；弄错了可以撤销，也可以把人移出群 */
-export function CleanupLog({ bot, scope, settings, communities, canEdit, reload, fresh }: Pick<GroupCardProps<'cleanup'>, 'bot' | 'scope' | 'settings' | 'communities' | 'canEdit' | 'reload'> & { /** 变了就重新读一遍 */ fresh: number }) {
+export function CleanupLog({ bot, scope, settingsIn, communities, canEdit, reload, fresh }: Pick<GroupCardProps<'cleanup'>, 'bot' | 'scope' | 'settingsIn' | 'communities' | 'canEdit' | 'reload'> & { /** 变了就重新读一遍 */ fresh: number }) {
   const t = useTranslations('Groups.cleanup.log');
   const r = useTranslations('Groups.cleanup.rule');
   const nameOf = useCommunityName(bot.platform);
@@ -82,12 +82,12 @@ export function CleanupLog({ bot, scope, settings, communities, canEdit, reload,
     return x.muteResult === null ? deleted : t('both', { first: deleted, second: x.muteResult === 'ok' ? t('muted') : t('notMuted', { why: why(x.muteResult) }) });
   };
   /** 因为哪个网站，放行了以后就不再拦 */
-  const siteOf = ({ rule, excerpt }: LogItem) => {
-    const link = rule === 'link' && excerpt ? findPosted(excerpt).find((x) => !isAllowedHost(x.host, settings.sites)) : undefined;
+  const siteOf = ({ rule, excerpt, communityId }: LogItem) => {
+    const link = rule === 'link' && excerpt ? findPosted(excerpt).find((x) => !isAllowedHost(x.host, settingsIn(communityId).sites)) : undefined;
     return link ? toSite(link.host) : null;
   };
   /** 因为哪个词，去掉了以后就不再拦 */
-  const wordOf = ({ rule, excerpt }: LogItem) => (rule === 'word' && excerpt ? (badWord({ text: excerpt }, settings.words) ?? null) : null);
+  const wordOf = ({ rule, excerpt, communityId }: LogItem) => (rule === 'word' && excerpt ? (badWord({ text: excerpt }, settingsIn(communityId).words) ?? null) : null);
   const who = (x: LogItem) => x.name || t('someone', { tail: x.userId.slice(-4) });
   const ask = (todo: 'undo' | 'remove', item: LogItem) => {
     setTrust(false);
