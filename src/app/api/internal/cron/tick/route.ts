@@ -5,6 +5,7 @@ import { queueDueItems } from '@/lib/assistant/due';
 import { runBilling } from '@/lib/billing/run';
 import { resumeBroadcasts } from '@/lib/broadcast/send';
 import { sendDigestsIfDue } from '@/lib/bots/digest';
+import { remindWaitingIfDue } from '@/lib/bots/waiting-reminder';
 import { runDueCanvases } from '@/lib/canvas/run';
 import { purgeOldChatsIfDue } from '@/lib/chat/retention';
 import { sendSummariesIfDue } from '@/lib/groups/summary';
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
   after(purgeOldChatsIfDue);
   after(runDueFollowUps);
   after(() => sendDigestsIfDue());
+  after(() => remindWaitingIfDue().catch((e) => console.error('[waiting] check failed', e)));
   after(() => sendSummariesIfDue().catch((e) => console.error('[groups] summaries failed', e)));
   after(runCanvases);
   const billing = runBilling();

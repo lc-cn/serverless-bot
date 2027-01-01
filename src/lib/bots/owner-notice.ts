@@ -1,5 +1,5 @@
 import type { Bot } from '@/core/bot';
-import { howToAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
+import { howToAnswer, nameForOwner, rememberNotice } from '@/lib/chat/answer-from-app';
 import type { WaitingReason } from '@/lib/chat/waiting';
 import { getKvRedis } from '@/lib/data-layer';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
@@ -76,13 +76,15 @@ const WHY: Record<WaitingReason, { zh: string; en: string }> = {
 };
 
 /** 有人在等主人回：告诉主人。told：流程里已经通知过的人，不再重复说。这里出错不影响别的 */
-export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & { name: string; reason: WaitingReason; said: string }, told: ReadonlySet<string>): Promise<void> {
+export async function tellWaiting(bot: Bot, settings: Where, who: ChatPeer & { name: string; reason: WaitingReason; said: string; /** 代替平常的说法 */ why?: string }, told: ReadonlySet<string>): Promise<void> {
   const found = await ownerPlace(bot.id, settings);
   const place = (found?.via.id === bot.id || (found?.via.platform === 'telegram' && bot.platform === 'telegram')) && told.has(`${found.to.type === 'group' ? 'group' : 'contact'}:${found.to.id}`) ? null : found;
   if (!place && !settings.notifyUrl) return;
   if (!(await allowBotAction(bot.ownerId || 'global'))) return;
+  // 网页访客这些没有名字的，编号看不出是谁
+  const about = who.peerType === 'contact' ? { ...who, name: await nameForOwner(bot, who, who.name, who.said + bot.name) } : who;
   const zh = /\p{Script=Han}/u.test(about.said + about.name + bot.name);
-  const why = WHY[about.reason][zh ? 'zh' : 'en'];
+  const why = about.why ?? WHY[about.reason][zh ? 'zh' : 'en'];
   const head = zh ? `🔔 ${about.name}${/^[的]/.test(why) ? '' : ' '}${why}` : `🔔 ${about.name} ${why}`;
   const text = `${head}\n${about.said.slice(0, 1200)}`;
   const jobs: Promise<unknown>[] = [];
@@ -101,6 +103,12 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
   // 群机器人发到的群里可能有好几个机器人的提醒，写上是哪个。钉钉要求内容里有设好的关键词“机器人”，英文里也带上
   if (settings.notifyUrl) jobs.push((async () => sendHook(settings.notifyUrl, `${zh ? '机器人' : 'Bot (机器人)'}「${bot.name}」\n${text}${await howToAnswer(bot, 'group', about, about.said)}`))());
   for (const x of await Promise.allSettled(jobs)) if (x.status === 'rejected') console.warn('[notice] tell owner failed', { botId: bot.id }, String(x.reason).slice(0, 120));
+}
+
+/** 资料填到一半就没有下文了。left：还没填的几项 */
+export function tellHalfway(bot: Bot, settings: Where, { left, said, ...peer }: ChatPeer & { name: string; said: string; left: string[] }): Promise<void> {
+  const zh = /\p{Script=Han}/u.test(said + left.join());
+  return tellWaiting(bot, settings, { ...peer, reason: 'filled', why: zh ? '的资料填到一半，没有下文了' : 'stopped halfway through the questions', said: `${said}\n${zh ? '还没填：' : 'Not filled in: '}${left.join(zh ? '、' : ', ')}` }, new Set());
 }
 
 /** 直接说一段话，有一处收到就返回 true。钉钉要求内容里有“机器人” */

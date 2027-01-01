@@ -3,7 +3,7 @@ import { Matcher } from '@/core/flow/matcher';
 import { isWhole, toWords } from '@/lib/bots/match-words';
 import { withOrder } from '@/lib/bots/reply-order';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
-import { noteOwnerSaid, passAnswer, peekNudge, rememberNotice } from '@/lib/chat/answer-from-app';
+import { isChatting, nameForOwner, passToOwner, noteOwnerSaid, passAnswer, peekNudge, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
 import { allowBotAction, allowPersonalReply } from '@/lib/security/rate-limit';
 import { hasActed, isFailedFlowResult, isMerged, isPassed } from '@/core/flow/flow-run-policy';
@@ -43,9 +43,9 @@ import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
 import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
 import { noteContact } from '@/lib/customers/profile';
 import { noteSettled } from '@/lib/follow-ups/store';
-import { clearWaiting, getWaiting, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
+import { clearWaiting, getWaiting, markHandled, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
 import { isWithin, withDay } from '@/lib/shared/work-hours';
-import { angryWord } from '@/lib/bots/reply-marks';
+import { angryWord, isJustThanks } from '@/lib/bots/reply-marks';
 import { continueAsking, forgetAsking } from '@/lib/customers/asking';
 import { dropWhenHeard } from '@/lib/follow-ups/store';
 import { saveMood } from '@/lib/customers/profile';
@@ -578,16 +578,22 @@ export async function runWebhookFlowPipeline(params: {
       if (needs?.said !== undefined) await noteSettled(botId, peer.peerId);
       if ((handledBy === 'off' || handledBy === 'paused') && !bot.isGreeting(event)) {
         const angry = angryWord(messageTextFromMessageEvent(event as MessageEvent));
-        const marked = await markWaiting(botId, peer, angry ? 'upset' : 'missed');
+        // 主人回过、客人应了一声“好的谢谢”：话照样转给主人，不算还在等
+        const settled = (await isChatting(botId, peer)) && isJustThanks(messageTextFromMessageEvent(event as MessageEvent)) && !(await getWaiting(botId, peer));
+        const marked = !settled && (await markWaiting(botId, peer, angry ? 'upset' : 'missed'));
         // 已经标着急时，AI 写的原因更清楚，不换
         if (angry && marked) await saveMood(botId, peer.peerId, `“${angry}”`, Date.now()).catch((e) => console.warn('[Webhook] save mood failed', e));
-        const owner = handledBy === 'paused' ? await calledFor(botId, peer) : null;
+        forwarded = await passToOwner(params.bot, peer, event.sender?.nickname || peer.peerId, messageTextFromMessageEvent(event as MessageEvent)).catch((e) => (console.warn('[Webhook] tell owner failed', e), false));
+        // 转到了才算说完了：没转到时，那句“好的”可能是在答主人问的事
+        if (settled) await (forwarded ? markHandled(botId, peer) : markWaiting(botId, peer, 'missed')).catch((e) => console.warn('[Webhook] mark handled failed', e));
+        const owner = handledBy === 'paused' && !forwarded ? await calledFor(botId, peer) : null;
         if (owner && (await allowBotAction(bot.ownerId || 'global'))) {
-          const said = `🔔 ${event.sender?.nickname || peer.peerId}: ${messageTextFromMessageEvent(event as MessageEvent)}`;
+          const said = messageTextFromMessageEvent(event as MessageEvent);
+          const name = await nameForOwner(params.bot, peer, event.sender?.nickname || peer.peerId, said);
           try {
-            const sent = await withoutCheck(() => params.bot.sendMessage(owner, [{ type: 'text', data: { text: said.slice(0, 4000) } }]));
+            const sent = await withoutCheck(() => params.bot.sendMessage(owner, [{ type: 'text', data: { text: `🔔 ${name}: ${said}`.slice(0, 4000) } }]));
             forwarded = sent.success;
-            await rememberNotice(params.bot, owner, sent, { ...peer, name: event.sender?.nickname || peer.peerId });
+            await rememberNotice(params.bot, owner, sent, { ...peer, name, said });
           } catch (e) {
             console.warn('[Webhook] tell owner failed', e);
           }
@@ -602,11 +608,13 @@ export async function runWebhookFlowPipeline(params: {
     const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') ? await getWaiting(botId, peer) : null;
     /** 群里问的可能是不同的人：每个人没答上来都说，同一个人十分钟里只说一次 */
     const inGroup = peer?.peerType === 'group' && needs !== undefined && handledBy !== 'limited';
-    if (peer && waits && (filled || inGroup || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${event.sender?.userId}:${Math.floor(startedAt / GROUP_TELL_MS)}` : waits.at)) && (!inGroup || (await groupHasRoom(botId, peer.peerId)))) {
+    /** 早先就在等的人，机器人停着时又来说话：没人听见，也要说，十分钟一次 */
+    const unheard = (handledBy === 'off' || handledBy === 'paused') && Boolean(waits && !filled && !inGroup && peer?.peerType === 'contact' && waits.at < startedAt && !bot.isGreeting(event));
+    if (peer && waits && (filled || inGroup || unheard || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${event.sender?.userId}:${Math.floor(startedAt / GROUP_TELL_MS)}` : unheard ? `more:${Math.floor(startedAt / GROUP_TELL_MS)}` : waits.at)) && (!inGroup || (await groupHasRoom(botId, peer.peerId)))) {
       await tellWaiting(
         params.bot,
         settings,
-        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : unheard ? (needs?.reason ?? 'missed') : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
         told,
       ).catch((e) => console.warn('[Webhook] tell owner failed', e));
     }

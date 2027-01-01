@@ -2006,6 +2006,7 @@
       "handled": "The bot was stopped. You handled it",
       "waiting": "The bot answered, but this still needs you",
       "unsure": "Could not answer. Waiting for you",
+      "unsureDone": "Could not answer then. Already handled",
       "stopped": "Not answered. The bot was paused"
     },
     "sent": "Sent",
@@ -2024,7 +2025,7 @@
       "model": "The model service can’t find this model. Check the model name and API address.",
       "busy": "The model service is having problems. It usually recovers after a while.",
       "blocked": "It was not delivered. The person blocked or deleted the bot, has never written to it, or the bot is not in the group or lacks permission there.",
-      "other": "Something went wrong while handling this message.",
+      "other": "Something went wrong.",
       "url": "Couldn’t reach the URL you entered. Check the address and that your system is running.",
       "urlStatus": "The URL you entered returned an error. Check your system.",
       "wechatIp": "WeChat refused this server. Add {ip} to the IP allowlist (IP 白名单) in the WeChat console. It takes effect in a few minutes.",
@@ -3507,7 +3508,7 @@
   "AutoReplySwitch": {
     "named": "Run {name}",
     "failed": "Could not change this. Try again.",
-    "paused": "Paused: no replies, no notifications to you and no automatic messages. Group cleanup keeps working",
+    "paused": "Paused: no replies and no automatic messages. Group cleanup keeps working",
     "resumed": "Running again",
     "stillWaiting": "{count, plural, one {# chat is} other {# chats are}} still unanswered. The bot won’t go back to them.",
     "see": "View"
@@ -3572,7 +3573,7 @@
     },
     "deleteConfirm": "“{name}” cannot be restored after deletion. Delete it?",
     "next": ", then ",
-    "human": "Calls you in (shown on this website only) after replying “{text}”",
+    "human": "Calls you in after replying “{text}”",
     "humanSends": "Calls you in and tells {name}, after replying “{text}”",
     "examples": "These are examples and aren’t active yet. Pick one to adapt it.",
     "humanStays": "Forwards the message to {name} and replies “{text}”",
@@ -4104,7 +4105,8 @@
     "embedHint": "Paste it before {tag}. The chat button then appears in the corner.",
     "copyCode": "Copy code",
     "link": "Chat link",
-    "linkHint": "Send it to customers, put it in a menu or a QR code. On a page that has the code above, it opens the window.",
+    "qr": "QR code of the chat link",
+    "linkHint": "Send it to customers, put it in a menu, or let them scan this code. On a page that has the code below, it opens the window.",
     "copyLink": "Copy link",
     "openLink": "Open it",
     "addPicture": "Upload",
@@ -4377,7 +4379,7 @@
       "title": "No groups seen yet",
       "refresh": "Refresh",
       "qq": "Add the bot to a group, mention it there once, then refresh.",
-      "telegram": "Add the bot to a group, say something there, then refresh.",
+      "telegram": "Add the bot to a group and make it an admin (otherwise it can’t hear the group), say something there, then refresh.",
       "discord": "Use “Add to server” under the bot’s name, turn on “Listen to channel messages” in Settings, say something in a channel, then refresh."
     },
     "ability": {

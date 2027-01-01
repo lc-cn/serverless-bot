@@ -149,6 +149,8 @@ describe('定时消息', () => {
       expect(toCron(fromCron(cron)!)).toBe(cron);
       expect(fromCron(cron)!.repeat).toBe(repeat);
     }
+    expect(fromCron('0 20 * * 3,6,0')).toMatchObject({ repeat: 'weekly', weekday: 3, days: [3, 6, 0] });
+    expect(toCron(fromCron('0 20 * * 6,3')!)).toBe('0 20 * * 3,6');
     for (const cron of ['*/5 * * * *', '0 9 1 1 *', '0 9 1 * 1', '0 9,18 * * *', '']) expect(fromCron(cron)).toBeNull();
   });
 });

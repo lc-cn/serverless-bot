@@ -1,9 +1,11 @@
 import type { Bot } from '@/core/bot';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
+import { messageTextFromMessageEvent } from '@/lib/chat/chat-memory-peer';
 import { withHistory } from '@/lib/chat/record-history';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { chatCacheKey, messageRowId, storedMessageId } from '@/lib/persistence/chat-store';
+import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import { inBackground } from '@/lib/shared/in-background';
 import type { ActionResult, Message, MessageEvent, SendTarget } from '@/types';
 import { recheckAccess } from './access';
@@ -146,7 +148,7 @@ async function punish({ bot, event, communityId, settings: { cleanup }, botSetti
   if (muted && !muted.ok && muted.reason === 'no_permission') quietly('recheck access', recheckAccess(bot, communityId, 'mute'));
   const mutedFor = muted?.ok ? seconds : 0;
   if (counted || mutedFor) await remind(bot, event, { rule: hit.rule, deleted: deleted.ok, mutedFor, warn: strikes === 1 && cleanup.mute2 > 0, words: cleanup.words, name, chat, communityId, zh: ownerReadsChinese(bot.name + community.name, botSettings) });
-  if (counted && strikes >= 3) await tellRepeat(bot, botSettings, { community, userId: who.userId, name, strikes, rule: hit.rule, mutedFor });
+  if (counted && strikes >= 3) await tellRepeat(bot, botSettings, { community, userId: who.userId, name, strikes, rule: hit.rule, mutedFor, said: messageTextFromMessageEvent(event) });
 }
 
 /** 同时在办的有更长的禁言时，短的可能后到、把长的盖掉，所以短的办完再补一次长的 */
@@ -213,17 +215,20 @@ const DAY_SEC = 24 * 60 * 60;
 const TOLD_PER_DAY = 20;
 
 /** 同一个人第三次起，告诉主人。一个群一天最多说这么多次，其余的在记录里 */
-async function tellRepeat(bot: Bot, settings: BotSettings, x: { community: Community; userId: string; name?: string; strikes: number; rule: CleanupRule; mutedFor: number }): Promise<void> {
+async function tellRepeat(bot: Bot, settings: BotSettings, x: { community: Community; userId: string; name?: string; strikes: number; rule: CleanupRule; mutedFor: number; said: string }): Promise<void> {
   if ((await getKvRedis().incr(`groups:repeat:${bot.id}:${x.community.id}:${Math.floor(Date.now() / 1000 / DAY_SEC)}`, DAY_SEC)) > TOLD_PER_DAY) return;
   const zh = ownerReadsChinese(bot.name, settings);
   const where = groupLabel(bot.platform, x.community, zh);
   const person = memberLabel(bot.platform, { id: x.userId, name: x.name }, zh);
   const what = { link: ['发没放行的链接', 'posting links'], word: ['说违禁词', 'using a banned word'], flood: ['刷屏', 'flooding the chat'], newcomer: ['刚进群就发链接或图片', 'posting links or pictures right after joining'] }[x.rule][zh ? 0 : 1];
+  const said = x.said.trim() ? `\n${zh ? '这次说的：' : 'This time: '}${x.said.trim().slice(0, 100)}` : '';
+  const site = getPublicAppUrl();
+  const url = site ? `\n${site}/${zh ? 'zh-CN' : 'en'}/adapter/${bot.platform}/${bot.id}?tab=groups` : '';
   await tellOwner(
     bot,
     settings,
     zh
-      ? `🧹 机器人「${bot.name}」：「${where}」里的 ${person} 第 ${x.strikes} 次违规（${what}）${x.mutedFor ? `，已禁言 ${lasting(x.mutedFor, zh)}` : '，没有禁言'}。要移出群，去控制台「群管理」的处理记录里点「移出」。`
-      : `🧹 Your bot (机器人) “${bot.name}”: ${person} in “${where}” has now broken the rules ${x.strikes} times (latest: ${what})${x.mutedFor ? ` and was muted for ${lasting(x.mutedFor, zh)}` : ' and was not muted'}. To remove them, open the cleanup log under Groups in the console.`,
+      ? `🧹 机器人「${bot.name}」：「${where}」里的 ${person} 第 ${x.strikes} 次违规（${what}）${x.mutedFor ? `，已禁言 ${lasting(x.mutedFor, zh)}` : '，没有禁言'}。${said}\n没冤枉他、要移出群，或者弄错了要放开，都在「群管理」的处理记录里点。${url}`
+      : `🧹 Your bot (机器人) “${bot.name}”: ${person} in “${where}” has now broken the rules ${x.strikes} times (latest: ${what})${x.mutedFor ? ` and was muted for ${lasting(x.mutedFor, zh)}` : ' and was not muted'}.${said}\nTo remove them, or to undo a mistake, open the cleanup log under Groups.${url}`,
   );
 }

@@ -28,16 +28,15 @@ export function withLive(bot: BotConfig, access: GroupAccess): GroupAccess {
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 
-async function weekOf(botId: string): Promise<GroupsOverview['week']> {
-  const since = Date.now() - WEEK_MS;
+export async function weekOf(botId: string, since = Date.now() - WEEK_MS, until = Date.now()): Promise<GroupsOverview['week']> {
   const [acts, joins] = await Promise.all([
     db.query<{ community_id: string; deleted: number; muted: number; failed: number; trial: number }>(
       `SELECT community_id, SUM(CASE WHEN trial = 0 AND delete_result = 'ok' THEN 1 ELSE 0 END) AS deleted, COUNT(DISTINCT CASE WHEN mute_result IN ('ok', 'removed') THEN user_id END) AS muted,
        SUM(CASE WHEN trial = 0 AND delete_result <> 'ok' THEN 1 ELSE 0 END) AS failed, SUM(CASE WHEN trial = 0 THEN 0 ELSE 1 END) AS trial
-       FROM community_actions WHERE bot_id = ? AND at > ? AND undone_at IS NULL GROUP BY community_id`,
-      [botId, since],
+       FROM community_actions WHERE bot_id = ? AND at > ? AND at <= ? AND undone_at IS NULL GROUP BY community_id`,
+      [botId, since, until],
     ),
-    db.query<{ community_id: string; n: number }>('SELECT community_id, COUNT(*) AS n FROM community_members WHERE bot_id = ? AND joined_at > ? GROUP BY community_id', [botId, since]),
+    db.query<{ community_id: string; n: number }>('SELECT community_id, COUNT(*) AS n FROM community_members WHERE bot_id = ? AND joined_at > ? AND joined_at <= ? GROUP BY community_id', [botId, since, until]),
   ]);
   const week = new Map<string, GroupsOverview['week'][number]>();
   const of = (communityId: string) => week.get(communityId) ?? week.set(communityId, { communityId, deleted: 0, muted: 0, joined: 0, failed: 0, trial: 0 }).get(communityId)!;

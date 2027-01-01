@@ -130,7 +130,7 @@ export function RunLog({
                         ? t('repliedBy', { name: shortName(by) })
                         : outcome === 'replied' && peer && latest.has(entry)
                         ? t('outcome.waiting')
-                        : t(outcome === 'manual' && !isLeft(entry) ? (peer?.type === 'group' ? 'outcome.stopped' : 'outcome.handled') : `outcome.${outcome}`)}
+                        : t(outcome === 'unsure' && peer && !isLeft(entry) ? 'outcome.unsureDone' : outcome === 'manual' && !isLeft(entry) ? (peer?.type === 'group' ? 'outcome.stopped' : 'outcome.handled') : `outcome.${outcome}`)}
                   </span>
                 </span>
               </>

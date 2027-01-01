@@ -513,7 +513,7 @@ describe('叫我来回', () => {
     await receive('马上处理', '500', undefined, quote('3'));
     expect(state.sent).toEqual([
       { target: { type: 'private', userId: '81' }, text: '马上处理' },
-      expect.objectContaining({ text: '已发给小明' }),
+      expect.objectContaining({ text: expect.stringMatching(/^已发给小明。接下来 1 小时/) }),
     ]);
     expect((await marks())['contact:81']).toBeUndefined();
     // 图片转不过去，要告诉店主，不发半截

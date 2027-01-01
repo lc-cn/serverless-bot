@@ -1,5 +1,5 @@
 import type { Bot } from '@/core/bot';
-import { passAnswer } from '@/lib/chat/answer-from-app';
+import { passAnswer, peekNudge } from '@/lib/chat/answer-from-app';
 import { getKvRedis } from '@/lib/kv/kv-runtime';
 import { findLinks } from '@/lib/groups/text';
 import { troubleOf } from '@/lib/notices/send-errors';
@@ -159,6 +159,10 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   for (const x of ctx.following) await endTurn(person.id, eventKey(x.id), '', true);
 
   const said = await carryOut(ctx, key, plan);
+  // 刚有客人来找过：没听懂的话多半是要回客人
+  if (said && !plan.actions.length && !ctx.external && event.tapped === undefined && (await peekNudge(bot, event)) === 'told') {
+    said.text += ctx.zh ? '\n（这句没有发给客人。要回客人，发“回复：你要说的话”。）' : '\n(This was not sent to your customer. To answer them, send “reply: your message”.)';
+  }
   if (said) await reply(said);
   // 回执里可能有别人写的字，带进后面的对话就成了“它自己说过的”
   await endTurn(person.id, key, said?.text ?? '', ctx.external || said?.external === true);

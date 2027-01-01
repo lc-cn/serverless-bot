@@ -3,7 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { dateIn, isPast, REPEATS, toCron, type Repeat, type ScheduleTime } from '@/lib/shared/schedule-time';
+import { cn } from '@/lib/shared/utils';
+import { dateIn, daysOf, isPast, REPEATS, toCron, type Repeat, type ScheduleTime } from '@/lib/shared/schedule-time';
 
 const CUSTOM = 'custom';
 
@@ -92,18 +93,27 @@ export function TimeFields({
               <Input type="date" required className="w-40" aria-label={t('date')} min={dateIn(timezone)} value={at.date ?? ''} onChange={(e) => onChange({ ...at, date: e.target.value || undefined })} />
             ) : null}
             {at.repeat === 'weekly' ? (
-              <Select value={String(at.weekday)} onValueChange={(day) => onChange({ ...at, weekday: Number(day) })}>
-                <SelectTrigger className="w-28" aria-label={t('weekdayLabel')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {([1, 2, 3, 4, 5, 6, 0] as const).map((day) => (
-                    <SelectItem key={day} value={String(day)}>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('weekdayLabel')}>
+                {([1, 2, 3, 4, 5, 6, 0] as const).map((day) => {
+                  const days = daysOf(at);
+                  const on = days.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      aria-pressed={on}
+                      className={cn('h-9 rounded-lg border px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:h-11', on ? 'border-primary-line bg-primary-soft font-medium text-brand' : 'border-border hover:bg-muted')}
+                      onClick={() => {
+                        const next = daysOf({ weekday: day, days: on ? days.filter((x) => x !== day) : [...days, day] });
+                        // 至少留一天
+                        if (!on || days.length > 1) onChange({ ...at, weekday: next[0], days: next.length > 1 ? next : undefined });
+                      }}
+                    >
                       {t(`weekday.${day}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                    </button>
+                  );
+                })}
+              </div>
             ) : null}
             {at.repeat === 'monthly' ? (
               <Select value={String(at.day)} onValueChange={(day) => onChange({ ...at, day: Number(day) })}>

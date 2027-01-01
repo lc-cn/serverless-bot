@@ -20,7 +20,7 @@ const WAIT_SEC = 2 * 60 * 60;
 const TRY_WAIT_SEC = 10 * 60;
 
 /** values：开始问之前流程里已经记下的内容 */
-type Saved = { canvasId: string; node: string; asking: Asking; values?: Record<string, string> };
+type Saved = { canvasId: string; node: string; asking: Asking; values?: Record<string, string>; /** 最近一次答完一项是什么时候 */ at?: number };
 
 /** 只在私聊里问：群里别人也会接话，电话也不该让大家看到 */
 function keyOf(event: BotEvent): string | null {
@@ -31,6 +31,33 @@ function keyOf(event: BotEvent): string | null {
 export async function rememberAsking(event: BotEvent, saved: Saved): Promise<void> {
   const key = keyOf(event);
   if (key) await getKvRedis().set(key, JSON.stringify(saved), { ex: event.platform === 'sandbox' ? TRY_WAIT_SEC : WAIT_SEC });
+}
+
+/** 答了一项还没填完的记在这里，过一会儿没有下文就告诉主人。只留最近这么多次 */
+const OPEN_KEY = 'bots:asking-open';
+const OPEN_MAX = 2000;
+type Open = { botId: string; peerId: string; at: number };
+
+async function noteOpen(event: BotEvent, at: number): Promise<void> {
+  const peer = resolveChatMemoryPeer(event);
+  if (event.platform === 'sandbox' || peer?.peerType !== 'contact') return;
+  const kv = getKvRedis();
+  await kv.rpush(OPEN_KEY, { botId: peer.botId, peerId: peer.peerId, at } satisfies Open).then(() => kv.ltrim(OPEN_KEY, -OPEN_MAX, -1)).catch((e) => console.warn('[ask] note failed', e));
+}
+
+/** 答过至少一项，从 quietMs 以前起就没有再答的 */
+export async function listAbandoned(now: number, quietMs: number): Promise<(Open & { asking: Asking })[]> {
+  const kv = getKvRedis();
+  const rows = (await kv.lrange<Open>(OPEN_KEY, 0, -1)).filter((x) => x.at <= now - quietMs && x.at > now - WAIT_SEC * 1000);
+  const found: (Open & { asking: Asking })[] = [];
+  for (const x of new Map(rows.map((r) => [`${r.botId}\n${r.peerId}`, r])).values()) {
+    const raw = await kv.get<string | Saved>(askingKey(x.botId, x.peerId));
+    const saved: Saved | null = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!saved?.at || saved.at > now - quietMs) continue;
+    const asking = AskingSchema.safeParse(saved.asking).data;
+    if (asking && isWorthTelling(asking.got)) found.push({ ...x, asking });
+  }
+  return found;
 }
 
 export async function forgetAsking(event: BotEvent): Promise<void> {
@@ -151,7 +178,8 @@ export async function continueAsking(bot: Bot, event: MessageEvent, isOther: (ca
       if (turn.saved) await saveAnswer(event, turn.saved);
       if (turn.do === 'ask') {
         await say(turn.say);
-        await rememberAsking(event, { ...saved, asking: turn.asking });
+        await rememberAsking(event, { ...saved, asking: turn.asking, ...(turn.saved ? { at: started } : {}) });
+        if (turn.saved) await noteOpen(event, started);
         return result(canvasId);
       }
     } catch (e) {

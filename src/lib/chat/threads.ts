@@ -118,9 +118,10 @@ export async function listThreads(bot: { id: string; platform: string }, words =
   }
   const paused = new Map(pauses.map((p) => [`${p.peerType}:${p.peerId}`, p.until]));
   const asked = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, x.content.slice(0, 200)]));
-  // 等着的人后来又说了别的，要给主人看的是当时没答上的那句
+  // 等着的人后来又说了别的、机器人答上了，要给主人看的是当时没答上的那句
   const lastSaid = new Map(asks.map((x) => [`${x.peer_type}:${x.peer_id}`, new Date(x.created_at).getTime()]));
-  const since = [...(marks ?? [])].filter(([key, mark]) => mark.reason !== 'done' && mark.at > Date.now() - WAITING_MS && (lastSaid.get(key) ?? 0) > mark.at);
+  const unheard = new Set(rows.filter((r) => r.role === 'user').map((r) => `${r.peer_type}:${r.peer_id}`));
+  const since = [...(marks ?? [])].filter(([key, mark]) => !unheard.has(key) && mark.reason !== 'done' && mark.at > Date.now() - WAITING_MS && (lastSaid.get(key) ?? 0) > mark.at);
   await Promise.all(since.map(async ([key, mark]) => {
     const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     const row = await db.queryOne<{ content: string }>(

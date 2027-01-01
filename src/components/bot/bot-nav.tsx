@@ -17,6 +17,8 @@ export type NavSection<K extends string> = {
   badge?: number;
   /** 还没用上的 */
   off?: boolean;
+  /** 选了，还差一步 */
+  todo?: boolean;
   /** 里面有没保存的修改 */
   unsaved?: boolean;
 };
@@ -151,7 +153,7 @@ export function BotNav<K extends string>({
           return items.length > 0 ? (
             <div key={group} role="group" aria-label={group === 'features' ? t('features') : undefined} className="bot-nav-group">
               {group === 'features' ? <p className="bot-nav-label" aria-hidden>{t('features')}</p> : null}
-              {items.map(({ key, icon: Icon, badge, off, unsaved }) => (
+              {items.map(({ key, icon: Icon, badge, off, todo, unsaved }) => (
                 <a key={key} href={query(key) || '?'} aria-current={key === active ? 'page' : undefined} className={cn('console-nav-item', key === active && 'is-active')} onClick={(e) => click(e, key)}>
                   <span className="console-nav-icon">
                     <Icon aria-hidden />
@@ -163,6 +165,8 @@ export function BotNav<K extends string>({
                     <span className="bot-nav-mark ml-auto rounded-full bg-warning-soft px-1.5 text-[11px] font-medium leading-5 tabular-nums text-warning" aria-label={t('waiting', { count: badge })}>
                       {badge}
                     </span>
+                  ) : todo ? (
+                    <span className="ml-auto shrink-0 text-xs font-normal text-warning max-side:hidden">{t('isTodo')}</span>
                   ) : off ? (
                     <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground max-side:hidden">{t('notOn')}</span>
                   ) : null}

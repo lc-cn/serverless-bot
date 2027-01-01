@@ -240,7 +240,7 @@ export function BotHomeClient({
       return look(does.reply === 'on', text);
     });
   const isOff = (key: BotTab) => abilities.some((x) => x.key === key && !x.on && !x.paused);
-  const sections: NavSection<BotTab>[] = tabs.map(({ key, icon, group }) => ({ key, icon, group, off: isOff(key), unsaved: unsaved.includes(key) && key !== tab, badge: key === 'chat' ? waiting.length : undefined }));
+  const sections: NavSection<BotTab>[] = tabs.map(({ key, icon, group }) => ({ key, icon, group, off: isOff(key), todo: abilities.some((x) => x.key === key && x.todo), unsaved: unsaved.includes(key) && key !== tab, badge: key === 'chat' ? waiting.length : undefined }));
   const latestUnsaved = useRef(unsaved);
   latestUnsaved.current = unsaved;
   const latestGo = useRef(go);
