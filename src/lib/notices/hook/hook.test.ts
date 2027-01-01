@@ -73,7 +73,7 @@ it('表单：一题一项，照选好的发', () => {
   expect(pick(['field_5', '备注'])).toEqual([{ title: '选好的几项都没有填' }]);
   expect(pick(['field_99', '没有'])).toBeNull();
   // 别的格式按层摊开；钥匙不给选，也不存
-  expect(readFields({ 姓名: '小红', a: { b: [1, 2], token: 'x' }, password: 'y' })).toEqual([{ key: '姓名', value: '小红' }, { key: 'a.b', value: '1、2' }]);
+  expect(readFields({ 姓名: '小红', a: { b: [1, 2], accessToken: 'x' }, password: 'y', rows: [{ token: 'z', n: 1 }] })).toEqual([{ key: '姓名', value: '小红' }, { key: 'a.b', value: '1、2' }, { key: 'rows', value: '1' }]);
 });
 
 it('存下来的一定读得出来，不管多大多怪', () => {

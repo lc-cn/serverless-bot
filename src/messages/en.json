@@ -4647,7 +4647,7 @@
       "other": "Other software"
     },
     "about": {
-      "github": "For repositories you manage. To follow releases of someone else’s repository, “A website has something new” is simpler.",
+      "github": "For repositories you manage.",
       "gitee": "For repositories you manage.",
       "jinshuju": "Needs Jinshuju’s Professional plan or higher. The free plan cannot send data out.",
       "feishu": "Sends when a row is added. You set it up in the table’s Automations.",
@@ -4756,8 +4756,12 @@
       "replace": "Already set. Type a new one to replace it",
       "done": "Saved. Remember to put the same one on the other side",
       "remove": "Stop using a secret",
-      "removed": "Removed"
-    }
+      "removed": "Removed",
+      "copy": "Copy the secret"
+    },
+    "useFeed": "To follow releases of someone else’s repository, “A website has something new” is simpler.",
+    "saveApp": "You changed the source but have not saved yet. Click Save at the bottom first, then follow the new steps.",
+    "gather": "The first one goes out right away. Any others within the next minute are combined into one, which can take a minute or two."
   },
   "TelegramManager": {
     "create": "Tap “Create a bot” below, pick a name and confirm.\n\nNo button? Tap the keyboard icon next to the message box, or update Telegram.",

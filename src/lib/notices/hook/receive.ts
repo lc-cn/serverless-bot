@@ -1,13 +1,13 @@
 import { createHash, createHmac } from 'node:crypto';
 import { after } from 'next/server';
 import { keepDbConnected } from '@/lib/database/keep-connected';
-import { allowHook, allowHookCaller } from '@/lib/security/rate-limit';
+import { allowHook, allowHookCaller, noteWrongHook } from '@/lib/security/rate-limit';
 import { secretEquals } from '@/lib/webhook/verify-secret';
 import { readsChinese } from '../compose';
 import { assertConnected, deliverOutgoing } from '../deliver';
 import { enqueueNotice, whyInactive } from '../inbox';
 import type { NoticeItem } from '../settings';
-import { getNotice, hasEvent, listEvents, noteDropped, noticeSecret, noticeSigning, type Notice } from '../store';
+import { clearProblem, getNotice, hasEvent, listEvents, noteDropped, noteProblem, noticeSecret, noticeSigning, type Notice } from '../store';
 import { tellTrouble } from '../tell';
 import { parseBody, readBody } from './body';
 import { HOOK_READY, isRepo, needsFields, type HookApp, type HookConfig } from './config';
@@ -95,7 +95,10 @@ export async function receiveHook(request: Request, id: string, token: string): 
     const [notice, secret] = await Promise.all([getNotice(id), noticeSecret(id)]);
     // 没连上数据库时读到的也是空的，不能说成地址不对
     assertConnected();
-    if (!notice || notice.kind !== 'hook' || !secret || !secretEquals(token, secret)) return refuse(404, 'not found');
+    if (!notice || notice.kind !== 'hook' || !secret || !secretEquals(token, secret)) {
+      noteWrongHook(request.headers);
+      return refuse(404, 'not found');
+    }
     if (await whyInactive(notice)) return received();
     if (!(await allowHook(id, notice.ownerId))) {
       countDropped(id);
@@ -104,7 +107,6 @@ export async function receiveHook(request: Request, id: string, token: string): 
     if (reading >= MAX_READING) return refuse(503, 'busy');
     reading++;
     const bytes = await readBody(request).finally(() => reading--);
-    if (!bytes) return refuse(413, 'too large');
     keepDbConnected();
     return await accept(notice, request.headers, bytes);
   } catch (e) {
@@ -113,15 +115,24 @@ export async function receiveHook(request: Request, id: string, token: string): 
   }
 }
 
-async function accept(notice: Notice, headers: Headers, bytes: Buffer): Promise<Response> {
+async function accept(notice: Notice, headers: Headers, bytes: Buffer | null): Promise<Response> {
   const { id, botId, ownerId, name } = notice;
   const config = notice.config as HookConfig;
   const zh = readsChinese(name);
   const say = (x: { zh: string; en: string }) => (zh ? x.zh : x.en);
-  const tell = (reason: string) => after(() => tellTrouble({ botId, ownerId, source: { kind: 'notice', id }, name, trouble: 'source', reason }));
+  const tell = (reason: string) =>
+    after(async () => {
+      await noteProblem(id, reason).catch(() => undefined);
+      await tellTrouble({ botId, ownerId, source: { kind: 'notice', id }, name, trouble: 'source', reason });
+    });
+  if (!bytes) {
+    tell(say({ zh: '有一条内容超过 256 KB，没有收。', en: 'One message was over 256 KB and was not accepted.' }));
+    return refuse(413, 'too large');
+  }
 
   if (notice.signed && isRepo(config.app)) {
     const key = await noticeSigning(id);
+    assertConnected();
     if (!key || !signedBy(config.app, headers, bytes, key)) {
       tell(say({ zh: '密钥对不上。请检查两边填的是不是同一个。', en: 'The secret does not match. Check that both sides use the same one.' }));
       return refuse(401, 'bad signature');
@@ -137,16 +148,19 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer): Promise<
   const fromGitee = headers.get('x-gitee-event');
   const repo = fromGitHub ? ('github' as const) : fromGitee ? ('gitee' as const) : null;
   if (!repo && isRepo(config.app)) return refuse(400, `not a ${config.app} message`);
+  let placeholder = false;
   let read = repo ? readRepo(repo, (fromGitHub ?? fromGitee)!, headers, body, config, zh) : readOther(body, config, zh);
   if (!read) {
     // 没选的事不发。一件都没收到过时留下来，让主人知道接通了
-    if ((await listEvents(id, 1)).length) return received();
+    if ((await listEvents(id, 1)).some((x) => x.at > (notice.addressAt ?? 0))) return received();
+    placeholder = true;
     read = { items: [{ title: say({ zh: '接通了。这件事没有勾选，所以没有发', en: 'Connected. This event is not chosen, so it was not sent' }) }], hold: true };
   }
 
   const key = await keyOf(notice, headers, body, bytes);
   if (!key) return received();
-  const got = await enqueueNotice(id, key, read.items, {
+  // 占位的用另一个编号：以后勾上了，对方重发时还能发
+  const got = await enqueueNotice(id, placeholder ? `seen:${key}` : key, read.items, {
     raw: read.raw,
     hold: read.hold,
     later: (join) =>
@@ -156,6 +170,7 @@ async function accept(notice: Notice, headers: Headers, bytes: Buffer): Promise<
       }),
   });
   if (got === 'held' && read.reason) tell(read.reason);
+  else if (got === 'queued' || got === 'filtered') after(() => clearProblem(id).catch(() => undefined));
   // 刚建好时主人就在页面上，不用另外提醒
   else if (got === 'held' && read.raw && Date.now() - notice.updatedAt > 60 * MINUTE) tell(say(NOT_CHOSEN));
   return received();

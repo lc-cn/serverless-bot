@@ -81,7 +81,7 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
       <Card className="p-5">
         <form onSubmit={submit} className="space-y-6">
           {children}
-          {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} value={config as HookConfig} onChange={setConfig} />}
+          {kind === 'feed' ? <FeedForm {...source} value={config as FeedConfig} onChange={setConfig} /> : <HookForm {...source} saved={notice?.config as HookConfig | undefined} value={config as HookConfig} onChange={setConfig} />}
           <div className="space-y-2">
             <Label htmlFor="notice-bot">{s('bot')}</Label>
             <Select

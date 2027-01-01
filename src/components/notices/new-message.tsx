@@ -24,7 +24,7 @@ export function NewMessage({ start: first = 'time', ...form }: ComponentProps<ty
         {starts.map((x) => {
           const Icon = ICON[x];
           return (
-            <label key={x} className={cn('flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', x === start ? 'border-primary bg-primary-soft' : 'border-border hover:border-primary-line')}>
+            <label key={x} className={cn('relative flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', x === start ? 'border-primary bg-primary-soft' : 'border-border hover:border-primary-line')}>
               <input type="radio" name="start" value={x} checked={x === start} onChange={() => setStart(x)} className="sr-only" />
               <Icon className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
               <span className="min-w-0 space-y-0.5">

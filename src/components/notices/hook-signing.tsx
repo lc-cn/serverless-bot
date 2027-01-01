@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getJson } from '@/lib/http/get-json';
@@ -67,6 +68,7 @@ export function HookSigning({ noticeId, app }: { noticeId: string; app: 'github'
                 if (secret.trim() && !busy) void save(secret.trim());
               }}
             />
+            {secret ? <CopyButton text={secret} label={t('copy')} /> : null}
             <Button type="button" variant="outline" onClick={() => setSecret(random())}>
               {t('make')}
             </Button>

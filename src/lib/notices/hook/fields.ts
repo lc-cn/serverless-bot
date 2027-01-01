@@ -16,7 +16,7 @@ const MAX_LIST = 30;
 /** 存下来的总大小，超过 16 KB 会被截断，就读不出来了 */
 const MAX_RAW = 15 * 1024;
 /** 对方放在内容里的钥匙，不存也不给选 */
-const SECRET = /(?:^|[._-])(?:password|passwd|secret|token|sign|signature|api_?key)$/i;
+const SECRET = /(?:password|passwd|pwd|secret|token|signature|api[_-]?key|(?:^|[._-])sign)$/i;
 
 type Json = Record<string, unknown>;
 export const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -25,7 +25,7 @@ export const isObject = (x: unknown): x is Json => typeof x === 'object' && x !=
 function textOf(value: unknown, depth = 0): string {
   if (value === null || value === undefined || depth > MAX_DEPTH) return '';
   if (Array.isArray(value)) return value.slice(0, MAX_LIST).map((x) => textOf(x, depth + 1)).filter(Boolean).join(value.some(isObject) ? '；' : '、');
-  if (isObject(value)) return Object.values(value).slice(0, MAX_LIST).map((x) => textOf(x, depth + 1)).filter(Boolean).join(' ');
+  if (isObject(value)) return Object.entries(value).filter(([k]) => !SECRET.test(k)).slice(0, MAX_LIST).map(([, x]) => textOf(x, depth + 1)).filter(Boolean).join(' ');
   return String(value).slice(0, MAX_VALUE).trim();
 }
 

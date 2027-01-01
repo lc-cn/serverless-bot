@@ -45,7 +45,8 @@ export async function tellTrouble(about: { botId: string; ownerId: string; sourc
     const config = await storage.getBot(botId);
     const adapter = config && adapterRegistry.get(config.platform);
     if (!config || !adapter) return;
-    if ((await getKvRedis().set(`notices:told:${source.kind}:${source.id}`, 1, { nx: true, ex: EVERY_SEC })) == null) return;
+    // 来源的问题另外算，不能盖过真的没发出去
+    if ((await getKvRedis().set(`notices:told:${source.kind}:${source.id}${trouble === 'source' ? ':source' : ''}`, 1, { nx: true, ex: EVERY_SEC })) == null) return;
     const settings = await getBotSettings(botId).catch(() => DEFAULT_BOT_SETTINGS);
     const zh = ownerReadsChinese(config.name + name, settings);
     const lines = missed.slice(0, MAX_LISTED).map((t) => (zh ? `· ${t.target.name || t.target.id}：${whyMissed(t, zh)}` : `· ${t.target.name || t.target.id}: ${whyMissed(t, zh)}`));

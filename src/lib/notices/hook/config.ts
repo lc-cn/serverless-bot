@@ -48,7 +48,7 @@ export function hookSample({ app, events, fields }: HookConfig, zh: boolean): No
     };
     return [samples[event]];
   }
-  if (fields.length) return pickItems(fields.map(({ key }) => ({ key, value: say('（填的内容）', '(what they filled in)') })), fields, zh)!;
+  if (fields.length) return pickItems(fields.map(({ key, personal }) => ({ key, value: personal ? '13800138000' : say('（填的内容）', '(what they filled in)') })), fields, zh)!;
   if (app === 'other') return [{ title: say('备份完成', 'Backup finished'), lines: [{ value: say('用了 3 分钟', 'Took 3 minutes') }] }];
   return [{ title: say('姓名：小明', 'Name：Tom'), lines: [{ label: say('报名课程', 'Course'), value: say('周末绘画班', 'Weekend painting') }] }];
 }

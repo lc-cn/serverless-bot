@@ -124,6 +124,13 @@ it('第一件就是没勾选的，也让主人知道接通了', async () => {
   await flush();
   expect(sent).toEqual([]);
   expect((await store.listEvents(to.id))[0].items[0].title).toContain('接通了');
+  // 后来勾上了，对方把同一件重发一次，照样发
+  const repo = await add({ app: 'github', events: ['release'] });
+  await github(repo, 'issues', issue(1), 'again');
+  await one.PATCH(req({ config: { app: 'github', events: ['issue'] } }, 'PATCH'), on(repo.id));
+  await github(repo, 'issues', issue(1), 'again');
+  await flush();
+  expect(sent).toHaveLength(1);
 });
 
 it('地址不对都回一样的，换过的马上失效', async () => {
@@ -135,6 +142,23 @@ it('地址不对都回一样的，换过的马上失效', async () => {
   await address.POST(req(), on(to.id));
   expect((await post(to, { title: 'x' })).status).toBe(404);
   expect(await store.listEvents(to.id)).toEqual([]);
+  const { address: now1, since } = await (await address.GET(req(), on(to.id))).json();
+  expect(since).toBe(Date.now());
+  expect((await post({ id: to.id, token: now1.split('/').at(-1) }, { title: 'x' })).status).toBe(200);
+  // 改别的项时不会忘掉
+  await one.PATCH(req({ name: '改名' }, 'PATCH'), on(to.id));
+  expect((await store.getNotice(to.id))!.addressAt).toBe(since);
+});
+
+it('乱猜地址的人挡不住别人', async () => {
+  vi.stubEnv('TRUSTED_CLIENT_IP_HEADER', 'x-real-ip');
+  const to = await add({ app: 'other' });
+  const from = (ip: string) => ({ 'x-real-ip': ip });
+  const codes = await Promise.all(Array.from({ length: 400 }, () => post({ ...to, token: 'x'.repeat(43) }, {}, from('6.6.6.6'))));
+  expect(codes.some((x) => x.status === 404)).toBe(true);
+  expect((await post(to, { title: 'x' }, from('6.6.6.6'))).status).toBe(429);
+  expect((await post(to, { title: 'x' }, from('8.8.8.8'))).status).toBe(200);
+  vi.stubEnv('TRUSTED_CLIENT_IP_HEADER', '');
 });
 
 it('表单：没选好之前只收不发，选好以后照选的发；个人信息到群里遮住', async () => {
@@ -194,6 +218,7 @@ it('其他软件：认得出的直接发，认不出的先收下；一分钟内�
   at(now + 10 * MINUTE);
   await post(to, { title: '第二件' });
   expect((await db.query('SELECT id FROM notice_events')).length).toBe(key + 2);
+  at(now + 11 * MINUTE);
   await post(to, { 奇怪: '内容' });
   expect((await store.listEvents(to.id))[0]).toMatchObject({ outgoingId: '-', items: [{ lines: [{ label: '奇怪', value: '内容' }] }] });
 });
@@ -220,6 +245,12 @@ it('设了密钥以后，没签名或签错的不收，并告诉主人', async (
   await flush();
   expect(toOwner()).toHaveLength(1);
   expect(toOwner()[0].text).toContain('密钥对不上');
+  await github(to, 'issues', issue(2));
+  await flush();
+  expect((await store.listStates('alice')).get(to.id)!.problem).toContain('密钥对不上');
+  await github(to, 'issues', issue(3), 'c', sign(issue(3), 'my-secret'));
+  await flush();
+  expect((await store.listStates('alice')).get(to.id)!.problem).toBeNull();
 
   const gitee = await add({ app: 'gitee', events: ['issue'] }, { signing: 's' });
   const body = { action: 'open', issue: { number: 'I1', title: 'x' } };
@@ -236,7 +267,8 @@ it('停着的回 200 但不存；太大、读不懂的说清楚；没存下来�
   expect((await post(to, { title: 'x'.repeat(300 * 1024) })).status).toBe(413);
   expect((await post(to, '{"a":"坏"了"}')).status).toBe(400);
   await flush();
-  expect(toOwner()[0].text).toContain('格式不对');
+  expect(toOwner()[0].text).toMatch(/超过 256 KB/);
+  expect((await store.listStates('alice')).get(to.id)!.problem).toContain('格式不对');
   const spy = vi.spyOn(db, 'execute').mockRejectedValue(new Error('down'));
   expect((await post(to, { title: 'x' })).status).toBe(503);
   spy.mockRestore();

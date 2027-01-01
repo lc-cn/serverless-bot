@@ -22,6 +22,8 @@ export type Notice = {
   targets: Target[];
   /** 设过签名用的密钥 */
   signed: boolean;
+  /** 接收地址是什么时候换的。这以前收到的不算接通 */
+  addressAt?: number;
   createdAt: number;
   updatedAt: number;
 };
@@ -41,7 +43,7 @@ const parse = <T>(json: unknown, fallback: T): T => {
 
 function toNotice(row: Record<string, unknown>): Notice {
   const kind = row.kind as NoticeKind;
-  const saved = parse<{ words?: string[]; config?: unknown }>(row.config_json, {});
+  const saved = parse<{ words?: string[]; config?: unknown; addressAt?: number }>(row.config_json, {});
   return {
     id: String(row.id),
     botId: String(row.bot_id),
@@ -54,6 +56,7 @@ function toNotice(row: Record<string, unknown>): Notice {
     config: configSchema(kind).safeParse(saved.config).data ?? configDefaults(kind),
     targets: parse<Target[]>(row.targets_json, []),
     signed: row.signing_enc != null,
+    ...(saved.addressAt ? { addressAt: saved.addressAt } : {}),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };
@@ -74,7 +77,7 @@ export async function listNotices(ownerId: string): Promise<Notice[]> {
   return (await db.query<Record<string, unknown>>('SELECT * FROM notices WHERE owner_id = ? ORDER BY created_at DESC', [ownerId])).map(toNotice);
 }
 
-const configJson = ({ words, config }: Notice) => JSON.stringify({ words, config });
+const configJson = ({ words, config, addressAt }: Notice) => JSON.stringify({ words, config, addressAt });
 const newSecret = () => sealString(randomBytes(32).toString('base64url'), SECRET);
 
 export async function insertNotice(notice: Notice): Promise<void> {
@@ -140,7 +143,9 @@ export async function noticeSecret(id: string): Promise<string | null> {
 
 /** 换一个地址：旧的马上失效，没发的也不发，可能就是别人乱发来的 */
 export async function rotateSecret(id: string): Promise<string | null> {
-  await db.execute("UPDATE notices SET secret_enc = ? WHERE id = ? AND kind = 'hook'", [newSecret(), id]);
+  const notice = await getNotice(id);
+  if (!notice) return null;
+  await db.execute("UPDATE notices SET secret_enc = ?, config_json = ? WHERE id = ? AND kind = 'hook'", [newSecret(), configJson({ ...notice, addressAt: Date.now() }), id]);
   await cancelPending(id, 'rotated');
   return noticeSecret(id);
 }
@@ -192,6 +197,10 @@ export const noteChecked = async (id: string, generation: string, now = Date.now
 
 /** 没读到。problem 写给主人看的原因，还不用说时传 null */
 export const noteFailed = async (id: string, generation: string, problem: string | null, now = Date.now()): Promise<void> => void (await db.execute('UPDATE notice_state SET fail_count = fail_count + 1, failing_since = COALESCE(failing_since, ?), problem = ? WHERE notice_id = ? AND generation = ?', [now, problem?.slice(0, 200) ?? null, id, generation]));
+
+/** 外面发来的收不了，写在列表上；收到好的就去掉 */
+export const noteProblem = async (id: string, problem: string): Promise<void> => void (await db.execute('UPDATE notice_state SET problem = ? WHERE notice_id = ?', [problem.slice(0, 200), id]));
+export const clearProblem = async (id: string): Promise<void> => void (await db.execute('UPDATE notice_state SET problem = NULL WHERE notice_id = ? AND problem IS NOT NULL', [id]));
 
 export const isCurrent = async (id: string, generation: string): Promise<boolean> => (await db.queryOne<{ generation: string }>('SELECT generation FROM notice_state WHERE notice_id = ?', [id]))?.generation === generation;
 

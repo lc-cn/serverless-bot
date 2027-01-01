@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Label } from '@/components/ui/label';
 import { eventsFor, HOOK_APPS, isRepo, type HookApp } from '@/lib/notices/hook/config';
+import { isNoticeReady } from '@/lib/notices/settings';
 import { cn } from '@/lib/shared/utils';
 import { HookAddress } from './hook-address';
 import { HookFieldsPicker } from './hook-fields';
@@ -11,7 +12,7 @@ import type { SourceFormProps } from './source-form';
 import { useHookEvents } from './use-hook-events';
 
 /** 收 GitHub、表单和其他软件的消息：选是哪个、把地址贴过去、收到以后选要发哪几项 */
-export function HookForm({ value, onChange, noticeId, toGroup }: SourceFormProps<'hook'>) {
+export function HookForm({ value, onChange, noticeId, saved, toGroup }: SourceFormProps<'hook'>) {
   const t = useTranslations('HookNotice');
   const { app } = value;
   const received = useHookEvents(noticeId, value);
@@ -23,13 +24,13 @@ export function HookForm({ value, onChange, noticeId, toGroup }: SourceFormProps
         <legend className="mb-2 text-sm font-medium">{t('from')}</legend>
         <div className="flex flex-wrap gap-2">
           {HOOK_APPS.map((x) => (
-            <label key={x} className={cn('flex min-h-10 cursor-pointer items-center rounded-lg border px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', x === app ? 'border-primary bg-primary-soft font-medium' : 'border-border hover:border-primary-line')}>
+            <label key={x} className={cn('relative flex min-h-10 cursor-pointer items-center rounded-lg border px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', x === app ? 'border-primary bg-primary-soft font-medium' : 'border-border hover:border-primary-line')}>
               <input type="radio" name="hook-app" value={x} checked={x === app} onChange={() => onChange({ ...value, app: x as HookApp, fields: [] })} className="sr-only" />
               {t(`app.${x}`)}
             </label>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">{t(`about.${app}`)}</p>
+        <p className="text-xs text-muted-foreground">{t(`about.${app}`)}{app === 'github' && isNoticeReady('feed') ? ` ${t('useFeed')}` : null}</p>
       </fieldset>
 
       {repo ? (
@@ -49,7 +50,9 @@ export function HookForm({ value, onChange, noticeId, toGroup }: SourceFormProps
 
       {!repo && toGroup ? <p className="rounded-xl border border-border bg-warning-soft p-3 text-sm">{t('strangers')}</p> : null}
 
-      {noticeId ? (
+      {noticeId && saved?.app !== app ? (
+        <p className="rounded-xl border border-border bg-warning-soft p-3 text-sm">{t('saveApp')}</p>
+      ) : noticeId ? (
         <>
           <HookAddress noticeId={noticeId} config={value} received={received} />
           {repo ? <HookSigning noticeId={noticeId} app={app} /> : <HookFieldsPicker config={value} events={received.events ?? []} onChange={(fields) => onChange({ ...value, fields })} />}

@@ -25,6 +25,7 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
   const t = useTranslations('HookNotice');
   const ui = useTranslations('Ui');
   const [address, setAddress] = useState('');
+  const [since, setSince] = useState(0);
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,8 +34,12 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
 
   useEffect(() => {
     let stale = false;
-    void getJson<{ address: string }>(url, ui('loadFailed')).then(
-      (data) => !stale && setAddress(data.address),
+    void getJson<{ address: string; since: number }>(url, ui('loadFailed')).then(
+      (data) => {
+        if (stale) return;
+        setAddress(data.address);
+        setSince(data.since);
+      },
       (e) => !stale && setError(reason(e, ui('loadFailed'))),
     );
     return () => {
@@ -44,16 +49,19 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
 
   const change = async () => {
     setBusy(true);
-    const next = await sendJson<{ address: string }>(url, 'POST', {}, t('changeFailed'));
+    const next = await sendJson<{ address: string; since: number }>(url, 'POST', {}, t('changeFailed'));
     setBusy(false);
     if (!next) return;
     setAddress(next.address);
+    setSince(next.since);
+    received.reload();
     setChanging(false);
     toast.success(t('changed'));
   };
 
   const boxes = events.map((x) => (app === 'gitee' ? GITEE_BOX : GITHUB_BOX)[x]).filter(Boolean).join(t('comma'));
-  const last = received.events?.[0];
+  // 换地址以前收到的不算，不然会忘了去对方那里改
+  const last = received.events?.find((x) => x.at > since);
   /** 照着填：对方页面上的哪一格，填什么 */
   const fill: [string, string, boolean?][] =
     app === 'github'
@@ -111,6 +119,12 @@ export function HookAddress({ noticeId, config, received }: { noticeId: string; 
           <>
             <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
             <span>{t.rich('connected', { datetime: () => <LocalTime value={last.at} /> })}</span>
+            {received.choosing && !received.waiting ? (
+              <Button type="button" variant="outline" size="sm" onClick={received.reload}>
+                {t('waitMore')}
+              </Button>
+            ) : null}
+            <span className="basis-full text-xs text-muted-foreground">{t('gather')}</span>
           </>
         ) : received.waiting ? (
           <>
