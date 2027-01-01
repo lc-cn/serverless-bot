@@ -63,4 +63,4 @@ export function sameAddress(address: string, hash = false): string {
 }
 
 /** 一条内容。keys：认它用的摘要，有一个见过就算见过 */
-export type Found = { title: string; url?: string; keys: string[]; at?: number };
+export type Found = { title: string; url?: string; keys: string[]; at?: number; /** 时间没写时区，可能差几个小时 */ vague?: true };

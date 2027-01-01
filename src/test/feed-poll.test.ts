@@ -178,6 +178,127 @@ it('存下来以后断了：不发第二遍，期间又多出来的也不漏', a
   expect(toOthers()[1].text).toBe('【学校通知】\n第4号通知\nhttps://a.test/4');
 });
 
+it('刚保存、刚重新打开后发的也发；以前的、时间不能信的不发', async () => {
+  const dated = (...items: [string, number][]) => new Response(`<rss><channel><title>学校</title>${items.map(([t, at]) => `<item><title>${t}</title><link>https://a.test/${encodeURIComponent(t)}</link><guid>${t}</guid><pubDate>${new Date(at).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`, { headers: { 'content-type': 'application/rss+xml' } });
+  const titles = () => toOthers().map((x) => x.text.split('\n')[1]);
+  const run = async () => { for (let next = later.shift(); next; next = later.shift()) await next(); };
+  const wait = (ms: number) => vi.setSystemTime((now += ms));
+  const enable = async (id: string, enabled: boolean) => expect((await one.PATCH(req({ enabled }, 'PATCH'), on(id))).status).toBe(200);
+  const old: [string, number] = ['旧', now - HOUR];
+  site.get = () => dated(old);
+  const { config } = (await look(FEED)).feed;
+  // 看过以后、保存以前发的，主人没见过
+  wait(MINUTE);
+  const first: [string, number] = ['看过以后', now];
+  site.get = () => dated(first, old);
+  wait(MINUTE);
+  const id = await add(config);
+  // 不用等下一分钟
+  await run();
+  expect(titles()).toEqual(['看过以后']);
+
+  // 关着时发的不补，打开以后发的要发；第一次没读到也不漏
+  wait(HOUR);
+  await enable(id, false);
+  const off: [string, number] = ['关着时', now + MINUTE];
+  wait(2 * MINUTE);
+  site.get = () => new Response('', { status: 500 });
+  await enable(id, true);
+  await run();
+  const reopened: [string, number] = ['打开后', now + MINUTE];
+  wait(2 * MINUTE);
+  site.get = () => dated(reopened, off, first, old);
+  await pass(HOUR);
+  expect(titles()).toEqual(['看过以后', '打开后']);
+
+  // 机器人停用再恢复，恢复后、下次看之前发的要发
+  await pause(true);
+  await pass(HOUR, 5 * MINUTE);
+  await pause(false);
+  const resumed: [string, number] = ['恢复后', now + MINUTE];
+  const paused: [string, number] = ['停用时', now - 30 * MINUTE];
+  site.get = () => dated(resumed, paused, reopened, off);
+  wait(2 * MINUTE);
+  await pass(HOUR);
+  expect(titles().slice(2)).toEqual(['恢复后']);
+
+  // 每条都写成现在的时间
+  await one.DELETE(req({}, 'DELETE'), on(id));
+  site.get = () => dated(['甲', now], ['乙', now], ['丙', now]);
+  const fake = (await look(FEED)).feed.config;
+  wait(MINUTE);
+  const faked = await add(fake);
+  await run();
+  expect(titles()).toHaveLength(3);
+  await one.DELETE(req({}, 'DELETE'), on(faked));
+  // 存下来以后断了，不发两遍
+  const at = now;
+  site.get = () => dated(old);
+  const again = (await look(FEED)).feed.config;
+  site.get = () => dated(['断了', at + MINUTE], old);
+  wait(2 * MINUTE);
+  const execute = db.execute.bind(db);
+  const spy = vi.spyOn(db, 'execute').mockImplementation(async (sql, args) => {
+    if (sql.includes('SET etag') && !sql.includes('generation = ?,')) throw new Error('crashed');
+    return execute(sql, args);
+  });
+  await add(again);
+  await run();
+  spy.mockRestore();
+  await pass(2 * HOUR);
+  expect(titles().slice(3)).toEqual(['断了']);
+});
+
+it('重新看一下网站，保存前已经发过的不再发一遍；时区不明的时间不信', async () => {
+  const item = (t: string, when: string) => `<item><title>${t}</title><link>https://a.test/${t}</link><guid>${t}</guid><pubDate>${when}</pubDate></item>`;
+  const dated = (...items: string[]) => new Response(`<rss><channel><title>A</title>${items.join('')}</channel></rss>`, { headers: { 'content-type': 'application/rss+xml' } });
+  const gmt = (at: number) => new Date(at).toUTCString();
+  const titles = () => toOthers().map((x) => x.text.split('\n')[1]);
+  const run = async () => { for (let next = later.shift(); next; next = later.shift()) await next(); };
+  const old = item('old', gmt(now - HOUR));
+  site.get = () => dated(old);
+  const id = await add((await look(FEED)).feed.config);
+  await run();
+  const again = (await look(FEED)).feed.config;
+  const p = item('p', gmt(now + MINUTE));
+  site.get = () => dated(p, old);
+  await pass(40 * MINUTE, 10 * MINUTE);
+  expect(titles()).toEqual(['p']);
+  expect((await one.PATCH(req({ config: again }, 'PATCH'), on(id))).status).toBe(200);
+  await run();
+  expect(titles()).toEqual(['p']);
+  await one.DELETE(req({}, 'DELETE'), on(id));
+
+  // 北京时间没写时区，或者写成了 GMT：几个小时前的看起来像刚发的
+  const start = now;
+  for (const when of [(at: number) => gmt(at + 8 * HOUR), (at: number) => new Date(at + 8 * HOUR).toISOString().slice(0, 19).replace('T', ' ')]) {
+    const shown = [item('new', when(start - HOUR)), item('mid', when(start - 8 * HOUR + 2 * MINUTE)), item('old', when(start - DAY))];
+    site.get = () => dated(...shown);
+    vi.setSystemTime((now = start));
+    const { config } = (await look(FEED)).feed;
+    vi.setSystemTime((now += 3 * MINUTE));
+    await add(config);
+    await run();
+  }
+  expect(titles()).toEqual(['p']);
+});
+
+it('管理员停掉再放开：停着时发的不补', async () => {
+  let items = [1];
+  site.get = () => xml(...items);
+  const id = await add(feed);
+  await pass(HOUR);
+  await store.stopNotice(id, true);
+  items = [2, 1];
+  await pass(HOUR);
+  await store.stopNotice(id, false);
+  await pass(HOUR);
+  expect(toOthers()).toEqual([]);
+  items = [3, 2, 1];
+  await pass(HOUR);
+  expect(toOthers()).toHaveLength(1);
+});
+
 it('暂停期间的不攒着，恢复后从新的开始', async () => {
   let items = [1];
   site.get = () => xml(...items);
