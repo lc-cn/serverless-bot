@@ -37,3 +37,15 @@ export async function trimEventLog(platform: string, botId: string, before: numb
   // 按过期的条数从后面截，这时刚写进来的新记录不受影响
   if (expired > 0) await kv.ltrim(key, 0, -(expired + 1));
 }
+
+/** 去掉符合条件的几条：群里的人要求删除，或者机器人离开了群 */
+export async function dropEventLogs(platform: string, botId: string, drop: (entry: EventLogEntry) => boolean): Promise<void> {
+  const kv = getKvRedis();
+  const key = eventLogKey(platform, botId);
+  const logs = (await kv.lrange<EventLogEntry>(key, 0, -1)) || [];
+  const kept = logs.filter((x) => !drop(x));
+  if (kept.length === logs.length) return;
+  await kv.del(key);
+  // 刚写进来的新记录在前面，这些放在后面
+  if (kept.length) await kv.rpush(key, ...kept);
+}

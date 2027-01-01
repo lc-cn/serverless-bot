@@ -563,7 +563,9 @@ export class QQBot extends Bot {
         can: {
           ...(state.recv_msg_setting ? { hear: state.recv_msg_setting === 'all' } : {}),
           ...(state.allow_proactive_msg === undefined ? {} : { speak: state.allow_proactive_msg }),
-          ...(state.member_role ? { delete: allowed('recall_others_message'), remove: allowed('remove_member'), mute: admin, approve: admin } : {}),
+          ...(state.member_role ? { mute: admin, approve: admin } : {}),
+          // 没给出授权列表时不能说没有权限
+          ...(state.admin_permissions || (state.member_role && !admin) ? { delete: allowed('recall_others_message'), remove: allowed('remove_member') } : {}),
         },
       };
     } catch (error) {

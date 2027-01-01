@@ -54,7 +54,7 @@ type ChatMember = { status: string; user: { id: number }; can_send_messages?: bo
 /** Telegram 只给一句英文说明，没有编号 */
 function whyNot(error: unknown): ActionFailure {
   const text = String(error);
-  if (/only for supergroups|supergroup/i.test(text)) return 'needs_supergroup';
+  if (/only for supergroups/i.test(text)) return 'needs_supergroup';
   if (/too many requests/i.test(text)) return 'too_fast';
   if (/administrator of the chat|chat owner|can't (restrict|remove) (self|chat)/i.test(text)) return 'is_admin';
   if (/message can't be deleted for everyone/i.test(text)) return 'too_late';

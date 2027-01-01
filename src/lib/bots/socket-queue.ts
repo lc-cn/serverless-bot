@@ -9,6 +9,8 @@ type Options = {
   maxAside: number;
   /** 同一个地方的一条条来，先后不变 */
   placeOf: (payload: Payload) => string;
+  /** 普通消息才能丢；被移出群、点按钮这些不丢 */
+  canDrop: (payload: Payload) => boolean;
   /** 太多时先丢这些：没有 @ 机器人、也看不出违规的闲聊 */
   isChat: (payload: Payload) => boolean;
   /** 交给本机处理；要等一会儿再试时调用 stepAside 让开 */
@@ -30,10 +32,29 @@ export class SocketQueue {
     this.queue.push(payload);
     this.pending.set(payload, sessionId);
     if (this.queue.length > this.options.max) {
-      for (const dropped of this.queue.splice(Math.max(this.queue.findIndex(this.options.isChat), 0), 1)) this.pending.delete(dropped);
+      for (const dropped of this.queue.splice(this.toDrop(), 1)) this.pending.delete(dropped);
       this.options.onDrop();
     }
     this.pump();
+  }
+
+  /** 只判断一次：排满以后每来一条都要看一遍 */
+  private chats = new WeakMap<Payload, boolean>();
+  private isChat = (x: Payload): boolean => {
+    let chat = this.chats.get(x);
+    if (chat === undefined) this.chats.set(x, (chat = this.options.isChat(x)));
+    return chat;
+  };
+
+  /** 先丢闲聊；没有闲聊时，丢排得最多的那个地方最早的一条，一个群刷屏不挤掉别的群 */
+  private toDrop(): number {
+    const { placeOf, canDrop } = this.options;
+    const chat = this.queue.findIndex(this.isChat);
+    if (chat >= 0) return chat;
+    const counts = new Map<string, number>();
+    for (const x of this.queue) if (canDrop(x)) counts.set(placeOf(x), (counts.get(placeOf(x)) ?? 0) + 1);
+    const [most] = [...counts].sort((a, b) => b[1] - a[1]);
+    return most ? this.queue.findIndex((x) => canDrop(x) && placeOf(x) === most[0]) : 0;
   }
 
   clear(): void {

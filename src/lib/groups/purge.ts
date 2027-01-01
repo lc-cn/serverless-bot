@@ -3,10 +3,11 @@ import { getBotSettings } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
 import { db, getKvRedis } from '@/lib/data-layer';
+import { dropEventLogs } from '@/lib/kv/kv-logs';
 import { storage } from '@/lib/persistence';
 import { chatCacheKey } from '@/lib/persistence/chat-store';
-import { CARDS } from './cards';
 import { noteLeft, peersOf } from './communities';
+import { deleteContactsOf } from './members';
 import { getGroupSettings } from './settings';
 
 const HOUR_MS = 60 * 60_000;
@@ -29,12 +30,26 @@ async function deleteMessages(bot: BotRef, communityId: string, before: number):
     // 缓存里的那份只在数据库读不到时用，整个删掉就行
     if (changes > 0) await getKvRedis().del(chatCacheKey(bot.platform, bot.id, 'group', peerId));
   }
+  // 运行记录里也有群里说的话
+  const peers = new Set(await peersOf(bot, communityId));
+  await dropEventLogs(bot.platform, bot.id, (x) => x.timestamp < before && Boolean(x.groupId && peers.has(String(x.groupId))));
+}
+
+/** 用没用过群管理：现在关着、设置坏了也算用过。查不到时抛出，下次再来，不能当成没用过 */
+async function wasManaged(botId: string, communityId: string): Promise<boolean> {
+  const who = [botId, communityId];
+  return Boolean(
+    (await db.queryOne("SELECT bot_id FROM community_settings WHERE bot_id = ? AND community_id IN ('', ?) LIMIT 1", who)) ||
+      (await db.queryOne('SELECT id FROM community_actions WHERE bot_id = ? AND community_id = ? LIMIT 1', who)),
+  );
 }
 
 /** 删掉一个群的全部数据。没用过群管理的，聊天记录照旧归主人管，不删 */
 export async function deleteCommunityData(bot: BotRef, communityId: string): Promise<void> {
-  const settings = await getGroupSettings(bot.id, communityId);
-  if (CARDS.some((c) => settings[c].enabled)) await deleteMessages(bot, communityId, Date.now() + DAY_MS);
+  if (await wasManaged(bot.id, communityId)) {
+    await deleteContactsOf(bot, communityId);
+    await deleteMessages(bot, communityId, Date.now() + DAY_MS);
+  }
   // communities 放最后：中途停了，下次还能接着删
   for (const table of ['community_actions', 'community_members', 'community_summaries', 'community_settings', 'community_channels', 'communities']) {
     await db.execute(`DELETE FROM ${table} WHERE bot_id = ? AND community_id = ?`, [bot.id, communityId]);
@@ -44,6 +59,7 @@ export async function deleteCommunityData(bot: BotRef, communityId: string): Pro
 /** 主人要删掉一个群的记录。机器人还在群里，所以设置、信任的人和说过“不总结我”的人留着 */
 export async function deleteCommunityRecords(bot: BotRef, communityId: string): Promise<void> {
   const where = [bot.id, communityId];
+  await deleteContactsOf(bot, communityId);
   await deleteMessages(bot, communityId, Date.now() + DAY_MS);
   await db.execute('DELETE FROM community_actions WHERE bot_id = ? AND community_id = ?', where);
   await db.execute('DELETE FROM community_summaries WHERE bot_id = ? AND community_id = ?', where);
@@ -80,10 +96,37 @@ const liveBot = async (botId: string) => {
   return isBotOn(config) ? (adapterRegistry.get(config.platform)?.getOrCreateBot(config) ?? null) : null;
 };
 
+/** 停用了的也要能查：停用期间被移出群，数据照样要删 */
+const anyBot = async (botId: string) => {
+  const config = await storage.getBot(botId);
+  return config ? (adapterRegistry.get(config.platform)?.getOrCreateBot(config) ?? null) : null;
+};
+
+const LOOK_MAX = 300;
+const LOOK_AT_ONCE = 5;
+/** 被移出的通知可能没收到。用过群管理的，每个群大约一天核对一次还在不在 */
+async function findLeftOneByOne(now: number): Promise<void> {
+  const rows = await db.query<{ bot_id: string; community_id: string }>(
+    `SELECT c.bot_id, c.community_id FROM communities c JOIN bots b ON b.id = c.bot_id
+     WHERE c.active = 1 AND b.platform IN ('telegram', 'qq') AND (c.access_at IS NULL OR c.access_at < ?) AND c.bot_id IN (SELECT bot_id FROM community_settings)
+     ORDER BY c.access_at LIMIT ${LOOK_MAX}`,
+    [now - 20 * HOUR_MS],
+  );
+  for (let i = 0; i < rows.length; i += LOOK_AT_ONCE) {
+    await Promise.all(
+      rows.slice(i, i + LOOK_AT_ONCE).map(async ({ bot_id, community_id }) => {
+        const access = await (await anyBot(bot_id))?.checkAccess(community_id);
+        if (access?.state === 'out') await noteLeft(bot_id, community_id);
+        else await db.execute('UPDATE communities SET access_at = ? WHERE bot_id = ? AND community_id = ?', [now, bot_id, community_id]);
+      }),
+    );
+  }
+}
+
 async function findLeft(): Promise<void> {
   const rows = await db.query<{ bot_id: string; community_id: string }>("SELECT c.bot_id, c.community_id FROM communities c JOIN bots b ON b.id = c.bot_id WHERE c.active = 1 AND b.platform = 'discord'");
   for (const [botId, some] of Map.groupBy(rows, (r) => r.bot_id)) {
-    const now = await (await liveBot(botId))?.listCommunityIds();
+    const now = await (await anyBot(botId))?.listCommunityIds();
     if (now) for (const { community_id } of some) if (!now.includes(community_id)) await noteLeft(botId, community_id);
   }
 }
@@ -110,6 +153,7 @@ export async function purgeGroups(now = Date.now()): Promise<void> {
     ['summarized', () => purgeSummarized(now)],
     ['stuck', () => closeStuckActions(now)],
     ...(Math.floor(now / HOUR_MS) % CHECK_LEFT_HOURS === 0 ? [['find left', findLeft] as [string, () => Promise<unknown>]] : []),
+    ['look', () => findLeftOneByOne(now)],
     ['left', () => purgeLeft(now)],
   ];
   for (const [name, job] of jobs) await job().catch((e) => console.error(`[groups] purge ${name} failed`, e));

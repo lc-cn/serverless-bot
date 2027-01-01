@@ -1,7 +1,7 @@
 import type { Bot } from '@/core/bot';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { ownerReadsChinese, tellOwner } from '@/lib/bots/owner-notice';
-import { db } from '@/lib/data-layer';
+import { db, getKvRedis } from '@/lib/data-layer';
 import type { GroupAbility, GroupAccess } from '@/types';
 import { CARDS, needsOf } from './cards';
 import { getCommunity, noteLeft } from './communities';
@@ -21,8 +21,23 @@ const NAMES: Record<GroupAbility, { zh: string; en: string }> = {
  * 重新检查机器人在一个群里的权限并记下。打开着的卡片因此做不了事时告诉主人。
  * refused：刚才做这件事时平台说没有权限，QQ 查不到权限时只能靠它知道
  */
-export async function recheckAccess(bot: Bot, communityId: string, refused?: GroupAbility): Promise<GroupAccess> {
-  const [before, found] = await Promise.all([getCommunity(bot.id, communityId), bot.checkAccess(communityId)]);
+export function recheckAccess(bot: Bot, communityId: string, refused?: GroupAbility): Promise<GroupAccess> {
+  // 一波广告里好几条同时删不掉：一个个来，后面的看到已经记下了就不再查、不再通知
+  const key = `${bot.id}\n${communityId}`;
+  const mine = (checking.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => check(bot, communityId, refused));
+  checking.set(key, mine);
+  const done = () => void (checking.get(key) === mine && checking.delete(key));
+  mine.then(done, done);
+  return mine;
+}
+
+const checking = new Map<string, Promise<unknown>>();
+const FRESH_MS = 60_000;
+
+async function check(bot: Bot, communityId: string, refused?: GroupAbility): Promise<GroupAccess> {
+  const before = await getCommunity(bot.id, communityId);
+  if (refused && before?.access?.can[refused] === false && Date.now() - (before.accessAt ?? 0) < FRESH_MS) return before.access;
+  const found = await bot.checkAccess(communityId);
   if (found.state === 'out') {
     await noteLeft(bot.id, communityId);
     return found;
@@ -37,15 +52,27 @@ export async function recheckAccess(bot: Bot, communityId: string, refused?: Gro
   return access;
 }
 
+const DAY_SEC = 24 * 60 * 60;
+const PER_DAY = 10;
+/** 谁都能把机器人拉进自己的群，反复改权限来刷通知：一个群一天只说一次，所有群一天最多十次 */
+async function mayTell(botId: string, communityId: string): Promise<boolean> {
+  const kv = getKvRedis();
+  if ((await kv.set(`groups:lost:${botId}:${communityId}`, 1, { nx: true, ex: DAY_SEC })) == null) return false;
+  return (await kv.incr(`groups:lost:${botId}:${Math.floor(Date.now() / DAY_SEC / 1000)}`, DAY_SEC)) <= PER_DAY;
+}
+
+/** 群名是别人起的，里面可能有网址、@ 和排版符号 */
+const plainName = (name: string) => Array.from(name.replace(/[\n\r@＠<>[\]()*_~`|]/g, ' ').replace(/\./g, '·')).slice(0, 40).join('').trim();
+
 async function tellLost(bot: Bot, { id, name }: { id: string; name: string }, lost: GroupAbility[]): Promise<void> {
   const cards = await getGroupSettings(bot.id, id);
   const needed = new Set(CARDS.filter((c) => cards[c].enabled).flatMap((c) => Object.values(needsOf(bot.platform, c)).flat()));
   const missing = lost.filter((x) => needed.has(x));
-  if (!missing.length) return;
+  if (!missing.length || !(await mayTell(bot.id, id))) return;
   const settings = await getBotSettings(bot.id);
   const zh = ownerReadsChinese(bot.name, settings);
   const list = missing.map((x) => NAMES[x][zh ? 'zh' : 'en']).join(zh ? '、' : ', ');
-  const where = name || id;
+  const where = plainName(name) || id;
   await tellOwner(
     bot,
     settings,

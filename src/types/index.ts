@@ -173,6 +173,8 @@ export interface NoticeEvent extends BaseEvent {
   /** Discord 服务器编号；groupId 是频道编号 */
   guildId?: string;
   guildName?: string;
+  /** 一次拉进来好几个人时的每一个；sender 只有第一个的编号 */
+  people?: { id: string; name: string }[];
   /** 只用来记下群，不运行任何流程：机器人自己或别的机器人进群 */
   recordOnly?: boolean;
   /** 机器人自己在群里怎么了：被拉进来、被移出、权限变了、群换了编号 */

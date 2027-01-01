@@ -37,7 +37,7 @@ const SESSION_LOST = (code: number) => [4006, 4007, 4009].includes(code) || (cod
 const BANNED = [4914, 4915];
 
 /** 群里的消息同时处理几条；多的排队，太多时先丢没有 @ 机器人的闲聊。私聊不排队：连着说的几句要一起到，才合得起来 */
-const AT_ONCE = 8;
+const AT_ONCE = 16;
 const MAX_QUEUE = 300;
 const MAX_ASIDE = 20;
 const groupOf = ({ d }: Payload) => String(d?.group_openid ?? '');
@@ -56,6 +56,7 @@ class QQSocket extends GatewaySocket {
     max: MAX_QUEUE,
     maxAside: MAX_ASIDE,
     placeOf: groupOf,
+    canDrop: ({ t }) => t === 'GROUP_MESSAGE_CREATE' || t === 'GROUP_AT_MESSAGE_CREATE',
     isChat: (x) => this.isChat(x),
     run: (x, stepAside) => this.send(x, stepAside),
     onDrop: () => console.warn('[QQ] too many messages, dropped one', { botId: this.botId }),
@@ -122,7 +123,8 @@ class QQSocket extends GatewaySocket {
 
   protected receive(payload: Payload): void {
     const group = groupOf(payload);
-    if (!group) return void this.send(payload);
+    // 点了按钮要马上有反应，不排在别人的消息后面
+    if (!group || payload.t === 'INTERACTION_CREATE') return void this.send(payload);
     this.quick.prepare(group);
     this.queue.add(payload, this.session?.id);
   }

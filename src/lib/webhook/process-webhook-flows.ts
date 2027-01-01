@@ -381,7 +381,9 @@ export async function runWebhookFlowPipeline(params: {
   if (inGroup && cards?.cleanup.enabled) await note();
   if (event.type === 'notice' && event.happening === 'join' && group) {
     // 要知道进群多久，和欢不欢迎没关系
-    await noteJoined({ botId, communityId: group.communityId, userId: event.sender.userId, name: event.sender.nickname }, event.timestamp).catch((e) => console.warn('[groups] note joined failed', e));
+    for (const { id, name } of event.people ?? [{ id: event.sender.userId, name: event.sender.nickname }]) {
+      await noteJoined({ botId, communityId: group.communityId, userId: id, name }, event.timestamp).catch((e) => console.warn('[groups] note joined failed', String(e).slice(0, 200)));
+    }
   }
 
   try {

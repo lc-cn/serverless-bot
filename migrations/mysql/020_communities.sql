@@ -31,7 +31,7 @@ CREATE INDEX idx_community_channels_of ON community_channels(bot_id, community_i
 CREATE TABLE IF NOT EXISTS community_settings (
   bot_id VARCHAR(64) NOT NULL,
   community_id VARCHAR(128) NOT NULL,
-  json TEXT NOT NULL,
+  json MEDIUMTEXT NOT NULL,
   updated_at BIGINT NOT NULL,
   PRIMARY KEY (bot_id, community_id),
   FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE

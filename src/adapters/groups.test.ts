@@ -68,6 +68,7 @@ describe('Telegram', () => {
     expect(await why('Bad Request: not enough rights to restrict/unrestrict chat member')).toBe('no_permission');
     expect(await why('Bad Request: user is an administrator of the chat')).toBe('is_admin');
     expect(await why('Bad Request: method is available only for supergroups')).toBe('needs_supergroup');
+    for (const x of ['Forbidden: bot was kicked from the supergroup chat', 'Forbidden: bot is not a member of the supergroup chat']) expect(await why(x)).toBe('no_permission');
     expect(await bot.muteMember('-100', '7', 600)).toBe(false);
   });
 });
@@ -79,6 +80,9 @@ describe('QQ', () => {
     const bot = qq.createBot(config('qq'));
     answer = () => Response.json({ member_role: 'admin', recv_msg_setting: 'all', allow_proactive_msg: false, admin_permissions: [{ permission: 'recall_others_message', group_authorized: true }] });
     expect(await bot.checkAccess('G')).toEqual({ state: 'in', can: { hear: true, speak: false, delete: true, remove: false, mute: true, approve: true } });
+    answer = () => Response.json({ member_role: 'admin' });
+    // 没给出授权列表，不能说没有权限
+    expect((await bot.checkAccess('G')).can).toEqual({ mute: true, approve: true });
     answer = () => Response.json({ code: 11253, message: 'no permission' }, { status: 403 });
     expect(await bot.checkAccess('G')).toEqual({ state: 'unknown', can: {} });
   });
@@ -122,6 +126,8 @@ describe('Discord', () => {
     expect(await bot.memberRole(await message('MESSAGE_CREATE', {}))).toBe('normal');
     expect(await bot.memberRole(await message('MESSAGE_CREATE', { member: { roles: ['5'] } }))).toBe('admin');
     expect(await bot.memberRole(await message('MESSAGE_CREATE', { author: { id: '1', username: 'boss' } }))).toBe('owner');
+    // 刚建的身份组还没读到
+    expect(await bot.memberRole(await message('MESSAGE_CREATE', { member: { roles: ['6'] } }))).toBe('unknown');
     const blind = discord.createBot(config('discord'));
     answer = () => Response.json({ code: 0 }, { status: 500 });
     expect(await blind.memberRole(await message('MESSAGE_CREATE', {}))).toBe('unknown');
@@ -136,12 +142,27 @@ describe('Discord', () => {
   });
 });
 
-it('长连接太忙时先丢闲聊，同一个地方的先后不变', async () => {
-  const done: string[] = [];
-  let open = () => {};
-  const gate = new Promise<void>((r) => (open = r));
-  const queue = new SocketQueue({ atOnce: 1, max: 2, maxAside: 1, placeOf: () => 'g', isChat: ({ d }) => !(d as { bad?: boolean }).bad, run: async ({ d }) => { await gate; done.push((d as { id: string }).id); }, onDrop: () => done.push('丢') });
-  for (const d of [{ id: '1' }, { id: '广告', bad: true }, { id: '闲聊' }, { id: '2', bad: true }]) queue.add({ op: 0, t: 'x', s: 1, d } as never, 's');
-  open();
-  await vi.waitFor(() => expect(done).toEqual(['丢', '1', '广告', '2']));
+describe('长连接排队', () => {
+  type D = { id: string; g?: string; kind?: 'bad' | 'event' };
+  const drain = async (list: D[], max: number) => {
+    const done: string[] = [];
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    const of = (x: { d?: unknown }) => x.d as D;
+    const queue = new SocketQueue({ atOnce: 1, max, maxAside: 1, placeOf: (x) => of(x).g ?? 'g', canDrop: (x) => of(x).kind !== 'event', isChat: (x) => !of(x).kind, run: async (x) => { await gate; done.push(of(x).id); }, onDrop: () => done.push('丢') });
+    for (const d of list) queue.add({ op: 0, t: 'x', s: 1, d } as never, 's');
+    open();
+    await vi.waitFor(() => expect(done).toHaveLength(list.length));
+    return done;
+  };
+
+  it('太忙时先丢闲聊，同一个地方的先后不变', async () => {
+    expect(await drain([{ id: '1' }, { id: '广告', kind: 'bad' }, { id: '闲聊' }, { id: '2', kind: 'bad' }], 2)).toEqual(['丢', '1', '广告', '2']);
+  });
+
+  it('没有闲聊可丢时，丢刷得最多的那个群的；被移出群这样的事不丢', async () => {
+    const flood = ['a1', 'a2', 'a3', 'a4'].map((id): D => ({ id, g: 'a', kind: 'bad' }));
+    const done = await drain([{ id: '0', g: 'z' }, { id: '移出', g: 'b', kind: 'event' }, { id: 'c1', g: 'c', kind: 'bad' }, ...flood], 4);
+    expect(done).toEqual(['丢', '丢', '0', '移出', 'c1', 'a3', 'a4']);
+  });
 });

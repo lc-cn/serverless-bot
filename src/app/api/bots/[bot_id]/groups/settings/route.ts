@@ -29,6 +29,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (communityId !== SHARED && !(await getCommunity(bot!.id, communityId))?.active) return fail('groups.missing', 404);
 
   const turnsOn = patch ? patch.data.enabled === true : (await getGroupSettings(bot!.id))[card].enabled;
+  const wasOn = turnsOn && (await getGroupSettings(bot!.id, communityId))[card].enabled;
   if (turnsOn) {
     const { notifyTo, notifyUrl } = await getBotSettings(bot!.id);
     if (!notifyTo && !notifyUrl) return fail('groups.needsNotify', 409);
@@ -36,7 +37,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (own) return fail('groups.ownFlow', 409, { name: own.name });
   }
   await saveGroupSettings(bot!.id, communityId, card, patch && patch.data);
-  if (turnsOn && card === 'cleanup') await startTrials(bot!.id, communityId || undefined);
+  if (turnsOn && !wasOn && card === 'cleanup') await startTrials(bot!.id, communityId || undefined);
   // 以前接入的，平台还没把改过的消息、入群申请这些发过来
   if (turnsOn && bot!.platform === 'telegram') after(() => receiveEverything(bot!).catch((e) => console.warn('[groups] subscribe failed', { botId: bot!.id }, String(e).slice(0, 200))));
   // 违禁词这些内容不写进操作记录

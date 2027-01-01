@@ -1,6 +1,7 @@
 import { db, getKvRedis } from '@/lib/data-layer';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { chatCacheKey, senderOf } from '@/lib/persistence/chat-store';
+import { dropEventLogs } from '@/lib/kv/kv-logs';
 import { peersOf } from './communities';
 
 /** 群成员的违规次数和主人给他的设置。只在进群、违规、设为信任、退出总结时才写，不是每条消息都写 */
@@ -103,6 +104,26 @@ export async function findMembers(bot: { id: string; platform: string }, communi
   return [...found].map(([userId, name]) => ({ userId, name }));
 }
 
+/** 一个群里没私聊过机器人的人，名字和头像也删掉。还在别的群里的，下次说话会再记下 */
+export async function deleteContactsOf(bot: { id: string; platform: string }, communityId: string): Promise<void> {
+  const ids = new Set((await db.query<{ user_id: string }>('SELECT user_id FROM community_members WHERE bot_id = ? AND community_id = ?', [bot.id, communityId])).map((r) => r.user_id));
+  for (const peerId of await peersOf(bot, communityId)) {
+    const said = await db.query<{ raw_data: string }>("SELECT DISTINCT raw_data FROM messages WHERE bot_id = ? AND peer_type = 'group' AND peer_id = ? AND role = 'user' AND raw_data IS NOT NULL", [bot.id, peerId]);
+    for (const { raw_data } of said) {
+      const { uid } = senderOf(raw_data);
+      if (uid) ids.add(uid);
+    }
+  }
+  const all = [...ids];
+  for (let i = 0; i < all.length; i += BATCH) {
+    const some = all.slice(i, i + BATCH);
+    await db.execute(
+      `DELETE FROM contacts WHERE bot_id = ? AND peer_id IN (${some.map(() => '?').join(', ')}) AND peer_id NOT IN (SELECT peer_id FROM messages WHERE bot_id = ? AND peer_type = 'contact')`,
+      [bot.id, ...some, bot.id],
+    );
+  }
+}
+
 const BATCH = 200;
 
 /** 应成员的要求删掉他在这个群里的数据。他说过的“不总结我”要留着，不然删完又开始总结他 */
@@ -128,4 +149,7 @@ export async function deleteMemberData(bot: { id: string; platform: string }, co
     }
     await getKvRedis().del(chatCacheKey(bot.platform, bot.id, 'group', peerId));
   }
+  // 运行记录里也有他说的话
+  const peers = new Set(await peersOf(bot, communityId));
+  await dropEventLogs(bot.platform, bot.id, (x) => x.sender?.userId === userId && Boolean(x.groupId && peers.has(String(x.groupId))));
 }

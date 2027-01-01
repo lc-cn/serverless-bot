@@ -1,10 +1,12 @@
 import type { Bot } from '@/core/bot';
-import { db } from '@/lib/data-layer';
+import { db, getKvRedis } from '@/lib/data-layer';
+import { chatCacheKey } from '@/lib/persistence/chat-store';
 import { getSqlDialect } from '@/lib/database/sql-dialect';
 import { canModerate } from '@/lib/bots/platform-abilities';
 import { inBackground } from '@/lib/shared/in-background';
 import type { BotEvent, GroupAccess, MessageEvent, NoticeEvent } from '@/types';
 import { recheckAccess } from './access';
+import { noteMissing, tablesMissing } from './missing-tables';
 import { rememberHome } from './homes';
 import { communityIdOf } from './ids';
 
@@ -78,7 +80,7 @@ const channelKey = (botId: string, id: string) => `${botId}\n#${id}`;
 async function noteIn(botId: string, id: string, name: string | undefined, at: number): Promise<void> {
   const key = communityKey(botId, id);
   if (isKnown(key, name ?? known.get(key)?.name ?? '')) return;
-  await db.execute(`${insertOrSkip()} INTO communities (bot_id, community_id, name, active, created_at) VALUES (?, ?, ?, 1, ?)`, [botId, id, (name ?? '').slice(0, 200), Date.now()]);
+  await db.execute(`${insertOrSkip()} INTO communities (bot_id, community_id, name, active, trial_since, created_at) VALUES (?, ?, ?, 1, ?, ?)`, [botId, id, (name ?? '').slice(0, 200), Date.now(), Date.now()]);
   // 移出之后才到的旧消息，不能当成又回到了群里
   await db.execute('UPDATE communities SET active = 1, left_at = NULL WHERE bot_id = ? AND community_id = ? AND active = 0 AND left_at < ?', [botId, id, at]);
   if (name) await db.execute('UPDATE communities SET name = ? WHERE bot_id = ? AND community_id = ? AND name <> ?', [name.slice(0, 200), botId, id, name.slice(0, 200)]);
@@ -99,25 +101,50 @@ export async function noteLeft(botId: string, id: string, at = Date.now()): Prom
   await db.execute('UPDATE communities SET active = 0, left_at = ? WHERE bot_id = ? AND community_id = ? AND active = 1', [at, botId, id]);
 }
 
-/** Telegram 的普通群升级成超级群时换了编号，设置和记录跟着走 */
-async function move(botId: string, from: string, to: string): Promise<void> {
-  known.delete(communityKey(botId, from));
-  for (const table of ['communities', 'community_settings', 'community_members', 'community_actions', 'community_summaries']) {
-    // 新编号下已经有了的，以新的为准
-    await db.execute(`UPDATE ${getSqlDialect() === 'mysql' ? 'IGNORE' : 'OR IGNORE'} ${table} SET community_id = ? WHERE bot_id = ? AND community_id = ?`, [to, botId, from]);
+/** Telegram 的普通群升级成超级群时换了编号，设置、记录和聊天都跟着走。新编号的消息可能先到，所以那边可能已经有几行 */
+async function move(bot: Bot, from: string, to: string): Promise<void> {
+  const ids = [bot.id, from];
+  known.delete(communityKey(bot.id, from));
+  const old = await db.queryOne<Record<string, unknown>>('SELECT * FROM communities WHERE bot_id = ? AND community_id = ?', ids);
+  if (old) {
+    await db.execute(`${insertOrSkip()} INTO communities (bot_id, community_id, name, active, created_at) VALUES (?, ?, ?, 1, ?)`, [bot.id, to, String(old.name), Number(old.created_at)]);
+    // 已经正式开始的不能退回试运行
+    await db.execute('UPDATE communities SET trial_since = ?, live_at = COALESCE(live_at, ?), notified_at = COALESCE(notified_at, ?) WHERE bot_id = ? AND community_id = ?', [
+      old.trial_since ?? null, old.live_at ?? null, old.notified_at ?? null, bot.id, to,
+    ] as (string | number | null)[]);
   }
-  await db.execute('UPDATE community_summaries SET channel_id = ? WHERE bot_id = ? AND channel_id = ?', [to, botId, from]);
-  await db.execute('DELETE FROM communities WHERE bot_id = ? AND community_id = ?', [botId, from]);
+  const members = await db.query<{ user_id: string; strikes: number; last_strike_at: number | null; trusted: number; no_summary: number }>(
+    'SELECT user_id, strikes, last_strike_at, trusted, no_summary FROM community_members WHERE bot_id = ? AND community_id = ? AND user_id IN (SELECT user_id FROM community_members WHERE bot_id = ? AND community_id = ?)',
+    [...ids, bot.id, to],
+  );
+  for (const m of members) {
+    await db.execute(
+      `UPDATE community_members SET strikes = strikes + ?, last_strike_at = COALESCE(last_strike_at, ?), trusted = CASE WHEN ? > 0 THEN 1 ELSE trusted END, no_summary = CASE WHEN ? > 0 THEN 1 ELSE no_summary END
+       WHERE bot_id = ? AND community_id = ? AND user_id = ?`,
+      [m.strikes, m.last_strike_at, m.trusted, m.no_summary, bot.id, to, m.user_id],
+    );
+  }
+  const ignore = getSqlDialect() === 'mysql' ? 'IGNORE' : 'OR IGNORE';
+  await db.execute(`UPDATE ${ignore} community_summaries SET channel_id = ? WHERE bot_id = ? AND channel_id = ?`, [to, ...ids]);
+  for (const table of ['community_settings', 'community_members', 'community_actions', 'community_summaries']) {
+    await db.execute(`UPDATE ${ignore} ${table} SET community_id = ? WHERE bot_id = ? AND community_id = ?`, [to, ...ids]);
+    // 搬不动的是新编号下已经有了的
+    await db.execute(`DELETE FROM ${table} WHERE bot_id = ? AND community_id = ?`, ids);
+  }
+  // 不一起搬的话，以后按群删除、到期清理都找不到这些消息
+  await db.execute("UPDATE messages SET peer_id = ? WHERE bot_id = ? AND peer_type = 'group' AND peer_id = ?", [to, ...ids]);
+  await getKvRedis().del(chatCacheKey(bot.platform, bot.id, 'group', from), chatCacheKey(bot.platform, bot.id, 'group', to));
+  await db.execute('DELETE FROM communities WHERE bot_id = ? AND community_id = ?', ids);
 }
 
 /** 收到每个事件时调用。这里出错不影响回答 */
 export async function noteCommunity(bot: Bot, event: BotEvent): Promise<void> {
-  if (!canModerate(bot.platform) || event.type === 'request') return;
+  if (!canModerate(bot.platform) || event.type === 'request' || tablesMissing()) return;
   const id = communityIdOf(event);
   if (!id) return;
   try {
     const status = event.type === 'notice' ? event.ownStatus : undefined;
-    if (typeof status === 'object') return await move(bot.id, id, status.movedTo);
+    if (typeof status === 'object') return await move(bot, id, status.movedTo);
     if (status === 'removed') return await noteLeft(bot.id, id, event.timestamp);
     // 离开又回来的，要重新记
     if (status) known.delete(communityKey(bot.id, id));
@@ -127,13 +154,13 @@ export async function noteCommunity(bot: Bot, event: BotEvent): Promise<void> {
     if (discord && groupId && event.type === 'message') await noteChannel(bot.id, groupId, id, groupName ?? groupId);
     if (status) inBackground(recheckAccess(bot, id).catch((e) => console.warn('[groups] check access failed', e)));
   } catch (e) {
-    console.warn('[groups] note community failed', { botId: bot.id }, String(e).slice(0, 200));
+    if (!noteMissing(e)) console.warn('[groups] note community failed', { botId: bot.id }, String(e).slice(0, 200));
   }
 }
 
-/** 打开清理违规时进入试运行；不写是哪个群时，所有还没开始的都算 */
+/** 重新打开清理违规时，还没正式开始的从头试运行；不写是哪个群时都算。新加的群从加入时算起，见 noteIn */
 export const startTrials = (botId: string, id?: string) =>
-  db.execute(`UPDATE communities SET trial_since = ? WHERE bot_id = ? AND trial_since IS NULL${id ? ' AND community_id = ?' : ''}`, [Date.now(), botId, ...(id ? [id] : [])]);
+  db.execute(`UPDATE communities SET trial_since = ?, notified_at = NULL WHERE bot_id = ? AND live_at IS NULL${id ? ' AND community_id = ?' : ''}`, [Date.now(), botId, ...(id ? [id] : [])]);
 
 /** 主人点了“正式开始”，或者退回试运行 */
 export const setLive = (botId: string, id: string, live: boolean) =>

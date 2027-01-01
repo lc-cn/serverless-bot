@@ -77,6 +77,7 @@ class DiscordSocket extends GatewaySocket {
     max: MAX_QUEUE,
     maxAside: MAX_ASIDE,
     placeOf,
+    canDrop: ({ t }) => t === 'MESSAGE_CREATE' || t === 'MESSAGE_UPDATE',
     isChat: (x) => this.isChat(x),
     run: (x, stepAside) => this.send(x, stepAside),
     onDrop: () => console.warn('[Discord] too many messages, dropped one', { botId: this.botId }),

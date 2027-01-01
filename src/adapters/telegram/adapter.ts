@@ -309,6 +309,7 @@ export class TelegramAdapter extends Adapter {
       ...(humans.length === 0 ? { recordOnly: true } : {}),
       operatorId: message.from ? String(message.from.id) : undefined,
       targetId: String(people[0].id),
+      ...(joined ? { people: people.map((m) => ({ id: String(m.id), name: m.first_name })) } : {}),
       raw: message,
     };
   }

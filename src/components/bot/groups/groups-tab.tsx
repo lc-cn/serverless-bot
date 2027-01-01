@@ -147,6 +147,8 @@ export function GroupsTab({
     reload: load,
     invite,
   });
+  /** 打开清理以后才启用的撤回流程：试运行时它会真的动手 */
+  const alsoCleaning = [shared, ...own.map((x) => x.settings)].some((s) => s.cleanup.enabled) ? ownFlows(flows, 'cleanup').filter((f) => !stopped.current.includes(f.id)) : [];
   const yielding = settings.welcome.enabled ? ownFlows(flows, 'welcome') : [];
 
   return (
@@ -158,6 +160,8 @@ export function GroupsTab({
           {t('stillCleaning')}
         </p>
       ) : null}
+
+      {alsoCleaning.length ? <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm" role="status">{t('alsoCleaning', { name: alsoCleaning[0].name })}</p> : null}
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         {communities.length > 0 ? (

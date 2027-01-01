@@ -148,6 +148,25 @@ describe('群', () => {
     expect((await listCommunities(BOT)).map((c) => c.id)).toEqual(['-200']);
   });
 
+  it('普通群升级：聊天、次数、已经正式开始都跟过去，新编号的消息先到也一样', async () => {
+    const { noteCommunity, getCommunity, setLive } = await communities();
+    const m = await members();
+    const bot = await liveBot();
+    await run(said('升级前'));
+    await noteCommunity(bot, said('升级前'));
+    await setLive(BOT, GROUP, true);
+    await m.addStrike(who);
+    await m.setTrusted({ ...who, userId: '8' }, true);
+    await m.noteJoined({ ...who, communityId: '-200' }, 1);
+    await noteCommunity(bot, said('先到的', { groupId: '-200' }));
+    await noteCommunity(bot, { id: 'm', type: 'notice', subType: 'custom', platform: 'telegram', botId: BOT, timestamp: 1, groupId: GROUP, sender: { userId: '7' }, raw: {}, ownStatus: { movedTo: '-200' } } as unknown as BotEvent);
+    expect(await getCommunity(BOT, GROUP)).toBeNull();
+    expect((await getCommunity(BOT, '-200'))?.liveAt).toEqual(expect.any(Number));
+    expect((await m.getGroupMember({ ...who, communityId: '-200' }))?.strikes).toBe(1);
+    expect((await m.listTrusted(BOT, '-200')).map((x) => x.userId)).toEqual(['8']);
+    expect(await sql('SELECT DISTINCT peer_id FROM messages')).toEqual([{ peer_id: '-200' }]);
+  });
+
   it('权限少了才告诉主人，查不到身份不算', async () => {
     const { recheckAccess } = await import('@/lib/groups/access');
     const { getCommunity } = await communities();
@@ -160,8 +179,10 @@ describe('群', () => {
     expect((await getCommunity(BOT, GROUP))?.access).toMatchObject({ state: 'in', can: { delete: true, mute: true, approve: false } });
     expect(calls.filter((c) => c.method === 'sendMessage')).toEqual([]);
     rights = false;
-    await recheckAccess(await liveBot(), GROUP);
-    await recheckAccess(await liveBot(), GROUP);
+    const bot = await liveBot();
+    calls = [];
+    await Promise.all(Array.from({ length: 10 }, () => recheckAccess(bot, GROUP, 'delete')));
+    expect(calls.filter((c) => c.method === 'getChat')).toHaveLength(1);
     const told = calls.filter((c) => c.method === 'sendMessage');
     expect(told).toHaveLength(1);
     expect(told[0].body.text).toContain('删除别人的消息');
@@ -203,13 +224,16 @@ describe('成员和处理记录', () => {
     const m = await members();
     const { appendInboundChatUserMessage } = await import('@/lib/webhook/process-webhook-flows');
     await addCommunity();
-    await appendInboundChatUserMessage(said('我是小李'));
+    await run(said('我是小李'));
+    const { getEventLogs } = await import('@/lib/kv/kv-logs');
+    expect(JSON.stringify(await getEventLogs('telegram', BOT))).toContain('我是小李');
     await appendInboundChatUserMessage(said('我是小王', { sender: { userId: '8', nickname: '小王"uid":"7"', role: 'normal' } as MessageEvent['sender'] }));
     await (await actions()).claimAction({ ...who, messageId: '5', rule: 'word', trial: false, excerpt: 'x' });
     await m.setNoSummary(who, true);
     expect(await m.findMembers({ id: BOT, platform: 'telegram' }, GROUP, '小李')).toEqual([{ userId: '7', name: '小李' }]);
     await m.deleteMemberData({ id: BOT, platform: 'telegram' }, GROUP, '7');
     expect(await stored()).toEqual(['我是小王']);
+    expect(JSON.stringify(await getEventLogs('telegram', BOT))).not.toContain('我是小李');
     expect(await sql('SELECT id FROM community_actions')).toEqual([]);
     expect([...(await m.listNoSummary(BOT, GROUP))]).toEqual(['7']);
     expect((await sql('SELECT name FROM community_members'))[0].name).toBeNull();
@@ -247,8 +271,19 @@ describe('清理过期的', () => {
     await db.execute('DELETE FROM messages');
     await (await settings()).saveGroupSettings(BOT, '', 'cleanup', { enabled: true });
     await leave();
+    // 离开前关掉了也算用过
+    await (await settings()).saveGroupSettings(BOT, '', 'cleanup', { enabled: false });
     await purgeGroups(Date.now() + 13 * 60 * 60_000);
     expect(await stored()).toEqual([]);
+  });
+
+  it('没收到被移出的通知，隔一天自己查出来', async () => {
+    const { purgeGroups } = await import('@/lib/groups/purge');
+    await (await settings()).saveGroupSettings(BOT, '', 'cleanup', { enabled: false });
+    await addCommunity();
+    answer = (method) => (method === 'getChatMember' ? { status: 'kicked' } : { type: 'supergroup' });
+    await purgeGroups();
+    expect(await (await communities()).listCommunities(BOT)).toEqual([]);
   });
 
   it('处理到一半停了的，记成中断，不补做', async () => {
@@ -278,6 +313,20 @@ describe('发到群里之前', () => {
     expect(checked).not.toMatch(/@所有人|赌博/);
     expect(mine).toContain('赌博');
     expect(direct).toContain('赌博');
+  });
+});
+
+describe('绕着写的也拦得住', () => {
+  it('网址、违禁词、@ 全体', async () => {
+    const { checkOutgoing } = await import('@/lib/groups/outgoing');
+    const { sendAs } = await import('@/lib/chat/ai-message');
+    await (await settings()).saveGroupSettings(BOT, '', 'cleanup', { enabled: true, words: ['badword'], sites: ['ok.com'] });
+    const check = (text: string) => sendAs(true, async () => String((await checkOutgoing({ id: BOT, platform: 'telegram' }, [{ type: 'text', data: { text } }], GROUP))[0].data.text));
+    expect(await check('看 https://ok.com/?r=evil.com 和 evil.com 吧')).toBe('看 https://ok.com/?r=evil.com 和  吧');
+    for (const x of ['evil．com', 'evil\u200b.com', 'e\u{E0100}vil.com']) expect(await check(`去 ${x} 看`)).toBe('去  看');
+    for (const x of ['ba**dwo**rd', 'bad\u180Bword', 'ＢＡＤｗｏｒｄ']) expect(await check(`说 ${x} 了`)).toMatch(/^说 [＊*\u180B]+ 了$/);
+    expect(await check('@@everyone <@a<@all>ll> 好')).not.toMatch(/@everyone|<@all>/);
+    expect(await check('👨‍👩‍👧 一家人 ❤️')).toBe('👨‍👩‍👧 一家人 ❤️');
   });
 });
 

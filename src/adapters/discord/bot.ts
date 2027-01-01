@@ -481,6 +481,8 @@ export class DiscordBot extends Bot {
     if (!guild) return 'unknown';
     if (event.sender.userId === guild.owner_id) return 'owner';
     if (!member?.roles) return 'unknown';
+    // 刚建的身份组还没读到，不知道它有什么权限
+    if (member.roles.some((id) => !guild.roles.some((r) => r.id === id))) return 'unknown';
     const mine = new Set([guild_id, ...member.roles]);
     return permissionsOf(guild.roles.filter((r) => mine.has(r.id))) & MODERATES ? 'admin' : 'normal';
   }

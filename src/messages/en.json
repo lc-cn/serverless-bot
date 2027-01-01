@@ -4056,6 +4056,7 @@
     "unnamed": "Group (ID ends in {tail})",
     "unnamedServer": "Server (ID ends in {tail})",
     "where": "Groups this bot is in ({count})",
+    "alsoCleaning": "Your own flow “{name}” also deletes messages or punishes people, and acts for real even during the trial. Turn it off under Replies, or turn off Cleanup.",
     "yielding": "Your own flow “{name}” also handles new members. It takes care of that, so nothing is done twice.",
     "noQqSummary": "Chat summaries aren’t available for QQ groups yet. QQ asks for members’ consent first and a registered AI model.",
     "empty": {
@@ -4155,7 +4156,7 @@
       "what": "What to delete",
       "member": "One person’s",
       "all": "The whole group’s",
-      "memberHint": "For when a member asks. Deletes what they said in this group, their cleanup records and strikes, and this group’s current summaries. If they opted out of summaries, that is remembered.",
+      "memberHint": "For when a member asks. Deletes what they said in this group, their cleanup records and strikes, and this group’s current summaries. If they opted out of summaries, that is remembered. Messages stored before this feature existed don’t say who wrote them. To delete those, choose the whole group.",
       "allHint": "Deletes this group’s chats, cleanup records, strikes and summaries. Settings and trusted people are kept.",
       "search": "Name or ID",
       "find": "Find",

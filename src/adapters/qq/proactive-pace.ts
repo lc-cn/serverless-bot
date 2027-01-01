@@ -18,7 +18,7 @@ export class ProactivePace {
 
   /** 轮到时返回 */
   async turn(to: string): Promise<void> {
-    if (this.waiting >= MAX_WAITING) throw new Error('QQ 群里一分钟能主动发的条数用完了，排队的也满了');
+    if (this.waiting >= MAX_WAITING) throw new Error('QQ 群里一分钟能主动发的条数用完了，排队的也满了 (rate limit)');
     this.waiting += 1;
     const mine = (this.last.get(to) ?? Promise.resolve()).then(() => this.pass(to));
     this.last.set(to, mine);

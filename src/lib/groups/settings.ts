@@ -1,4 +1,5 @@
 import { db } from '@/lib/data-layer';
+import { noteMissing, tablesMissing } from './missing-tables';
 import { CARD_DEFAULTS, CARD_FIELDS, CARDS, type Card, type GroupSettings } from './cards';
 
 /** 所有群共用的那一套存在这个编号下 */
@@ -9,12 +10,10 @@ type Saved = { shared?: string; own: Map<string, string> };
 /** 一行里存的东西：每张卡片只存改过的项 */
 type Stored = Partial<Record<Card, Record<string, unknown>>>;
 
-let warned = false;
 async function readAll(botId: string): Promise<Saved> {
-  const rows = await db.query<Row>('SELECT community_id, json FROM community_settings WHERE bot_id = ?', [botId]).catch((e) => {
-    // 刚升级、还没执行数据库迁移时没有这张表，按都没打开处理。每条群消息都会读，只记一次
-    if (!warned) console.warn('[groups] settings unavailable', e);
-    warned = true;
+  const rows = tablesMissing() ? [] : await db.query<Row>('SELECT community_id, json FROM community_settings WHERE bot_id = ?', [botId]).catch((e) => {
+    // 读不到时按都没打开处理
+    if (!noteMissing(e)) console.warn('[groups] settings unavailable', String(e).slice(0, 200));
     return [] as Row[];
   });
   return { shared: rows.find((r) => r.community_id === SHARED)?.json, own: new Map(rows.filter((r) => r.community_id !== SHARED).map((r) => [r.community_id, r.json])) };
