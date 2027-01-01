@@ -78,9 +78,9 @@ function replacesSettings(theirs: BotSettings, ours: BotSettings, defaultFailure
   );
 }
 
-/** 一张卡片里能带走的：开没开着要在这边重新打开，频道的编号另一个机器人用不了 */
+/** 一张卡片里能带走的：开没开着要在这边重新打开；频道的编号另一个机器人用不了；通知的地方别人也看得到时，主人要在这边自己确认 */
 function groupRules<C extends Card>(settings: GroupSettings, card: C): Partial<GroupSettings[C]> {
-  const { enabled: _enabled, channels: _channels, ...rules } = settings[card] as GroupSettings[C] & { channels?: string[] };
+  const { enabled: _enabled, channels: _channels, seenOk: _seenOk, ...rules } = settings[card] as GroupSettings[C] & { channels?: string[]; seenOk?: string };
   return rules as Partial<GroupSettings[C]>;
 }
 const sameRules = (a: GroupSettings, b: GroupSettings, card: Card) => JSON.stringify(groupRules(a, card)) === JSON.stringify(groupRules(b, card));
