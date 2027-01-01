@@ -13,7 +13,7 @@ const HAPPENINGS: Record<Happening | 'request', string[]> = {
   menu: ['wechat_mp'],
 };
 /** 能随时主动发消息；QQ 每个人、每个群一天最多 1000 条，公众号只能发给 48 小时内联系过的人；LINE 每月有免费条数 */
-const PUSH = ['telegram', 'discord', 'qq', 'line'];
+export const PUSH = ['telegram', 'discord', 'qq', 'line'];
 /** 能群发给私聊过的人；Discord 的规则不许机器人主动私信没同意的人，只能发到频道 */
 const BROADCAST_PEOPLE = ['telegram', 'qq', 'line'];
 /** 能群发；公众号只能回复，发不了 */

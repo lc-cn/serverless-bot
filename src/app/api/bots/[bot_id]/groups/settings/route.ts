@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apiRequireBotAccess } from '@/lib/auth/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getBotSettings } from '@/lib/bots/bot-settings';
+import { ownerPlace } from '@/lib/bots/owner-place';
 import { receiveEverything } from '@/lib/bots/telegram-connect';
 import { listBotCanvases } from '@/lib/canvas/store';
 import { CARD_FIELDS, CARDS, hasCard } from '@/lib/groups/cards';
@@ -31,8 +32,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const turnsOn = patch ? patch.data.enabled === true : (await getGroupSettings(bot!.id))[card].enabled;
   const wasOn = turnsOn && (await getGroupSettings(bot!.id, communityId))[card].enabled;
   if (turnsOn) {
-    const { notifyTo, notifyUrl } = await getBotSettings(bot!.id);
-    if (!notifyTo && !notifyUrl) return fail('groups.needsNotify', 409);
+    const settings = await getBotSettings(bot!.id);
+    if (!settings.notifyUrl && !(await ownerPlace(bot!.id, settings))) return fail('groups.needsNotify', 409);
     const [own] = card === 'cleanup' ? ownFlows(await listBotCanvases(bot!.id), card) : [];
     if (own) return fail('groups.ownFlow', 409, { name: own.name });
   }

@@ -111,7 +111,7 @@ export function GroupsTab({
   const { communities, shared, own, notify } = data;
   /** 选着的群已经不在了，就回到共用的一套 */
   const scope = communities.some((c) => c.id === picked) ? picked : '';
-  const hasNotify = Boolean(notify.notifyTo || notify.notifyUrl);
+  const hasNotify = Boolean(notify.notifyTo || notify.notifyUrl || notify.auto);
   const mine = own.find((x) => x.communityId === scope);
   const settings = mine?.settings ?? shared;
   const current = communities.find((c) => c.id === scope);
@@ -209,7 +209,7 @@ export function GroupsTab({
         ) : null}
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <BellRing className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 break-words">{hasNotify ? t('notify.now', { to: notify.notifyTo ? notify.notifyTo.name || notify.notifyTo.id : t('notify.hook') }) : t('notify.none')}</span>
+          <span className="min-w-0 break-words">{hasNotify ? t('notify.now', { to: notify.notifyTo ? notify.notifyTo.name || notify.notifyTo.id : notify.notifyUrl ? t('notify.hook') : notify.auto! }) : t('notify.none')}</span>
           {canEdit ? (
             <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => setStep({ type: 'notify' })}>
               {t(hasNotify ? 'notify.change' : 'notify.set')}

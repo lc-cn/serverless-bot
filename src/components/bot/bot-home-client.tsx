@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ContextType, ty
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { AlarmClock, CalendarClock, Copy, ExternalLink, House, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert, Users } from 'lucide-react';
+import { AlarmClock, BellRing, CalendarClock, Copy, ExternalLink, House, MessagesSquare, PanelsTopLeft, Reply, Settings2, TriangleAlert, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { PageCrumb } from '@/components/layout/page-crumb';
@@ -330,6 +330,18 @@ export function BotHomeClient({
           <p className="min-w-0 flex-1 basis-56">{t('notListening')}</p>
           <Button type="button" size="sm" variant="outline" onClick={() => go('settings')}>
             {t('goSettings')}
+          </Button>
+        </Card>
+      ) : null}
+      {untold && (does.reply === 'on' || groupsOn) && !onlyMe && !stopped ? (
+        <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 text-sm" role="status">
+          <BellRing className="size-5 shrink-0 text-warning" aria-hidden />
+          <div className="min-w-0 flex-1 basis-56">
+            <h2 className="font-semibold">{t('untoldTitle')}</h2>
+            <p className="text-muted-foreground">{t('untoldText')}</p>
+          </div>
+          <Button type="button" size="sm" onClick={() => go('settings')}>
+            {t('untoldGo')}
           </Button>
         </Card>
       ) : null}

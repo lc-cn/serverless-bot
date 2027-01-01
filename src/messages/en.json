@@ -1962,7 +1962,10 @@
     "isTodo": "One step left",
     "replyPaused": "The bot is paused, so nobody gets an answer. Turn it on with the switch next to its name.",
     "notListening": "People can only reach it with commands or buttons now. To let it hear channel messages and look after the server, turn on “Listen to channel messages” in Settings.",
-    "goSettings": "Open Settings"
+    "goSettings": "Open Settings",
+    "untoldTitle": "One step left: who to tell when it can’t answer",
+    "untoldText": "Right now you only see who is waiting when you open this page. Set this up and it will message your phone.",
+    "untoldGo": "Set it up"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -2121,7 +2124,12 @@
         "daily": "Daily",
         "off": "Off"
       },
-      "digestHint": "At 9 am every Monday or every day, sends how many people wrote, how many the bot handled and who is still waiting. Nothing is sent if nobody wrote."
+      "digestHint": "At 9 am every Monday or every day, sends how many people wrote, how many the bot handled and who is still waiting. Nothing is sent if nobody wrote.",
+      "auto": "Automatic: {name}",
+      "autoVia": "Unless you choose otherwise, your bot “{via}” tells {name} in a private chat.",
+      "autoOwn": "Unless you choose otherwise, your linked assistant account {name} is told in a private chat.",
+      "autoSwitch": "Message me when I’m needed",
+      "webNone": "Web chat can’t reach your phone by itself. Add a group bot URL below, or add a Telegram, QQ or LINE bot for yourself and it will tell you for this one."
     },
     "hours": {
       "label": "I only answer at certain hours",
@@ -3078,9 +3086,9 @@
       "service": {
         "name": "Hand over to me",
         "first": "Can I talk to someone?",
-        "example": "OK, I’ve let the owner know. They’ll reply here soon.",
+        "example": "OK, I’m asking the owner to answer you. They’ll reply here when they see it.",
         "words": "talk to someone|speak to someone|speak to somebody|real person|to a person|want a person|refund|complaint",
-        "reply": "OK, I’ve let the owner know. They’ll reply here soon."
+        "reply": "OK, I’m asking the owner to answer you. They’ll reply here when they see it."
       },
       "faq": {
         "name": "Answer common questions",

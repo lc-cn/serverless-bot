@@ -9,9 +9,9 @@ import { type BotSettings, type ChatPeer } from './bot-settings';
 import { withoutCheck } from '@/lib/groups/outgoing';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
 import { hookBody, hookError, hookKind, type HookKind } from './hook-notice';
-import { canPush } from './platform-abilities';
+import { botOf, ownerPlace } from './owner-place';
 
-type Where = Pick<BotSettings, 'notifyTo' | 'notifyUrl'>;
+type Where = Pick<BotSettings, 'notifyTo' | 'notifyUrl' | 'notifyAuto'>;
 export const targetOf = ({ type, id }: NonNullable<Where['notifyTo']>): SendTarget => (type === 'group' ? { type, groupId: id } : { type, userId: id });
 
 /**
@@ -75,24 +75,26 @@ const WHY: Record<WaitingReason, { zh: string; en: string }> = {
   missed: { zh: '发来消息，机器人停着', en: 'sent a message while the bot is off' },
 };
 
-/** 有人在等主人回：告诉主人。done：流程里已经通知过这个人，只发群机器人。这里出错不影响别的 */
-export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & { name: string; reason: WaitingReason; said: string }, done: boolean): Promise<void> {
-  const to = !done && settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
-  if (!to && !settings.notifyUrl) return;
+/** 有人在等主人回：告诉主人。told：流程里已经通知过的人，不再重复说。这里出错不影响别的 */
+export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & { name: string; reason: WaitingReason; said: string }, told: ReadonlySet<string>): Promise<void> {
+  const found = await ownerPlace(bot.id, settings);
+  const place = found?.via.id === bot.id && told.has(`${found.to.type === 'group' ? 'group' : 'contact'}:${found.to.id}`) ? null : found;
+  if (!place && !settings.notifyUrl) return;
   if (!(await allowBotAction(bot.ownerId || 'global'))) return;
   const zh = /\p{Script=Han}/u.test(about.said + about.name + bot.name);
   const why = WHY[about.reason][zh ? 'zh' : 'en'];
   const head = zh ? `🔔 ${about.name}${/^[的]/.test(why) ? '' : ' '}${why}` : `🔔 ${about.name} ${why}`;
   const text = `${head}\n${about.said.slice(0, 1200)}`;
   const jobs: Promise<unknown>[] = [];
-  if (to) {
+  if (place) {
     jobs.push(
       (async () => {
-        const target = targetOf(to);
-        const notice = text + (await howToAnswer(bot, to.type, about, about.said));
-        const sent = await withoutCheck(() => bot.sendMessage(target, [{ type: 'text', data: { text: notice } }]));
+        const target = targetOf(place.to);
+        const via = place.via.id === bot.id ? bot : botOf(place.via);
+        const notice = (via === bot ? text : `${zh ? '来自' : 'From'}「${bot.name}」\n${text}`) + (await howToAnswer(bot, place.to.type, about, about.said, via));
+        const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: notice } }]));
         if (!sent.success) throw new Error(sent.error || 'send failed');
-        await rememberNotice(bot, target, sent, about);
+        await rememberNotice(via, target, sent, about, bot.id);
       })(),
     );
   }
@@ -104,8 +106,8 @@ export async function tellWaiting(bot: Bot, settings: Where, about: ChatPeer & {
 /** 直接说一段话，有一处收到就返回 true。钉钉要求内容里有“机器人” */
 export async function tellOwner(bot: Bot, settings: Where, text: string): Promise<boolean> {
   let told = false;
-  const to = settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
-  const jobs = [to ? withoutCheck(() => bot.sendMessage(targetOf(to), [{ type: 'text', data: { text } }])) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text).then(() => ({ success: true, error: undefined })) : null];
+  const place = await ownerPlace(bot.id, settings);
+  const jobs = [place ? withoutCheck(() => (place.via.id === bot.id ? bot : botOf(place.via)).sendMessage(targetOf(place.to), [{ type: 'text', data: { text } }])) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text).then(() => ({ success: true, error: undefined })) : null];
   for (const x of await Promise.allSettled(jobs)) {
     const error = x.status === 'rejected' ? x.reason : x.value && !x.value.success ? x.value.error : null;
     if (error) console.warn('[notice] tell owner failed', { botId: bot.id }, String(error).slice(0, 120));
@@ -121,8 +123,7 @@ export const ownerReadsChinese = (name: string, { notifyTo, notifyUrl }: Where) 
 const BROKEN_SEC = 60 * 60;
 
 export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
-  const to = settings.notifyTo && canPush(bot.platform) ? settings.notifyTo : null;
-  if (!to && !settings.notifyUrl) return;
+  if (!settings.notifyUrl && !(await ownerPlace(bot.id, settings))) return;
   if ((await getKvRedis().set(`bots:broken-notice:${bot.id}`, 1, { nx: true, ex: BROKEN_SEC })) == null) return;
   const zh = ownerReadsChinese(bot.name, settings);
   const text = zh

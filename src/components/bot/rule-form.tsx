@@ -115,7 +115,7 @@ export function RuleForm({
     const extras = cleanExtras(draft.extras) ?? draft.extras;
     // 没有群的平台不分私聊和群
     if (kind === 'ask') return askGraph(list, hasGroups(bot.platform) ? 'private' : 'all', asks, texts.length ? texts : [''], extras, { kind: 'notify', to, text: tags.note });
-    const call: Parameters<typeof humanGraph>[4] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note };
+    const call: Parameters<typeof humanGraph>[4] = stops ? { kind: 'human', to } : { kind: 'notify', to, text: tags.note, calls: true };
     const graph = humanGraph(list, where, texts.length ? texts : [''], extras, call);
     return kind === 'human' ? graph : { nodes: graph.nodes.slice(0, 2), links: graph.links.slice(0, 1) };
   };

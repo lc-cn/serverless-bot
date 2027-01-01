@@ -44,13 +44,15 @@ import { peerOfTarget, withHistory } from '@/lib/chat/record-history';
 import { noteContact } from '@/lib/customers/profile';
 import { noteSettled } from '@/lib/follow-ups/store';
 import { clearWaiting, getWaiting, markWaiting, REASONS, type WaitingReason } from '@/lib/chat/waiting';
-import { isWithin } from '@/lib/shared/work-hours';
+import { isWithin, withDay } from '@/lib/shared/work-hours';
 import { angryWord } from '@/lib/bots/reply-marks';
 import { continueAsking, forgetAsking } from '@/lib/customers/asking';
 import { dropWhenHeard } from '@/lib/follow-ups/store';
 import { saveMood } from '@/lib/customers/profile';
 import { loadCanvasFlows } from '@/lib/canvas/store';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
+import { platformNameOfGroup } from '@/lib/chat/peer-name';
+import { groupLabel, memberLabel } from '@/lib/groups/label';
 
 /** Webhook 收到消息事件时预热联系人/群组缓存（与面板一致） */
 export async function cacheWebhookChatDirectory(params: {
@@ -272,6 +274,15 @@ function needsOf(results: FlowExecutionResult[], filled?: string): { reason: Wai
   return reason && { reason, said };
 }
 
+/** 群里问的：写明是谁、在哪个群 */
+const nameInGroup = async (bot: Bot, event: MessageEvent): Promise<string> => {
+  const id = String(event.groupId ?? '');
+  const name = await platformNameOfGroup(bot, id);
+  const zh = /\p{Script=Han}/u.test(messageTextFromMessageEvent(event) + name);
+  return `${memberLabel(bot.platform, { id: event.sender.userId, name: event.sender.nickname }, zh)}${zh ? '（' : ' ('}${groupLabel(bot.platform, { id, name }, zh)}${zh ? '）' : ')'}`;
+};
+
+const GROUP_TELL_MS = 10 * 60_000;
 /** 连着来的两句同时处理完时，只说一次 */
 const firstToTell = async (botId: string, peer: ChatPeer, what: string | number) =>
   (await getKvRedis().set(`bots:told:${botId}:${peer.peerId}:${what}`, 1, { nx: true, ex: 60 * 60 }).catch(() => 1)) != null;
@@ -286,7 +297,7 @@ async function sayAway(bot: Bot, event: BotEvent, { hours, timezone }: BotSettin
     if (isWithin(hours, timezone)) return;
     const key = `bots:away:${bot.id}:${event.platform}:${peer.peerId}`;
     if (event.platform !== 'sandbox' && (await getKvRedis().set(key, 1, { nx: true, ex: AWAY_SEC })) == null) return;
-    await withHistory(bot).reply(event, [{ type: 'text', data: { text: fillName(hours.reply, event.sender?.nickname) } }]);
+    await withHistory(bot).reply(event, [{ type: 'text', data: { text: fillName(withDay(hours.reply, hours, timezone), event.sender?.nickname) } }]);
   } catch (e) {
     console.warn('[Webhook] away reply failed', e);
   }
@@ -582,14 +593,15 @@ export async function runWebhookFlowPipeline(params: {
       else if (answered) await clearWaiting(botId, peer, 'failed');
     }
     // 刚开始等的才说，主人没回以前不重复提醒；又填完一份资料的每次都说。出错另有提醒；已经叫过人的，后面的话转给他了
-    const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') && (settings.notifyTo || settings.notifyUrl) ? await getWaiting(botId, peer) : null;
-    if (peer && waits && (filled || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : waits.at))) {
-      const { notifyTo } = settings;
+    const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') ? await getWaiting(botId, peer) : null;
+    /** 群里问的可能是不同的人：每个人没答上来都说，同一个人十分钟里只说一次 */
+    const inGroup = peer?.peerType === 'group' && needs !== undefined;
+    if (peer && waits && (filled || inGroup || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${event.sender?.userId}:${Math.floor(startedAt / GROUP_TELL_MS)}` : waits.at))) {
       await tellWaiting(
         params.bot,
         settings,
-        { ...peer, name: event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
-        Boolean(notifyTo && told.has(`${notifyTo.type === 'group' ? 'group' : 'contact'}:${notifyTo.id}`)),
+        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+        told,
       ).catch((e) => console.warn('[Webhook] tell owner failed', e));
     }
   };

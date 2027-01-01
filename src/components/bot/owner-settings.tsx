@@ -23,11 +23,18 @@ type Change = (patch: Partial<BotSettings>) => void;
 const DIGESTS = ['weekly', 'daily', 'off'] as const;
 const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 
+/** 什么都不选时会告诉谁；via 是替它去说的那个机器人 */
+export type AutoPlace = { name: string; via?: string } | null;
+
 /** 有人等着回时通知谁 */
-export function NotifyFields({ bot, settings, set }: { bot: { id: string; platform: string }; settings: BotSettings; set: Change }) {
+export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; platform: string }; settings: BotSettings; auto: AutoPlace; set: Change }) {
   const t = useTranslations('BotSettings.notify');
   const [busy, setBusy] = useState(false);
-  const { notifyTo, notifyUrl } = settings;
+  const { notifyTo, notifyUrl, notifyAuto } = settings;
+  const push = canPush(bot.platform);
+  /** 没选别的，会自动告诉主人 */
+  const byAuto = Boolean(auto && notifyAuto && !notifyTo && !notifyUrl.trim());
+  const autoHint = auto ? t(auto.via ? 'autoVia' : 'autoOwn', { name: auto.name, via: auto.via ?? '' }) : '';
   /** 第一次填好收提醒的地方时，顺便每周发一次总结 */
   const first = !notifyTo && !notifyUrl.trim();
   const zone = settings.hours || settings.aiDailyLimit ? {} : { timezone: localTimeZone() };
@@ -35,20 +42,40 @@ export function NotifyFields({ bot, settings, set }: { bot: { id: string; platfo
   const bad = Boolean(notifyUrl.trim()) && !hookKind(notifyUrl);
   const test = async () => {
     setBusy(true);
-    if (await sendJson(`/api/bots/${encodeURIComponent(bot.id)}/notify-test`, 'POST', { notifyTo, notifyUrl }, t('testFailed'))) toast.success(t('tested'));
+    if (await sendJson(`/api/bots/${encodeURIComponent(bot.id)}/notify-test`, 'POST', { notifyTo, notifyUrl, notifyAuto }, t('testFailed'))) toast.success(t('tested'));
     setBusy(false);
   };
   return (
     <>
-      {canPush(bot.platform) ? (
-        <RecipientPicker bot={bot} optional label={t('to')} value={notifyTo ?? { type: 'private', id: '', name: '' }} onChange={(to) => place({ notifyTo: to.id.trim() ? to : null }, Boolean(to.id.trim()))} />
+      {push ? (
+        <div className="space-y-2">
+          <RecipientPicker
+            bot={bot}
+            optional
+            label={t('to')}
+            value={notifyTo ?? { type: 'private', id: '', name: '' }}
+            auto={auto && !notifyUrl.trim() ? { label: t('auto', { name: auto.name }), on: notifyAuto, onPick: (on) => set({ notifyTo: null, notifyAuto: on }) } : undefined}
+            onChange={(to) => place({ notifyTo: to.id.trim() ? to : null }, Boolean(to.id.trim()))}
+          />
+          {byAuto ? <p className="text-xs text-muted-foreground">{autoHint}</p> : null}
+        </div>
+      ) : auto ? (
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <Label htmlFor="set-notifyAuto">{t('autoSwitch')}</Label>
+            <p className="text-xs text-muted-foreground">{autoHint}</p>
+          </div>
+          <Switch id="set-notifyAuto" checked={notifyAuto && !notifyUrl.trim()} disabled={Boolean(notifyUrl.trim())} onCheckedChange={(on) => set({ notifyAuto: on })} />
+        </div>
+      ) : bot.platform === 'web' && !notifyUrl.trim() ? (
+        <p className="text-sm text-muted-foreground">{t('webNone')}</p>
       ) : null}
       <div className="space-y-2">
-        <Label htmlFor="set-notifyUrl">{t(canPush(bot.platform) ? 'url' : 'urlOnly')}</Label>
+        <Label htmlFor="set-notifyUrl">{t(push ? 'url' : 'urlOnly')}</Label>
         <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => place({ notifyUrl: e.target.value }, Boolean(e.target.value.trim()))} />
         <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{t(bad ? 'urlBad' : hookKind(notifyUrl) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
       </div>
-      {notifyTo || (notifyUrl.trim() && !bad) ? (
+      {notifyTo || byAuto || (notifyUrl.trim() && !bad) ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('digest')}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -58,7 +85,7 @@ export function NotifyFields({ bot, settings, set }: { bot: { id: string; platfo
           <p className="text-xs text-muted-foreground">{t('digestHint')}</p>
         </div>
       ) : null}
-      {notifyTo || (notifyUrl.trim() && !bad) ? (
+      {notifyTo || byAuto || (notifyUrl.trim() && !bad) ? (
         <Button type="button" variant="outline" className="w-fit" disabled={busy || bad} onClick={() => void test()}>
           {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
           {t('test')}

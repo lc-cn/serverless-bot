@@ -41,6 +41,8 @@ export const BotSettingsSchema = z.object({
   hours: z.object({ from: TimeSchema, to: TimeSchema, days: z.array(z.number().int().min(0).max(6)).max(7), reply: z.string().trim().max(500) }).nullable().default(null),
   /** 有人等着回、自动回复出错时，用这个机器人告诉谁 */
   notifyTo: z.object({ type: z.enum(['private', 'group']), id: z.string().trim().min(1).max(200), name: z.string().max(200) }).nullable().default(null),
+  /** 没选上面那个时，用主人连过助手的账号，或他另一个机器人告诉他；选了“不用发”就是 false */
+  notifyAuto: z.boolean().default(true),
   /** 同时发到飞书、企业微信或钉钉的群机器人 */
   notifyUrl: z.string().trim().max(500).refine((x) => !x || hookKind(x) !== null).default(''),
   /** 多久把来了多少人、答得怎么样发到上面两个地方一次 */

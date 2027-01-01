@@ -8,7 +8,7 @@
 - You can also choose “I’ll reply” first and take your time.
 - When you’re done, choose “Hand back to the bot”. If no answer is needed, choose “No reply needed” and the bot also resumes.
 - People who are clearly upset are marked “Upset” and listed first, with the reason. The AI notices this while answering, at no extra cost, and it can be wrong.
-- When you get a notification on Telegram, reply to that message (quote it) and your text goes straight to them. Without the quote they won’t see it. On Discord, choose “Reply” under the notification instead.
+- You can answer a notification without opening this site: send the bot “reply your message” and it goes to them. On Telegram you can also quote the notification, and on Discord choose “Reply” under it. If several people are waiting, or you just type something, you’re asked who it’s for, and it’s only sent once you answer with a number.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.
@@ -58,7 +58,7 @@ In the bot’s “Settings”, find “People who help you answer”, choose “
 
 - They can see all of this bot’s chats, answer customers, edit customer details, and use AI drafts and summaries (counted in your usage). They can’t change the bot, broadcast, export or invite others.
 - Whoever answers first, or chooses “I’ll reply”, handles that chat. You can hand it to someone else at the top of the chat, and show only “Mine” in the list. “No reply needed”, “Hand back to the bot” or three days without a reply clear it. If someone else is handling a chat, a note above the box tells you.
-- Once others help you, replies written in the chat page show who wrote them. Customers don’t see this. WeChat replies that were saved for later and replies made by quoting a Telegram notification only show “A person”.
+- Once others help you, replies written in the chat page show who wrote them. Customers don’t see this. WeChat replies that were saved for later and replies made from a notification in your chat app only show “A person”.
 - To stop, choose the cross next to their name in the same place. They lose access right away, any open invitation link stops working, and what they wrote stays.
 
 ## Broadcast
@@ -128,7 +128,9 @@ The latest 500 messages are kept for each person, and 1,000 for each group.
 
 ## Tell me when I’m needed
 
-Look for “Tell me when I’m needed” in the bot’s “Settings”. When someone starts waiting for you, you’re told who it is, why, and what they said. The same person won’t trigger another notice until you’ve answered.
+Look for “Tell me when I’m needed” in the bot’s “Settings”. When someone starts waiting for you, you’re told who it is, why, and what they said. The same person won’t trigger another notice until you’ve answered. Questions people ask the bot in a group that it can’t answer are sent to you too.
+
+If you haven’t chosen anywhere, it goes to the account you linked to “Assistant”. Otherwise another of your bots that can reach you in a private chat tells you, so website chat can reach your phone too. Choose “Nobody” if you don’t want this.
 
 - **Who this bot tells**: pick yourself or a staff group. If you’re not listed, send the bot a message from your own account. WeChat and website chat bots can’t start a message, so use the next option.
 - **Also post to a Feishu, WeCom or DingTalk group**: add a custom bot in the group settings and paste the address it gives you. In DingTalk, choose custom keywords and enter 机器人.

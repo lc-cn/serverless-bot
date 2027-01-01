@@ -14,6 +14,7 @@ export type Recipient = { type: 'private' | 'group'; id: string; name: string };
 type Peer = { id: string; name: string };
 const MANUAL = 'manual';
 const NONE = 'none';
+const AUTO = 'auto';
 const keyOf = (r: Recipient) => `${r.type}:${r.id}`;
 
 /** 从和机器人说过话的人和群里选；不在里面的可以手动填编号 */
@@ -21,6 +22,7 @@ export function RecipientPicker({
   bot,
   value,
   optional = false,
+  auto,
   label,
   onChange,
 }: {
@@ -28,6 +30,8 @@ export function RecipientPicker({
   value: Recipient;
   /** 可以谁都不发 */
   optional?: boolean;
+  /** 没选人时有个自动的去处，也可以改成谁都不发 */
+  auto?: { label: string; on: boolean; onPick: (on: boolean) => void };
   label?: string;
   onChange: (value: Recipient) => void;
 }) {
@@ -73,10 +77,11 @@ export function RecipientPicker({
       <Label htmlFor="recipient">{label ?? t('label')}</Label>
       {peers === null || peers.length > 0 ? (
         <Select
-          value={manual ? MANUAL : value.id ? keyOf(value) : optional ? NONE : ''}
+          value={manual ? MANUAL : value.id ? keyOf(value) : auto?.on ? AUTO : optional ? NONE : ''}
           disabled={peers === null}
           onValueChange={(key) => {
             setManual(key === MANUAL);
+            if (auto && (key === AUTO || key === NONE)) return auto.onPick(key === AUTO);
             const picked = options.find((p) => keyOf(p) === key);
             onChange(picked ?? { type: 'private', id: '', name: '' });
           }}
@@ -85,6 +90,7 @@ export function RecipientPicker({
             <SelectValue placeholder={t(peers === null ? 'loading' : 'choose')} />
           </SelectTrigger>
           <SelectContent>
+            {auto ? <SelectItem value={AUTO}>{auto.label}</SelectItem> : null}
             {optional ? <SelectItem value={NONE}>{t('none')}</SelectItem> : null}
             {options.map((p) => (
               <SelectItem key={keyOf(p)} value={keyOf(p)}>
@@ -95,7 +101,7 @@ export function RecipientPicker({
           </SelectContent>
         </Select>
       ) : null}
-      {peers?.length && !manual && !value.id ? (
+      {peers?.length && !manual && !value.id && !auto?.on ? (
         <p className="text-xs text-muted-foreground">
           {optional ? `${t('nobodyHint')} ` : null}
           {t('missing')}{' '}
@@ -104,7 +110,7 @@ export function RecipientPicker({
           </button>
         </p>
       ) : null}
-      {none && !manual ? (
+      {none && !manual && !auto?.on ? (
         <div className="space-y-3 rounded-xl border border-border bg-sunken p-4 text-sm">
           <p>{t('emptyHint')}</p>
           <div className="flex flex-wrap gap-2">

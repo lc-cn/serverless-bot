@@ -589,7 +589,8 @@ async function runLlmAgent(
         note(() => recordUnanswered(context.bot.id, question || askedText));
       }
       const peer = resolveChatMemoryPeer(context.event);
-      if (peer?.peerType === 'contact') {
+      // 在群里 @ 它问的也一样：话已经说出去了，主人要知道
+      if (peer) {
         needs ??= wantsPerson ? 'human' : 'unsure';
         note(() => markWaiting(peer.botId, peer, wantsPerson ? 'human' : 'unsure'));
       }
