@@ -524,6 +524,10 @@ it('“记一下”以后说的不是内容，就不记', async () => {
     await say(text);
     expect(await notesOf(person.id), text).toEqual([]);
   }
+  await say('记一下');
+  await say('早餐券 8866');
+  expect(await notesOf(person.id)).toEqual(['早餐券 8866']);
+  await db.execute('DELETE FROM assistant_items');
   await say('记着点，三点开会');
   await say('remember when we met?');
   await say('remember me');
