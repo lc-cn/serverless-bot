@@ -218,3 +218,13 @@ it('保存设置时，页面带来的名单不算数', async () => {
   expect((await PUT(new NextRequest('http://x/api', { method: 'PUT', body: JSON.stringify(body) }), { params: Promise.resolve({ bot_id: 'tg' }) })).status).toBe(200);
   expect(await accounts.personalAccounts('tg')).toHaveLength(1);
 });
+
+it('点了带编号的按钮，没人认领就丢掉：不回答，也不存进聊天记录；文字按钮照常回答', async () => {
+  const click = (data: string) => update({ callback_query: { id: 'q', from: customer(70), data, message: { message_id: 1, chat: { id: 70, type: 'private' } } } });
+  await click('#tap:done:i1:3');
+  expect(calls.map((c) => c.method)).toEqual(['answerCallbackQuery']);
+  expect(await messagesOf('70')).toEqual([]);
+  await click('营业时间');
+  expect(sent()).toEqual([[undefined, '70', '10 点']]);
+  expect(await messagesOf('70')).toContain('营业时间');
+});

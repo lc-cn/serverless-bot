@@ -2,7 +2,7 @@ import { Bot } from '@/core/bot';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import type { ChatMenu, MenuItem } from '@/lib/bots/chat-menu';
-import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
+import { callbackOf, extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
 import { entitiesOf, formatText, type TelegramEntity } from './format';
 import { personalAccounts, splitPeer, type BusinessConnection } from './personal-accounts';
 import { splitText } from '@/lib/shared/split-text';
@@ -185,11 +185,11 @@ export class TelegramBot extends Bot {
     return { text, entities };
   }
 
-  /** 点文字按钮会收到一条内容就是这几个字的消息。字少的两个排一行 */
+  /** 点文字按钮会收到一条内容就是这几个字的消息，带编号的只收到编号。字少的两个排一行 */
   private keyboard(buttons: ReplyButton[]) {
     if (!buttons.length) return undefined;
     const perRow = buttons.every((b) => b.text.length <= 10) ? 2 : 1;
-    const keys = buttons.map(({ text, url }) => (url ? { text, url } : { text, callback_data: text }));
+    const keys = buttons.map((b) => (b.url ? { text: b.text, url: b.url } : { text: b.text, callback_data: callbackOf(b) }));
     return { inline_keyboard: Array.from({ length: Math.ceil(keys.length / perRow) }, (_, i) => keys.slice(i * perRow, (i + 1) * perRow)) };
   }
 

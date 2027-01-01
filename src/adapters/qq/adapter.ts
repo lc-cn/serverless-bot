@@ -13,6 +13,7 @@ import {
   NoticeEventSubType,
   UserRole,
 } from '@/types';
+import { clicked } from '@/lib/bots/reply-extras';
 import { generateId } from '@/lib/shared/utils';
 import { contentEventId } from '@/lib/webhook/event-id';
 import { rejectMissingSecret } from '@/lib/webhook/verify-secret';
@@ -501,11 +502,11 @@ export class QQAdapter extends Adapter {
     } satisfies NoticeEvent;
   }
 
-  /** 点了按钮或快捷菜单，当成对方说了按钮带的那句话。评价、授权、清空会话这些不是在说话，不处理 */
+  /** 点了按钮或快捷菜单，当成对方说了按钮带的那句话；带编号的按钮放进 tapped。评价、授权、清空会话这些不是在说话，不处理 */
   private parseInteractionCreate(botId: string, data: any, payload: any): MessageEvent | null {
     const { button_data, feature_id, user_id } = data.data?.resolved ?? {};
-    const rawContent = String(button_data || feature_id || '').trim();
-    if (![11, 12].includes(data.data?.type ?? data.type) || !rawContent) return null;
+    const callback = String(button_data || feature_id || '').trim();
+    if (![11, 12].includes(data.data?.type ?? data.type) || !callback) return null;
     const groupId = data.group_openid || (data.guild_id ? data.channel_id : undefined);
 
     return {
@@ -516,8 +517,7 @@ export class QQAdapter extends Adapter {
       botId,
       timestamp: this.qqTimestampMs(data),
       sender: { userId: String(data.group_member_openid || data.user_openid || user_id || ''), nickname: '', role: 'normal' as UserRole },
-      content: [{ type: 'text', data: { text: rawContent } }],
-      rawContent,
+      ...clicked(callback),
       groupId,
       messageId: String(data.id || generateId()),
       raw: payload,

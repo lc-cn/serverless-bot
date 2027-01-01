@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Adapter, FormUISchema, AdapterFeature } from '@/core/adapter';
 import type { AdapterSetupGuideDefinition } from '@/core/adapter-setup-guide';
+import { clicked } from '@/lib/bots/reply-extras';
 import { storage } from '@/lib/persistence';
 import { allowAccountLookup } from '@/lib/security/rate-limit';
 import { TelegramBot } from './bot';
@@ -249,7 +250,7 @@ export class TelegramAdapter extends Adapter {
   }
 
   /**
-   * 内联键盘按钮：映射为 message 事件，rawContent / 文本为 callback `data`，便于触发器按关键词匹配。
+   * 内联键盘按钮：映射为 message 事件，rawContent / 文本为 callback `data`，便于触发器按关键词匹配；带编号的按钮放进 tapped。
    * 无 `message` 上下文（纯 inline_message_id）时不生成事件。
    */
   private parseCallbackQueryAsMessage(
@@ -260,7 +261,6 @@ export class TelegramAdapter extends Adapter {
     const msg = cq.message;
     if (!msg) return null;
 
-    const data = cq.data ?? '';
     const isGroup =
       msg.chat.type === 'group' ||
       msg.chat.type === 'supergroup' ||
@@ -279,8 +279,7 @@ export class TelegramAdapter extends Adapter {
         nickname: cq.from?.first_name || msg.from?.first_name || 'Unknown',
         role,
       },
-      content: data ? [{ type: 'text', data: { text: data } }] : [],
-      rawContent: data,
+      ...clicked(cq.data ?? ''),
       groupId: isGroup ? String(msg.chat.id) : undefined,
       groupName: isGroup ? msg.chat.title : undefined,
       messageId: `cb:${String(cq.id)}`,
@@ -453,6 +452,7 @@ export class TelegramAdapter extends Adapter {
       groupName: isGroup ? message.chat.title : undefined,
       messageId: String(message.message_id),
       ...(!isGroup && /^\/start(\s|$)/.test(message.text ?? '') ? { happening: 'follow' as const } : {}),
+      ...(message.forward_origin ? { forwarded: { at: message.forward_origin.date * 1000 } } : {}),
       raw: message,
     };
   }
@@ -595,6 +595,8 @@ interface TelegramMessage {
   /** 机器人替主人发出的消息 */
   sender_business_bot?: unknown;
   is_from_offline?: boolean;
+  /** 是转发来的；date 是原来那条的时间 */
+  forward_origin?: { date: number };
   /** 关联的频道发了新内容，自动转到群里 */
   is_automatic_forward?: boolean;
   /** 普通群升级成了超级群，编号换成这个 */

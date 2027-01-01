@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Bot } from '@/core/bot';
-import { extrasOf } from '@/lib/bots/reply-extras';
+import { callbackOf, extrasOf } from '@/lib/bots/reply-extras';
 import { getKvRedis } from '@/lib/data-layer';
 import { platformFetch } from '@/lib/http/platform-fetch';
 import { pathForLog } from '@/lib/shared/log-privacy';
@@ -87,13 +87,13 @@ export class LineBot extends Bot {
             type: 'box',
             layout: 'vertical',
             spacing: 'sm',
-            contents: buttons.map(({ text: label, url }) => ({
+            contents: buttons.map((b) => ({
               type: 'button',
               style: 'secondary',
               height: 'sm',
               adjustMode: 'shrink-to-fit',
               // 用 postback：在群里点按钮算是对机器人说的，和随口说的话分得开。网址里的中文要转码，否则整条都发不出去
-              action: url ? { type: 'uri', label, uri: new URL(url).href } : { type: 'postback', label, data: label, displayText: label },
+              action: b.url ? { type: 'uri', label: b.text, uri: new URL(b.url).href } : { type: 'postback', label: b.text, data: callbackOf(b), displayText: b.text },
             })),
           },
         },

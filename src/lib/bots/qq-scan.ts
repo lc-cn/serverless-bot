@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { startQrConnect, type QrConnectCredentials } from '@tencent-connect/qqbot-connector';
-import qrcode from 'qrcode-generator';
+import { qrImage } from '@/lib/shared/qr-image';
 import { canHoldSockets } from './qq-socket';
 
 /**
@@ -43,13 +43,6 @@ export function startQQScan(userId: string): string | null {
   return id;
 }
 
-function toImage(url: string): string {
-  const code = qrcode(0, 'M');
-  code.addData(url);
-  code.make();
-  return `data:image/svg+xml;base64,${Buffer.from(code.createSvgTag({ cellSize: 4, margin: 8, scalable: true })).toString('base64')}`;
-}
-
 export type ScanState = { state: 'waiting'; url: string; image: string } | { state: 'starting' } | { state: 'over' } | { state: 'failed' } | { state: 'done'; botId: string };
 
 /** 接好以后记下是哪个机器人：手机切到后台时，那次请求可能没有等到结果，回来会再问。没接好就结束 */
@@ -75,5 +68,5 @@ export function checkQQScan(id: string, userId: string): ScanState | { state: 's
     scan.end();
     return { state: 'failed' };
   }
-  return scan.url ? { state: 'waiting', url: scan.url, image: toImage(scan.url) } : { state: 'starting' };
+  return scan.url ? { state: 'waiting', url: scan.url, image: qrImage(scan.url) } : { state: 'starting' };
 }

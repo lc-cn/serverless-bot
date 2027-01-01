@@ -3,7 +3,7 @@
 ## What we store
 
 - **Account**: the name, email, avatar and user ID from the sign-in service.
-- **Your settings**: bots, reference material, flows and so on. Bot tokens and model keys are encrypted.
+- **Your settings**: bots, reference material, flows and so on. Bot tokens and model keys are encrypted. When you create a Telegram bot with a few taps, our manager bot obtains its token. Your Telegram ID is kept only temporarily and expires after about 30 minutes.
 - **Chats**: messages your bots send and receive, and customer details, for you and the colleagues you invite. You can set how long each bot keeps them.
 - **Group management**: when it is on, members’ names and platform IDs, when they joined, how often they broke the rules, why each message was handled and the text of deleted messages (encrypted), and short notes used for chat summaries (encrypted).
 - **Automatic messages**: the website addresses you set, new posts found there, and what other software or forms send to your receiving address (encrypted; up to 50 items for each automatic message, for 7 days; the messages built from them are also kept for 7 days, counted again from a resend; you can delete all of this at any time). Chat history only notes that an automatic message was sent, not what it said.

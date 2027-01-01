@@ -35,6 +35,8 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
   const [config, setConfig] = useState<NoticeConfig>(notice?.config ?? configDefaults(kind));
   const [to, setTo] = useState<PickedTarget[]>(notice?.targets ?? []);
   const [name, setName] = useState(notice?.name ?? '');
+  /** 帮主人起的，没改过的话，换了网站就跟着换 */
+  const [autoName, setAutoName] = useState('');
   const [words, setWords] = useState(notice?.words.join(readsChinese(...notice.words) ? '，' : ', ') ?? '');
   const bot = bots.find((b) => b.id === botId);
 
@@ -53,7 +55,11 @@ export function NoticeForm({ kind, bots, notice, botId: firstBot, children }: { 
     if (notice) setSaving(false);
   };
 
-  const source = { noticeId: notice?.id, onName: (suggested: string) => setName((now) => now || suggested) };
+  const named = (suggested: string) => {
+    setName((now) => (now && now !== autoName ? now : suggested));
+    setAutoName(suggested);
+  };
+  const source = { noticeId: notice?.id, onName: named };
   const sample = composeNotice(name || t('namePlaceholder'), sampleOf(kind, config, readsChinese(name || t('namePlaceholder'))), { mask: to.some((x) => x.type !== 'private') });
 
   return (
