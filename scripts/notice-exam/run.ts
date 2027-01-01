@@ -1,19 +1,22 @@
 // 考“转给它”认日期认得准不准：300 条通知，日期认错或漏掉的合计不超过 1 条才打开 NOTICE_READY。
 // 拿不准来问他的不算错。题目在 questions.json，shot 是 true 的以截图来考（先运行 shots.mjs 生成图片）。
 //
-// 打包：npx esbuild scripts/notice-exam/run.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.mjs
-// 考试：EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.mjs ask 题目.json 图片目录 回答.json
+// 打包：npx esbuild scripts/notice-exam/run.ts --bundle --platform=node --format=cjs --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.cjs
+// 考试：EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.cjs ask 题目.json 图片目录 回答.json
+//       EXAM_BUILT_IN=模型编号 时用本站内置 AI 的密钥：要在服务器的容器里运行，密钥只在这个进程里，不打印、不落盘
 //       其他厂商再加 EXAM_PROTOCOL=openai、EXAM_URL=…。断了再运行会接着考
-// 打分：node /tmp/notice-exam.mjs score 题目.json 回答.json
+// 打分：node /tmp/notice-exam.cjs score 题目.json 回答.json
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_TOKENS, promptFor, readOutput, type Notice } from '../../src/lib/assistant/notes/prompt';
 import { getLlmAdapterByProtocol } from '../../src/llm/registry';
+import type { LlmChatResult } from '../../src/llm/types';
+import type { ManagedChatRequest } from '../../src/lib/billing/managed-chat';
 import { zonedTime } from '../../src/lib/shared/schedule-time';
 
 type Question = { id: string; now: string; sent: string | null; own: string | null; shot: boolean; text: string; expect: { words: string[]; dates: string[]; time: string | null; kind: 'by' | 'at' }[]; ask: boolean };
 const ZONE = 'Asia/Shanghai';
-const AT_ONCE = 8;
+const AT_ONCE = Number(process.env.EXAM_AT_ONCE) || 8;
 const at = (x: string) => zonedTime(x.slice(0, 10), x.slice(11, 16), ZONE)!;
 
 function noticeOf(q: Question, images = ''): Notice {
@@ -21,19 +24,33 @@ function noticeOf(q: Question, images = ''): Notice {
   return { source: image.length ? '' : q.text, images: image, own: q.own ?? '', sentAt: q.sent ? at(q.sent) : null, zone: ZONE, now: at(q.now), zh: true };
 }
 
+type Chat = (request: ManagedChatRequest) => Promise<LlmChatResult>;
+
+/** 和用户用的时候走同一条路：同一个模型、同样的长度上限 */
+async function builtIn(id: string): Promise<Chat> {
+  const { getManagedLlmSettings } = await import('../../src/lib/billing/managed-llm-settings');
+  const { callManagedModel } = await import('../../src/lib/billing/managed-chat');
+  const settings = await getManagedLlmSettings();
+  const model = settings.models.find((m) => m.enabled && (m.id === id || m.upstreamModel === id));
+  if (!settings.enabled || !settings.apiKey || !model) throw new Error(`内置 AI 没开，或者没有这个模型。有：${settings.models.filter((m) => m.enabled).map((m) => m.upstreamModel)}`);
+  console.log(`内置 AI：${model.upstreamModel}，一次最多回 ${Math.min(MAX_TOKENS, settings.maxOutputTokens)} token`);
+  return (request) => callManagedModel(settings, model, { ...request, maxTokens: Math.min(MAX_TOKENS, settings.maxOutputTokens) });
+}
+
 async function ask(questions: Question[], images: string, out: string) {
   const answers: Record<string, string> = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
   const todo = questions.filter((q) => !(q.id in answers));
-  const { EXAM_KEY, EXAM_MODEL = 'claude-haiku-5-5', EXAM_PROTOCOL = 'anthropic', EXAM_URL = 'https://api.anthropic.com' } = process.env;
-  if (!EXAM_KEY) throw new Error('没有 EXAM_KEY');
+  const { EXAM_KEY, EXAM_MODEL = 'claude-haiku-5-5', EXAM_PROTOCOL = 'anthropic', EXAM_URL = 'https://api.anthropic.com', EXAM_BUILT_IN } = process.env;
+  if (!EXAM_KEY && !EXAM_BUILT_IN) throw new Error('没有 EXAM_KEY');
+  const chat: Chat = EXAM_BUILT_IN ? await builtIn(EXAM_BUILT_IN) : (request) => getLlmAdapterByProtocol(EXAM_PROTOCOL as 'anthropic').chat({ ...request, apiKey: EXAM_KEY!, baseUrl: EXAM_URL, model: EXAM_MODEL });
   const used = { inputTokens: 0, outputTokens: 0 };
   const work = async () => {
     for (let q = todo.shift(); q; q = todo.shift()) {
       const notice = noticeOf(q, images);
       const { system, user } = promptFor(notice);
       try {
-        const result = await getLlmAdapterByProtocol(EXAM_PROTOCOL as 'anthropic').chat({
-          apiKey: EXAM_KEY, baseUrl: EXAM_URL, model: EXAM_MODEL, maxTokens: MAX_TOKENS, timeoutMs: 60_000, ...(EXAM_PROTOCOL === 'anthropic' ? { reasoningEffort: 'low' as const } : {}),
+        const result = await chat({
+          maxTokens: MAX_TOKENS, timeoutMs: 60_000, ...(EXAM_BUILT_IN || EXAM_PROTOCOL === 'anthropic' ? { reasoningEffort: 'low' as const } : {}),
           messages: [{ role: 'system', content: system }, { role: 'user', content: user, ...(notice.images.length ? { images: notice.images } : {}) }],
         });
         answers[q.id] = result.content;
@@ -114,8 +131,15 @@ function score(questions: Question[], answers: Record<string, string>) {
 
 const [mode, file, ...rest] = process.argv.slice(2);
 const questions: Question[] = JSON.parse(readFileSync(file, 'utf8'));
-if (mode === 'ask') await ask(questions, rest[0], rest[1]);
-else if (mode === 'score') score(questions, JSON.parse(readFileSync(rest[0], 'utf8')));
-// 只看问 AI 的话，不花钱
-else if (mode === 'prompts') writeFileSync(rest[0], JSON.stringify(questions.map((q) => ({ id: q.id, ...promptFor(noticeOf(q)) })), null, 1));
-else console.log('ask、score 或 prompts');
+async function main() {
+  if (mode === 'ask') await ask(questions, rest[0], rest[1]);
+  else if (mode === 'score') score(questions, JSON.parse(readFileSync(rest[0], 'utf8')));
+  // 只看问 AI 的话，不花钱
+  else if (mode === 'prompts') writeFileSync(rest[0], JSON.stringify(questions.map((q) => ({ id: q.id, ...promptFor(noticeOf(q)) })), null, 1));
+  else console.log('ask、score 或 prompts');
+}
+// 数据库连接会让进程一直不退
+main().then(() => process.exit(0), (e) => {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+});

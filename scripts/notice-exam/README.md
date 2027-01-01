@@ -10,11 +10,10 @@
 
 ```sh
 pnpm install
-npx --yes esbuild@0.28.2 scripts/notice-exam/run.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.mjs \
-  --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+npx --yes esbuild@0.28.2 scripts/notice-exam/run.ts --bundle --platform=node --format=cjs --tsconfig=tsconfig.json --outfile=/tmp/notice-exam.cjs
 node scripts/notice-exam/shots.mjs scripts/notice-exam/questions.json /tmp/shots    # 要有 playwright 和中文字体
-EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.mjs ask scripts/notice-exam/questions.json /tmp/shots /tmp/answers.json
-node /tmp/notice-exam.mjs score scripts/notice-exam/questions.json /tmp/answers.json
+EXAM_KEY=… EXAM_MODEL=claude-haiku-5-5 node /tmp/notice-exam.cjs ask scripts/notice-exam/questions.json /tmp/shots /tmp/answers.json
+node /tmp/notice-exam.cjs score scripts/notice-exam/questions.json /tmp/answers.json
 ```
 
 密钥只放在环境变量里，不写进文件。要考用户实际会用的那个模型；换模型要重新考。
