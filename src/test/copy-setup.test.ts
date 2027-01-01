@@ -254,6 +254,10 @@ it('群管理只带共用的规则：不打开，不带频道和单独改过的�
   expect(await db.query("SELECT community_id FROM community_settings WHERE bot_id = 'to'")).toEqual([{ community_id: '' }]);
   expect((await settings.getBotSettings('to')).uses).toEqual(['answer', 'groups']);
   expect((await copy(['groups'])).body).toMatchObject({ copied: {}, same: 1 });
+  // 别人看得到的通知地址，主人在那边确认过，不算在这边也确认了
+  await saveGroupSettings('from', '', 'summary', { time: '20:00', channels: ['1'], seenOk: 'group:-5' });
+  await copy(['groups']);
+  expect((await getGroupSettings('to')).summary).toMatchObject({ enabled: false, time: '20:00', channels: [], seenOk: '' });
   await saveGroupSettings('to', '', 'welcome', { text: '这边自己写的' });
   expect(await preview()).toMatchObject({ replaces: { groups: true } });
 });

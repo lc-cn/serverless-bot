@@ -12,6 +12,29 @@ WeChat Official Accounts and web chat have no groups, and LINE isn’t supported
 
 All groups share one set of settings. To treat one group differently, pick it at the top of the page before you change anything. You can go back to the shared settings at any time.
 
+## Cleanup
+
+Once it is on, the bot deletes these messages and posts the reason in the group:
+
+- **Ad links**: every link except to the sites you allow.
+- **Banned words**: the words you enter.
+- **Flooding**: 8 messages within 10 seconds, or the same text over and over within a minute.
+- **Links or pictures from newcomers**: not allowed in someone’s first 24 hours in the group. This one is off by default.
+
+Owners, admins and the people you trust aren’t checked.
+
+### Trial run first
+
+At first the bot only keeps a log and deletes nothing. It tells you after it has noted 3 messages, or after a day. Check the cleanup log for mistakes, then choose “Start for real”. You can go back to the trial run at any time.
+
+### Repeated trouble
+
+By default, the 1st time the message is deleted with a reminder, the 2nd time means a 10-minute mute, and from the 3rd time on it’s a 1-day mute and you’re told. You can change this under “More”. After 30 days without trouble the count starts over. The bot never removes anyone by itself. You decide that in the cleanup log.
+
+If the bot got something wrong, choose “Mistake” in the log. That takes back the strike and lifts the mute, but the deleted message can’t be restored.
+
+Cleanup keeps working when auto reply is off for the bot.
+
 ## Welcoming new members
 
 ### Welcome message
@@ -20,7 +43,7 @@ When someone joins, the bot mentions them and posts your message. You can put th
 
 - If several people join within a minute, only one message is sent.
 - If there are more than 20 joins within ten minutes, they are probably spam accounts. The bot stops welcoming people for an hour and tells you.
-- People whose name contains a link or a banned word are just called “new member”.
+- People whose name looks like an ad (a link, a banned word, a phone number and so on) are just called “new member”.
 - When auto reply is off for the bot, no welcome message is sent. Join requests are still handled.
 - On Discord the message goes to the system messages channel, which you pick in Server Settings › Overview.
 - “Send it to a group” really posts the message, and everyone in the group sees it.
@@ -37,6 +60,19 @@ Approve or decline the requests left for you in the group itself.
 ### If you built your own flow
 
 If you already have a flow that welcomes people or handles join requests, that flow does the job and the card doesn’t do it again.
+
+## Chat summary
+
+Every day at the time you choose, AI turns the group’s conversation into a short text: what was discussed, open questions and important plans, without naming anyone. It works on Telegram and Discord. The bot needs an AI reply first, and writing summaries uses your AI quota.
+
+- The bot first posts a notice in the group. Only messages after that are summarized. On Discord, choose the channels first.
+- Summaries can go only to you (where your alerts go) or back to the group. If other people can see the place your alerts go to, you’re asked to confirm first.
+- Quiet days are skipped.
+- Anyone in the group can say “don’t summarize me” and the bot skips what they say. “You can summarize me” turns it back on.
+- In groups with summaries on, messages are kept for up to 30 days. Older ones are deleted from Chats for good. Summaries are kept for 7 days.
+- One bot summarizes up to 30 groups or channels, earliest joined first.
+
+Summaries are written by AI and may contain mistakes.
 
 ## Using the same rules on another bot
 
