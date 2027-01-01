@@ -20,6 +20,7 @@ import { trackOneTrackClient } from '@/components/analytics/onetrack-bridge';
 import type { BotUse } from '@/lib/bots/bot-settings';
 import { AskUses, usesFor } from './add-bot-uses';
 import { QQScan } from './qq-scan';
+import { TelegramCreate } from './telegram-create';
 import { usePlatformText } from './platform-text';
 
 export type AddBotPlatform = {
@@ -29,6 +30,8 @@ export type AddBotPlatform = {
   guide: AdapterSetupGuideDefinition | null;
   /** 能扫码接入，手动填写作为备用 */
   scan: boolean;
+  /** 能在 Telegram 里一键创建，填 Token 作为备用 */
+  create: boolean;
 };
 
 /** 平台后台里能找到这些凭据的页面；文案在 AddBot.how / AddBot.open */
@@ -173,6 +176,10 @@ export function AddBot({
     </Button>
   ) : null;
 
+  /** 不用自己去拿凭据的接法，文案在 AddBot.scan / AddBot.create */
+  const quick = platform.scan ? 'scan' : platform.create ? 'create' : null;
+  const Quick = platform.scan ? QQScan : TelegramCreate;
+  const guide = quick && !manual ? null : platform.guide;
   const portal = isPortal(platformId) ? platformId : null;
   const extra = platform.fields.filter((f) => !f.required);
 
@@ -180,7 +187,7 @@ export function AddBot({
     <div className="mx-auto w-full max-w-3xl space-y-6 xl:max-w-5xl 2xl:max-w-[88rem]">
       <PageHeader title={t('title')} description={t('description')} />
 
-      <div className={cn('grid items-start gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]', platform.guide && '2xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]')}>
+      <div className={cn('grid items-start gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]', guide && '2xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]')}>
       <Card className="gap-3 p-5">
         <h2 className="text-sm font-semibold" id="add-bot-platform">
           {t('platform')}
@@ -211,14 +218,14 @@ export function AddBot({
       </Card>
 
       <Card className="p-5">
-        {platform.scan && !manual ? (
+        {quick && !manual ? (
           <div className="space-y-5">
-            <h2 className="text-sm font-semibold">{t('scan.title')}</h2>
-            <QQScan onDone={open} />
+            <h2 className="text-sm font-semibold">{t(`${quick}.title`)}</h2>
+            <Quick onDone={open} />
             {error ? <ErrorAlert error={error} /> : null}
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
               <Button type="button" size="lg" variant="outline" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(true)}>
-                {t('scan.manual')}
+                {t(`${quick}.manual`)}
               </Button>
               {skipButton}
             </div>
@@ -275,9 +282,9 @@ export function AddBot({
                   {busy === 'connect' ? <Loader2 className="animate-spin" aria-hidden /> : null}
                   {t(busy === 'connect' ? 'connecting' : 'submit')}
                 </Button>
-                {platform.scan ? (
+                {quick ? (
                   <Button type="button" size="lg" variant="ghost" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(false)}>
-                    {t('scan.back')}
+                    {t(`${quick}.back`)}
                   </Button>
                 ) : null}
                 {skipButton}
@@ -289,10 +296,10 @@ export function AddBot({
         )}
       </Card>
       {/* 宽屏上不用点开，边看边做 */}
-      {platform.guide ? (
+      {guide ? (
         <Card className="gap-3 p-5 max-2xl:hidden">
           <h2 className="text-sm font-semibold">{t('guideTitle', { platform: text.name(platform.platform, platform.name) })}</h2>
-          <AdapterSetupGuide guide={platform.guide} />
+          <AdapterSetupGuide guide={guide} />
         </Card>
       ) : null}
       </div>

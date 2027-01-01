@@ -23,6 +23,25 @@ interface CreateInput {
   undo: () => Promise<void>;
 }
 
+type Limited = Pick<CreateInput, 'user' | 'resource'>;
+
+/** 0 表示不限。能改平台设置的管理员不受限 */
+async function limitOf({ user, resource }: Limited): Promise<number> {
+  if (hasPermission(user.permissions ?? [], ['system:platform_settings'])) return 0;
+  return ((await getPaidLimits(user.id)) ?? (await getPlatformSettings()))[LIMIT_SETTING[resource]];
+}
+
+async function limitReached(resource: OwnedResource, limit: number): Promise<NextResponse> {
+  const message = pickMessage(await getServerApiLocale(), `Api.limitReached.${resource}`).replace('{limit}', String(limit));
+  return NextResponse.json({ error: message }, { status: 403 });
+}
+
+/** 还能不能再建一个。建之前要用户先去别处做些事时，先问一次，免得白做；真正建时仍用 createWithinLimit */
+export async function rejectAtLimit(input: Limited): Promise<NextResponse | null> {
+  const limit = await limitOf(input);
+  return limit > 0 && (await storage.countOwned(input.resource, input.user.id)) >= limit ? limitReached(input.resource, limit) : null;
+}
+
 /**
  * 在用户当前套餐的数量上限内创建，超过时返回 403 响应，成功时返回 null。
  * 保存后再数一次，并发请求也不会超过上限。能改平台设置的管理员不受限。
@@ -33,8 +52,7 @@ export async function createWithinLimit({
   save,
   undo,
 }: CreateInput): Promise<NextResponse | null> {
-  const key = LIMIT_SETTING[resource];
-  const limit = ((await getPaidLimits(user.id)) ?? (await getPlatformSettings()))[key];
+  const limit = await limitOf({ user, resource });
   const saveOrUndo = async () => {
     try {
       await save();
@@ -44,7 +62,7 @@ export async function createWithinLimit({
       throw error;
     }
   };
-  if (limit === 0 || hasPermission(user.permissions ?? [], ['system:platform_settings'])) {
+  if (limit === 0) {
     await saveOrUndo();
     return null;
   }
@@ -55,7 +73,5 @@ export async function createWithinLimit({
     await undo();
   }
 
-  const locale = await getServerApiLocale();
-  const message = pickMessage(locale, `Api.limitReached.${resource}`).replace('{limit}', String(limit));
-  return NextResponse.json({ error: message }, { status: 403 });
+  return limitReached(resource, limit);
 }
