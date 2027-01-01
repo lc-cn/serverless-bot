@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, PartyPopper, Send, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -88,6 +88,8 @@ function TryIt({ bot, communities, text, onClose }: Pick<GroupCardProps, 'bot' |
 }
 
 type Draft = { text?: string; question?: string; answers?: string };
+/** 换一个群看时卡片会重新建，没保存的先放在这里，换回来还在 */
+const drafts = new Map<string, Draft>();
 
 /** 迎接新人：进群时说的话，和申请进群时要答对的问题 */
 export function WelcomeCard(props: GroupCardProps<'welcome'>) {
@@ -95,13 +97,19 @@ export function WelcomeCard(props: GroupCardProps<'welcome'>) {
   const { bot, settings, communities, canEdit, busy, save } = props;
   const id = useId();
   /** 改了还没保存的，没动过的跟着已经保存的走 */
-  const [draft, setDraft] = useState<Draft>({});
+  const draftKey = `${bot.id}:${props.scope}`;
+  const [draft, keep] = useState<Draft>(() => drafts.get(draftKey) ?? {});
+  const setDraft = (next: Draft) => {
+    drafts.set(draftKey, next);
+    keep(next);
+  };
   const [trying, setTrying] = useState(false);
   const text = draft.text ?? settings.text;
   const question = draft.question ?? settings.question;
   const answers = draft.answers ?? settings.answers.join(t('comma'));
   const list = splitWords(answers);
-  const tooMany = list.length > MAX_ANSWERS || list.some((x) => x.length > MAX_ANSWER);
+  // 关掉审批以后看不到答案，不能因为它保存不了别的
+  const tooMany = settings.review && (list.length > MAX_ANSWERS || list.some((x) => x.length > MAX_ANSWER));
   const locked = !canEdit || busy;
 
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -112,6 +120,12 @@ export function WelcomeCard(props: GroupCardProps<'welcome'>) {
     ...(settings.review && !same(list, settings.answers) ? { answers: list } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
+  useEffect(() => {
+    if (!dirty || !canEdit) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, canEdit]);
   const store = async () => {
     if (await save(patch)) setDraft({});
   };

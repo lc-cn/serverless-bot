@@ -23,6 +23,12 @@ const say = (text: string): Message => [{ type: 'text', data: { text } }];
 const first = async (key: string, seconds: number) => (await getKvRedis().set(key, 1, { nx: true, ex: seconds })) != null;
 /** 这段时间里的第几次 */
 const nth = (key: string, seconds: number) => getKvRedis().incr(`${key}:${Math.floor(Date.now() / 1000 / seconds)}`, seconds);
+/** 最近这段时间里的第几次。分成五格数，免得正好跨过整点时漏掉 */
+async function nthLately(key: string, seconds: number): Promise<number> {
+  const slot = Math.floor(Date.now() / 1000 / (seconds / 5));
+  const [now, ...before] = await Promise.all([getKvRedis().incr(`${key}:${slot}`, seconds * 2), ...[1, 2, 3, 4, 5].map((i) => getKvRedis().get(`${key}:${slot - i}`))]);
+  return before.reduce<number>((sum, x) => sum + Number(x ?? 0), now);
+}
 
 async function tell(bot: Bot, settings: BotSettings, zh: string, en: string): Promise<void> {
   await tellOwner(bot, settings, ownerReadsChinese(bot.name, settings) ? zh : en).catch((e) => console.warn('[groups] tell owner failed', String(e).slice(0, 200)));
@@ -67,7 +73,7 @@ export async function greetNewcomer({ bot, event, communityId, settings, botSett
   const kv = getKvRedis();
   const where = `${bot.id}:${communityId}`;
   const quiet = `groups:greet-quiet:${where}`;
-  const count = await nth(`groups:joins:${where}`, RUSH_SEC);
+  const count = await nthLately(`groups:joins:${where}`, RUSH_SEC);
   if (await kv.get(quiet)) return true;
   if (count > RUSH) {
     if (await first(quiet, QUIET_SEC)) {
@@ -196,8 +202,23 @@ const triedOut = async (botId: string, communityId: string, userId: string) => N
 type Pending = { at: number; asked: number; other?: number; flag: string; communityId: string; groupName?: string; name?: string };
 const pendingKey = (botId: string, userId: string) => `groups:apply:${botId}:${userId}`;
 const readPending = async (botId: string, userId: string) => (await getKvRedis().get<Pending[]>(pendingKey(botId, userId))) ?? [];
-const writePending = (botId: string, userId: string, list: Pending[]) =>
-  list.length ? getKvRedis().set(pendingKey(botId, userId), list.slice(-MAX_PENDING), { ex: PENDING_SEC }) : getKvRedis().del(pendingKey(botId, userId));
+/** 改他在一个群的申请，null 是删掉；新的放最后。同一个人同时申请几个群时排队改，免得互相盖掉 */
+async function changePending(botId: string, userId: string, communityId: string, entry: Pending | null, { last = true } = {}): Promise<void> {
+  const kv = getKvRedis();
+  const key = pendingKey(botId, userId);
+  // 占不到时也要写，最多等一秒多
+  let held = false;
+  for (let i = 0; i < 25 && !(held = await first(`${key}:lock`, 5)); i++) await new Promise((r) => setTimeout(r, 50));
+  try {
+    const all = await readPending(botId, userId);
+    const others = all.filter((x) => x.communityId !== communityId);
+    const list = !entry ? others : last ? [...others, entry] : all.map((x) => (x.communityId === communityId ? entry : x));
+    if (list.length) await kv.set(key, list.slice(-MAX_PENDING), { ex: PENDING_SEC });
+    else await kv.del(key);
+  } finally {
+    if (held) await kv.del(`${key}:lock`);
+  }
+}
 
 const ask = (groupName: string | undefined, question: string) => {
   const group = plainName(groupName ?? '');
@@ -251,11 +272,10 @@ export async function handleJoinRequest(ctx: GroupContext<RequestEvent>): Promis
     return true;
   }
   // 先记下再问，他答得很快也对得上
-  const others = (await readPending(bot.id, userId)).filter((x) => x.communityId !== communityId);
-  await writePending(bot.id, userId, [...others, { at: Date.now(), asked: Date.now(), flag: event.flag, ...who }]);
+  await changePending(bot.id, userId, communityId, { at: Date.now(), asked: Date.now(), flag: event.flag, ...who });
   const sent = await withHistory(bot).reply(event, say(ask(event.groupName, question))).catch((e): SendResult => ({ success: false, error: String(e) }));
   if (!sent.success) {
-    await writePending(bot.id, userId, others);
+    await changePending(bot.id, userId, communityId, null);
     await handOver(bot, botSettings, who, { zh: '机器人没能私聊他问问题', en: 'The bot could not message them to ask the question.' });
   }
   return true;
@@ -273,10 +293,12 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
   const now = all.at(-1);
   if (!now) return false;
   const rest = all.slice(0, -1);
+  /** 改现在这一份；不写时删掉 */
+  const keep = (entry: Pending | null = null) => changePending(bot.id, userId, now.communityId, entry, { last: false });
   const settings = await getGroupSettings(bot.id, now.communityId);
   const { enabled, review, question, answers } = settings.welcome;
   if (!enabled || !review || reviewLacks(bot.platform, settings.welcome)) {
-    await writePending(bot.id, userId, rest);
+    await keep();
     return false;
   }
   // 主人正在和他聊，不插话
@@ -285,11 +307,11 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
   // 管理员已经让他进来了。平台给的进群时间只到秒
   const joinedAt = (await getGroupMember({ botId: bot.id, communityId: now.communityId, userId }))?.joinedAt;
   if (joinedAt && joinedAt >= now.at - 1000) {
-    await writePending(bot.id, userId, rest);
+    await keep();
     return false;
   }
   const reply = (text: string) => withHistory(bot).reply(event, say(text));
-  const asked = () => writePending(bot.id, userId, [...rest, { ...now, asked: Date.now() }]);
+  const asked = () => keep({ ...now, asked: Date.now() });
   const zh = isChinese(question);
   const said = event.rawContent.trim();
   if (/^\/start(\s|@|$)/.test(said)) {
@@ -303,14 +325,14 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
     const other = rest.at(-1);
     if (!other) return;
     const { welcome } = await getGroupSettings(bot.id, other.communityId);
-    if (!welcome.question) return;
-    await writePending(bot.id, userId, [...rest.slice(0, -1), { ...other, asked: Date.now() }]);
+    if (!welcome.enabled || !welcome.review || reviewLacks(bot.platform, welcome)) return changePending(bot.id, userId, other.communityId, null);
+    await changePending(bot.id, userId, other.communityId, { ...other, asked: Date.now() }, { last: false });
     await reply(ask(other.groupName, welcome.question));
   };
   if (isRight(said, answers)) {
     // 连着发了两句对的，只办一次
     if (!(await first(`groups:approving:${bot.id}:${now.communityId}:${userId}:${now.at}`, DAY_SEC))) return true;
-    await writePending(bot.id, userId, rest);
+    await keep();
     const approved = await bot.handleGroupRequest(now.flag, true);
     await reply(approved ? (zh ? '答对了，已经通过，可以进群了。' : 'Correct. You’re in.') : zh ? '答对了，不过还要等管理员处理一下。' : 'Correct, but an admin still needs to let you in.');
     if (!approved) await handOver(bot, await getBotSettings(bot.id), who, NOT_APPROVED);
@@ -320,7 +342,7 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
   // 在问别的事，或者隔了很久：照常回答。管理员拒绝了他，平台不会通知，也靠这个放过他
   if (isQuestion(said) || Date.now() - now.asked > ANSWER_MS) {
     const other = (now.other ?? 0) + 1;
-    await writePending(bot.id, userId, other >= MAX_OTHER ? rest : [...rest, { ...now, other }]);
+    await keep(other >= MAX_OTHER ? null : { ...now, other });
     return false;
   }
   const tries = await getKvRedis().incr(triesKey(bot.id, now.communityId, userId), TRIES_SEC);
@@ -330,7 +352,7 @@ export async function hearAnswer(bot: Bot, event: MessageEvent): Promise<boolean
     await reply(zh ? `不对，再想想。还可以答 ${left} 次。\n${question}` : `That’s not it. You have ${left} ${left === 1 ? 'try' : 'tries'} left.\n${question}`);
     return true;
   }
-  await writePending(bot.id, userId, rest);
+  await keep();
   await reply(zh ? '还是不对，已经转给管理员，请等他处理。' : 'Still not right. An admin will look at your request.');
   await handOver(bot, await getBotSettings(bot.id), who, wrongThrice(said));
   await next();

@@ -225,6 +225,18 @@ describe('Telegram 入群申请', () => {
     expect(sentTo(OWNER)).toEqual([]);
   });
 
+  it('同时申请两个群，两个都能答', async () => {
+    await set('telegram', review);
+    const other = `${G}888`;
+    const here = G;
+    const first = tgApply();
+    G = other;
+    await Promise.all([first, tgApply()]);
+    await tgSay('小红书');
+    await tgSay('小红书');
+    expect(did('approveChatJoinRequest').map((c) => c.body.chat_id).sort()).toEqual([here, other].sort());
+  });
+
   it('一个群的申请太多，不影响另一个群', async () => {
     await set('telegram', review);
     const busy = G;
