@@ -51,6 +51,9 @@ export async function lastOf(personId: string, items: Todo[], event: string, now
   return called;
 }
 
+/** 那以后有没有叫过他：叫过的话，“好的”“做完了”回答的多半是那一声 */
+export const calledSince = async (personId: string, since: number, now = Date.now()): Promise<boolean> => calledOf(await openTodos(personId), now).some((x) => (x.calledAt ?? 0) > since);
+
 /** 他上一句是什么时候说的 */
 export async function lastTurnAt(personId: string, event: string): Promise<number> {
   const row = await db.queryOne<{ at: number | null }>("SELECT MAX(created_at) AS at FROM assistant_turns WHERE person_id = ? AND role = 'user' AND event_id <> ?", [personId, event]);

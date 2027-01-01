@@ -2,6 +2,8 @@ import { zonedTime } from '@/lib/shared/schedule-time';
 import { askIdOf, closeAsk, createAsk, latestAsk } from '../asks';
 import { addItem } from '../items';
 import type { Ctx, Doing, Feature, Said, Tool } from '../registry';
+import { calledSince } from '../todo/find';
+import { readTodo } from '../todo/rules';
 import { sayTime } from '../todo/time';
 import { eventKey, justBefore, type Action } from '../turns';
 import { NOTICE_READY } from './config';
@@ -16,14 +18,15 @@ import { readNotice } from './notice';
 type Pending = { list: NoticeList; source: string; done: number[]; masked?: boolean };
 const pendingOf = (from: Record<string, unknown>): Pending | null => (from.list ? { list: from.list as NoticeList, source: String(from.source ?? ''), done: (from.done as number[] | undefined) ?? [], ...(from.masked ? { masked: true } : {}) } : null);
 
-async function pending(personId: string): Promise<(Pending & { ask: string }) | null> {
+async function pending(personId: string): Promise<(Pending & { ask: string; at: number }) | null> {
   const ask = await latestAsk(personId, { open: true });
   const found = ask && pendingOf(ask.common);
-  return found && { ...found, ask: ask.id };
+  return found && { ...found, ask: ask.id, at: ask.createdAt };
 }
 
-/** 那份清单是不是刚说的上一句。中间聊过别的，“明天”“好的”就不是在回答它 */
-async function isJustListed({ person, event }: Ctx, ask: string): Promise<boolean> {
+/** 那份清单是不是刚说的上一句。中间聊过别的、又到点叫过他，“明天”“好的”就不是在回答它 */
+async function isJustListed({ person, event }: Ctx, { ask, at }: { ask: string; at: number }): Promise<boolean> {
+  if (await calledSince(person.id, at)) return false;
   const before = await justBefore(person.id, eventKey(event.id));
   return before !== null && Array.from({ length: 4 }, (_, i) => askIdOf(person.id, `${before.event}:${i}`)).includes(ask);
 }
@@ -160,7 +163,7 @@ export const notes: Feature = {
   async read(ctx: Ctx) {
     const now = NOTICE_READY ? await pending(ctx.person.id) : null;
     const today = todayIn(ctx.person.timezone, Date.now());
-    const answer = now && readAnswer(ctx.text, now.list, now.done, today, await isJustListed(ctx, now.ask));
+    const answer = now && readAnswer(ctx.text, now.list, now.done, today, await isJustListed(ctx, now));
     if (answer && 'past' in answer) {
       const say = ctx.zh ? `${sayDay(answer.past, today, true)} 已经过了。` : `${sayDay(answer.past, today, false)} has passed.`;
       return { actions: [{ do: 'n.list', list: now!.list, source: now!.source, done: now!.done, ask: now!.ask, say }] };
@@ -170,6 +173,11 @@ export const notes: Feature = {
     return readKeep(ctx);
   },
   async readExternal(ctx) {
+    // QQ 这些说不清引用的是谁的话：引用“⏰ 开会”说“晚一小时”，是在答提醒。引用的字只用来找是哪一条
+    if (!ctx.event.forwarded && ctx.quoted && !ctx.quoted.ours && /^\s*⏰/.test(ctx.quoted.text) && ctx.text.length <= 40) {
+      const answer = await readTodo({ ...ctx, quoted: { ...ctx.quoted, ours: true } });
+      if (answer) return answer;
+    }
     return (await keepExternal(ctx)) ?? (NOTICE_READY ? readNotice(ctx) : null);
   },
   prompt: () =>

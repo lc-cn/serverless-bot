@@ -49,9 +49,10 @@ export const todo: Feature & Reminding = {
   prompt: todoPrompt,
   tools: todoTools,
   async execute(doing, action) {
+    // 照着通知设的那几条，名字是别人写的。先看再做：删掉以后就查不到了
+    const named = typeof action.id === 'string' ? await getItem(doing.person.id, action.id) : null;
+    const theirs = action.do === 't.list' || action.do === 't.ask' ? (await openTodos(doing.person.id)).some((x) => x.source !== null) : named !== null && named.source !== null;
     const said = await execute(doing, action);
-    // 照着通知设的那几条，名字是别人写的
-    const theirs = action.do === 't.list' ? (await openTodos(doing.person.id)).some((x) => x.source !== null) : typeof action.id === 'string' && Boolean((await getItem(doing.person.id, action.id))?.source);
     return theirs ? { ...said, external: true } : said;
   },
   advance: afterCall,

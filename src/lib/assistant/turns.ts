@@ -58,7 +58,7 @@ export async function recentTalk(personId: string, event: string): Promise<{ rol
 }
 
 /** 紧挨着的前一条：他说了什么，和是哪一条。是别人写的内容时 text 是 null。太久的不算 */
-export async function justBefore(personId: string, event: string, withinMs = TALK_MS): Promise<{ event: string; text: string | null } | null> {
-  const row = await db.queryOne<Record<string, unknown>>("SELECT id, event_id, text_enc, external FROM assistant_turns WHERE person_id = ? AND role = 'user' AND event_id <> ? AND created_at > ? ORDER BY created_at DESC, id LIMIT 1", [personId, event, Date.now() - withinMs]);
-  return row && { event: String(row.event_id), text: Number(row.external) ? null : open(row.text_enc, `turn:${row.id}`) };
+export async function justBefore(personId: string, event: string, withinMs = TALK_MS): Promise<{ event: string; text: string | null; at: number } | null> {
+  const row = await db.queryOne<Record<string, unknown>>("SELECT id, event_id, text_enc, external, created_at FROM assistant_turns WHERE person_id = ? AND role = 'user' AND event_id <> ? AND created_at > ? ORDER BY created_at DESC, id LIMIT 1", [personId, event, Date.now() - withinMs]);
+  return row && { at: Number(row.created_at), event: String(row.event_id), text: Number(row.external) ? null : open(row.text_enc, `turn:${row.id}`) };
 }

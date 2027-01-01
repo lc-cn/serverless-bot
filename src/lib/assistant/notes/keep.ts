@@ -3,6 +3,8 @@ import { createAsk } from '../asks';
 import { addItem, changeItem, deleteItem, getItem, listItems, type Item } from '../items';
 import type { Ctx, Doing, Said, Tool } from '../registry';
 import { findSecret } from '../secrets';
+import { calledSince } from '../todo/find';
+import { readTodo } from '../todo/rules';
 import { sayTime } from '../todo/time';
 import { eventKey, justBefore, type Action, type Plan } from '../turns';
 import { datesIn, plain, timesIn } from './dates';
@@ -14,8 +16,8 @@ export const MAX_NOTE = 6000;
 const MAX_SHOWN = 5;
 const JUST_SAID_MS = 2 * 60_000;
 
-const SAVE = /^(?:请|麻烦)?(?:你)?(?:帮我|替我|给我)?(?:记一下|记下来|记下|记住|记个账?|记一条|记录一下|存一下|保存一下|记着)(?!来|了|没|吗|的)(?:吧(?=[,，。!！\s]|$))?[,，:：。!！\s]*([\s\S]*)$/;
-const SAVE_EN = /^(?:please )?(?:note(?: down)?|remember|save this|make a note)(?! to )(?: that|:|,)?(?:\s+([\s\S]*))?$/i;
+const SAVE = /^(?:请|麻烦)?(?:你)?(?:帮我|替我|给我)?(?:记一下|记下来|记下|记住|记个账?|记一条|记录一下|存一下|保存一下|记着)(?!来|了|没|吗|的|点)(?:吧(?=[,，。!！\s]|$))?[,，:：。!！\s]*([\s\S]*)$/;
+const SAVE_EN = /^(?!.*\?\s*$)(?:please )?(?:note(?: down)?|remember|save this|make a note)(?! (?:to|me|when|how|what|who|where|why|if)\b)(?: that|:|,)?(?:\s+([\s\S]*))?$/i;
 /** “这个链接存一下 https://…” */
 const SAVE_THIS = /^(?:请|帮我)?(?:把)?(?:这个|这条|这段)?(?:链接|网址|地址|内容)?(?:帮我)?(?:存|收藏|记|保存)(?:一下|下来|着|起来)?[:：]?$/;
 const DID_YOU = /^(?:你)?(?:都)?(?:记|存)(?:下来?|住|好|上)?了?(?:吗|没有?|没)[?？]?$/;
@@ -24,6 +26,8 @@ const REMIND = /提醒|叫我|喊我|别忘|到时候|remind/i;
 const LIST = /^(?:(?:看看|看一下|列出|列一下)?我?(?:都|之前|以前)?记(?:了|过|下了?)(?:些|哪些)?(?:什么|啥|东西)?(?:东西)?|(?:看看|看一下|列出|我的|所有|全部)(?:我的|所有|全部)?(?:笔记|记录|记下的(?:东西)?))(?:有哪些)?[?？。]?$/;
 const LIST_EN = /^(?:(?:show|list) )?(?:me )?(?:all )?my notes[?.]?$/i;
 const QUESTION = /(?:是多少|多少|是什么|是啥|什么|在哪里?|在哪儿|放哪里?了?|放在哪里?了?|放哪儿了?|是哪个)[?？。]?$|^(?:查|找)(?:一下|下)?|^(?:what(?:’|')?s|what is|where(?:’|')?s|where is|find) /i;
+const NEVER_MIND = /^(?:算了|取消|不记了|不用了|不用记了?|没事了?|没什么|never ?mind|cancel|no|nothing)(?:吧)?[。.!！~～]*$/i;
+const SMALL_TALK = /^(?:好的?|好呀|嗯+|哦+|行|可以|知道了|收到|谢谢(?:你|您|啦|了)?|多谢|辛苦了|你好|在吗|哈+|稍等|等一?下|等会儿?|(?:我)?(?:已经)?(?:做|弄|办|搞)?(?:完|好)了|(?:改成|改到|换成|推迟|提前|晚|早|过).{1,10}|.{1,6}(?:分钟|小时|天)后|ok(?:ay)?|thanks?(?: you)?|hi|hello|wait|done)[。.!！~～]*$/i;
 /** 问的是要做什么，归提醒管 */
 const TODO = /[有要做干](?:些|点)?(?:什么|啥)[?？。]?$/;
 const FILLER = /^(?:查|找)(?:一下|下)?|^(?:what(?:’|')?s|what is|where(?:’|')?s|where is|find) (?:my |the )?|请问|帮我|我的|我|那个|之前|上次|记的|记过|是多少|多少|是什么|是啥|什么|在哪里?|在哪儿|放在?哪里?了?|放哪儿了?|是哪个|几号|号码|[的是呢吗了啊?？。,，!！\s]/gi;
@@ -90,7 +94,13 @@ export async function readKeep(ctx: Ctx): Promise<Plan | null> {
   }
   const before = await justBefore(ctx.person.id, eventKey(ctx.event.id), JUST_SAID_MS);
   // 上一句只说了“记一下”，我们问他要记什么
-  if (text && before?.text && wanted(before.text) === '' && !REMIND.test(text) && !QUESTION.test(text)) return save(text, false);
+  if (text && before?.text && wanted(before.text) === '' && !REMIND.test(text) && !QUESTION.test(text) && !(await calledSince(ctx.person.id, before.at))) {
+    if (NEVER_MIND.test(text)) return { actions: [], say: ctx.zh ? '好，不记了。' : 'OK, nothing saved.' };
+    // 说的是提醒那边的事，或者只是客气一句，就不是要记的内容
+    const other = await readTodo(ctx);
+    if (other) return other;
+    if (!SMALL_TALK.test(text)) return save(text, false);
+  }
   if (DID_YOU.test(text)) {
     const [last] = await listItems(ctx.person.id, 'note');
     if (!last) return null;
