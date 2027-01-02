@@ -288,7 +288,8 @@
       "noteGone": "This note no longer exists",
       "noteChanged": "This note was just changed in the chat. Check the latest version and edit again",
       "noteSecret": "This looks like it contains an ID, card number or password, so it was not saved"
-    }
+    },
+    "clawFailed": "The scan worked, but it could not be saved. Please scan again."
   },
   "Common": {
     "home": "Home",
@@ -1972,7 +1973,10 @@
     "untoldGo": "Set it up",
     "answerFirst": "Teach it to answer before you share it",
     "answerFirstText": "Right now nobody answers when customers open the window. A few common questions are enough to start.",
-    "answerFirstGo": "Set up answers"
+    "answerFirstGo": "Set up answers",
+    "wechat": "WeChat",
+    "clawLost": "WeChat signed this assistant out. It can’t hear you or remind you.",
+    "clawScan": "Scan again"
   },
   "RunLog": {
     "empty": "No messages received yet.",
@@ -2639,7 +2643,24 @@
       }
     },
     "existed": "“{name}” was already connected, so we opened it. It now uses the key you just entered, and your settings are unchanged.",
-    "existedOff": "“{name}” was already connected, so we opened it with the key you just entered. It isn’t running right now. This page shows why."
+    "existedOff": "“{name}” was already connected, so we opened it with the key you just entered. It isn’t running right now. This page shows why.",
+    "claw": {
+      "title": "Scan with WeChat to connect your own account",
+      "how": "Scan this code with WeChat on your phone, then confirm there. After that, just talk to it in WeChat.",
+      "phone": "It is best to open this page on a computer and scan with your phone.",
+      "seen": "Scanned. Please confirm in WeChat on your phone.",
+      "pin": "WeChat is showing a number on your phone. Enter it here:",
+      "pinWrong": "That number is not right. Check your phone and try again:",
+      "pinSubmit": "OK",
+      "limits": "This is a trial for administrators only. WeChat stops it from sending once you have not written to it for 24 hours, and allows about 10 messages between two of yours.",
+      "alt": "QR code for connecting your WeChat",
+      "loading": "Getting a QR code",
+      "again": "New QR code",
+      "over": "This code has expired. Get a new one and scan again.",
+      "failed": "It did not connect. If your phone mentioned a risky environment, WeChat does not accept this server. Otherwise, get a new code and try again.",
+      "bound": "WeChat says this assistant is already connected. Disconnect the old one in WeChat, then scan a new code.",
+      "pinBlocked": "Too many wrong numbers. Wait a few minutes, then get a new code."
+    }
   },
   "DeleteBot": {
     "title": "Delete bot",
@@ -3539,13 +3560,15 @@
       "address": "Add the address in {platform} so it can receive messages",
       "silent": "It can receive messages. Now choose what it should do",
       "stopped": "Every reply is turned off, so nobody gets an answer",
-      "plan": "Your paid plan has ended and you have more bots than the free plan allows, so this one is paused"
+      "plan": "Your paid plan has ended and you have more bots than the free plan allows, so this one is paused",
+      "claw": "WeChat signed it out. Scan again"
     },
     "fix": {
       "address": "Get the address",
       "silent": "Choose",
       "stopped": "Turn on",
-      "plan": "Renew or switch"
+      "plan": "Renew or switch",
+      "claw": "Scan"
     },
     "failed": "{count} failed",
     "day": "Last 24 hours: <b>{received}</b> received, <b>{replied}</b> answered",
@@ -3894,7 +3917,8 @@
   "PlatformText": {
     "name": {
       "wechat_mp": "WeChat Official Account",
-      "web": "Website chat"
+      "web": "Website chat",
+      "wechat_claw": "Personal WeChat (trial)"
     },
     "field": {
       "telegram": {
@@ -5112,6 +5136,18 @@
       "hide": "Hide",
       "reconnect": "Choose “Turn on” below, then connect your account again to continue.",
       "asCustomer": "Anything you send the bot now is treated like a customer’s message and recorded under Chats, so don’t send it private things."
+    },
+    "claw": {
+      "lost": "Connect your WeChat again",
+      "move": "Use another WeChat account",
+      "limits": "WeChat stops it from sending once you have not written to it for 24 hours, or after about 10 messages between two of yours. Send it anything to start again.",
+      "backupChat": "If a reminder can’t be delivered, “{name}” on {platform} will tell you instead.",
+      "backupHook": "If a reminder can’t be delivered, your ServerChan key is used to ask you to look, without the content, at most once an hour.",
+      "backupEmail": "If a reminder can’t be delivered, you get an email without the content, at most once an hour.",
+      "noBackup": "There is no other way to reach you yet. Turn on the assistant for another bot, such as one on Telegram, and it will tell you there.",
+      "trouble": "Your latest reminder could not be delivered in WeChat. Send the assistant any message there to get the next ones. Time:",
+      "unsure": "WeChat did not confirm your latest reminder. Please check the chat. Time:",
+      "noAi": "There is no AI to use yet, so it only understands common phrases and cannot read forwarded notices."
     }
   }
 }

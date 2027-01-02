@@ -20,7 +20,7 @@ const CHOICES = [
 ] as const satisfies { use: BotUse; icon: unknown }[];
 
 /** 这个平台做得到的。只剩回答一种时不用问 */
-export const usesFor = (platform: string): BotUse[] => ['answer', ...(canManageGroups(platform) ? (['groups'] as const) : []), ...(canPush(platform) ? (['notices', 'self'] as const) : [])];
+export const usesFor = (platform: string): BotUse[] => platform === 'wechat_claw' ? ['self'] : ['answer', ...(canManageGroups(platform) ? (['groups'] as const) : []), ...(canPush(platform) ? (['notices', 'self'] as const) : [])];
 
 /** 接好以后问一句拿来做什么，只决定先显示什么 */
 export function AskUses({ botId, platform, onDone }: { botId: string; platform: string; /** 跳过时是空的 */ onDone: (uses: BotUse[]) => void }) {

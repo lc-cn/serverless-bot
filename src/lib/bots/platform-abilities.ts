@@ -23,7 +23,7 @@ const FORWARD = ['telegram', 'qq'];
 /** 是管理员时能删掉群里别人发的消息。Discord 的命令没有消息可删，普通消息和右键选中的才能 */
 const RECALL = ['telegram', 'qq', 'discord'];
 /** 消息里可能有图片、语音这些 */
-const MEDIA = ['telegram', 'qq', 'wechat_mp', 'line', 'discord'];
+const MEDIA = ['telegram', 'qq', 'wechat_mp', 'line', 'discord', 'wechat_claw'];
 /** 收得到群里没有 @ 机器人的消息，要由主人决定插不插话。QQ 要群主允许、Discord 要主人打开后才有 */
 const HEARS_GROUP = ['telegram', 'qq', 'line', 'discord'];
 /** 是管理员时能禁言、移出群里的人 */
@@ -33,7 +33,7 @@ const ROLES = ['telegram', 'qq', 'discord'];
 /** 拒绝进群申请时能写理由 */
 const REFUSE_REASON = ['qq'];
 /** 没有群聊 */
-const PRIVATE_ONLY = ['wechat_mp', 'web'];
+const PRIVATE_ONLY = ['wechat_mp', 'web', 'wechat_claw'];
 
 /** 回复里能带图片和按钮。公众号的按钮写成能点的文字 */
 const EXTRAS = ['telegram', 'discord', 'qq', 'wechat_mp', 'line', 'web'];
@@ -49,6 +49,8 @@ export const knowsRoles = (platform: string) => ROLES.includes(platform);
 export const sendsMedia = (platform: string) => MEDIA.includes(platform);
 export const canGiveReason = (platform: string) => REFUSE_REASON.includes(platform);
 export const canPush = (platform: string) => PUSH.includes(platform);
+/** 能当主人自己的助手，到点叫他。个人微信里的只能和主人说话，隔久了还发不出去，所以不算能随时主动发消息 */
+export const canAssist = (platform: string) => canPush(platform) || platform === 'wechat_claw';
 export const canBroadcast = (platform: string) => BROADCAST.includes(platform);
 export const canBroadcastToPeople = (platform: string) => BROADCAST_PEOPLE.includes(platform);
 export const hearsWholeGroup = (bot: { platform: string; live?: boolean }) => HEARS_GROUP.includes(bot.platform) && (bot.platform !== 'discord' || Boolean(bot.live));

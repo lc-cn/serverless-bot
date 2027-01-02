@@ -1,6 +1,8 @@
 import { db } from '@/lib/data-layer';
 import type { SourceDef } from '@/lib/notices/sources';
 import { storage } from '@/lib/persistence';
+import { canPush } from '@/lib/bots/platform-abilities';
+import { tellReminder } from './elsewhere';
 import { toMessage } from './message';
 import { toItem, type Item } from './items';
 import { getPerson, isOn, stillTheirs } from './people';
@@ -34,6 +36,13 @@ export const assistant: SourceDef = {
     const items = person ? await itemsOfBatch(person.id, key) : [];
     if (!person || !items.length) throw new Error('assistant items were not read');
     return { message: toMessage(reminding.compose(items, person, Date.now())) };
+  },
+  /** 只有个人微信会隔一阵就发不出去；别的平台没发成多半是他自己拉黑的 */
+  async otherwise({ source, botId, key }) {
+    const [person, bot] = await Promise.all([getPerson(source.id), storage.getBot(botId)]);
+    if (!person || !bot || canPush(bot.platform)) return false;
+    const items = await itemsOfBatch(person.id, key);
+    return !items.length || tellReminder(person, bot, reminding.compose(items, person, Date.now()).text);
   },
   ownBot: true,
   keepsLate: true,

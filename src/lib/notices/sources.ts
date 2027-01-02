@@ -32,6 +32,8 @@ export type SourceDef = {
   keepsLate?: boolean;
   /** 说不准有没有送到时再发一次：多发一遍没关系，没发到会误事。别的来源宁可少发，也不重复 */
   repeatsUnsure?: boolean;
+  /** 送不到收件人时，换个地方告诉他。告诉了就返回 true，不再另外说没发成 */
+  otherwise?(row: Outgoing): Promise<boolean>;
   /** 没发成时怎么说。email 表示只发邮件，不发到“有事通知哪里”，那里可能是群 */
   tell: { what: Words; subject: string; path: string; by?: 'email' };
 };

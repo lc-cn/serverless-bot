@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { TriangleAlert } from 'lucide-react';
+import { Info, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LocalTime } from '@/components/ui/local-time';
@@ -11,13 +11,15 @@ import type { PublicBot } from '@/lib/bots/bot-secrets';
 import { getJson, reason } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
 import { TimeZoneSelect } from '../../schedule/time-zone';
+import { usePlatformText } from '../platform-text';
 import { useRefresh } from '../use-refresh';
 import { Connect, type Pending } from './connect';
 import { NoteList } from './note-list';
 import { Stopped } from './stopped';
 import { Terms, type WhichAi } from './terms';
 import { TodoList } from './todo-list';
-import { TryIt } from './try-it';
+import { ClawScan } from '../claw-scan';
+import { planTry, TryIt } from './try-it';
 import { WipeDialog } from './wipe';
 
 export type AssistantState = {
@@ -32,12 +34,14 @@ export type AssistantState = {
   ready: { todo: boolean; note: boolean };
   /** 最近一条提醒没发出去 */
   trouble: { at: number; unsure: boolean } | null;
+  /** 微信里送不到时从哪里告诉他；别的平台没有 */
+  backup?: { kind: 'chat'; platform: string; name: string } | { kind: 'hook' | 'email' } | null;
 };
 
 const POLL_MS = 3_000;
 
 /** 主人自己用的助手：连账号、同意，然后是要做的和记下的。关掉以后只写还留着什么 */
-export function AssistantTab({ bot, platformName, username, on, active, canEdit }: { bot: PublicBot; platformName: string; /** Telegram 机器人的用户名，知道了才能直接打开 */ username?: string; on: boolean; active: boolean; canEdit: boolean }) {
+export function AssistantTab({ lost = false, bot, platformName, username, on, active, canEdit }: { /** 个人微信的登录失效了，要重新扫码 */ lost?: boolean; bot: PublicBot; platformName: string; /** Telegram 机器人的用户名，知道了才能直接打开 */ username?: string; on: boolean; active: boolean; canEdit: boolean }) {
   const t = useTranslations('Assistant');
   const url = `/api/bots/${encodeURIComponent(bot.id)}/assistant`;
   const [state, setState] = useState<AssistantState | null>(null);
@@ -92,6 +96,8 @@ export function AssistantTab({ bot, platformName, username, on, active, canEdit 
   };
   const dialog = <WipeDialog isOpen={asking} busy={busy} onClose={() => setAsking(false)} onWipe={(unlink) => void remove(unlink)} />;
 
+  const isClaw = bot.platform === 'wechat_claw';
+
   // 从没用过的，只有下面那个“打开”
   if (!state) return error ? <ErrorAlert error={error} /> : on ? <LoadingBlock label={t('loading')} /> : null;
   const { person, link, ai, kept } = state;
@@ -104,6 +110,28 @@ export function AssistantTab({ bot, platformName, username, on, active, canEdit 
     ) : null;
   }
   const connected = person && !person.stale;
+  if (isClaw && canEdit && (!connected || moving || lost)) {
+    const done = () => {
+      setMoving(false);
+      // 重新扫过也要他先说一句，微信才让发
+      planTry(bot.id);
+      void load();
+      refresh();
+    };
+    return (
+      <Card className="max-w-2xl gap-4 p-5">
+        <h2 className="text-base font-semibold">{t(moving ? 'claw.move' : 'claw.lost')}</h2>
+        <ClawScan onDone={done} />
+        {moving ? (
+          <div>
+            <Button type="button" variant="outline" onClick={() => setMoving(false)}>
+              {t('cancel')}
+            </Button>
+          </div>
+        ) : null}
+      </Card>
+    );
+  }
   if (!connected || moving || link) {
     return (
       <Connect
@@ -132,10 +160,11 @@ export function AssistantTab({ bot, platformName, username, on, active, canEdit 
       {state.paused ? <Warning>{t('paused')}</Warning> : null}
       {state.trouble ? (
         <Warning>
-          {t(state.trouble.unsure ? 'unsure' : 'trouble')} <LocalTime value={state.trouble.at} zone={person.timezone} />
+          {t(isClaw ? (state.trouble.unsure ? 'claw.unsure' : 'claw.trouble') : state.trouble.unsure ? 'unsure' : 'trouble')} <LocalTime value={state.trouble.at} zone={person.timezone} />
         </Warning>
       ) : null}
-      {ai ? null : <Warning>{t('noAi')}</Warning>}
+      {ai ? null : <Warning>{t(isClaw ? 'claw.noAi' : 'noAi')}</Warning>}
+      {isClaw ? <ClawLimits backup={state.backup} /> : null}
       {state.ready.todo && canEdit && !state.paused ? (
         <TryIt botId={bot.id} platformName={platformName} chatLink={username ? `https://t.me/${username}` : undefined} notes={state.ready.note} onDone={() => setWiped((n) => n + 1)} />
       ) : null}
@@ -171,6 +200,21 @@ const Warning = ({ children }: { children: React.ReactNode }) => (
     <p className="min-w-0 flex-1">{children}</p>
   </Card>
 );
+
+/** 微信的限制，和送不到时怎么办 */
+function ClawLimits({ backup }: { backup: AssistantState['backup'] }) {
+  const t = useTranslations('Assistant.claw');
+  const text = usePlatformText();
+  return (
+    <Card className="flex flex-row items-start gap-3 p-4 text-sm">
+      {backup ? <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />}
+      <p className="min-w-0 flex-1">
+        {t('limits')} {!backup ? t('noBackup') : backup.kind === 'chat' ? t('backupChat', { platform: text.name(backup.platform, PLATFORM[backup.platform] ?? backup.platform), name: backup.name }) : t(backup.kind === 'hook' ? 'backupHook' : 'backupEmail')}
+      </p>
+    </Card>
+  );
+}
+const PLATFORM: Record<string, string> = { telegram: 'Telegram', qq: 'QQ', discord: 'Discord', line: 'LINE' };
 
 /** 连上了还没同意的。平时在点“是我”时一起同意 */
 function Agree({ ai, platform, platformName, busy, onAgree }: { ai: WhichAi; platform: string; platformName: string; busy: boolean; onAgree: () => void }) {

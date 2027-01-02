@@ -18,7 +18,7 @@ import type { BotUse } from '@/lib/bots/bot-settings';
 import type { PublicBot } from '@/lib/bots/bot-secrets';
 import type { ChatThread } from '@/lib/chat/threads';
 import { getJson } from '@/lib/http/get-json';
-import { canPush } from '@/lib/bots/platform-abilities';
+import { canAssist } from '@/lib/bots/platform-abilities';
 import { CARDS, canManageGroups, hasCard, type Card as GroupCard } from '@/lib/groups/cards';
 import { cn } from '@/lib/shared/utils';
 import { AssistantTab } from './assistant/assistant-tab';
@@ -125,11 +125,13 @@ export function BotHomeClient({
   const o = useTranslations('BotOverview');
   const g = useTranslations('Groups');
   const managesGroups = canManageGroups(bot.platform);
+  /** 主人自己的微信，没有客人，只当助手用 */
+  const isClaw = bot.platform === 'wechat_claw';
   /** 在“群管理”里刚开关过的，页面带来的数字还是旧的 */
   const [groupsNow, setGroupsNow] = useState<boolean | null>(null);
   const { does } = item;
   const groupsOn = groupsNow ?? does.groups.length > 0;
-  const shows: Partial<Record<BotTab, boolean>> = { window: bot.platform === 'web', groups: managesGroups, auto: isOwner, assistant: isOwner && canPush(bot.platform) };
+  const shows: Partial<Record<BotTab, boolean>> = { window: bot.platform === 'web', groups: managesGroups, chat: !isClaw, reply: !isClaw, auto: isOwner && !isClaw, assistant: isOwner && canAssist(bot.platform) };
   const tabs = TABS.filter((x) => shows[x.key] ?? true);
   const asked = search.get('tab');
   const tab: BotTab = tabs.find((x) => x.key === asked)?.key ?? 'overview';
@@ -303,7 +305,15 @@ export function BotHomeClient({
 
       <div className="min-w-0 side:[--chat-above:6.75rem]">
       <div className={cn('mb-4 space-y-4 empty:hidden', aside)}>
-        {state === 'address' && (!link.connection || link.connection.state === 'unknown') ? (
+        {isClaw && state === 'address' && tab !== 'assistant' ? (
+          <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 text-sm" role="status">
+            <TriangleAlert className="size-5 shrink-0 text-warning" aria-hidden />
+            <p className="min-w-0 flex-1 basis-56">{t('clawLost')}</p>
+            <Button type="button" size="sm" onClick={() => go('assistant')}>
+              {t('clawScan')}
+            </Button>
+          </Card>
+        ) : isClaw ? null : state === 'address' && (!link.connection || link.connection.state === 'unknown') ? (
           <AddressNotice platform={bot.platform} platformName={platformName} botId={bot.id} token={token} />
         ) : (
           <ConnectionNotice {...link} platformName={platformName} canEdit={canEdit} />
@@ -427,8 +437,8 @@ export function BotHomeClient({
           <>
             <SectionHead title={t('tab.assistant')} hint={t('hint.assistant')} />
             <div className="space-y-4">
-              <AssistantTab key={String(does.assistant)} bot={bot} platformName={platformName} username={username} on={does.assistant} active={tab === 'assistant'} canEdit={canEdit} />
-              <SelfSwitch botId={bot.id} uses={uses} onlyMe={onlyMe} canEdit={canEdit} />
+              <AssistantTab key={String(does.assistant)} lost={isClaw && state === 'address'} bot={bot} platformName={isClaw ? t('wechat') : platformName} username={username} on={does.assistant} active={tab === 'assistant'} canEdit={canEdit} />
+              {isClaw ? null : <SelfSwitch botId={bot.id} uses={uses} onlyMe={onlyMe} canEdit={canEdit} />}
             </div>
           </>,
         )}

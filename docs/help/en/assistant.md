@@ -2,7 +2,7 @@
 
 Let the bot be your personal assistant. Tell it “remind me to call Mom at 3 pm tomorrow” in a chat, and it messages you at that time.
 
-It works on Telegram, QQ, Discord and LINE. WeChat Official Accounts and website chat cannot send a message first, so the option is not shown there.
+It works on Telegram, QQ, Discord and LINE. WeChat Official Accounts and website chat cannot send a message first, so the option is not shown there. Personal WeChat is a trial for administrators: see “Use it in personal WeChat” below.
 
 ## Get started
 
@@ -47,6 +47,18 @@ Say “note: locker code 5-2-3017” in the chat. Later, ask “what is my locke
 - Say “note”, then forward a message right after it, and the whole message is saved. Pictures and files cannot be saved.
 - Say “my notes” to see the latest ones. To change or delete one, just say so, or change it in Assistant.
 - If you never saved it, it tells you so.
+
+## Use it in personal WeChat (trial)
+
+For now only administrators can connect it, and only to their own WeChat. When you add a bot, choose personal WeChat, scan the code with WeChat on your phone and confirm there. If your phone shows a number, enter it on the page. Then just talk to it in WeChat. It works as described above, but without buttons: a message says which words you can reply with.
+
+WeChat has limits we cannot change:
+
+- It cannot send once you have not written to it for 24 hours, and it can send about 10 messages between two of yours. Send it anything to start again.
+- Sometimes WeChat says a message was sent but it never appears on your phone. Anything WeChat does not confirm is treated as not delivered.
+- The sign-in can expire. Open Assistant and scan again. Your reminders and notes stay.
+
+A reminder that cannot be delivered reaches you another way, in this order: another bot of yours on Telegram, QQ, Discord or LINE with the assistant turned on, your ServerChan key, or email. The last two only say there is a reminder, without the content, at most once an hour. It is best to set one of these up first.
 
 ## If your phone did not ring
 

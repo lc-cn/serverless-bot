@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Loader2, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/ui/page';
-import { errorText } from '@/lib/http/api-wire-error';
+import { useScan } from './use-scan';
 
 const POLL_MS = 2_000;
 
@@ -19,63 +19,24 @@ export function QQScan({ onDone }: { onDone: (botId: string) => void }) {
   /** 空字符串表示二维码过期 */
   const [ended, setEnded] = useState<string | null>(null);
 
-  useEffect(() => {
-    let left = false;
-    let timer: ReturnType<typeof setTimeout>;
-    /** 下一次要问的；从 QQ 回到页面时马上问 */
-    let next: (() => void) | null = null;
-    const later = (run: () => void, ms: number) => {
-      next = () => {
-        clearTimeout(timer);
-        next = null;
-        run();
-      };
-      timer = setTimeout(() => next?.(), ms);
-    };
-    const back = () => !document.hidden && next?.();
-    document.addEventListener('visibilitychange', back);
-    const call = async <T,>(url: string, method: string): Promise<T> => {
-      const res = await fetch(url, { method });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(errorText(data, t('failed')));
-      return data as T;
-    };
-    const ask = async (id: string, misses = 0) => {
-      let reply: Reply;
-      try {
-        reply = await call<Reply>(`/api/qq-scan?id=${id}`, 'PUT');
-      } catch (e) {
-        if (left) return;
-        // 网络断了一下再问；TypeError 是 fetch 没连上
-        if (e instanceof TypeError && misses < 5) later(() => void ask(id, misses + 1), POLL_MS);
-        else setEnded(e instanceof TypeError ? t('failed') : (e as Error).message);
-        return;
-      }
-      if (left) return;
-      if (reply.state === 'done') return onDone(reply.botId);
-      if (reply.state === 'over') return setEnded('');
-      if (reply.state === 'failed') return setEnded(t('failed'));
-      if (reply.state === 'waiting') {
+  useScan<Reply>({
+    round,
+    url: '/api/qq-scan',
+    failed: t('failed'),
+    onFail: setEnded,
+    onReply: (reply) => {
+      if (reply.state === 'done') onDone(reply.botId);
+      else if (reply.state === 'over') setEnded('');
+      else if (reply.state === 'failed') setEnded(t('failed'));
+      else if (reply.state === 'starting') return 500;
+      else if (reply.state === 'waiting') {
         const { url, image } = reply;
         setCode((c) => (c?.url === url ? c : { url, image }));
+        return POLL_MS;
       }
-      later(() => void ask(id), reply.state === 'starting' ? 500 : POLL_MS);
-    };
-    // 开发模式会连着挂载两次，晚一点再开始就只请求一次
-    timer = setTimeout(() => {
-      call<{ id: string }>('/api/qq-scan', 'POST').then(
-        ({ id }) => left || void ask(id),
-        (e) => left || setEnded(e instanceof TypeError ? t('failed') : e.message),
-      );
-    }, 50);
-    return () => {
-      left = true;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', back);
-    };
-    // onDone 每次渲染都是新的，不因此重新开始
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round]);
+      return null;
+    },
+  });
 
   const again = () => {
     setCode(null);

@@ -8,6 +8,7 @@ import { MilkyAdapter } from './milky';
 import { WechatMpAdapter } from './wechat-mp';
 import { LineAdapter } from './line';
 import { WebAdapter } from './web';
+import { WechatClawAdapter } from './wechat-claw';
 
 /**
  * 默认只注册走平台官方接口的适配器。
@@ -20,6 +21,8 @@ export function registerAdapters(): void {
   adapterRegistry.register(new WechatMpAdapter());
   adapterRegistry.register(new LineAdapter());
   adapterRegistry.register(new WebAdapter());
+  // 只有管理员能添加，见 create-bot.ts
+  adapterRegistry.register(new WechatClawAdapter());
 
   if (process.env.ENABLE_BRIDGE_ADAPTERS === 'true') {
     adapterRegistry.register(new OneBot11Adapter());
@@ -41,3 +44,4 @@ export { MilkyAdapter } from './milky';
 export { WechatMpAdapter } from './wechat-mp';
 export { LineAdapter } from './line';
 export { WebAdapter } from './web';
+export { WechatClawAdapter } from './wechat-claw';

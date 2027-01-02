@@ -9,7 +9,7 @@ import { listCommunities } from '@/lib/groups/communities';
 import { listGroupSettings } from '@/lib/groups/settings';
 import { listNotices } from '@/lib/notices/store';
 import { getBotSettings } from './bot-settings';
-import { canPush } from './platform-abilities';
+import { canAssist } from './platform-abilities';
 import { getBotStats, STATS_DAYS, type BotCounts } from './bot-stats';
 import { getLastFailure, type BotFailure } from './failure-alert';
 import { isBotReached } from './webhook-seen';
@@ -145,13 +145,13 @@ export async function listBotItems(bots: BotConfig[], locale: string): Promise<B
         return { received: sum('received'), replied: sum('replied'), failed: sum('failed') };
       };
       const received = slots.reduce((sum, s) => sum + s.received, 0);
-      const reached = ['telegram', 'web'].includes(bot.platform) || (await isBotReached(bot.id, received));
+      const reached = ['telegram', 'web'].includes(bot.platform) || (await isBotReached(bot.id, bot.platform === 'wechat_claw' ? 0 : received));
       const does: BotDoes = {
         reply: replying.on.has(bot.id) ? 'on' : replying.stopped.has(bot.id) ? 'stopped' : 'none',
         groups,
         cleanupTrial: groups.includes('cleanup') && (await listCommunities(bot.id).catch(() => [])).every((x) => x.liveAt === null),
         auto: auto.get(bot.id) ?? { on: 0, all: 0 },
-        assistant: Boolean(settings?.uses.includes('self')) && canPush(bot.platform),
+        assistant: Boolean(settings?.uses.includes('self')) && canAssist(bot.platform),
       };
       // 只用来管群或发通知的，没设置怎么回答也是好的
       const working = does.reply === 'on' || groups.length > 0 || does.auto.on > 0 || does.assistant;
