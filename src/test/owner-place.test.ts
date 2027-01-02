@@ -350,8 +350,28 @@ it('点了“回他”又去做别的、说了“不用回了”，后面的话�
   await pass.passAnswer(mine, said('不用回了'));
   expect(await pass.passAnswer(mine, said('1'))).toBe(false);
   expect(await toGuest('n1')).toEqual([]);
-  // 开头的字不能少
+  // 点前一个“取消”，或者引用别人的提醒，也不再等着
+  await tap('回他', { at: 1 });
+  const first = sent.length;
+  await tap('回他', { at: 1 });
+  await tap('取消', { at: first });
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  await waits('site', 'n9', '小壬');
+  const other = String(sent.length);
+  await tap('回他', { at: 1 });
+  await pass.passAnswer(mine, { ...said('不用回了'), content: [{ type: 'reply', data: { messageId: other } }, { type: 'text', data: { text: '不用回了' } }] } as never, { quiet: true });
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  expect(await toGuest('n1')).toEqual([]);
+  // 同时来两句，只发一句
+  await waits('site', 'n8', '小戊');
   await tap('回他');
+  const both = await Promise.all([pass.passAnswer(mine, said('可以'), { quiet: true }), pass.passAnswer(mine, said('查下库存'), { quiet: true })]);
+  expect(both.filter(Boolean)).toHaveLength(1);
+  expect(await toGuest('n8')).toHaveLength(1);
+  await tap('回他', { at: 1 });
+  await tap('取消');
+  // 开头的字不能少
+  await tap('回他', { at: 1 });
   await pass.passAnswer(mine, said('Reply to the email'));
   expect(await toGuest('n1')).toEqual(['Reply to the email']);
 });
@@ -374,11 +394,11 @@ it('提醒发出以前他又说的那句，主人没看到，点“不用回了�
   await link();
   await guestSays('n4', '能开发票吗');
   await new Promise((r) => setTimeout(r, 5));
-  await guestSays('n4', '急用');
+  await guestSays('n4', '能开');
   await new Promise((r) => setTimeout(r, 5));
   await waits('site', 'n4', '小辛');
   await tap('不用回了');
-  expect(sent.at(-1)!.text).toContain('小辛后来又说了：急用');
+  expect(sent.at(-1)!.text).toContain('小辛后来又说了：能开\n');
   await tap('不用回了');
   expect(sent.at(-1)!.text).toMatch(/^好，小辛不用回了/);
 });

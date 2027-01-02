@@ -228,6 +228,12 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
     const zh = tappedInChinese(event.tapped);
     const pick = chat.peerType === 'contact' ? readPick(event.tapped) : null;
     if (pick) {
+      // 连点了两次“回他”，点的是前一个“取消”，也是不想发了
+      if (pick.choice === 'cancel' && (await peekNudge(bot, event)) === 'aimed') {
+        await forgetHeld(bot.id, chat);
+        await answer(zh ? '好，没有发。' : 'OK, nothing was sent.');
+        return true;
+      }
       const held = await readKv<Held>(heldKey(bot.id, chat));
       const about = held?.id === pick.askId ? held.to[pick.choice === 'cancel' ? 0 : Number(pick.choice) - 1] : undefined;
       if (held && about && pick.choice !== 'cancel') return choose(held, about);
@@ -249,7 +255,9 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   // QQ 也会带上引用，但认不出引用的是哪条提醒，往下按“回复：…”处理
   if (quoted?.messageId && canQuote(bot.platform)) {
     const about = await readKv<About>(keyOf(bot.id, chat, quoted.messageId));
-    if (!about) return disarm();
+    // 引用的是哪位就是哪位，前面点的“回他”不算了
+    await disarm();
+    if (!about) return false;
     // 引用着说“接着答”这些，是按钮的意思，不是要发给他的话
     const word = actOf(said);
     if (word) await act(word, about);
@@ -270,7 +278,9 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   if (nudge === 'aimed') {
     const held = await readKv<Held>(heldKey(bot.id, chat));
     const about = held?.to[0];
-    if (about && !said.startsWith('/')) {
+    // 同时来了两句，只有先到的那句是给客人的
+    const mine = !said || !held || (await getKvRedis().set(`bots:aim-used:${held.id}`, 1, { nx: true, ex: HELD_SEC })) != null;
+    if (about && mine && !said.startsWith('/')) {
       if (!said) {
         await answer(ONLY_TEXT[isZh(about) ? 'zh' : 'en']);
         return true;
@@ -290,14 +300,18 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
       const since = ((await readKv<About[]>(recentKey(bot.id, chat))) ?? []).filter((x) => (x.at ?? 0) > (held.at ?? 0) && !samePerson(x, about));
       if (since.length || event.forwarded) await ask({ text, to: await withNames(bot, [about, ...since]) });
       else {
-        // 出错时平台会再送来一次，那时还要认得是发给他的
-        const told = await sendTo(bot, chat, await named(about), text);
+        // 先放开再发：发的时候他可能又点了别人的“回他”
         await forgetHeld(bot.id, chat);
+        const told = await sendTo(bot, chat, await named(about), text).catch((e): Said => {
+          // 抛出去的话平台会再送来一次，那时就成了对机器人说的
+          console.warn('[Chat] pass answer failed', e);
+          return { text: isZh(about) ? '出错了，可能没有发出去，请到网页的“会话”里看一眼。' : 'Something went wrong and this may not have been sent. Please check Chats on the website.' };
+        });
         await answer(told);
       }
       return true;
     }
-    if (about) await forgetHeld(bot.id, chat);
+    if (about && mine) await forgetHeld(bot.id, chat);
   }
   // 平常的消息不多查：刚收到过提醒的人才可能是在回客人
   const digit = /^[1-9]$/.test(said) ? Number(said) : SEND_IT.test(said) ? 1 : 0;
@@ -414,7 +428,7 @@ async function letGo(bot: Bot, chat: ChatPeer, who: About): Promise<Said> {
   if (newer === 'unknown') return { text: zh ? '刚才没弄成，请再点一次。' : 'That did not work. Please try again.', buttons: await buttonsFor(bot.id, chat.peerId, about, ['reply', 'done'], zh), about };
   if (newer) {
     about = { ...about, botId: from.id, said: newer.text.slice(0, SAID), seen: newer.at };
-    await changeRecent(bot.id, chat, (old) => [{ ...about, at: Date.now() }, ...old.filter((x) => !samePerson(x, { ...about, botId: x.botId ?? bot.id }))].slice(0, RECENT));
+    await changeRecent(bot.id, chat, (old) => [{ ...about, at: Date.now() }, ...old.filter((x) => !samePerson({ ...x, botId: x.botId ?? bot.id }, about))].slice(0, RECENT));
     return {
       text: zh ? `${about.name}后来又说了：${newer.text}\n还在等你回。真的不用回，就再点一次“不用回了”。` : `${about.name} has since said: ${newer.text}\nThis still waits for you. If no reply is needed, tap “Skip reply” again.`,
       buttons: await again(['reply', 'done']),
@@ -447,7 +461,9 @@ const latestSaid = (botId: string, peerId: string, count: number) =>
 /** 提醒里写了他到什么时候为止的话。AI 答得慢，提醒发出前他可能又说了一句，那句主人没看到 */
 async function shownUntil(botId: string, { peerType, peerId, said = '' }: ChatPeer & { said?: string }): Promise<number> {
   const rows = peerType === 'contact' ? await latestSaid(botId, peerId, 10).catch(() => []) : [];
-  const shown = rows.find(({ content }) => content.trim() && (said.includes(content.trim()) || (said.length >= 20 && content.startsWith(said))));
+  // 资料问齐了的提醒是一行一项，最后一句是其中一项
+  const items = said.split('\n').map((x) => x.replace(/^[^：:]*[：:]\s*/, '').trim());
+  const shown = rows.find((x) => x.content.trim() === said.trim() || (said.length >= 20 && x.content.startsWith(said))) ?? rows.find((x) => x.content.trim() && items.includes(x.content.trim()));
   return shown ? Date.parse(shown.created_at) : Date.now();
 }
 
@@ -533,8 +549,8 @@ async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Pro
   const sent: Awaited<ReturnType<typeof sendAsOwner>> = allowed ? await sendAsOwner(from, about, text) : { success: false, pausedUntil: null, error: zh ? '发得太快了，过一分钟再试' : 'too many messages, try again in a minute' };
   if (!sent.success) return { text: zh ? `没有发出去：${sent.error ?? ''}` : `Not sent: ${sent.error ?? ''}`, buttons: await buttons('reply'), about };
   if (chat.peerType === 'contact') {
-    // 正问着另一句发给谁时，那句还留着等他选
-    if ((await getKvRedis().get(nudgeKey(bot.id, chat)).catch(() => null)) !== 'held') await forgetHeld(bot.id, chat);
+    // 正问着另一句发给谁、或者又点了别人的“回他”时，还留着
+    if (!['held', 'aimed'].includes(String(await getKvRedis().get(nudgeKey(bot.id, chat)).catch(() => null)))) await forgetHeld(bot.id, chat);
     // 回过的不再问“发给谁”
     await changeRecent(bot.id, chat, (old) => old.filter((x) => !samePerson(x, { botId: bot.id, ...about }))).catch(() => undefined);
   }
