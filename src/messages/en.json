@@ -2149,7 +2149,9 @@
       "wechatPlaceholder": "Starts with SCT",
       "wechatBad": "This is not a SendKey. Copy the whole code that starts with SCT",
       "wechatHow": "Open <link>ServerChan</link> (Server酱), sign in by scanning with WeChat, and paste the SendKey it gives you here. No app, phone number or ID needed.",
-      "wechatLimits": "The free plan sends 5 a day. After that, you hear about customers who are still waiting the next morning. ServerChan is a separate service: customer names and messages in your alerts pass through it on the way to your WeChat."
+      "wechatLimits": "The free plan sends 5 a day. Anything after that reaches you the next morning. ServerChan is a separate service: customer names and messages in your alerts pass through it on the way to your WeChat.",
+      "nowTo": "Alerts currently go to: {way}. Fill this in to send them here instead.",
+      "insteadOfAuto": "With this set, {name} is no longer told in a private chat."
     },
     "hours": {
       "label": "I only answer at certain hours",

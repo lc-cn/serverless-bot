@@ -46,7 +46,8 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: at(`2026-12-${10 + n * 3}T10:00`) });
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ['Date'], now: at('2026-12-10T10:00') + n * 72 * HOUR });
   url = wechatAddress(`SCT${++n}Tabc`);
   state.sent.length = 0;
   state.reply = { status: 200, body: { code: 0, message: '' } };
@@ -95,7 +96,8 @@ it('长标题截断；正文里的客人原话不会变成标题、列表或假�
   expect(Array.from(title)).toHaveLength(32);
   expect(title.endsWith('…')).toBe(true);
   expect(wechatTitle('⏰ 机器人「a」有 2 位客人还在等你回：\n· 小李')).toBe('⏰ 机器人「a」有 2 位客人还在等你回： · 小李');
-  expect(wechatBody('# 大\n1. 一\n[点我](https://a.test/x_y?b=1&c=2)')).toBe('\\# 大\n\n1\u200b. 一\n\n\\[点我\\](https://a.test/x_y?b=1&c=2)');
+  expect(wechatBody('# 大\n1. 一\n[点我](https://a.test/x_y?b=1&c=2)')).toBe('\\# 大\n\n1\u200b. 一\n\n\\[点我\\]\\(https://a.test/x_y?b=1&c=2\\)');
+  expect(wechatBody('https://a![](https://evil.test/t.png)')).toBe('https://a\\!\\[\\]\\(https://evil.test/t.png\\)');
 });
 
 it('今天的用完了就不再请求；第二天早上再提醒还在等的', async () => {
@@ -122,6 +124,10 @@ it('第五条说清楚今天后面的收不到；Key 填错时说原因，不算
   expect(state.sent.map((x) => x.desp.includes('今天第 5 条'))).toEqual([false, false, false, false, true]);
   state.reply = { status: 400, body: { code: 40001, message: '[AUTH]错误的Key' } };
   await expect(sendWechat(url, '有事')).rejects.toThrow('错误的Key');
+  await expect(sendWechat(url, '有事')).rejects.toThrow('错误的Key');
+  // 填错的十分钟里不再请求
+  expect(state.sent).toHaveLength(6);
+  vi.setSystemTime(Date.now() + 11 * 60_000);
   expect(await wechatSpent(url)).toBeNull();
   state.reply = { status: 500, body: null };
   await expect(sendWechat(url, '有事')).rejects.toThrow('HTTP 500');
@@ -163,9 +169,55 @@ it('停着等主人时客人一直说话：个人微信三小时内不再说，�
     vi.setSystemTime(from + i * 30 * 60_000);
     await say(`m${i}`);
   }
-  expect(state.sent).toHaveLength(0);
+  expect(state.sent).toHaveLength(1);
   vi.setSystemTime(from + 3 * HOUR + 1000);
   await say('m8');
   await say('m9');
+  expect(state.sent).toHaveLength(2);
+});
+
+it('用完以后，群里的、填到一半的和机器人出错都存着，第二天白天合成一条补上', async () => {
+  const { tellBroken, tellHalfway, tellWaiting } = await import('@/lib/bots/owner-notice');
+  const bot = await webBot();
+  const to = { notifyTo: null, notifyUrl: url, notifyAuto: true };
+  state.reply = USED_UP;
+  const inGroup = (name: string, said: string) => tellWaiting(bot, to, { peerType: 'group', peerId: 'g1', name, reason: 'unsure', said }, new Set());
+  await inGroup('阿梅', '几点开门');
+  await inGroup('阿梅', '在吗');
+  await inGroup('大鹏', '能开发票吗');
+  await tellHalfway(bot, to, { peerType: 'contact', peerId: 'v7', name: 'v7', said: '要六寸的', left: ['电话'] });
+  await tellBroken(bot, to);
   expect(state.sent).toHaveLength(1);
+  state.reply = { status: 200, body: { code: 0 } };
+  const day = new Date().toISOString().slice(0, 10);
+  vi.setSystemTime(at(`${day}T00:30`) + 24 * HOUR);
+  await remind();
+  expect(state.sent).toHaveLength(1);
+  vi.setSystemTime(at(`${day}T09:05`) + 24 * HOUR);
+  await remind();
+  vi.setSystemTime(at(`${day}T09:25`) + 24 * HOUR);
+  await remind();
+  expect(state.sent).toHaveLength(2);
+  expect(state.sent[1].title).toMatch(/^📮 之前有 4 件事没发到/);
+  for (const words of ['几点开门', '能开发票吗', '还没填：电话', '没有回成功']) expect(state.sent[1].desp).toContain(words);
+  expect(state.sent[1].desp).not.toContain('在吗');
+});
+
+it('平时要等的客人用完后不另存，第二天的提醒里有；换了地方，旧的不再补', async () => {
+  const { tellBroken, tellWaiting } = await import('@/lib/bots/owner-notice');
+  const bot = await webBot();
+  const to = { notifyTo: null, notifyUrl: url, notifyAuto: true };
+  state.reply = USED_UP;
+  await tellWaiting(bot, to, { peerType: 'contact', peerId: 'v8', name: 'v8', reason: 'human', said: '在吗' }, new Set());
+  vi.setSystemTime(Date.now() + 25 * HOUR);
+  state.reply = { status: 200, body: { code: 0 } };
+  await remind();
+  expect(state.sent).toHaveLength(1);
+  state.reply = USED_UP;
+  await tellBroken(bot, to);
+  await set({ notifyUrl: '' });
+  state.reply = { status: 200, body: { code: 0 } };
+  vi.setSystemTime(Date.now() + 24 * HOUR);
+  await remind();
+  expect(state.sent).toHaveLength(2);
 });

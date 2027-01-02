@@ -37,7 +37,6 @@ import { greetNewcomer, handleJoinRequest, hearAnswer } from '@/lib/groups/welco
 import { addExtras } from '@/lib/bots/reply-images';
 import { recordBotStats, recordOutcome } from '@/lib/bots/bot-stats';
 import { fillName } from '@/lib/bots/fill-name';
-import { isScarce } from '@/lib/bots/hook-notice';
 import { tellBroken, tellWaiting } from '@/lib/bots/owner-notice';
 import { cancelsAsk } from '@/lib/customers/ask';
 import { clearFailure, reportFailure } from '@/lib/bots/failure-alert';
@@ -284,11 +283,9 @@ const nameInGroup = async (bot: Bot, event: MessageEvent): Promise<string> => {
 };
 
 const GROUP_TELL_MS = 10 * 60_000;
-/** 提醒只发到个人微信时，隔这么久才再说 */
-const SCARCE_TELL_MS = 3 * 60 * 60_000;
 /** 连着来的两句同时处理完时，只说一次 */
 const firstToTell = async (botId: string, peer: ChatPeer, what: string | number) =>
-  (await getKvRedis().set(`bots:told:${botId}:${peer.peerId}:${what}`, 1, { nx: true, ex: SCARCE_TELL_MS / 1000 }).catch(() => 1)) != null;
+  (await getKvRedis().set(`bots:told:${botId}:${peer.peerId}:${what}`, 1, { nx: true, ex: 60 * 60 }).catch(() => 1)) != null;
 
 /** 一个群一天最多为没答上来的说这么多次，再多的在“会话”里看 */
 const GROUP_TOLD_PER_DAY = 20;
@@ -611,15 +608,13 @@ export async function runWebhookFlowPipeline(params: {
     const waits = peer && (needs || handledBy === 'off' || handledBy === 'paused') ? await getWaiting(botId, peer) : null;
     /** 群里问的可能是不同的人：每个人没答上来都说，同一个人十分钟里只说一次 */
     const inGroup = peer?.peerType === 'group' && needs !== undefined && handledBy !== 'limited';
-    const scarce = isScarce(settings);
-    const tellMs = scarce ? SCARCE_TELL_MS : GROUP_TELL_MS;
     /** 早先就在等的人，机器人停着时又来说话：没人听见，也要说，十分钟一次 */
-    const unheard = (handledBy === 'off' || handledBy === 'paused') && Boolean(waits && !filled && !inGroup && peer?.peerType === 'contact' && waits.at < startedAt - (scarce ? SCARCE_TELL_MS : 0) && !bot.isGreeting(event));
-    if (peer && waits && (filled || inGroup || unheard || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${scarce ? '' : event.sender?.userId}:${Math.floor(startedAt / tellMs)}` : unheard ? `more:${Math.floor(startedAt / tellMs)}` : waits.at)) && (!inGroup || (await groupHasRoom(botId, peer.peerId)))) {
+    const unheard = (handledBy === 'off' || handledBy === 'paused') && Boolean(waits && !filled && !inGroup && peer?.peerType === 'contact' && waits.at < startedAt && !bot.isGreeting(event));
+    if (peer && waits && (filled || inGroup || unheard || (waits.at >= startedAt && waits.reason !== 'failed')) && !forwarded && (await firstToTell(botId, peer, filled ? event.id : inGroup ? `${event.sender?.userId}:${Math.floor(startedAt / GROUP_TELL_MS)}` : unheard ? `more:${Math.floor(startedAt / GROUP_TELL_MS)}` : waits.at)) && (!inGroup || (await groupHasRoom(botId, peer.peerId)))) {
       await tellWaiting(
         params.bot,
         settings,
-        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : unheard ? (needs?.reason ?? 'missed') : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : unheard ? (needs?.reason ?? 'missed') : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent), again: unheard },
         told,
       ).catch((e) => console.warn('[Webhook] tell owner failed', e));
     }

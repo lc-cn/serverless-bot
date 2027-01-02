@@ -6,7 +6,7 @@ import { Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { TimeZoneSelect } from '@/components/schedule/time-zone';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
-import { HookField, hookReady, hookWay, type HookWay } from './hook-field';
+import { HookField, hookWay, type HookWay } from './hook-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { BotSettings } from '@/lib/bots/bot-settings';
 import { canPush } from '@/lib/bots/platform-abilities';
+import { hookKind } from '@/lib/bots/hook-notice';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
 
@@ -36,20 +37,22 @@ export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; 
   const byAuto = Boolean(auto && notifyAuto && !notifyTo && !notifyUrl.trim());
   const autoHint = auto ? t(auto.via ? 'autoVia' : 'autoOwn', { name: auto.name, via: auto.via ?? '' }) : '';
   /** 第一次填好收提醒的地方时，顺便每周发一次总结 */
-  const first = !notifyTo && !notifyUrl.trim();
+  const first = !notifyTo && !notifyUrl.trim() && settings.digest === 'off';
   const zone = settings.hours || settings.aiDailyLimit ? {} : { timezone: localTimeZone() };
   const place = (patch: Partial<BotSettings>, filled: boolean) => set({ ...patch, ...(first && filled && { digest: 'weekly' as const, ...zone }) });
   const locale = useLocale();
   const [way, setWay] = useState<HookWay>(hookWay(notifyUrl) ?? (locale.startsWith('zh') ? 'wechat' : 'group'));
-  /** 换了一种，原来填的先留着，换回来还在 */
-  const [other, setOther] = useState('');
-  const turn = (next: HookWay) => {
-    if (next === way) return;
-    setWay(next);
-    setOther(notifyUrl);
-    if (notifyUrl || other) set({ notifyUrl: other });
+  /** 现在填的是哪一种：认不出来的，就是正在这一格里打的字 */
+  const [typing, setTyping] = useState(way);
+  const active = hookKind(notifyUrl) ? hookWay(notifyUrl)! : typing;
+  /** 只是切过去看看，不改已经填好的 */
+  const shown = way === active ? notifyUrl : '';
+  const type = (url: string, to: HookWay) => {
+    setWay(to);
+    setTyping(to);
+    place({ notifyUrl: url }, Boolean(url.trim()));
   };
-  const bad = Boolean(notifyUrl.trim()) && !hookReady(way, notifyUrl);
+  const bad = Boolean(notifyUrl.trim()) && !hookKind(notifyUrl);
   const test = async () => {
     setBusy(true);
     if (await sendJson(`/api/bots/${encodeURIComponent(bot.id)}/notify-test`, 'POST', { notifyTo, notifyUrl, notifyAuto }, t('testFailed'))) toast.success(t('tested'));
@@ -81,10 +84,12 @@ export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; 
         <p className="text-sm text-muted-foreground">{t('webNone')}</p>
       ) : null}
       <div className="space-y-2">
-        <p className="text-sm font-medium">{t(push || auto ? 'also' : 'where')}</p>
-        <Segmented label={t('where')} value={way} options={HOOK_WAYS.map((value) => ({ value, label: t(`ways.${value}`) }))} onChange={turn} />
+        <p className="text-sm font-medium">{t(notifyTo && push ? 'also' : 'where')}</p>
+        <Segmented label={t('where')} value={way} options={HOOK_WAYS.map((value) => ({ value, label: t(`ways.${value}`) }))} onChange={setWay} />
       </div>
-      <HookField id="set-notifyUrl" way={way} value={notifyUrl} onChange={(url) => place({ notifyUrl: url }, Boolean(url.trim()))} />
+      <HookField id="set-notifyUrl" way={way} value={shown} onChange={type} />
+      {way !== active && notifyUrl.trim() ? <p className="text-xs text-muted-foreground">{t('nowTo', { way: t(`ways.${active}`) })}</p> : null}
+      {auto && notifyAuto && !notifyTo && notifyUrl.trim() ? <p className="text-xs text-muted-foreground">{t('insteadOfAuto', { name: auto.name })}</p> : null}
       {notifyTo || byAuto || (notifyUrl.trim() && !bad) ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('digest')}</p>

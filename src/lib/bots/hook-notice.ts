@@ -26,9 +26,6 @@ export function groupHookKind(address: string): GroupHook | null {
   return kind === 'wechat' ? null : kind;
 }
 
-/** 提醒只发到个人微信：一天只有几条，同一位客人、同一件事要少说几次，留给别的客人 */
-export const isScarce = (x: { notifyTo: unknown; notifyUrl: string }): boolean => !x.notifyTo && hookKind(x.notifyUrl) === 'wechat';
-
 /** 主人粘贴的是 SendKey，存成地址，别处就不用分两种 */
 export const wechatAddress = (key: string): string => (/^SCT\w+$/.test(key.trim()) ? `https://sctapi.ftqq.com/${key.trim()}.send` : key.trim());
 export const wechatKey = (address: string): string => (hookKind(address) === 'wechat' ? new URL(address.trim()).pathname.slice(1, -'.send'.length) : address);

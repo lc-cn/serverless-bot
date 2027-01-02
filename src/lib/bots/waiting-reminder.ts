@@ -13,7 +13,7 @@ import { getBotSettings, type BotSettings } from './bot-settings';
 import { isBotOn } from './is-bot-on';
 import { ownerReadsChinese, sendHook, targetOf, tellHalfway } from './owner-notice';
 import { hookKind } from './hook-notice';
-import { wechatSpent } from './wechat-notice';
+import { sendMissedWechat, wechatSpent } from './wechat-notice';
 import { botOf, ownerPlace, ownersPeers } from './owner-place';
 import { withoutCheck } from '@/lib/groups/outgoing';
 import '@/adapters';
@@ -43,6 +43,7 @@ const isSpent = async (place: unknown, { notifyUrl }: BotSettings) => !place && 
 /** 每十分钟看一次 */
 export async function remindWaitingIfDue(now = Date.now()): Promise<void> {
   if ((await getKvRedis().set(`bots:waiting-check:${Math.floor(now / CHECK_MS)}`, 1, { nx: true, ex: 3600 })) == null) return;
+  await sendMissedWechat(now).catch((e) => console.error('[waiting] late WeChat notices failed', e));
   const until = Date.now() + BUDGET_MS;
   await Promise.all([remindWaiting(now, until), tellAbandoned(now, until)].map((x) => x.catch((e) => console.error('[waiting] check failed', e))));
 }
@@ -149,7 +150,6 @@ async function tellAbandoned(now: number, until: number): Promise<void> {
   const kv = getKvRedis();
   const open = (await listAbandoned(now, QUIET_MS)).map((x) => ({ ...x, bot_id: x.botId }));
   await eachBot(open, until, async (config, settings) => {
-    if (await isSpent(settings.notifyTo, settings)) return;
     for (const { peerId, asking } of open.filter((x) => x.bot_id === config.id)) {
       if ((await kv.set(`bots:halfway:${config.id}:${peerId}`, 1, { nx: true, ex: 12 * 3600 })) == null) continue;
       await tellHalfway(botOf(config), settings, { peerType: 'contact', peerId, name: peerId, said: withAnswers(asking), left: asking.left.map((x) => x.label) });

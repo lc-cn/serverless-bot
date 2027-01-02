@@ -5,18 +5,18 @@ import { withoutCheck } from '@/lib/groups/outgoing';
 import { sendHook, targetOf } from '@/lib/bots/owner-notice';
 import { botOf, ownerPlace } from '@/lib/bots/owner-place';
 import { apiMessage } from '@/lib/i18n/api-message';
-import { allowBotAction } from '@/lib/security/rate-limit';
+import { allowBotAction, allowTestSend } from '@/lib/security/rate-limit';
 import '@/adapters';
 
 const Body = BotSettingsSchema.pick({ notifyTo: true, notifyUrl: true, notifyAuto: true });
 
 /** 照还没保存的设置发一条提醒试试 */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ bot_id: string }> }) {
-  const { error, bot } = await apiRequireBotAccess((await params).bot_id, 'write');
+  const { error, session, bot } = await apiRequireBotAccess((await params).bot_id, 'write');
   if (error) return error;
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: await apiMessage('notify.badAddress') }, { status: 400 });
-  if (!(await allowBotAction(bot!.ownerId || 'global'))) return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
+  if (!(await allowTestSend(session!.user.id)) || !(await allowBotAction(bot!.ownerId || 'global'))) return NextResponse.json({ error: await apiMessage('tooManyRequests') }, { status: 429 });
   const { notifyUrl } = parsed.data;
   const text = await apiMessage('notify.test', { bot: bot!.name });
   try {

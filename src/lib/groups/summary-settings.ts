@@ -1,3 +1,4 @@
+import { hookKind } from '@/lib/bots/hook-notice';
 import { z } from 'zod';
 
 /** 打开总结的群，聊天记录最多留这么多天 */
@@ -25,7 +26,7 @@ export const SUMMARY_DEFAULTS: SummarySettings = { enabled: false, channels: [],
 
 type Notify = { notifyTo: { type: 'private' | 'group'; id: string } | null; notifyUrl: string };
 /** 通知的地方除了主人还有谁看得到；只有主人自己时是空的 */
-export const seenByOthers = ({ notifyTo, notifyUrl }: Notify) => [notifyTo?.type === 'group' ? `group:${notifyTo.id}` : '', notifyUrl].filter(Boolean).join('|');
+export const seenByOthers = ({ notifyTo, notifyUrl }: Notify) => [notifyTo?.type === 'group' ? `group:${notifyTo.id}` : '', hookKind(notifyUrl) === 'wechat' ? '' : notifyUrl].filter(Boolean).join('|');
 
 /** 发在群里的说明：记录什么、保存多久、怎么退出。打开以前页面上先给主人看 */
 export function noticeText({ time, keepDays, to }: SummarySettings, zh: boolean, again = false): string {

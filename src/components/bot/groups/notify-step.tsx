@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, Send } from 'lucide-react';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
-import { HookField, hookReady, hookWay, type HookWay } from '@/components/bot/hook-field';
+import { HookField, hookWay, type HookWay } from '@/components/bot/hook-field';
 import { Button } from '@/components/ui/button';
 import { Overlay } from '@/components/ui/overlay';
 import { Segmented } from '@/components/ui/segmented';
+import { hookKind } from '@/lib/bots/hook-notice';
 import type { GroupsOverview } from '@/lib/groups/overview';
 import { sendJson } from '@/lib/http/send-json';
 
@@ -24,7 +25,7 @@ export function NotifyStep({ bot, value, first, onDone, onClose }: { bot: { id: 
   const [busy, setBusy] = useState(false);
   /** 测试已经发出，等主人说收没收到 */
   const [sent, setSent] = useState<'asking' | 'no' | null>(null);
-  const ready = way === 'chat' ? Boolean(to.id.trim()) : hookReady(way, url);
+  const ready = way === 'chat' ? Boolean(to.id.trim()) : hookKind(url) !== null;
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   /** 换了一种方式，另一种原来设好的留着 */
   const chosen: Notify = way === 'chat' ? { notifyTo: { ...to, id: to.id.trim() }, notifyUrl: value.notifyUrl } : { notifyTo: value.notifyTo, notifyUrl: url.trim() };
@@ -78,8 +79,9 @@ export function NotifyStep({ bot, value, first, onDone, onClose }: { bot: { id: 
             id="groups-notify-url"
             way={way}
             value={url}
-            onChange={(x) => {
+            onChange={(x, to) => {
               setUrl(x);
+              setWay(to);
               setSent(null);
             }}
           />
