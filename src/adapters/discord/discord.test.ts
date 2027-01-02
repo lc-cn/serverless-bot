@@ -127,6 +127,13 @@ describe('收到什么', () => {
 
 describe('发出什么', () => {
   const bot = () => adapter.createBot(config());
+  it('提醒下面的“回他”直接弹出表单，代替“继续说”', async () => {
+    const buttons = [{ text: '回他', data: 'guest:zx:reply', asks: true }, { text: '不用回了', data: 'guest:zx:done' }];
+    await bot().sendMessage({ type: 'private', userId: '5' }, [{ type: 'text', data: { text: '有人找你' } }, { type: 'buttons', data: { buttons } }]);
+    const sent = calls.find((c) => c.body?.components)!;
+    expect(sent.body.components[0].components.map((b: any) => [b.label, b.custom_id])).toEqual([['回他', 'bot:say'], ['不用回了', '#tap:guest:zx:done']]);
+  });
+
   it('一来一回说话时留“继续说”按钮；点按钮和自己建的命令不留', async () => {
     const send = async (raw: object) => bot().reply(await parse(raw), [{ type: 'text', data: { text: 'hi' } }]);
     await send(ask([{ type: 3, name: 'message', value: 'x' }]));

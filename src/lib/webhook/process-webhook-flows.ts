@@ -3,7 +3,7 @@ import { Matcher } from '@/core/flow/matcher';
 import { isWhole, toWords } from '@/lib/bots/match-words';
 import { withOrder } from '@/lib/bots/reply-order';
 import { handleOptOut } from '@/lib/broadcast/opt-out';
-import { isChatting, nameForOwner, passToOwner, noteOwnerSaid, passAnswer, peekNudge, rememberNotice } from '@/lib/chat/answer-from-app';
+import { isChatting, nameForOwner, noticeButtons, passToOwner, noteOwnerSaid, passAnswer, peekNudge, rememberNotice } from '@/lib/chat/answer-from-app';
 import { calledFor } from '@/lib/chat/call-owner';
 import { allowBotAction, allowPersonalReply } from '@/lib/security/rate-limit';
 import { hasActed, isFailedFlowResult, isMerged, isPassed } from '@/core/flow/flow-run-policy';
@@ -355,7 +355,12 @@ export async function runWebhookFlowPipeline(params: {
   // 点了带编号的按钮：不是对方说的话，没人认领就应答一下、丢掉
   if (event.type === 'message' && event.tapped !== undefined) {
     await params.bot.noteIncoming(event).catch((e) => console.warn(`[trace:${traceId}] [Webhook] noteIncoming failed`, e));
-    await params.bot.finishEvent(event);
+    try {
+      // 客人提醒下面的按钮
+      if (!onlyFlowIds) await passAnswer(params.bot, event);
+    } finally {
+      await params.bot.finishEvent(event);
+    }
     params.onAnswered?.();
     return [];
   }
@@ -591,7 +596,8 @@ export async function runWebhookFlowPipeline(params: {
           const said = messageTextFromMessageEvent(event as MessageEvent);
           const name = await nameForOwner(params.bot, peer, event.sender?.nickname || peer.peerId, said);
           try {
-            const sent = await withoutCheck(() => params.bot.sendMessage(owner, [{ type: 'text', data: { text: `🔔 ${name}: ${said}`.slice(0, 4000) } }]));
+            const buttons = await noticeButtons(params.bot, owner, { ...peer, name, said });
+            const sent = await withoutCheck(() => params.bot.sendMessage(owner, [{ type: 'text', data: { text: `🔔 ${name}: ${said}`.slice(0, 4000) } }, ...buttons]));
             forwarded = sent.success;
             await rememberNotice(params.bot, owner, sent, { ...peer, name, said });
           } catch (e) {

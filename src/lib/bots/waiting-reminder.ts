@@ -1,14 +1,15 @@
 import { adapterRegistry } from '@/core';
 import { withAnswers } from '@/lib/customers/ask';
 import { listAbandoned } from '@/lib/customers/asking';
-import { rememberNotice } from '@/lib/chat/answer-from-app';
+import { noticeButtons, rememberNotice } from '@/lib/chat/answer-from-app';
+import { labelOf } from '@/lib/chat/notice-buttons';
 import { keyOfPeer, lookOfPeers } from '@/lib/chat/peer-name';
 import { db, getKvRedis } from '@/lib/data-layer';
 import { storage } from '@/lib/persistence';
 import { getPublicAppUrl } from '@/lib/runtime/public-url';
 import { allowBotAction } from '@/lib/security/rate-limit';
 import { localHour } from '@/lib/shared/schedule-time';
-import type { BotConfig } from '@/types';
+import type { BotConfig, Message } from '@/types';
 import { getBotSettings, type BotSettings } from './bot-settings';
 import { isBotOn } from './is-bot-on';
 import { ownerReadsChinese, sendHook, targetOf, tellHalfway } from './owner-notice';
@@ -107,12 +108,16 @@ async function remindWaiting(now: number, until: number): Promise<void> {
       if (place) {
         const target = targetOf(place.to);
         const via = botOf(place.via);
-        const how = place.to.type !== 'private' ? '' : zh ? '\n\n发“回复：你要说的话”就能回，不止一位时会先问你发给谁。' : '\n\nSend “reply: your message” to answer. With several people, I ask who it is for first.';
-        const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: text + how } }])).catch((e) => ({ success: false, error: String(e) }));
+        const about = (x: Late) => ({ peerType: 'contact' as const, peerId: x.id, name: x.name, said: x.asked });
+        const alone = found.length === 1;
+        // 有好几位时按钮就是这几个字，点了再问是哪位
+        const buttons: Message = alone ? await noticeButtons(via, target, about(shown[0]), config) : place.to.type === 'private' ? [{ type: 'buttons', data: { buttons: [{ text: labelOf('reply', zh) }, { text: labelOf('done', zh) }] } }] : [];
+        const how = place.to.type !== 'private' ? '' : alone ? '' : zh ? '\n\n点下面的按钮，再选是哪一位。' : '\n\nTap a button below, then choose who.';
+        const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: text + how } }, ...buttons])).catch((e) => ({ success: false, error: String(e) }));
         told = sent.success;
         if (!sent.success) console.warn('[waiting] tell owner failed', { botId: config.id }, String(sent.error).slice(0, 120));
         // 一条里有几位，引用它说不清是回谁，所以不记消息编号
-        for (const x of [...shown].reverse()) await rememberNotice(via, target, { success: sent.success }, { peerType: 'contact', peerId: x.id, name: x.name, said: x.asked }, config.id);
+        for (const x of [...shown].reverse()) await rememberNotice(via, target, alone ? sent : { success: sent.success }, about(x), config.id);
       }
       if (settings.notifyUrl) await sendHook(settings.notifyUrl, text).then(() => (told = true), (e) => console.warn('[waiting] tell owner failed', { botId: config.id }, String(e).slice(0, 120)));
       return told;
