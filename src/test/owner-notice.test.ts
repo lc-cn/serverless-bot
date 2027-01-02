@@ -168,6 +168,34 @@ it('AI 答不上来：通知主人一次；下班时先告诉对方，6 小时�
   expect((await listThreads({ id: 'b1', platform: 'telegram' })).find((x) => x.id === '3')).toMatchObject({ waiting: 'unsure', asked: '那能不能退' });
 });
 
+it('Telegram 上点提醒下面的按钮：下一句话发给客人，不当成客人说的话', async () => {
+  const { TelegramAdapter } = await import('@/adapters/telegram/adapter');
+  const { runWebhookFlowPipeline } = await import('@/lib/webhook/process-webhook-flows');
+  const { callbackOf, extrasOf } = await import('@/lib/bots/reply-extras');
+  const { TelegramBot } = await import('@/adapters/telegram/bot');
+  await set({ notifyTo: { type: 'private', id: '99', name: '我' } });
+  await flow(line(start({ words: ['人工'] }), { kind: 'human', to: { type: 'private', id: '99', name: '我' } }));
+  await say(41, '转人工');
+  const shown = vi.mocked(TelegramBot.prototype.sendMessage).mock.calls.filter(([to]) => to.userId === '99').at(-1)![1];
+  expect(extrasOf(shown).buttons.map((b) => b.text)).toEqual(['回他', '机器人接着答', '不用回了']);
+  const press = async (i: number) => {
+    const adapter = new TelegramAdapter();
+    const bot = adapter.getOrCreateBot((await data.getBot('b1'))!);
+    vi.spyOn(bot, 'callApi' as never).mockResolvedValue(true as never);
+    const id = ++update;
+    const event = await adapter.parseEvent('b1', { update_id: id, callback_query: { id: `c${id}`, from: { id: 99, first_name: '我', is_bot: false }, data: callbackOf(extrasOf(shown).buttons[i]), message: { message_id: 1, date: 1, chat: { id: 99, type: 'private' } } } }, {});
+    await runWebhookFlowPipeline({ platform: 'telegram', botId: 'b1', event: event!, bot, traceId: 't' });
+  };
+  await press(0);
+  expect(toOwner().at(-1)).toMatch(/^请说，你的下一句话会发给小李/);
+  await say(99, '马上来');
+  expect(state.sent.filter((x) => x.to === '41').at(-1)!.text).toBe('马上来');
+  expect(toOwner().at(-1)).toMatch(/^已发给小李/);
+  await press(2);
+  expect(toOwner().at(-1)).toBe('好，小李不用回了。他再说话由机器人答。');
+  expect(await reasonOf(41)).toBe('done');
+});
+
 it('连着两句都没答上来，只提醒一次', async () => {
   await set({ notifyTo: { type: 'private', id: '99', name: '我' } });
   await flow(line(start(), { kind: 'ai', prompt: '客服', modelId: model }));

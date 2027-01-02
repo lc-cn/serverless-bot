@@ -1,5 +1,5 @@
 import type { Bot } from '@/core/bot';
-import { howToAnswer, nameForOwner, rememberNotice } from '@/lib/chat/answer-from-app';
+import { howToAnswer, nameForOwner, noticeButtons, rememberNotice } from '@/lib/chat/answer-from-app';
 import type { WaitingReason } from '@/lib/chat/waiting';
 import { getKvRedis } from '@/lib/data-layer';
 import { outboundFetch } from '@/lib/http/outbound-fetch';
@@ -104,8 +104,9 @@ export async function tellWaiting(bot: Bot, settings: Where, who: ChatPeer & { n
       (async () => {
         const target = targetOf(place.to);
         const via = place.via.id === bot.id ? bot : botOf(place.via);
-        const notice = (via === bot ? text : `${zh ? '来自' : 'From'}「${bot.name}」\n${text}`) + (await howToAnswer(bot, place.to.type, about, about.said, via));
-        const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: notice } }]));
+        const buttons = await noticeButtons(via, target, about, bot);
+        const notice = (via === bot ? text : `${zh ? '来自' : 'From'}「${bot.name}」\n${text}`) + (await howToAnswer(bot, place.to.type, about, about.said, { via, buttons: buttons.length > 0 }));
+        const sent = await withoutCheck(() => via.sendMessage(target, [{ type: 'text', data: { text: notice } }, ...buttons]));
         if (!sent.success) throw new Error(sent.error || 'send failed');
         await rememberNotice(via, target, sent, about, bot.id);
       })(),
