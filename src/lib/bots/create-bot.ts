@@ -9,6 +9,8 @@ import { generateId } from '@/lib/shared/utils';
 import type { BotConfig } from '@/types';
 import { DEFAULT_BOT_SETTINGS, saveBotSettings } from './bot-settings';
 import { missingBotFields } from './bot-secrets';
+import { syncClawPolls } from './claw-poll';
+import { canScanClaw } from './claw-scan';
 import { connectDiscord, prepareDiscord } from './discord-connect';
 import { syncDiscordSockets } from './discord-socket';
 import { connectLine, prepareLine } from './line-connect';
@@ -16,7 +18,7 @@ import { prepareQQ } from './prepare-qq';
 import { prepareTelegram } from './prepare-telegram';
 import { canHoldSockets, syncQQSockets, waitForSocket } from './qq-socket';
 import { connectTelegram } from './telegram-connect';
-import { isWebhookSeen } from './webhook-seen';
+import { isWebhookSeen, markWebhookSeen } from './webhook-seen';
 import '@/adapters';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 
@@ -25,11 +27,12 @@ type Created = { /** 以前就接过，没有另外添加一个 */ existed?: boo
 /** 检查、保存并接通一个新机器人；填的内容不对或超过数量时返回要给浏览器的响应 */
 export async function createBot(
   user: { id: string; permissions?: string[] },
-  input: { platform: string; name?: unknown; enabled?: boolean; config?: Record<string, unknown> },
+  input: { platform: string; name?: unknown; enabled?: boolean; config?: Record<string, unknown>; /** 登录信息是刚扫码拿到的，不是谁填的 */ scanned?: boolean },
 ): Promise<Created | NextResponse> {
   const { platform } = input;
   const adapter = adapterRegistry.get(platform);
-  if (!adapter) return NextResponse.json({ error: 'Platform not supported' }, { status: 404 });
+  // 个人微信在试用：只有管理员能接，也只能扫码
+  if (!adapter || (platform === 'wechat_claw' && !(input.scanned && canScanClaw(user)))) return NextResponse.json({ error: 'Platform not supported' }, { status: 404 });
 
   const now = Date.now();
   const bot: BotConfig = {
@@ -90,6 +93,7 @@ export async function createBot(
   }).catch((e) => console.warn('[bots] default settings not saved', e));
 
   if (platform === 'line') await connectLine(bot);
+  if (platform === 'wechat_claw') await startClaw(bot.id);
   if (byQQSocket && bot.enabled) {
     await syncQQSockets();
     // 接通了再打开机器人页面，免得先提示去填地址
@@ -114,12 +118,19 @@ export async function createBot(
 }
 
 /** 哪几项能认出是平台上的哪个机器人，有一项一样就是同一个。LINE 的密钥会换，编号不变 */
-const ACCOUNT: Record<string, string[]> = { telegram: ['accessToken'], discord: ['publicKey'], line: ['lineUserId', 'channelSecret'], wechat_mp: ['appId'], qq: ['appId'] };
+const ACCOUNT: Record<string, string[]> = { telegram: ['accessToken'], discord: ['publicKey'], line: ['lineUserId', 'channelSecret'], wechat_mp: ['appId'], qq: ['appId'], wechat_claw: [] };
 /** Telegram 的 token 换过以后，冒号前面的编号不变 */
 const accountIn = ({ platform, config }: BotConfig, key: string) => (platform === 'telegram' ? String(config[key] ?? '').split(':')[0] : String(config[key] ?? '').trim());
-const isSameAccount = (a: BotConfig, b: BotConfig) => ACCOUNT[b.platform].some((key) => accountIn(b, key) !== '' && accountIn(a, key) === accountIn(b, key));
+/** 个人微信每扫一次都是新的编号，每人只接一个，再扫就是换成这一次的 */
+const isSameAccount = (a: BotConfig, b: BotConfig) => b.platform === 'wechat_claw' || ACCOUNT[b.platform].some((key) => accountIn(b, key) !== '' && accountIn(a, key) === accountIn(b, key));
 /** 再添加一次只是换成新填的密钥，没填的和其他设置都留着 */
-const CREDENTIALS: Record<string, string[]> = { telegram: ['accessToken'], discord: ['token'], line: ['channelSecret', 'accessToken', 'lineUserId'], wechat_mp: ['appSecret', 'token', 'encodingAESKey'], qq: ['appSecret'] };
+const CREDENTIALS: Record<string, string[]> = { telegram: ['accessToken'], discord: ['token'], line: ['channelSecret', 'accessToken', 'lineUserId'], wechat_mp: ['appSecret', 'token', 'encodingAESKey'], qq: ['appSecret'], wechat_claw: ['botToken', 'baseUrl', 'botId', 'userId'] };
+
+/** 刚扫过码就是接通了，第一次问可能要等半分钟才有回应 */
+async function startClaw(botId: string): Promise<void> {
+  await syncClawPolls();
+  await markWebhookSeen(botId);
+}
 
 async function renew(existing: BotConfig, { config: given }: BotConfig): Promise<Created> {
   const config: BotConfig['config'] = { ...existing.config, ...Object.fromEntries(CREDENTIALS[existing.platform].flatMap((key) => (given[key] ? [[key, given[key]]] : []))) };
@@ -130,6 +141,7 @@ async function renew(existing: BotConfig, { config: given }: BotConfig): Promise
   await storage.updateBot(bot);
   if (platform === 'qq') await syncQQSockets();
   if (platform === 'discord') await syncDiscordSockets();
+  if (platform === 'wechat_claw') await startClaw(bot.id);
   // 停着的只换密钥，不去接通
   if (!isBotOn(bot)) return { existed: true, bot, connection: null };
   if (platform === 'qq' && config.receive) await waitForSocket(bot.id);

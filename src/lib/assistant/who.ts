@@ -1,6 +1,6 @@
 import type { Bot } from '@/core/bot';
 import { getBotSettings, type BotSettings } from '@/lib/bots/bot-settings';
-import { canPush } from '@/lib/bots/platform-abilities';
+import { canAssist } from '@/lib/bots/platform-abilities';
 import { isAnyOn } from '@/lib/groups/settings';
 import { storage } from '@/lib/persistence';
 import type { BotEvent, MessageEvent } from '@/types';
@@ -26,7 +26,7 @@ export type Mine = { settings: BotSettings; event: MessageEvent } & (
  * 读设置出错时抛出，让平台重发：当成没开的话，主人的私事就进了聊天记录
  */
 export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | null> {
-  if (event.type !== 'message' || event.platform === 'sandbox' || event.inPersonalAccount || !canPush(bot.platform)) return null;
+  if (event.type !== 'message' || event.platform === 'sandbox' || event.inPersonalAccount || !canAssist(bot.platform)) return null;
   const settings = await orMissing(getBotSettings(bot.id), null);
   if (!settings?.uses.includes('self')) return null;
   /** 没说还要回答客户或管理群的，就是私人助手 */

@@ -7,6 +7,8 @@ import { botChatCacheKeys, sandboxChatCacheKey } from '@/lib/persistence/chat-st
 import { SANDBOX_CHAT_BOT_ID } from '@/lib/sandbox/run-chat-pipeline';
 import type { BotConfig } from '@/types';
 import { deleteAssistant } from '@/lib/assistant/people';
+import { clawKeys } from '@/adapters/wechat-claw/state';
+import { syncClawPolls } from './claw-poll';
 import { failureKey } from './failure-alert';
 import { disconnectDiscord } from './discord-connect';
 import { discordSessionKey, syncDiscordSockets } from './discord-socket';
@@ -29,6 +31,7 @@ export async function removeBot(bot: BotConfig): Promise<void> {
     failureKey(bot.id),
     qqSessionKey(bot.id),
     discordSessionKey(bot.id),
+    ...clawKeys(bot.id),
   ];
   // 先清缓存：清理失败时机器人还在，可以再删一次
   await deleteCache(keys);
@@ -40,6 +43,7 @@ export async function removeBot(bot: BotConfig): Promise<void> {
   if (bot.ownerId) await syncBotPauses(bot.ownerId).catch((e) => console.error('[removeBot] 恢复暂停的机器人失败', e));
   if (bot.platform === 'qq') await syncQQSockets();
   if (bot.platform === 'discord') await syncDiscordSockets();
+  if (bot.platform === 'wechat_claw') await syncClawPolls();
   // 清理和删除之间可能又来了消息
   await deleteCache(keys).catch((e) => console.error('[removeBot] 再次清理缓存失败', { botId: bot.id }, e));
 }

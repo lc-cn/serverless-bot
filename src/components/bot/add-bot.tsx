@@ -21,6 +21,8 @@ import { trackOneTrackClient } from '@/components/analytics/onetrack-bridge';
 import type { BotUse } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { AskUses, usesFor } from './add-bot-uses';
+import { planTry } from './assistant/try-it';
+import { ClawScan } from './claw-scan';
 import { QQScan } from './qq-scan';
 import { TelegramCreate } from './telegram-create';
 import { usePlatformText } from './platform-text';
@@ -129,6 +131,13 @@ export function AddBot({
     show(botId);
   };
 
+  /** 接的是他自己的微信，已经认得他了，直接去助手那一页 */
+  const mine = async (botId: string) => {
+    planTry(botId);
+    await complete().catch(() => undefined);
+    show(botId, 'assistant');
+  };
+
   if (added) {
     const next = (uses: BotUse[]) => {
       // 只拿来自动发消息的，直接去建第一条
@@ -195,7 +204,7 @@ export function AddBot({
   ) : null;
 
   /** 不用自己去拿凭据的接法，文案在 AddBot.scan / AddBot.create */
-  const quick = platform.scan ? 'scan' : platform.create ? 'create' : null;
+  const quick = platformId === 'wechat_claw' ? 'claw' : platform.scan ? 'scan' : platform.create ? 'create' : null;
   const Quick = platform.scan ? QQScan : TelegramCreate;
   const guide = quick && !manual ? null : platform.guide;
   const portal = isPortal(platformId) ? platformId : null;
@@ -239,12 +248,14 @@ export function AddBot({
         {quick && !manual ? (
           <div className="space-y-5">
             <h2 className="text-sm font-semibold">{t(`${quick}.title`)}</h2>
-            <Quick onDone={scanned} />
+            {quick === 'claw' ? <ClawScan onDone={mine} /> : <Quick onDone={scanned} />}
             {error ? <ErrorAlert error={error} /> : null}
-            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-              <Button type="button" size="lg" variant="outline" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(true)}>
-                {t(`${quick}.manual`)}
-              </Button>
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4 empty:hidden">
+              {quick === 'claw' ? null : (
+                <Button type="button" size="lg" variant="outline" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(true)}>
+                  {t(`${quick}.manual`)}
+                </Button>
+              )}
               {skipButton}
             </div>
           </div>
@@ -300,7 +311,7 @@ export function AddBot({
                   {busy === 'connect' ? <Loader2 className="animate-spin" aria-hidden /> : null}
                   {t(busy === 'connect' ? 'connecting' : 'submit')}
                 </Button>
-                {quick ? (
+                {quick && quick !== 'claw' ? (
                   <Button type="button" size="lg" variant="ghost" className="max-sm:w-full" disabled={busy !== null} onClick={() => setManual(false)}>
                     {t(`${quick}.back`)}
                   </Button>

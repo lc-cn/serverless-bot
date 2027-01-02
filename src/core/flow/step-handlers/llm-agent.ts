@@ -606,7 +606,7 @@ async function runLlmAgent(
   }
 
   // 这些平台不认识 Markdown，标题和加粗的符号会原样显示出来
-  if (['qq', 'wechat_mp', 'line', 'web', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
+  if (['qq', 'wechat_mp', 'line', 'web', 'wechat_claw', 'sandbox'].includes(context.event.platform)) lastContent = withoutMarks(lastContent);
 
   context.variables[varName] = lastContent;
   if (lastContent.trim()) context.aiAnswers?.add(lastContent.trim());

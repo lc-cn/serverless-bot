@@ -27,6 +27,8 @@ export function BotCard({ bot, platformName: ownName, canEdit, shared }: { bot: 
         ['assistant', bot.does.assistant],
       ] as const).flatMap(([key, on]) => (on ? [key] : []));
   const todo = shared || bot.state === 'on' || bot.state === 'off' ? null : bot.state;
+  /** 个人微信没有地址要填，是登录失效了 */
+  const next = todo === 'address' && bot.platform === 'wechat_claw' ? 'claw' : todo;
 
   return (
     <article className="bot-card relative flex min-w-0 flex-col gap-3 rounded-2xl p-4 text-sm">
@@ -53,8 +55,8 @@ export function BotCard({ bot, platformName: ownName, canEdit, shared }: { bot: 
       </header>
 
       {todo ? (
-        <Next text={t(`todo.${todo}`, { platform: platformName })} warn>
-          <Link href={todo === 'plan' ? '/billing' : home}>{t(`fix.${todo}`)}</Link>
+        <Next text={t(`todo.${next}`, { platform: platformName })} warn>
+          <Link href={todo === 'plan' ? '/billing' : home}>{t(`fix.${next}`)}</Link>
         </Next>
       ) : bot.quiet && bot.state === 'on' && bot.does.reply === 'on' && !shared ? (
         <Next text={t('noChats')}>

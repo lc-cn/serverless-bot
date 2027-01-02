@@ -32,7 +32,7 @@ export default async function DashboardPage() {
 
   // 还没有机器人时，首页就是添加机器人
   if (bots.length === 0) {
-    return canCreate ? <AddBot platforms={await listAddBotPlatforms()} /> : <EmptyState title={t('emptyReadOnly')} />;
+    return canCreate ? <AddBot platforms={await listAddBotPlatforms(user)} /> : <EmptyState title={t('emptyReadOnly')} />;
   }
 
   const items = await listBotItems(bots, await getLocale());

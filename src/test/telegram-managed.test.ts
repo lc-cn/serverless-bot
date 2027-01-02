@@ -91,7 +91,7 @@ afterAll(() => {
 
 it('管理员填 Token：只有管理员能填，核对过才保存，加密存，不返回', async () => {
   const { listAddBotPlatforms } = await import('@/lib/bots/add-bot-platforms');
-  const offered = async () => (await listAddBotPlatforms()).find((p) => p.platform === 'telegram')?.create;
+  const offered = async () => (await listAddBotPlatforms({ permissions: [] })).find((p) => p.platform === 'telegram')?.create;
   expect(await offered()).toBe(false);
   expect((await post()).status).toBe(404);
   expect((await save()).status).toBe(403);

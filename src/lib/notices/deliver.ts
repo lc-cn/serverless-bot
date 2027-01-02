@@ -19,7 +19,7 @@ import { allowBotAction } from '@/lib/security/rate-limit';
 import type { BotConfig, Message, SendResult } from '@/types';
 import { cancelOne, dropOldLate, fillTargets, getOutgoing, isRetry, listTargets, reachedBefore, toOutgoing, type Body, type Outgoing, type OutgoingTarget, type TargetState } from './outbox';
 import { notePaced, paceWait } from './pace';
-import { troubleOf, waitOf } from './send-errors';
+import { noReceipt, troubleOf, waitOf } from './send-errors';
 import { sourceOf, SOURCES } from './sources';
 import { openAddress, type Target } from './targets';
 import { tellTrouble } from './tell';
@@ -186,7 +186,7 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
   const error = said !== null && unsure ? `unsure ${unsure}: ${said}` : said;
   const attempts = Number(mine.attempts);
   /** 还来得及就过一会儿再发 */
-  const again = trouble === 'limited' ? waitOf(said!) : trouble === 'failed' ? RETRY_MS[attempts - 1] : trouble === 'unknown' && (unsure === 1 || unsure === 2) ? UNSURE_MS : undefined;
+  const again = trouble === 'limited' ? waitOf(said!) : trouble === 'failed' ? RETRY_MS[attempts - 1] : trouble === 'unknown' && !noReceipt(said!) && (unsure === 1 || unsure === 2) ? UNSURE_MS : undefined;
   if (error === null) await mark('sent', null);
   else if (result.partial) await mark('partial', error);
   else if (trouble === 'blocked' || (trouble === 'unknown' && again === undefined)) await mark(trouble, error);
@@ -293,8 +293,10 @@ async function settle(id: string): Promise<void> {
     await storage.finishScheduledTaskRun(id, { finishedAt: Date.now(), outcome: told, errorMessage: missed.find((t) => t.error)?.error ?? (outcome === 'skipped' ? 'optedOut' : undefined) });
   }
   if (told !== 'ok' && told !== 'skipped') {
-    const source = await sourceOf(row.source.kind).load(row.source.id);
-    if (source) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: told, missed: outcome === 'late' ? [] : missed });
+    const from = sourceOf(row.source.kind);
+    const source = await from.load(row.source.id);
+    const elsewhere = source && told !== 'late' && (await from.otherwise?.(row).catch((e) => void console.warn('[notices] otherwise failed', { id }, String(e).slice(0, 120))));
+    if (source && !elsewhere) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: told, missed: outcome === 'late' ? [] : missed });
   }
   await db.execute("UPDATE outgoing SET status = ? WHERE id = ? AND status = 'ready'", [outcome === 'late' ? 'late' : 'done', id]);
   if (outcome === 'late' && !sourceOf(row.source.kind).keepsLate) await dropOldLate(row);

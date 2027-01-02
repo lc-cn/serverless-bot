@@ -4,6 +4,7 @@ import { storage } from '@/lib/persistence';
 import { apiRequireAuth, apiRequireWrite, userCanAccessBot } from '@/lib/auth/permissions';
 import { mergeBotConfig, toPublicBot } from '@/lib/bots/bot-secrets';
 import { removeBot } from '@/lib/bots/remove-bot';
+import { syncClawPolls } from '@/lib/bots/claw-poll';
 import { connectDiscord, prepareDiscord } from '@/lib/bots/discord-connect';
 import { isLive, liveElsewhere, openIntents, syncDiscordSockets } from '@/lib/bots/discord-socket';
 import { connectLine, prepareLine } from '@/lib/bots/line-connect';
@@ -139,6 +140,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
     if (existing.platform === 'qq') await syncQQSockets();
     if (existing.platform === 'discord') await syncDiscordSockets();
+    if (existing.platform === 'wechat_claw') await syncClawPolls();
 
     await writeAuditLog({
       actorUserId: session!.user.id,

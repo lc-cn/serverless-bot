@@ -30,7 +30,41 @@ export type AfterClose = 'retry' | 'now' | 'stop';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref?.());
 
-export abstract class GatewaySocket {
+/** 交给本机的接收地址，签名由平台那边的规则决定。onWait：这次没成，要等一会儿再试 */
+export async function deliverHere({ label, platform, botId }: { label: string; platform: string; botId: string }, body: string, headers: (timestamp: string) => Record<string, string>, onWait?: () => void): Promise<void> {
+  // 数据库短时间不可用时多等一会儿。前后约六分钟，比处理到一半就重启时留下的占用（webhook-flow-queue.ts）久
+  for (let tries = 0; tries < 9; tries++) {
+    if (tries) {
+      onWait?.();
+      await wait(10_000 * tries);
+    }
+    try {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const res = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/webhook/${platform}/${encodeURIComponent(botId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers(timestamp) },
+        body,
+        signal: AbortSignal.timeout(20_000),
+      });
+      await res.arrayBuffer();
+      if (res.ok) return;
+      console.warn(`[${label}] deliver refused`, { botId, status: res.status });
+      if (res.status < 500) return;
+    } catch (error) {
+      console.warn(`[${label}] deliver failed`, { botId, error: errorForLog(error) });
+    }
+  }
+}
+
+/** 一直开着、等平台送消息来的东西 */
+export interface Held {
+  start(): Promise<void>;
+  stop(): void;
+  readonly connected: boolean;
+  readonly refused: boolean;
+}
+
+export abstract class GatewaySocket implements Held {
   /** 日志里的平台名 */
   protected abstract readonly label: string;
   protected abstract readonly sessionKey: string;
@@ -202,30 +236,8 @@ export abstract class GatewaySocket {
     this.receive(payload);
   }
 
-  /** 交给本机的接收地址，签名由平台那边的规则决定。onWait：这次没成，要等一会儿再试 */
-  protected async deliver(platform: string, body: string, headers: (timestamp: string) => Record<string, string>, onWait?: () => void): Promise<void> {
-    // 数据库短时间不可用时多等一会儿。前后约六分钟，比处理到一半就重启时留下的占用（webhook-flow-queue.ts）久
-    for (let tries = 0; tries < 9; tries++) {
-      if (tries) {
-        onWait?.();
-        await wait(10_000 * tries);
-      }
-      try {
-        const timestamp = String(Math.floor(Date.now() / 1000));
-        const res = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/webhook/${platform}/${encodeURIComponent(this.botId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...headers(timestamp) },
-          body,
-          signal: AbortSignal.timeout(20_000),
-        });
-        await res.arrayBuffer();
-        if (res.ok) return;
-        console.warn(`[${this.label}] deliver refused`, { botId: this.botId, status: res.status });
-        if (res.status < 500) return;
-      } catch (error) {
-        console.warn(`[${this.label}] deliver failed`, { botId: this.botId, error: errorForLog(error) });
-      }
-    }
+  protected deliver(platform: string, body: string, headers: (timestamp: string) => Record<string, string>, onWait?: () => void): Promise<void> {
+    return deliverHere({ label: this.label, platform, botId: this.botId }, body, headers, onWait);
   }
 
   private async saveSession(): Promise<void> {
@@ -241,16 +253,16 @@ export abstract class GatewaySocket {
   }
 }
 
-type Held<S> = { all: Map<string, { key: string; socket: S }>; timer?: ReturnType<typeof setInterval>; syncing?: Promise<void> };
+type HeldAll<S> = { all: Map<string, { key: string; socket: S }>; timer?: ReturnType<typeof setInterval>; syncing?: Promise<void> };
 /** 启动代码和接口是分开打包的，要放在全局才是同一份 */
-const everything = ((globalThis as { __gatewaySockets?: Record<string, Held<GatewaySocket>> }).__gatewaySockets ??= {});
+const everything = ((globalThis as { __gatewaySockets?: Record<string, HeldAll<Held>> }).__gatewaySockets ??= {});
 
 /**
  * 一个平台上所有机器人的长连接。
  * wants：这个机器人要不要连。要连时返回密钥这类内容，变了就重新连；不连返回 null
  */
-export function holdSockets<S extends GatewaySocket>(platform: string, wants: (bot: BotConfig) => string | null, make: (bot: BotConfig) => S) {
-  const held = (everything[platform] ??= { all: new Map() }) as unknown as Held<S>;
+export function holdSockets<S extends Held>(platform: string, wants: (bot: BotConfig) => string | null, make: (bot: BotConfig) => S) {
+  const held = (everything[platform] ??= { all: new Map() }) as unknown as HeldAll<S>;
 
   async function check(): Promise<void> {
     const wanted = new Map<string, { bot: BotConfig; key: string }>();

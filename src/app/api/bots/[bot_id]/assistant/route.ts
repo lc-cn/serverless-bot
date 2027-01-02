@@ -1,5 +1,6 @@
 import { after, NextRequest } from 'next/server';
 import { z } from 'zod';
+import { backupsOf } from '@/lib/assistant/elsewhere';
 import { countItems } from '@/lib/assistant/items';
 import { asOwner, lastTrouble, sayHello, whichAi } from '@/lib/assistant/owner';
 import { getLink } from '@/lib/assistant/links';
@@ -9,17 +10,23 @@ import { todo } from '@/lib/assistant/todo';
 import { moveZone } from '@/lib/assistant/todo/actions';
 import { getBotSettings } from '@/lib/bots/bot-settings';
 import { isBotOn } from '@/lib/bots/is-bot-on';
-import { canPush } from '@/lib/bots/platform-abilities';
+import { canAssist } from '@/lib/bots/platform-abilities';
 import { refuse } from '@/lib/notices/input';
 import { generateId } from '@/lib/shared/utils';
 
 type Route = { params: Promise<{ bot_id: string }> };
 
+/** 微信里送不到时从哪里告诉他 */
+async function shownBackup(botId: string, userId: string) {
+  const [first] = await backupsOf(botId, userId);
+  return !first ? null : first.kind === 'chat' ? { kind: first.kind, platform: first.bot.platform, name: first.bot.name } : { kind: first.kind };
+}
+
 /** 连没连上、会发给哪个 AI、有没有没发出去的 */
 export const GET = (_request: NextRequest, { params }: Route) =>
   asOwner(params, 'read', async ({ bot, userId }) => {
     const [settings, person, link, ai] = await Promise.all([getBotSettings(bot.id), personOfOwner(bot.id, userId), getLink(bot.id), whichAi(bot)]);
-    const on = settings.uses.includes('self') && canPush(bot.platform);
+    const on = settings.uses.includes('self') && canAssist(bot.platform);
     return {
       on,
       /** 关掉以后还留着几条 */
@@ -31,6 +38,7 @@ export const GET = (_request: NextRequest, { params }: Route) =>
       /** 没做好的不叫人去试 */
       ready: { todo: Boolean(todo.read), note: NOTICE_READY },
       trouble: person && (await lastTrouble(person)),
+      ...(bot.platform === 'wechat_claw' ? { backup: await shownBackup(bot.id, userId) } : {}),
     };
   });
 

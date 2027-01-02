@@ -9,7 +9,7 @@ import { SkipOnboarding } from './skip-onboarding';
 export default async function OnboardingPage() {
   const { user } = await requireAuth();
   if (hasPermission(user.permissions || [], ['bots:create'])) {
-    return <AddBot platforms={await listAddBotPlatforms()} skippable />;
+    return <AddBot platforms={await listAddBotPlatforms(user)} skippable />;
   }
   const t = await getTranslations('AddBot');
   return (

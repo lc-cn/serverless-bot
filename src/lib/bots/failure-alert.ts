@@ -50,15 +50,17 @@ export async function reportFailure(bot: Bot, failure: BotFailure, email: boolea
   );
 }
 
+/** 能不能给他发邮件 */
+export const emailReaches = async (ownerId: string): Promise<boolean> => !getSmtpReadyError(await getAuthSettings()) && Boolean((await storage.getUser(ownerId))?.email);
+
 /**
  * 给机器人的主人发邮件，每人隔 everySec 最多一封。
  * 注册邮箱不一定验证过，机器人名称和错误原文都由用户填写，不放进邮件，避免被拿来给别人发垃圾内容
  */
 export async function emailOwner(ownerId: string, limit: { key: string; everySec: number }, subject: string, lines: string[]): Promise<void> {
   const settings = await getAuthSettings();
-  if (getSmtpReadyError(settings)) return;
   const to = (await storage.getUser(ownerId))?.email;
-  if (!to) return;
+  if (getSmtpReadyError(settings) || !to) return;
   if ((await getKvRedis().set(`bots:${limit.key}:${ownerId}`, 1, { nx: true, ex: limit.everySec })) == null) return;
 
   const send = () => sendSmtpMail(settings, { to, subject, text: lines.join('\n\n') }).catch((e) => console.error('[FailureAlert] email failed', e));
