@@ -1,4 +1,4 @@
-import { howToAnswer, rememberNotice } from '@/lib/chat/answer-from-app';
+import { howToAnswer, noticeButtons, rememberNotice } from '@/lib/chat/answer-from-app';
 import { messageTextFromMessageEvent, resolveChatMemoryPeer } from '@/lib/chat/chat-memory-peer';
 import type { FlowAction, Message, MessageEvent, SendResult } from '@/types';
 import type { JobContext } from '../types';
@@ -68,7 +68,10 @@ export async function executeSendMessage(
   const peer = config.aboutSender && context.event.platform !== 'sandbox' ? resolveChatMemoryPeer(context.event) : null;
   if (peer && config.target) {
     const said = messageTextFromMessageEvent(context.event as MessageEvent);
-    message.push({ type: 'text', data: { text: await howToAnswer(context.bot, config.target.type, peer, said) } });
+    // 主人在步骤里自己加了按钮的，不再加
+    const to = { type: config.target.type, [config.target.type === 'group' ? 'groupId' : 'userId']: interpolate(config.target.id, context) };
+    const buttons = message.some((x) => x.type === 'buttons') ? [] : await noticeButtons(context.bot, to, { ...peer, name: context.event.sender?.nickname || peer.peerId, said });
+    message.push({ type: 'text', data: { text: await howToAnswer(context.bot, config.target.type, peer, said, { buttons: buttons.length > 0 }) } }, ...buttons);
   }
 
   let sendResult;

@@ -129,7 +129,9 @@ async function answer(bot: Bot, mine: Extract<Mine, { who: 'person' }>, followin
   async function gather(ms: number) {
     await new Promise((resolve) => setTimeout(resolve, ms));
     // 点按钮和改消息不是接着说的话，照样排队
-    for (const x of take((x) => x.tapped === undefined && !x.edited)) if (!ctx.following.some((y) => y.id === x.id)) ctx.following.push(x);
+    // 点了“回他”以后说的那句是给客人的，点按钮以后的都不合进来
+    let tapped = false;
+    for (const x of take((x) => !(tapped ||= x.tapped !== undefined) && !x.edited)) if (!ctx.following.some((y) => y.id === x.id)) ctx.following.push(x);
     read();
     const secret = findSecret(ctx.text);
     if (secret) throw new SecretFound(secret);

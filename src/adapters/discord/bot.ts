@@ -142,14 +142,14 @@ export class DiscordBot extends Bot {
     return content;
   }
 
-  /** 按长度拆成几条，图片和按钮放在最后一条；没有内容时返回空数组。say：留一个“继续说”按钮 */
+  /** 按长度拆成几条，图片和按钮放在最后一条；没有内容时返回空数组。say：留一个“继续说”按钮，已经有同样作用的就不留 */
   private toBodies(message: Message, say?: { locale?: string }): Record<string, unknown>[] {
     const content = this.toContent(message);
     const { image, buttons } = extrasOf(message);
     if (!content && !image) return [];
     // 每行最多 5 个按钮
-    const keys: object[] = buttons.map((b) => (b.url ? { type: 2, style: 5, label: b.text, url: b.url } : { type: 2, style: 2, label: b.text, custom_id: callbackOf(b) }));
-    if (say) keys.push(sayButton(isChinese(say.locale, content)));
+    const keys: object[] = buttons.map((b) => (b.url ? { type: 2, style: 5, label: b.text, url: b.url } : b.asks ? sayButton(true, b.text) : { type: 2, style: 2, label: b.text, custom_id: callbackOf(b) }));
+    if (say && !buttons.some((b) => b.asks)) keys.push(sayButton(isChinese(say.locale, content)));
     const rows = Array.from({ length: Math.ceil(keys.length / 5) }, (_, i) => ({ type: 1, components: keys.slice(i * 5, i * 5 + 5) }));
     const extras = { ...(image ? { embeds: [{ image: { url: image } }] } : {}), ...(rows.length ? { components: rows } : {}) };
     // 内容里可能有客人写的 @everyone，只有主人自己写的群发和定时消息能提醒所有人

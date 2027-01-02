@@ -18,6 +18,8 @@ export type ReplyButton = {
    * QQ 收不到点击时会退回文字按钮，公众号和网页聊天一直是文字按钮，所以只说出按钮上的字也要认得
    */
   data?: string;
+  /** 只由程序填：点了是要说一句话。Discord 收不到普通私信，点了直接弹出表单，代替“继续说” */
+  asks?: boolean;
 };
 export type ReplyExtras = { image?: string; buttons?: ReplyButton[] };
 

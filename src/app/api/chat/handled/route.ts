@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiRequireChatAccess } from '@/lib/auth/permissions';
-import { PAUSE_FOREVER, pauseChat, resumeChat } from '@/lib/bots/bot-settings';
-import { giveBackChat, releaseChat } from '@/lib/bots/members';
-import { forgetCalled } from '@/lib/chat/call-owner';
-import { markHandled, REASONS, restoreWaiting } from '@/lib/chat/waiting';
+import { PAUSE_FOREVER, pauseChat } from '@/lib/bots/bot-settings';
+import { giveBackChat } from '@/lib/bots/members';
+import { setAside } from '@/lib/chat/hand-back';
+import { REASONS, restoreWaiting } from '@/lib/chat/waiting';
 
 const Body = z.object({
   bot_id: z.string().min(1),
@@ -28,10 +28,6 @@ export async function PUT(request: NextRequest) {
     if (undo.assignee) await giveBackChat(bot!, peer, undo.assignee);
     return NextResponse.json({ success: true });
   }
-  await releaseChat(bot!.id, peer);
-  await resumeChat(bot!.id, peer);
-  await forgetCalled(bot!.id, peer);
-  // 还没执行数据库迁移时没有这张表，不影响机器人接着回
-  await markHandled(bot!.id, peer).catch((e) => console.warn('[Chat] mark handled failed', e));
+  await setAside(bot!.id, peer);
   return NextResponse.json({ success: true });
 }

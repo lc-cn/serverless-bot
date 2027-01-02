@@ -8,7 +8,8 @@
 - You can also choose “I’ll reply” first and take your time.
 - When you’re done, choose “Hand back to the bot”. If no answer is needed, choose “No reply needed” and the bot also resumes.
 - People who are clearly upset are marked “Upset” and listed first, with the reason. The AI notices this while answering, at no extra cost, and it can be wrong.
-- You can answer a notification without opening this site: send the bot “reply: your message” and it goes to them. On Telegram you can also quote the notification, and on Discord choose “Reply” under it. If several people are waiting, or you just type something, you’re asked who it’s for, and it’s only sent once you answer with a number.
+- When a notification reaches you in a private chat on Telegram, QQ, Discord or LINE, use the buttons under it instead of opening this site. “Reply”: your next message goes to them (on Discord you fill in a form). “Resume bot”: shown when the bot is stopped for them. “Skip reply”: they no longer count as waiting.
+- You can also send “reply: your message”, or quote the notification on Telegram. If it isn’t clear who it’s for, you’re asked first, and nothing is sent until you choose.
 - Group chats don’t pause by themselves. Choose “I’ll reply” when needed.
 
 Some platforms limit messages a bot sends by itself, so a reply to an old chat may fail. The page shows the reason.

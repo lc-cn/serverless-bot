@@ -2,13 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import type { MessageEvent } from '@/types';
+import { extrasOf, type ReplyButton } from '@/lib/bots/reply-extras';
+import type { Message, MessageEvent } from '@/types';
 import { withDay } from '@/lib/shared/work-hours';
 
 /** 没设过“有事通知我”时怎么找到主人，主人在聊天软件里怎么直接回客人 */
 
 const dir = mkdtempSync(join(tmpdir(), 'serverless-bot-owner-place-'));
 const sent: { bot: string; to: string; text: string }[] = [];
+/** 每条消息下面的按钮，和 sent 一一对应 */
+let keys: ReplyButton[][] = [];
 let data: typeof import('@/lib/persistence/data');
 let db: (typeof import('@/lib/data-layer'))['db'];
 let settings: typeof import('@/lib/bots/bot-settings');
@@ -56,6 +59,7 @@ beforeAll(async () => {
   const keep = function (this: { id: string }, target: unknown, message: { data: unknown }[]) {
     const { userId, groupId } = target as { userId?: string; groupId?: string };
     sent.push({ bot: this.id, to: String(userId ?? groupId), text: message.map((s) => (s.data as { text?: string }).text ?? '').join('') });
+    keys[sent.length - 1] = extrasOf(message as Message).buttons;
     return Promise.resolve({ success: true, messageId: String(sent.length) });
   };
   vi.spyOn(TelegramBot.prototype, 'sendMessage').mockImplementation(keep as never);
@@ -69,6 +73,7 @@ afterAll(() => {
 });
 beforeEach(async () => {
   sent.length = 0;
+  keys = [];
   await db.execute('DELETE FROM assistant_people');
   const kv = (await import('@/lib/data-layer')).getKvRedis();
   for (const key of ['told-about', 'last-answered', 'notified', 'to-pass']) await kv.del(`bots:${key}:mine:500`);
@@ -110,10 +115,10 @@ it('提醒写明是哪个机器人的客人；发“回复 …”就回给他，
   await link();
   await settings.pauseChat('site', { peerType: 'contact', peerId: 'v1' }, Date.now() + 24 * 3_600_000);
   await waits('site', 'v1', '访客一');
-  expect(sent).toEqual([{ bot: 'mine', to: '500', text: expect.stringMatching(/^来自「site」\n🔔 访客一.*\n能开发票吗\n\n引用这条消息回复，或者发“回复：你要说的话”/) }]);
+  expect(sent).toEqual([{ bot: 'mine', to: '500', text: expect.stringMatching(/^来自「site」\n🔔 访客一.*\n能开发票吗\n\n点“回他”再说，或者发“回复：你要说的话”/) }]);
   const mine = await bot('mine');
   expect(await pass.passAnswer(mine, said('回复 可以开'))).toBe(true);
-  expect(sent.at(-1)!.text).toBe('已发给访客一。接下来 1 小时他说的话都转给你，机器人先不答。聊完了想让它马上接着答，发“接着答”。');
+  expect(sent.at(-1)!.text).toBe('已发给访客一。接下来 1 小时他说的话都转给你，机器人先不答。聊完了就点“机器人接着答”。');
   const { getChatStore } = await import('@/lib/persistence');
   const saved = await getChatStore().listMessages({ platform: 'web', botId: 'site', peerId: 'v1', peerType: 'contact' });
   expect(saved.map((m) => m.text)).toContain('可以开');
@@ -130,9 +135,9 @@ it('直接说的先问发给谁，回数字才发；别人说的不理', async (
   expect(await pass.passAnswer(mine, said('回复 可以开', '83'))).toBe(false);
   sent.length = 0;
   expect(await pass.passAnswer(mine, said('可以开'))).toBe(true);
-  expect(sent).toEqual([{ bot: 'mine', to: '500', text: '这句还没有发出去。要发给谁？回数字：\n1. 小红（说：能开发票吗）\n2. 小明（说：能开发票吗）\n都不是就不用理。' }]);
+  expect(sent).toEqual([{ bot: 'mine', to: '500', text: '这句还没有发出去。要发给谁？点数字：\n1. 小红（说：能开发票吗）\n2. 小明（说：能开发票吗）\n都不是就不用理。' }]);
   expect(await pass.passAnswer(mine, said('2'))).toBe(true);
-  expect(sent.slice(1).map((x) => `${x.to}:${x.text}`)).toEqual(['81:可以开', '500:已发给小明。接下来 1 小时他说的话都转给你，机器人先不答。聊完了想让它马上接着答，发“接着答”。']);
+  expect(sent.slice(1).map((x) => `${x.to}:${x.text}`)).toEqual(['81:可以开', '500:已发给小明。接下来 1 小时他说的话都转给你，机器人先不答。聊完了就点“机器人接着答”。']);
   expect(await pass.passAnswer(mine, said('1'))).toBe(false);
 });
 
@@ -205,7 +210,7 @@ it('隔了一天再回，先确认是谁；没有人在等时说清楚没发出�
   await waits('site', 'v5', '访客五');
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 86_400_000 });
   expect(await pass.passAnswer(mine, said('回复：可以的'), { quiet: true })).toBe(true);
-  expect(sent.at(-1)!.text).toBe('这句还没有发出去。要发给访客五（说：能开发票吗），回“1”；不是就不用理。');
+  expect(sent.at(-1)!.text).toBe('这句还没有发出去。要发给访客五（说：能开发票吗），点“发给他”；不是就不用理。');
   await pass.passAnswer(mine, said('1'), { quiet: true });
   expect(sent.at(-1)!.text).toMatch(/^已发给访客五/);
   vi.setSystemTime(Date.now() + 2 * 3_600_000);
@@ -266,6 +271,162 @@ it('资料填到一半没有下文，告诉主人还差什么', async () => {
   expect(sent.map((x) => x.text)).toEqual([expect.stringMatching(/🔔 访客 · h1的资料填到一半，没有下文了\n我要订房\n哪天：周六\n还没填：电话/)]);
   await remindWaitingIfDue(now + 11 * 60_000);
   expect(sent).toHaveLength(1);
+});
+
+const labels = () => keys[sent.length - 1].map((b) => b.text);
+/** 点第几条消息下面的哪个按钮，默认是最后一条 */
+const tap = async (text: string, { at = sent.length, from = '500' } = {}) => {
+  const data = keys[at - 1].find((b) => b.text === text)!.data!;
+  return pass.passAnswer(await bot('mine'), { ...said('', from), content: [], tapped: data } as never);
+};
+const toGuest = async (peerId: string) => (await (await import('@/lib/persistence')).getChatStore().listMessages({ platform: 'web', botId: 'site', peerId, peerType: 'contact' })).filter((m) => m.role !== 'user').map((m) => m.text);
+const guestSays = async (peerId: string, text: string) => (await import('@/lib/persistence')).getChatStore().appendMessage({ platform: 'web', botId: 'site', peerId, peerType: 'contact', message: { id: `m${++n}`, role: 'user', text, timestamp: Date.now() } as never, cap: 50 });
+
+it('点“回他”，下一句话就发给他；点“机器人接着答”马上交还。别人点没有用', async () => {
+  await link();
+  const k1 = { peerType: 'contact' as const, peerId: 'k1' };
+  await waits('site', 'k1', '阿一');
+  // 机器人没有为他停着，就没有“接着答”
+  expect(labels()).toEqual(['回他', '不用回了']);
+  expect(Buffer.byteLength(keys[0][1].data!)).toBeLessThanOrEqual(59);
+  await tap('回他', { at: 1, from: '501' });
+  expect(sent.at(-1)).toMatchObject({ to: '501', text: '这个按钮过期了，请到网页的“会话”里处理。' });
+  await tap('回他', { at: 1 });
+  expect(sent.at(-1)!.text).toBe('请说，你的下一句话会发给阿一。10 分钟内有效。');
+  const mine = await bot('mine');
+  // 客人要的是数字，也照样发
+  expect(await pass.passAnswer(mine, said('2'), { quiet: true })).toBe(true);
+  expect(await toGuest('k1')).toEqual(['2']);
+  expect(labels()).toEqual(['再说一句', '机器人接着答']);
+  // 只管一句
+  expect(await pass.passAnswer(mine, said('提醒我买菜'), { quiet: true })).toBe(false);
+  await tap('再说一句');
+  await tap('取消');
+  expect(await pass.passAnswer(mine, said('提醒我买菜'), { quiet: true })).toBe(false);
+  expect(await toGuest('k1')).toEqual(['2']);
+  await pass.passToOwner(await bot('site'), k1, '阿一', '好的');
+  expect(labels()).toEqual(['回他', '机器人接着答', '不用回了']);
+  await tap('机器人接着答');
+  expect(sent.at(-1)!.text).toBe('好，阿一再说话由机器人答。');
+  expect(await settings.getChatPausedUntil('site', k1)).toBeNull();
+});
+
+it('等他说的时候又来了别人，先问清楚；以前问的按钮不能把后来的话发错人', async () => {
+  await link();
+  const mine = await bot('mine');
+  await waits('site', 'k2', '阿二');
+  await tap('回他');
+  await new Promise((r) => setTimeout(r, 5));
+  await waits('site', 'k3', '阿三');
+  await pass.passAnswer(mine, said('可以的'), { quiet: true });
+  expect(sent.at(-1)!.text).toContain('要发给谁？点数字：\n1. 阿二（说：能开发票吗）\n2. 阿三');
+  const first = sent.length;
+  await pass.passAnswer(mine, said('回复：明天送到'), { quiet: true });
+  await tap('1', { at: first });
+  expect(sent.at(-1)!.text).toBe('这个按钮用过或者过期了，这次没有再发。');
+  expect([...(await toGuest('k2')), ...(await toGuest('k3'))]).toEqual([]);
+  // 收不到点击的平台会把按钮上的字发回来
+  await pass.passAnswer(mine, said('回他'), { quiet: true });
+  expect(sent.at(-1)!.text).toMatch(/^“回他”是说哪位？\n1\. 阿三/);
+  await tap('2');
+  await pass.passAnswer(mine, said('可以的'), { quiet: true });
+  expect(await toGuest('k2')).toEqual(['可以的']);
+});
+
+it('点了“回他”又去做别的、说了“不用回了”，后面的话都不会发给客人', async () => {
+  await link();
+  const mine = await bot('mine');
+  await waits('site', 'n1', '小乙');
+  await tap('回他');
+  const quoting = { ...said('推迟一小时'), content: [{ type: 'reply', data: { messageId: '9999' } }, { type: 'text', data: { text: '推迟一小时' } }] } as never;
+  expect(await pass.passAnswer(mine, quoting, { quiet: true })).toBe(false);
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  await tap('回他', { at: 1 });
+  expect(await pass.passAnswer(mine, { ...said(''), content: [], tapped: 'todo:done' } as never, { quiet: true })).toBe(false);
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  await waits('site', 'n1', '小乙');
+  await pass.passAnswer(mine, said('周六可以'));
+  expect(sent.at(-1)!.text).toContain('这句还没有发出去');
+  await pass.passAnswer(mine, said('不用回了'));
+  expect(await pass.passAnswer(mine, said('1'))).toBe(false);
+  expect(await toGuest('n1')).toEqual([]);
+  // 点前一个“取消”，或者引用别人的提醒，也不再等着
+  await tap('回他', { at: 1 });
+  const first = sent.length;
+  await tap('回他', { at: 1 });
+  await tap('取消', { at: first });
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  await waits('site', 'n9', '小壬');
+  const other = String(sent.length);
+  await tap('回他', { at: 1 });
+  await pass.passAnswer(mine, { ...said('不用回了'), content: [{ type: 'reply', data: { messageId: other } }, { type: 'text', data: { text: '不用回了' } }] } as never, { quiet: true });
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  expect(await toGuest('n1')).toEqual([]);
+  // 同时来两句，只发一句
+  await waits('site', 'n8', '小戊');
+  await tap('回他');
+  const both = await Promise.all([pass.passAnswer(mine, said('可以'), { quiet: true }), pass.passAnswer(mine, said('查下库存'), { quiet: true })]);
+  expect(both.filter(Boolean)).toHaveLength(1);
+  expect(await toGuest('n8')).toHaveLength(1);
+  await tap('回他', { at: 1 });
+  await tap('取消');
+  // 开头的字不能少
+  await tap('回他', { at: 1 });
+  await pass.passAnswer(mine, said('Reply to the email'));
+  expect(await toGuest('n1')).toEqual(['Reply to the email']);
+});
+
+it('说“机器人接着答”时还有别人也停着，先问是哪位', async () => {
+  await link();
+  const mine = await bot('mine');
+  await waits('site', 'n2', '小丁');
+  await pass.passAnswer(mine, said('回复：在的'), { quiet: true });
+  await settings.pauseChat('site', { peerType: 'contact', peerId: 'n3' }, Date.now() + 3_600_000);
+  await waits('site', 'n3', '小丙');
+  await pass.passAnswer(mine, said('机器人接着答'), { quiet: true });
+  expect(sent.at(-1)!.text).toMatch(/^“机器人接着答”是说哪位？\n1\. 小丙.*\n2\. 小丁/);
+  await tap('1');
+  expect(sent.at(-1)!.text).toMatch(/^好，小丙再说话由机器人答/);
+  expect(await settings.getChatPausedUntil('site', { peerType: 'contact', peerId: 'n2' })).not.toBeNull();
+});
+
+it('提醒发出以前他又说的那句，主人没看到，点“不用回了”时先给他看', async () => {
+  await link();
+  await guestSays('n4', '能开发票吗');
+  await new Promise((r) => setTimeout(r, 5));
+  await guestSays('n4', '能开');
+  await new Promise((r) => setTimeout(r, 5));
+  await waits('site', 'n4', '小辛');
+  await tap('不用回了');
+  expect(sent.at(-1)!.text).toContain('小辛后来又说了：能开\n');
+  await tap('不用回了');
+  expect(sent.at(-1)!.text).toMatch(/^好，小辛不用回了/);
+});
+
+it('点“不用回了”就不再算在等；他后来又说了话的，先给主人看', async () => {
+  const { markWaiting, getWaiting } = await import('@/lib/chat/waiting');
+  await link();
+  const k4 = { peerType: 'contact' as const, peerId: 'k4' };
+  await markWaiting('site', k4, 'human');
+  await settings.pauseChat('site', k4, Date.now() + 3_600_000);
+  await waits('site', 'k4', '阿四');
+  await new Promise((r) => setTimeout(r, 5));
+  await guestSays('k4', '要改成周六');
+  await tap('不用回了');
+  expect(sent.at(-1)!.text).toContain('阿四后来又说了：要改成周六\n还在等你回。');
+  expect(await getWaiting('site', k4)).not.toBeNull();
+  // 没有按钮、只能说这几个字时，第二次也要能成
+  await pass.passAnswer(await bot('mine'), said('不用回了'), { quiet: true });
+  expect(sent.at(-1)!.text).toBe('好，阿四不用回了。他再说话由机器人答。');
+  expect(labels()).toEqual(['回他']);
+  expect(await getWaiting('site', k4)).toBeNull();
+  expect(await settings.getChatPausedUntil('site', k4)).toBeNull();
+  // 有人在网页上接手着的，不替他交还
+  await settings.pauseChat('site', k4, settings.PAUSE_FOREVER);
+  await waits('site', 'k4', '阿四');
+  expect(labels()).toEqual(['回他', '不用回了']);
+  await tap('不用回了', { at: sent.length });
+  expect(await settings.getChatPausedUntil('site', k4)).toBe(settings.PAUSE_FOREVER);
 });
 
 it('机器人换了主人，就不能再替它回', async () => {

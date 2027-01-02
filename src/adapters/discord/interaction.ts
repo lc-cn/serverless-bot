@@ -90,8 +90,8 @@ export const isConversation = (it: Interaction): boolean =>
 
 export const isChinese = (locale: string | undefined, text = '') => (locale ? locale.startsWith('zh') : /\p{Script=Han}/u.test(text));
 
-export function sayButton(zh: boolean) {
-  return { type: 2, style: 2, label: zh ? '继续说' : 'Reply', custom_id: SAY };
+export function sayButton(zh: boolean, label = zh ? '继续说' : 'Reply') {
+  return { type: 2, style: 2, label, custom_id: SAY };
 }
 
 export function sayForm(zh: boolean) {
