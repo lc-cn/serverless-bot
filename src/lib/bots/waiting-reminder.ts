@@ -43,9 +43,8 @@ const isSpent = async (place: unknown, { notifyUrl }: BotSettings) => !place && 
 /** 每十分钟看一次 */
 export async function remindWaitingIfDue(now = Date.now()): Promise<void> {
   if ((await getKvRedis().set(`bots:waiting-check:${Math.floor(now / CHECK_MS)}`, 1, { nx: true, ex: 3600 })) == null) return;
-  await sendMissedWechat(now).catch((e) => console.error('[waiting] late WeChat notices failed', e));
   const until = Date.now() + BUDGET_MS;
-  await Promise.all([remindWaiting(now, until), tellAbandoned(now, until)].map((x) => x.catch((e) => console.error('[waiting] check failed', e))));
+  await Promise.all([remindWaiting(now, until), tellAbandoned(now, until), sendMissedWechat(now, until)].map((x) => x.catch((e) => console.error('[waiting] check failed', e))));
 }
 
 async function eachBot(rows: { bot_id: string }[], until: number, work: (config: BotConfig, settings: BotSettings) => Promise<void>): Promise<void> {

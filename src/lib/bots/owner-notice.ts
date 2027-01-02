@@ -22,11 +22,12 @@ export const targetOf = ({ type, id }: NonNullable<Where['notifyTo']>): SendTarg
 export const hookParts = (kind: GroupHook, text: string): string[] => (kind === 'wecom' ? splitText(text, 2000, utf8Bytes) : splitText(text, 4000));
 
 /** 发到主人填的地址：个人微信，或飞书、企业微信、钉钉的群。太长时只发前面一条；没成时抛出那边说的原因 */
-export async function sendHook(address: string, text: string, /** 个人微信今天发不出去时，替这个机器人存着以后补发 */ keepFor?: string): Promise<void> {
+export async function sendHook(address: string, text: string, /** 个人微信今天发不出去时，替这个机器人存着以后补发 */ keepFor?: string): Promise<'sent' | 'kept'> {
   const kind = hookKind(address);
   if (!kind) throw new Error('unknown address');
   if (kind === 'wechat') return sendWechat(address, text, keepFor);
   await post(address, kind, hookParts(kind, text)[0]);
+  return 'sent';
 }
 
 async function post(address: string, kind: GroupHook, text: string): Promise<void> {
@@ -77,11 +78,11 @@ const WHY: Record<WaitingReason, { zh: string; en: string }> = {
   missed: { zh: '发来消息，机器人停着', en: 'sent a message while the bot is off' },
 };
 
-/** 个人微信一天只有几条：同一个人三小时内接着说的不再发，留给别的客人 */
-const WECHAT_AGAIN_SEC = 3 * 60 * 60;
+/** 个人微信一天只有几条：同一位客人三小时内、群里同一个人一小时内接着说的不再发，留给别的客人 */
+const WECHAT_AGAIN_SEC = { contact: 3 * 60 * 60, group: 60 * 60 };
 async function hasRoom(botId: string, { notifyUrl }: Where, { peerType, peerId, name, again }: ChatPeer & { name: string; again?: boolean }): Promise<boolean> {
   if (hookKind(notifyUrl) !== 'wechat') return true;
-  const first = (await getKvRedis().set(`bots:wechat-told:${botId}:${peerId}:${peerType === 'group' ? name : ''}`, 1, { nx: true, ex: WECHAT_AGAIN_SEC }).catch(() => 1)) != null;
+  const first = (await getKvRedis().set(`bots:wechat-told:${botId}:${peerId}:${peerType === 'group' ? name : ''}`, 1, { nx: true, ex: WECHAT_AGAIN_SEC[peerType] }).catch(() => 1)) != null;
   return first || (peerType !== 'group' && !again);
 }
 
@@ -121,15 +122,15 @@ export function tellHalfway(bot: Bot, settings: Where, { left, said, ...peer }: 
   return tellWaiting(bot, settings, { ...peer, reason: 'filled', why: zh ? '的资料填到一半，没有下文了' : 'stopped halfway through the questions', said: `${said}\n${zh ? '还没填：' : 'Not filled in: '}${left.join(zh ? '、' : ', ')}` }, new Set());
 }
 
-/** 直接说一段话，有一处收到就返回 true。钉钉要求内容里有“机器人” */
-export async function tellOwner(bot: Bot, settings: Where, text: string): Promise<boolean> {
-  let told = false;
+/** 直接说一段话，有一处收到就返回 true；都没收到，但存着以后补发时返回 kept。钉钉要求内容里有“机器人” */
+export async function tellOwner(bot: Bot, settings: Where, text: string): Promise<boolean | 'kept'> {
+  let told: boolean | 'kept' = false;
   const place = await ownerPlace(bot.id, settings).catch((e) => (console.warn('[notice] find owner failed', { botId: bot.id }, e), null));
-  const jobs = [place ? withoutCheck(() => (place.via.id === bot.id ? bot : botOf(place.via)).sendMessage(targetOf(place.to), [{ type: 'text', data: { text } }])) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text, bot.id).then(() => ({ success: true, error: undefined })) : null];
+  const jobs = [place ? withoutCheck(() => (place.via.id === bot.id ? bot : botOf(place.via)).sendMessage(targetOf(place.to), [{ type: 'text', data: { text } }])) : null, settings.notifyUrl ? sendHook(settings.notifyUrl, text, bot.id).then((how) => ({ success: true, error: undefined, kept: how === 'kept' })) : null];
   for (const x of await Promise.allSettled(jobs)) {
     const error = x.status === 'rejected' ? x.reason : x.value && !x.value.success ? x.value.error : null;
     if (error) console.warn('[notice] tell owner failed', { botId: bot.id }, String(error).slice(0, 120));
-    else if (x.status === 'fulfilled' && x.value !== null) told = true;
+    else if (x.status === 'fulfilled' && x.value !== null) told = 'kept' in x.value && x.value.kept ? told || 'kept' : true;
   }
   return told;
 }

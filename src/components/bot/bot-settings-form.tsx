@@ -194,7 +194,7 @@ export function BotSettingsForm({
   const deletes = settings.keepDays > 0 && (saved.settings.keepDays === 0 || settings.keepDays < saved.settings.keepDays);
   const check = (): boolean => {
     if (settings.notifyUrl.trim() && !hookKind(settings.notifyUrl)) {
-      toast.error(t('notify.urlBad'));
+      toast.error(t(/^https?:/i.test(settings.notifyUrl.trim()) ? 'notify.urlBad' : 'notify.wechatBad'));
       document.getElementById('set-notifyUrl')?.focus();
       return false;
     }

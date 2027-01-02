@@ -22,6 +22,10 @@ const BUSY_KEY = 'bots:wechat-busy';
 const WRONG_KEY_SEC = 10 * 60;
 /** 没发成、以后没有别处会再提的，先存着，白天能发了合成一条。最多存这么多、这么久 */
 const MISSED_MAX = 30;
+/** 每条存这么多字 */
+const MISSED_TEXT = 600;
+/** 加上第一次 */
+const MAX_TRIES = 2;
 const MISSED_MS = 3 * 86_400_000;
 const MISSED_BOTS = 'bots:wechat-missed-bots';
 const SEAL = 'wechat-missed';
@@ -31,6 +35,8 @@ const missedKey = (botId: string) => `bots:wechat-missed:${botId}`;
 
 const idOf = (address: string) => createHash('sha256').update(wechatKey(address)).digest('hex').slice(0, 32);
 const spentKey = (address: string) => `bots:wechat-spent:${idOf(address)}`;
+const wrongKey = (address: string) => `bots:wechat-wrong:${idOf(address)}`;
+const wrongReason = (address: string) => getKvRedis().get<string>(wrongKey(address)).catch(() => null);
 const untilTomorrow = (now: number) => Math.max(60, Math.ceil(((zonedTime(dateIn(ZONE, 1, now), '00:00', ZONE) ?? now + 3_600_000) - now) / 1000));
 
 /** 今天还发不出去时，返回原因 */
@@ -62,13 +68,11 @@ export const wechatBody = (text: string): string =>
     )
     .join('\n\n');
 
-/** keepFor：今天发不出去时替这个机器人存着，以后补发；不写就直接抛出原因 */
-export async function sendWechat(address: string, text: string, keepFor?: string): Promise<void> {
-  const spent = await wechatSpent(address);
-  if (spent) {
-    if (!keepFor) throw new Error(spent);
-    return keep(keepFor, text);
-  }
+/** 可能已经送到了（超时、回应没收完）或对方出错的，最多再试一次，免得重复 */
+class Unsure extends Error {}
+
+/** 发一次。今天发不出去、要停一会儿时记下原因再抛出 */
+async function send(address: string, text: string): Promise<void> {
   const now = Date.now();
   const kv = getKvRedis();
   const count = await kv.incr(`bots:wechat-count:${idOf(address)}:${dateIn(ZONE, 0, now)}`, 2 * 86_400).catch(() => 0);
@@ -79,6 +83,8 @@ export async function sendWechat(address: string, text: string, keepFor?: string
     body: new URLSearchParams({ title: wechatTitle(text), desp: wechatBody(text + last) }).toString(),
     redirect: 'manual',
     signal: AbortSignal.timeout(8000),
+  }).catch((e) => {
+    throw new Unsure(String(e));
   });
   const reply = (await res.json().catch(() => null)) as { code?: number; message?: string } | null;
   if (res.ok && reply?.code === 0) return;
@@ -87,52 +93,79 @@ export async function sendWechat(address: string, text: string, keepFor?: string
     console.error('[notice] Server酱 is refusing this server', reason);
     await kv.set(BUSY_KEY, reason, { ex: BUSY_SEC });
   } else if (/次数|limit/i.test(reason)) await kv.set(spentKey(address), reason, { ex: untilTomorrow(now) });
-  else {
-    if (/key/i.test(reason)) await kv.set(spentKey(address), reason, { ex: WRONG_KEY_SEC });
-    throw new Error(reason);
-  }
-  if (!keepFor) throw new Error(reason);
-  await keep(keepFor, text);
+  else if (/key/i.test(reason)) await kv.set(wrongKey(address), reason, { ex: WRONG_KEY_SEC });
+  else throw new Unsure(reason);
+  throw new Error(reason);
 }
 
-async function keep(botId: string, text: string): Promise<void> {
+/** keepFor：发不出去时替这个机器人存着，以后补发，返回 kept；不写就直接抛出原因。Key 不对的存了也没用，总是抛出 */
+export async function sendWechat(address: string, text: string, keepFor?: string): Promise<'sent' | 'kept'> {
+  const wrong = await wrongReason(address);
+  if (wrong) throw new Error(wrong);
+  let tries = 0;
+  try {
+    const spent = await wechatSpent(address);
+    if (spent) throw new Error(spent);
+    await send(address, text);
+    return 'sent';
+  } catch (e) {
+    if (!keepFor || (await wrongReason(address))) throw e;
+    if (e instanceof Unsure) tries = 1;
+  }
+  await keep(keepFor, [{ text: sealString(text.slice(0, MISSED_TEXT), SEAL), at: Date.now(), tries }]);
+  return 'kept';
+}
+
+type Missed = { text: string; at: number; /** 说不准送到没有的试过几次 */ tries: number };
+
+async function keep(botId: string, missed: Missed[]): Promise<void> {
   const kv = getKvRedis();
-  await kv.rpush(missedKey(botId), { text: sealString(text, SEAL), at: Date.now() });
+  await kv.rpush(missedKey(botId), ...missed);
   await kv.ltrim(missedKey(botId), -MISSED_MAX, -1);
   await kv.rpush(MISSED_BOTS, botId);
 }
 
 /** 把存着的合成一条补发；又发不出去就接着存。由每十分钟一次的检查来调，同一时间只有一个 */
-export async function sendMissedWechat(now = Date.now()): Promise<void> {
+export async function sendMissedWechat(now: number, until: number): Promise<void> {
   const hour = localHour(ZONE, now);
   if (hour === null || hour < FROM_HOUR || hour >= TO_HOUR) return;
   const kv = getKvRedis();
   const rows = (await kv.lrange<unknown>(MISSED_BOTS, 0, -1)).map(String);
   if (!rows.length) return;
-  const waiting = new Set<string>();
-  for (const botId of new Set(rows)) {
+  await kv.ltrim(MISSED_BOTS, rows.length, -1);
+  // 每次顺序不同，没轮到的下次总会轮到
+  for (const botId of [...new Set(rows)].sort(() => Math.random() - 0.5)) {
     try {
+      if (Date.now() > until) {
+        await kv.rpush(MISSED_BOTS, botId);
+        continue;
+      }
       const { notifyUrl } = await getBotSettings(botId);
       // 换成别的地方了，旧的不再补
       if (hookKind(notifyUrl) !== 'wechat') {
         await kv.del(missedKey(botId));
         continue;
       }
-      const missed = await kv.lrange<{ text: string; at: number }>(missedKey(botId), 0, -1);
-      const texts = missed.filter((x) => x.at > now - MISSED_MS).map((x) => openString(x.text, SEAL));
-      if (!texts.length) {
-        await kv.ltrim(missedKey(botId), missed.length, -1);
+      if ((await wrongReason(notifyUrl)) || (await wechatSpent(notifyUrl))) {
+        await kv.rpush(MISSED_BOTS, botId);
         continue;
       }
+      // 先取走再发：中途断了宁可少补一次，也不反复发同样的
+      const rest = await kv.lrange<Missed>(missedKey(botId), 0, -1);
+      await kv.ltrim(missedKey(botId), rest.length, -1);
+      const missed = rest.filter((x) => x.at > now - MISSED_MS);
+      if (!missed.length) continue;
+      const texts = missed.map((x) => openString(x.text, SEAL));
       const head = texts.length === 1 ? `📮 之前没发到：${wechatTitle(texts[0])}` : `📮 之前有 ${texts.length} 件事没发到：${wechatTitle(texts[0])}`;
-      await sendWechat(notifyUrl, [head, ...texts].join('\n\n'));
-      // 发的时候又存进来的留着
-      await kv.ltrim(missedKey(botId), missed.length, -1);
+      try {
+        await send(notifyUrl, [head, ...texts].join('\n\n'));
+      } catch (e) {
+        console.warn('[notice] late WeChat notice failed', { botId }, String(e).slice(0, 120));
+        const again = missed.map((x) => (e instanceof Unsure ? { ...x, tries: x.tries + 1 } : x)).filter((x) => x.tries < MAX_TRIES);
+        if (again.length) await keep(botId, again);
+      }
     } catch (e) {
-      waiting.add(botId);
       console.warn('[notice] late WeChat notice failed', { botId }, String(e).slice(0, 120));
     }
   }
-  await kv.ltrim(MISSED_BOTS, rows.length, -1);
-  for (const botId of waiting) await kv.rpush(MISSED_BOTS, botId);
 }

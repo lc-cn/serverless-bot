@@ -62,7 +62,7 @@ export async function tellTrouble(about: { botId: string; ownerId: string; sourc
       ...lines,
       ...(url ? [`${zh ? '查看' : 'Details'}：${url}${path}`] : []),
     ].join('\n');
-    if (by !== 'email' && (await tellOwner(adapter.getOrCreateBot(config), settings, text))) return;
+    if (by !== 'email' && (await tellOwner(adapter.getOrCreateBot(config), settings, text)) === true) return;
     // 邮件写的是没有发成，只用在真的没发成时
     if (!settings.alertEmail || trouble === 'check') return;
     await emailOwner(ownerId, { key: 'notice-email', everySec: EVERY_SEC }, subject, [

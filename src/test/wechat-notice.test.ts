@@ -221,3 +221,24 @@ it('平时要等的客人用完后不另存，第二天的提醒里有；换了�
   await remind();
   expect(state.sent).toHaveLength(2);
 });
+
+it('说不准送到没有的最多再补一次；Key 不对的不存；只是存着的不算已经告诉', async () => {
+  const { tellOwner } = await import('@/lib/bots/owner-notice');
+  const bot = await webBot();
+  const to = { notifyTo: null, notifyUrl: url, notifyAuto: true };
+  state.reply = { status: 502, body: null };
+  expect(await tellOwner(bot, to, '第一件')).toBe('kept');
+  for (let i = 1; i <= 4; i++) {
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    await remind();
+  }
+  expect(state.sent).toHaveLength(2);
+  state.reply = { status: 400, body: { code: 40001, message: '[AUTH]错误的Key' } };
+  expect(await tellOwner(bot, to, '第二件')).toBe(false);
+  expect(await tellOwner(bot, to, '第三件')).toBe(false);
+  state.reply = { status: 200, body: { code: 0 } };
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  await remind();
+  expect(state.sent).toHaveLength(3);
+  expect(await tellOwner(bot, to, '第四件')).toBe(true);
+});
