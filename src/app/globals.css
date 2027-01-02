@@ -95,7 +95,7 @@
   --color-warning: hsl(var(--console-warn));
   --color-warning-soft: hsl(var(--console-warn-bg));
   --color-border: hsl(var(--console-line));
-  --color-input: hsl(var(--console-control) / 0.55);
+  --color-input: hsl(var(--console-control));
   --color-ring: hsl(var(--console-focus));
 
   --radius-sm: 0.375rem;
