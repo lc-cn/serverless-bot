@@ -1,6 +1,8 @@
 /*
  * zhin console 的青色主题，取自 zhinjs/console 的 client/style.css：
  * 前半是颜色、圆角和阴影变量，后半是在 @zhin.js/ui 组件上的覆盖。升级时从那边同步。
+ * 和那边不同、同步时要留着的：--console-faint、--console-control、--console-danger-solid 和输入框的边框，
+ * 调过深浅，文字对比度到 4.5:1，输入框边框到 3:1。
  */
 :root {
   --primary: 187 85% 30%;
@@ -18,7 +20,7 @@
 
   --console-ink: 215 28% 12%;
   --console-muted: 215 16% 42%;
-  --console-faint: 215 14% 52%;
+  --console-faint: 215 14% 45%;
 
   --console-primary: 187 85% 30%;
   --console-on-primary: 0 0% 100%;
@@ -131,11 +133,11 @@
   --console-sunken: 210 29% 13.5%;
   --console-raised: 211 30% 15.5%;
   --console-line: 210 24% 19%;
-  --console-control: 213 18% 42%;
+  --console-control: 213 18% 46%;
 
   --console-ink: 210 40% 96%;
   --console-muted: 215 20% 66%;
-  --console-faint: 215 16% 54%;
+  --console-faint: 215 16% 57%;
 
   --console-primary: 189 94% 48%;
   --console-on-primary: 210 38% 7%;
@@ -168,7 +170,7 @@
   --console-warn-bg: 38 48% 14%;
   --console-danger: 352 86% 68%;
   --console-danger-bg: 350 45% 15%;
-  --console-danger-solid: 350 78% 56%;
+  --console-danger-solid: 350 78% 52%;
   --console-on-danger-solid: 0 0% 100%;
   --console-progress: 189 94% 50%;
 
@@ -382,6 +384,11 @@
 
 /* A group inside a panel is a sunken fill, not a second bordered card. */
 .console-card .console-card,
+/* The library multiplies two lengths here (still in 1.3.6), which is invalid and leaves loading lines 0px high. */
+.console-skeleton-line {
+  height: var(--console-leading-body);
+}
+
 .console-card .console-stat-card {
   border-color: transparent;
   border-radius: var(--console-sub-radius);
@@ -514,13 +521,13 @@
 .console-searchable-select-trigger,
 .console-date-field-trigger {
   border-radius: var(--console-control-radius);
-  border-color: hsl(var(--console-control) / 0.55);
+  border-color: hsl(var(--console-control));
 }
 
 .console-field:hover,
 .console-searchable-select-trigger:hover,
 .console-date-field-trigger:hover {
-  border-color: hsl(var(--console-muted) / 0.7);
+  border-color: hsl(var(--console-muted));
 }
 
 .console-field:focus-visible,
