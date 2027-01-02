@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { adapterRegistry } from '@/core';
 import { trackOneTrackServerEvent } from '@/lib/analytics/onetrack';
+import { forgetLoggedOut } from '@/lib/assistant/elsewhere';
 import { apiMessage } from '@/lib/i18n/api-message';
 import { deleteBot, getBotsByPlatform, saveBot, storage } from '@/lib/persistence';
 import { createWithinLimit } from '@/lib/security/resource-limits';
@@ -71,7 +72,7 @@ export async function createBot(
   if (existing) return renew(existing, bot);
   // 公众平台要求两边填同一个 Token，没填就生成一个，在机器人页面给主人复制过去
   if (platform === 'wechat_mp' && !bot.config.token) bot.config.token = randomBytes(16).toString('hex');
-  bot.name ||= adapter.getInfo().name;
+  bot.name ||= platform === 'wechat_claw' ? '微信助手' : adapter.getInfo().name;
   const missing = missingBotFields(bot);
   if (missing.length > 0) {
     return NextResponse.json({ error: await apiMessage('botFieldsMissing', { fields: missing.join('、') }) }, { status: 400 });
@@ -90,10 +91,12 @@ export async function createBot(
     ...DEFAULT_BOT_SETTINGS,
     failureReply: await apiMessage('autoReply.defaultFailure'),
     groupMentionOnly: true,
+    // 个人微信只能拿来自己用，不用再问
+    ...(platform === 'wechat_claw' ? { uses: ['self' as const] } : {}),
   }).catch((e) => console.warn('[bots] default settings not saved', e));
 
   if (platform === 'line') await connectLine(bot);
-  if (platform === 'wechat_claw') await startClaw(bot.id);
+  if (platform === 'wechat_claw') await startClaw(bot);
   if (byQQSocket && bot.enabled) {
     await syncQQSockets();
     // 接通了再打开机器人页面，免得先提示去填地址
@@ -127,9 +130,10 @@ const isSameAccount = (a: BotConfig, b: BotConfig) => b.platform === 'wechat_cla
 const CREDENTIALS: Record<string, string[]> = { telegram: ['accessToken'], discord: ['token'], line: ['channelSecret', 'accessToken', 'lineUserId'], wechat_mp: ['appSecret', 'token', 'encodingAESKey'], qq: ['appSecret'], wechat_claw: ['botToken', 'baseUrl', 'botId', 'userId'] };
 
 /** 刚扫过码就是接通了，第一次问可能要等半分钟才有回应 */
-async function startClaw(botId: string): Promise<void> {
+async function startClaw({ id: botId, ownerId }: BotConfig): Promise<void> {
   await syncClawPolls();
   await markWebhookSeen(botId);
+  await forgetLoggedOut(botId, ownerId);
 }
 
 async function renew(existing: BotConfig, { config: given }: BotConfig): Promise<Created> {
@@ -141,7 +145,7 @@ async function renew(existing: BotConfig, { config: given }: BotConfig): Promise
   await storage.updateBot(bot);
   if (platform === 'qq') await syncQQSockets();
   if (platform === 'discord') await syncDiscordSockets();
-  if (platform === 'wechat_claw') await startClaw(bot.id);
+  if (platform === 'wechat_claw') await startClaw(bot);
   // 停着的只换密钥，不去接通
   if (!isBotOn(bot)) return { existed: true, bot, connection: null };
   if (platform === 'qq' && config.receive) await waitForSocket(bot.id);

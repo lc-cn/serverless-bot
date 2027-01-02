@@ -51,8 +51,8 @@ export async function PUT(request: NextRequest) {
       return created;
     }
     const { bot, existed } = created;
-    // 只能拿来自己用，所以不用再问。以前接过的，关没关由他自己定
-    if (!existed) await updateBotSettings(bot.id, (old) => ({ ...old, uses: ['self'] }));
+    // 只能拿来自己用。上次没存好的，再扫一次就补上
+    await updateBotSettings(bot.id, (old) => ({ ...old, uses: ['self'] }));
     // 扫码的就是他本人，不用再发一次码来认
     const { person } = await connectPerson(bot, user.id, { peerId: login.userId, name: '', timezone });
     if (!savedLang(person)) await saveLang(person.id, langOf(await getServerApiLocale()));

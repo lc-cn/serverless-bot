@@ -113,7 +113,8 @@ export function AssistantTab({ lost = false, bot, platformName, username, on, ac
   if (isClaw && canEdit && (!connected || moving || lost)) {
     const done = () => {
       setMoving(false);
-      if (!person?.agreed) planTry(bot.id);
+      // 重新扫过也要他先说一句，微信才让发
+      planTry(bot.id);
       void load();
       refresh();
     };

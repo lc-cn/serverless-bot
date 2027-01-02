@@ -1,5 +1,5 @@
 import type { Bot } from '@/core/bot';
-import { getBotSettings, type BotSettings } from '@/lib/bots/bot-settings';
+import { DEFAULT_BOT_SETTINGS, getBotSettings, type BotSettings } from '@/lib/bots/bot-settings';
 import { canAssist } from '@/lib/bots/platform-abilities';
 import { isAnyOn } from '@/lib/groups/settings';
 import { storage } from '@/lib/persistence';
@@ -27,20 +27,23 @@ export type Mine = { settings: BotSettings; event: MessageEvent } & (
  */
 export async function whoseMessage(bot: Bot, event: BotEvent): Promise<Mine | null> {
   if (event.type !== 'message' || event.platform === 'sandbox' || event.inPersonalAccount || !canAssist(bot.platform)) return null;
-  const settings = await orMissing(getBotSettings(bot.id), null);
+  const saved = await orMissing(getBotSettings(bot.id), null);
+  // 个人微信里说的都是私事，设置成了什么样都不能当成客人的话记下来
+  const isClaw = bot.platform === 'wechat_claw';
+  const settings: BotSettings | null = isClaw ? { ...(saved ?? DEFAULT_BOT_SETTINGS), uses: ['self'] } : saved;
   if (!settings?.uses.includes('self')) return null;
   /** 没说还要回答客户或管理群的，就是私人助手 */
   const onlySelf = !settings.uses.some((use) => use === 'answer' || use === 'groups');
   const mine = { settings, event };
   /** 群管理开着的，清理违规和入群时的回答还要照常 */
-  const keepsOut = async () => onlySelf && !(await isAnyOn(bot.id));
+  const keepsOut = async () => isClaw || (onlySelf && !(await isAnyOn(bot.id)));
   if (event.subType !== 'private') return onlySelf && !event.edited && event.tapped === undefined && (await bot.isAddressed(event)) && (await keepsOut()) ? { ...mine, who: 'group' } : null;
 
   const peerId = event.sender?.userId;
-  if (!peerId) return null;
+  if (!peerId) return isClaw ? { ...mine, who: 'stranger' } : null;
   const [config, person] = await Promise.all([storage.getBot(bot.id), orMissing(findPerson(bot.id, peerId), undefined)]);
   // 还没执行数据库迁移
-  if (person === undefined || !config) return null;
+  if (person === undefined || !config) return isClaw ? { ...mine, who: 'stranger' } : null;
   const code = event.edited || event.tapped !== undefined ? null : codeIn(event.rawContent);
   if (code) {
     const ok = await claimLink(bot.id, code.code, { id: peerId, name: event.sender.fullName || event.sender.nickname || '' });

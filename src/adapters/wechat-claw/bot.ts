@@ -45,16 +45,20 @@ export class WechatClawBot extends Bot {
     if (!text) return { success: false, error: '没有能发的内容' };
     const parts = splitText(text, MAX_TEXT);
     let messageId = '';
+    let unsure = false;
     for (const [i, part] of parts.entries()) {
       try {
         const chat = await readChatToken(this.id, this.login);
         if (!chat) throw new Error('他还没在微信里说过话，发不了 (chat window closed)');
         messageId = await sendText(this.login, to, chat, part);
+        unsure ||= !messageId;
       } catch (e) {
         console.warn('[WechatClaw] send failed', { botId: this.id, error: errorForLog(e) });
         return { success: false, error: String(e), ...(i ? { partial: { sent: parts.slice(0, i).join('\n'), unsent: parts.slice(i).join('\n') } } : {}) };
       }
     }
+    // 后面几段照样发完，但不能当成送到了
+    if (unsure) return { success: false, error: '微信说发了，但没给编号，不一定送到 (no message id)' };
     return { success: true, messageId };
   }
 

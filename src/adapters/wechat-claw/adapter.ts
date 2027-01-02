@@ -38,8 +38,8 @@ function contentOf(items: ClawItem[]): Message {
 
 /** 个人微信里的 ClawBot。试用：只给管理员自己用，只和扫码的那个人说话 */
 export class WechatClawAdapter extends Adapter {
-  /** 消息是我们自己取来的，不用等 */
-  readonly ackWithinMs = 0;
+  /** 等它处理完再回应：没处理成的会再送一次，见 claw-poll.ts */
+  readonly ackWithinMs = 15_000;
 
   constructor() {
     super('wechat_claw', '个人微信（试用）', '在自己的微信里用的助手', '💬');

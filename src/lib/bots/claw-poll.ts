@@ -24,6 +24,8 @@ class ClawPoll implements Held {
   connected = false;
   refused = false;
   private readonly left = new AbortController();
+  /** 前面取到的都处理完、也记下收到哪里了 */
+  private handled: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly botId: string,
@@ -57,12 +59,15 @@ class ClawPoll implements Held {
           // 回话要带上它，先存好再处理
           if (message.context_token) await saveChatToken(this.botId, this.login, message.context_token);
           const body = JSON.stringify(message);
-          await deliverHere({ label: LABEL, platform: 'wechat_claw', botId: this.botId }, body, () => ({ [CLAW_SIGNATURE]: signClaw(this.login.token, body) }));
+          // 不等它，接着取：他紧跟着发的几条要能合在一起看
+          this.after(deliverHere({ label: LABEL, platform: 'wechat_claw', botId: this.botId }, body, () => ({ [CLAW_SIGNATURE]: signClaw(this.login.token, body) })));
         }
-        // 都交出去了才往后挪：中途重启的话再收一遍，收过的会按编号跳过
-        if (updates?.get_updates_buf && updates.get_updates_buf !== cursor) {
-          await saveCursor(this.botId, this.login, updates.get_updates_buf);
-          cursor = updates.get_updates_buf;
+        const next: string | undefined = updates?.get_updates_buf;
+        if (next && next !== cursor) {
+          cursor = next;
+          // 前面的都处理完才记下来：中途重启的话再收一遍，收过的会按编号跳过
+          const before = this.handled;
+          this.handled = before.then(() => (this.left.signal.aborted ? undefined : saveCursor(this.botId, this.login, next))).catch((e) => console.warn(`[${LABEL}] cursor not saved`, { botId: this.botId, error: errorForLog(e) }));
         }
         if (!mine.length && Date.now() - began < IDLE_MS) await this.pause(IDLE_MS);
       } catch (e) {
@@ -78,6 +83,10 @@ class ClawPoll implements Held {
         await this.pause(lost ? LOST_MS : Math.min(1000 * 2 ** ++failures, MAX_WAIT_MS));
       }
     }
+  }
+
+  private after(work: Promise<void>): void {
+    this.handled = Promise.all([this.handled, work]);
   }
 
   stop(): void {
@@ -104,6 +113,7 @@ class ClawPoll implements Held {
 
 const polls = holdSockets(
   'wechat_claw',
+  // 不在这里查他还是不是管理员：很久没登录的查不出来，会把提醒悄悄停掉
   (bot) => (loginOf(bot).token && personIn(bot) ? JSON.stringify([loginOf(bot), personIn(bot)]) : null),
   (bot) => new ClawPoll(bot.id, loginOf(bot), personIn(bot)),
 );

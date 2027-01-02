@@ -71,16 +71,24 @@ export async function tellReminder(person: Person, bot: BotConfig, reminder: str
   return tell(await backupsOf(bot.id, person.ownerId), person.ownerId, full, hint);
 }
 
+const lostKey = (botId: string) => `assistant:logged-out:${botId}`;
+const LOST_EMAIL = 'claw-lost-email';
+/** 重新扫过了，下次再掉线还要说 */
+export const forgetLoggedOut = async (botId: string, ownerId?: string): Promise<void> => void (await getKvRedis().del(lostKey(botId), `bots:${LOST_EMAIL}:${ownerId}`).catch((e) => console.warn('[assistant] logged out not forgotten', { botId }, errorForLog(e))));
+
 /** 微信那边登录失效了，收不到也发不出。一天最多说一次，这里出错不影响别的 */
 export async function tellLoggedOut(botId: string): Promise<void> {
   try {
     const bot = await storage.getBot(botId);
     if (!bot?.ownerId) return;
-    if ((await getKvRedis().set(`assistant:logged-out:${botId}`, 1, { nx: true, ex: LOST_EVERY_SEC })) == null) return;
+    if ((await getKvRedis().set(lostKey(botId), 1, { nx: true, ex: LOST_EVERY_SEC })) == null) return;
     const url = `${getPublicAppUrl()}/adapter/${bot.platform}/${bot.id}`;
     const text = `⚠️ 微信里的助手掉线了\n它收不到你的话，到点也叫不了你。请打开网页重新扫码：${url}\nYour WeChat assistant was signed out. Open the page above and scan again.`;
-    if (await tell(await backupsOf(botId, bot.ownerId), bot.ownerId, text, text)) return;
-    await emailOwner(bot.ownerId, { key: 'claw-lost-email', everySec: LOST_EVERY_SEC }, 'Serverless Bot：微信助手掉线了 / Your WeChat assistant was signed out', [
+    const backups = await backupsOf(botId, bot.ownerId);
+    if (await tell(backups, bot.ownerId, text, text)) return;
+    // 一处都没说到：下次再试
+    if (!backups.some((x) => x.kind === 'email')) return void (await getKvRedis().del(lostKey(botId)));
+    await emailOwner(bot.ownerId, { key: LOST_EMAIL, everySec: LOST_EVERY_SEC }, 'Serverless Bot：微信助手掉线了 / Your WeChat assistant was signed out', [
       '微信里的助手收不到你的话，到点也叫不了你。请打开这个页面重新扫码：',
       'Your WeChat assistant can no longer hear you or remind you. Open this page and scan again:',
       url,

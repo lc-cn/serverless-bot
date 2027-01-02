@@ -437,7 +437,7 @@ export function BotHomeClient({
           <>
             <SectionHead title={t('tab.assistant')} hint={t('hint.assistant')} />
             <div className="space-y-4">
-              <AssistantTab key={String(does.assistant)} lost={isClaw && state === 'address'} bot={bot} platformName={platformName} username={username} on={does.assistant} active={tab === 'assistant'} canEdit={canEdit} />
+              <AssistantTab key={String(does.assistant)} lost={isClaw && state === 'address'} bot={bot} platformName={isClaw ? t('wechat') : platformName} username={username} on={does.assistant} active={tab === 'assistant'} canEdit={canEdit} />
               {isClaw ? null : <SelfSwitch botId={bot.id} uses={uses} onlyMe={onlyMe} canEdit={canEdit} />}
             </div>
           </>,

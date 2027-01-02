@@ -25,6 +25,8 @@ let statuses: object[] = [{ status: 'wait' }];
 /** 等着被取走的消息；lost 是登录失效了 */
 let inbox: object[] = [];
 let lost = false;
+/** Telegram 隔多久才回 */
+let slow = 0;
 let send: () => object = () => ({ ret: 0, message_id: 'S' });
 const picture = Buffer.from('89504e470d0a1a0a0000', 'hex');
 const KEY = '00112233445566778899aabbccddeeff';
@@ -56,7 +58,7 @@ const until = async (id: string, want: object, body: object = {}) => {
 const confirmed = (n: number, extra: object = {}) => ({ status: 'confirmed', bot_token: `token-${n}`, ilink_bot_id: `b${n}@im.bot`, ilink_user_id: 'u1@im.wechat', baseurl: 'https://ilinkai.weixin.qq.com', ...extra });
 let n = 0;
 const says = async (text: string, extra: object = {}) => {
-  inbox.push({ message_id: String(9007199254740993n + BigInt(++n)), from_user_id: 'u1@im.wechat', message_type: 1, create_time_ms: Date.now(), context_token: `c${n}`, item_list: [{ type: 1, text_item: { text } }], ...extra });
+  inbox.push({ message_id: String(BigInt('9007199254740993') + BigInt(++n)), from_user_id: 'u1@im.wechat', message_type: 1, create_time_ms: Date.now(), context_token: `c${n}`, item_list: [{ type: 1, text_item: { text } }], ...extra });
 };
 const answered = async (count: number) => {
   await vi.waitFor(async () => {
@@ -105,6 +107,7 @@ beforeAll(async () => {
       const cipher = createCipheriv('aes-128-ecb', Buffer.from(KEY, 'hex'), null);
       return new Response(Buffer.concat([cipher.update(picture), cipher.final()]));
     }
+    if (hostname === 'api.telegram.org') await new Promise((resolve) => setTimeout(resolve, slow));
     if (hostname === 'api.telegram.org') return Response.json({ ok: true, result: { message_id: 1 } });
     return Response.json({ ret: 0 });
   });
@@ -244,6 +247,15 @@ it('微信不让发、或说发了却没给编号时，马上从他的另一个�
     expect((await targets()).at(-1)).toMatchObject({ state, attempts: 1 });
   }
   expect(telegram()).toHaveLength(2);
+  // 几轮撞在一起也只说一次
+  slow = 300;
+  const { deliverOutgoing } = await import('@/lib/notices/deliver');
+  const first = remind('取衣服');
+  await vi.waitFor(() => expect(said().at(-1)).toContain('取衣服'));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await Promise.all([first, deliverOutgoing(), deliverOutgoing()]);
+  slow = 0;
+  expect(telegram().filter((x) => x.includes('取衣服'))).toHaveLength(1);
   send = () => ({ ret: 0, message_id: 'S' });
 });
 
@@ -265,6 +277,39 @@ it('登录失效时说一声，页面上请他重新扫；再扫一次还是这�
   await says('我还有什么事', { from_user_id: 'u2@im.wechat' });
   expect(await answered(before + 1)).toContain('交电费');
   expect(sentTo('/ilink/bot/getupdates').at(-1)!.headers.Authorization).toBe('Bearer token-2');
+
+  // 当天又掉线，还要再说
+  const told = telegram().length;
+  lost = true;
+  await vi.waitFor(() => expect(telegram().slice(told)).toEqual([expect.stringContaining('掉线了')]), 5_000);
+  lost = false;
+  statuses = [confirmed(3)];
+  await until(await begin(), { state: 'done' });
+});
+
+it('设置被改乱了也不当成客人的话；数据库出一下错，消息不会丢', async () => {
+  const { id } = await claw();
+  const { updateBotSettings } = await import('@/lib/bots/bot-settings');
+  await updateBotSettings(id, (old) => ({ ...old, uses: [] }));
+  const before = said().length;
+  await says('我还有什么事');
+  expect(await answered(before + 1)).toContain('交电费');
+  expect(await db.query('SELECT * FROM messages')).toEqual([]);
+
+  const already = said().length;
+  const real = db.queryOne.bind(db);
+  let failed = 0;
+  const broken = vi.spyOn(db, 'queryOne').mockImplementation(async (sql: string, args?: any) => {
+    if (sql.includes('assistant_people') && !failed++) throw new Error('disk I/O error');
+    return real(sql, args) as any;
+  });
+  await says('我还有什么事呀');
+  await vi.waitFor(async () => {
+    await flush();
+    expect(said().length).toBeGreaterThan(already);
+  }, 15_000);
+  expect(failed).toBeGreaterThan(1);
+  broken.mockRestore();
 });
 
 it('控制台改不了登录信息；地址不是腾讯的不连', async () => {

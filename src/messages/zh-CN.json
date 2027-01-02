@@ -1974,6 +1974,7 @@
     "answerFirst": "先让它会回答，再放出去",
     "answerFirstText": "现在客人打开窗口，说什么都没有人回。写几条常见问题就行。",
     "answerFirstGo": "去设置怎么回答",
+    "wechat": "微信",
     "clawLost": "微信登录失效了，它收不到你的话，到点也叫不了你。",
     "clawScan": "重新扫码"
   },

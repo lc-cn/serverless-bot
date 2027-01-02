@@ -26,7 +26,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   await updateBotSettings(bot!.id, (old) => {
     // 给不给自己用由主人定，别人改其他几样时不动它；不能主动发消息的平台叫不了人
     const self = bot!.ownerId === session!.user.id ? parsed.data.uses.includes('self') && canAssist(bot!.platform) : old.uses.includes('self');
-    uses = BOT_USES.filter((x) => (x === 'self' ? self : parsed.data.uses.includes(x)));
+    // 个人微信只有这一种用法
+    uses = bot!.platform === 'wechat_claw' ? ['self'] : BOT_USES.filter((x) => (x === 'self' ? self : parsed.data.uses.includes(x)));
     return { ...old, uses };
   });
   await writeAuditLog({ actorUserId: session!.user.id, action: 'bot.update', entityType: 'bot', entityId: bot!.id, payload: { source: 'uses', uses }, request });

@@ -114,13 +114,12 @@ export async function getUpdates({ token, baseUrl }: Credentials, cursor: string
   return updates;
 }
 
-/** 返回那边给的编号。说成功了却没给编号的，手机上多半看不到，不能当成发出去了 */
+/** 返回那边给的编号。说成功了却没给编号的，手机上多半看不到，返回空的 */
 export async function sendText({ token, baseUrl }: Credentials, to: string, contextToken: string, text: string): Promise<string> {
   const msg = { from_user_id: '', to_user_id: to, client_id: randomUUID(), message_type: 2, message_state: 2, context_token: contextToken, item_list: [{ type: 1, text_item: { text } }] };
   const sent = await post<Answer & { message_id?: string }>(baseUrl, 'sendmessage', { msg }, { token });
   check(sent);
-  if (!sent.message_id) throw new Error('微信说发了，但没给编号，不一定送到 (no message id)');
-  return sent.message_id;
+  return sent.message_id ?? '';
 }
 
 export async function typingTicket({ token, baseUrl }: Credentials, to: string, contextToken: string): Promise<string | null> {

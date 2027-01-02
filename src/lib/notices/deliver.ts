@@ -11,7 +11,7 @@ import { hookParts, sendToHook } from '@/lib/bots/owner-notice';
 import { plainText } from '@/lib/chat/message-text';
 import { platformName } from '@/lib/chat/peer-name';
 import { recordBotMessage } from '@/lib/chat/record-history';
-import { db } from '@/lib/data-layer';
+import { db, getKvRedis } from '@/lib/data-layer';
 import { isMissingTable } from '@/lib/groups/missing-tables';
 import { storage } from '@/lib/persistence';
 import { isOptedOut } from '@/lib/broadcast/store';
@@ -294,6 +294,8 @@ async function settle(id: string): Promise<void> {
   }
   if (told !== 'ok' && told !== 'skipped') {
     const from = sourceOf(row.source.kind);
+    // 从别处告诉他要几秒，这时另一轮也会看到这条：只让一边去说，说到一半重启了，过两分钟再来
+    if (from.otherwise && (await getKvRedis().set(`notices:telling:${id}`, 1, { nx: true, ex: 120 })) == null) return;
     const source = await from.load(row.source.id);
     const elsewhere = source && told !== 'late' && (await from.otherwise?.(row).catch((e) => void console.warn('[notices] otherwise failed', { id }, String(e).slice(0, 120))));
     if (source && !elsewhere) await tellTrouble({ botId: row.botId, ownerId: source.ownerId, source: row.source, name: source.name, trouble: told, missed: outcome === 'late' ? [] : missed });
