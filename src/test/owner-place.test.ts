@@ -323,7 +323,7 @@ it('等他说的时候又来了别人，先问清楚；以前问的按钮不能�
   const first = sent.length;
   await pass.passAnswer(mine, said('回复：明天送到'), { quiet: true });
   await tap('1', { at: first });
-  expect(sent.at(-1)!.text).toBe('这个按钮过期了，什么都没有发出去。');
+  expect(sent.at(-1)!.text).toBe('这个按钮用过或者过期了，这次没有再发。');
   expect([...(await toGuest('k2')), ...(await toGuest('k3'))]).toEqual([]);
   // 收不到点击的平台会把按钮上的字发回来
   await pass.passAnswer(mine, said('回他'), { quiet: true });
@@ -331,6 +331,56 @@ it('等他说的时候又来了别人，先问清楚；以前问的按钮不能�
   await tap('2');
   await pass.passAnswer(mine, said('可以的'), { quiet: true });
   expect(await toGuest('k2')).toEqual(['可以的']);
+});
+
+it('点了“回他”又去做别的、说了“不用回了”，后面的话都不会发给客人', async () => {
+  await link();
+  const mine = await bot('mine');
+  await waits('site', 'n1', '小乙');
+  await tap('回他');
+  const quoting = { ...said('推迟一小时'), content: [{ type: 'reply', data: { messageId: '9999' } }, { type: 'text', data: { text: '推迟一小时' } }] } as never;
+  expect(await pass.passAnswer(mine, quoting, { quiet: true })).toBe(false);
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  await tap('回他', { at: 1 });
+  expect(await pass.passAnswer(mine, { ...said(''), content: [], tapped: 'todo:done' } as never, { quiet: true })).toBe(false);
+  expect(await pass.passAnswer(mine, said('提醒我买花'), { quiet: true })).toBe(false);
+  await waits('site', 'n1', '小乙');
+  await pass.passAnswer(mine, said('周六可以'));
+  expect(sent.at(-1)!.text).toContain('这句还没有发出去');
+  await pass.passAnswer(mine, said('不用回了'));
+  expect(await pass.passAnswer(mine, said('1'))).toBe(false);
+  expect(await toGuest('n1')).toEqual([]);
+  // 开头的字不能少
+  await tap('回他');
+  await pass.passAnswer(mine, said('Reply to the email'));
+  expect(await toGuest('n1')).toEqual(['Reply to the email']);
+});
+
+it('说“机器人接着答”时还有别人也停着，先问是哪位', async () => {
+  await link();
+  const mine = await bot('mine');
+  await waits('site', 'n2', '小丁');
+  await pass.passAnswer(mine, said('回复：在的'), { quiet: true });
+  await settings.pauseChat('site', { peerType: 'contact', peerId: 'n3' }, Date.now() + 3_600_000);
+  await waits('site', 'n3', '小丙');
+  await pass.passAnswer(mine, said('机器人接着答'), { quiet: true });
+  expect(sent.at(-1)!.text).toMatch(/^“机器人接着答”是说哪位？\n1\. 小丙.*\n2\. 小丁/);
+  await tap('1');
+  expect(sent.at(-1)!.text).toMatch(/^好，小丙再说话由机器人答/);
+  expect(await settings.getChatPausedUntil('site', { peerType: 'contact', peerId: 'n2' })).not.toBeNull();
+});
+
+it('提醒发出以前他又说的那句，主人没看到，点“不用回了”时先给他看', async () => {
+  await link();
+  await guestSays('n4', '能开发票吗');
+  await new Promise((r) => setTimeout(r, 5));
+  await guestSays('n4', '急用');
+  await new Promise((r) => setTimeout(r, 5));
+  await waits('site', 'n4', '小辛');
+  await tap('不用回了');
+  expect(sent.at(-1)!.text).toContain('小辛后来又说了：急用');
+  await tap('不用回了');
+  expect(sent.at(-1)!.text).toMatch(/^好，小辛不用回了/);
 });
 
 it('点“不用回了”就不再算在等；他后来又说了话的，先给主人看', async () => {
@@ -345,10 +395,8 @@ it('点“不用回了”就不再算在等；他后来又说了话的，先给�
   await tap('不用回了');
   expect(sent.at(-1)!.text).toContain('阿四后来又说了：要改成周六\n还在等你回。');
   expect(await getWaiting('site', k4)).not.toBeNull();
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5000 });
-  await tap('不用回了', { at: 1 });
-  await tap('不用回了');
-  vi.useRealTimers();
+  // 没有按钮、只能说这几个字时，第二次也要能成
+  await pass.passAnswer(await bot('mine'), said('不用回了'), { quiet: true });
   expect(sent.at(-1)!.text).toBe('好，阿四不用回了。他再说话由机器人答。');
   expect(labels()).toEqual(['回他']);
   expect(await getWaiting('site', k4)).toBeNull();

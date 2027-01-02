@@ -6,7 +6,7 @@ import { getKvRedis } from '@/lib/data-layer';
 /** 提醒下面的按钮：回他、机器人接着答、不用回了。收不到点击的平台会把按钮上的字发回来，所以这几个字也都认得 */
 
 /** botId：说话的人找的是哪个机器人，提醒可能是主人另一个机器人发的。以前记下的没有 */
-export type About = ChatPeer & { name: string; botId?: string; /** 他说的那句，几个人里挑时看得出是谁 */ said?: string; /** 什么时候提醒的 */ at?: number };
+export type About = ChatPeer & { name: string; botId?: string; /** 他说的那句，几个人里挑时看得出是谁 */ said?: string; /** 什么时候提醒的 */ at?: number; /** 主人看到了他到这时为止说的话 */ seen?: number };
 /** reply 回他；more 再说一句；back 交还机器人；done 不用回了 */
 export type Act = 'reply' | 'more' | 'back' | 'done';
 

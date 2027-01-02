@@ -76,7 +76,7 @@ export async function rememberNotice(via: Bot, to: SendTarget, sent: SendResult,
   if (chat?.peerType !== 'contact' || !sent.success) return;
   // 自己试的时候，通知的人和说话的人是同一个
   if (botId === via.id && chat.peerType === who.peerType && chat.peerId === who.peerId) return;
-  const about: About = { peerType: who.peerType, peerId: who.peerId, name: who.name, botId, said: who.said?.slice(0, SAID), at: Date.now() };
+  const about: About = { peerType: who.peerType, peerId: who.peerId, name: who.name, botId, said: who.said?.slice(0, SAID), at: Date.now(), seen: await shownUntil(botId, who) };
   try {
     const kv = getKvRedis();
     if (canQuote(via.platform) && sent.messageId) await kv.set(keyOf(via.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC });
@@ -101,7 +101,7 @@ export async function noticeButtons(via: Bot, to: SendTarget, who: ChatPeer & { 
     const [paused, settings, zh] = await Promise.all([getChatPausedUntil(bot.id, who), getBotSettings(bot.id), inChinese(bot, who.said ?? '')]);
     // 机器人没为他停着、整个关着，或者有人在网页上接手了，就没有“接着答”这回事
     const stopped = who.peerType === 'contact' && paused !== null && paused !== PAUSE_FOREVER && !settings.paused;
-    const about: About = { peerType: who.peerType, peerId: who.peerId, name: who.name, botId: bot.id, said: who.said?.slice(0, SAID), at: Date.now() };
+    const about: About = { peerType: who.peerType, peerId: who.peerId, name: who.name, botId: bot.id, said: who.said?.slice(0, SAID), at: Date.now(), seen: await shownUntil(bot.id, who) };
     return withExtras([], { buttons: await buttonsFor(via.id, chat.peerId, about, ['reply', ...(stopped ? ['back' as const] : []), 'done'], zh) }, String);
   } catch (e) {
     console.warn('[Chat] notice buttons failed', e);
@@ -203,7 +203,8 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   const answer = async (to: Said | string) => {
     const { text, buttons = [], about }: Said = typeof to === 'string' ? { text: to } : to;
     const sent = await (quiet ? bot : withHistory(bot)).reply(event, withExtras([{ type: 'text', data: { text } }], { buttons }, String));
-    if (about && canQuote(bot.platform) && sent.success && sent.messageId) await getKvRedis().set(keyOf(bot.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC }).catch(() => undefined);
+    // Discord 上没有“回他”的那些话，下面是平常的“继续说”，填的是对机器人说的
+    if (about && canQuote(bot.platform) && (bot.platform !== 'discord' || buttons.some((b) => b.asks)) && sent.success && sent.messageId) await getKvRedis().set(keyOf(bot.id, chat, sent.messageId), JSON.stringify(about), { ex: KEEP_SEC }).catch(() => undefined);
   };
   const named = async (about: About) => (await withNames(bot, [about]))[0];
   const pass = async (about: About, text: string) => answer(await sendTo(bot, chat, await named(about), text));
@@ -217,8 +218,13 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
     await (held.act ? act(held.act, about) : pass(about, held.text));
     return true;
   };
+  /** 点了“回他”却去做别的：后面的话就不发给客人了 */
+  const disarm = async () => {
+    if (chat.peerType === 'contact' && (await (peeked ?? peekNudge(bot, event))) === 'aimed') await forgetHeld(bot.id, chat);
+    return false;
+  };
   if (event.tapped !== undefined) {
-    if (!isNoticeTap(event.tapped)) return false;
+    if (!isNoticeTap(event.tapped)) return disarm();
     const zh = tappedInChinese(event.tapped);
     const pick = chat.peerType === 'contact' ? readPick(event.tapped) : null;
     if (pick) {
@@ -226,7 +232,7 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
       const about = held?.id === pick.askId ? held.to[pick.choice === 'cancel' ? 0 : Number(pick.choice) - 1] : undefined;
       if (held && about && pick.choice !== 'cancel') return choose(held, about);
       if (about) await forgetHeld(bot.id, chat);
-      await answer(about ? (zh ? '好，没有发。' : 'OK, nothing was sent.') : zh ? '这个按钮过期了，什么都没有发出去。' : 'This button has expired. Nothing was sent.');
+      await answer(about ? (zh ? '好，没有发。' : 'OK, nothing was sent.') : zh ? '这个按钮用过或者过期了，这次没有再发。' : 'This button was already used or has expired. Nothing more was sent.');
       return true;
     }
     const found = chat.peerType === 'contact' ? await readTap(bot.id, chat.peerId, event.tapped) : null;
@@ -243,7 +249,7 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   // QQ 也会带上引用，但认不出引用的是哪条提醒，往下按“回复：…”处理
   if (quoted?.messageId && canQuote(bot.platform)) {
     const about = await readKv<About>(keyOf(bot.id, chat, quoted.messageId));
-    if (!about) return false;
+    if (!about) return disarm();
     // 引用着说“接着答”这些，是按钮的意思，不是要发给他的话
     const word = actOf(said);
     if (word) await act(word, about);
@@ -269,20 +275,26 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
         await answer(ONLY_TEXT[isZh(about) ? 'zh' : 'en']);
         return true;
       }
-      await forgetHeld(bot.id, chat);
       if (CANCEL.test(said)) {
+        await forgetHeld(bot.id, chat);
         await answer(isZh(about) ? '好，没有发。' : 'OK, nothing was sent.');
         return true;
       }
       if (word) {
+        await forgetHeld(bot.id, chat);
         await act(word, about);
         return true;
       }
-      const text = command ?? said;
+      const text = STRICT_COMMAND.exec(said)?.[1].trim() ?? said;
       // 等他说的时候又有别人来找：他看到的可能是后来那条。转来的是别人写的，也先问一句
       const since = ((await readKv<About[]>(recentKey(bot.id, chat))) ?? []).filter((x) => (x.at ?? 0) > (held.at ?? 0) && !samePerson(x, about));
       if (since.length || event.forwarded) await ask({ text, to: await withNames(bot, [about, ...since]) });
-      else await pass(about, text);
+      else {
+        // 出错时平台会再送来一次，那时还要认得是发给他的
+        const told = await sendTo(bot, chat, await named(about), text);
+        await forgetHeld(bot.id, chat);
+        await answer(told);
+      }
       return true;
     }
     if (about) await forgetHeld(bot.id, chat);
@@ -298,13 +310,19 @@ export async function passAnswer(bot: Bot, event: MessageEvent, { peeked, quiet 
   if (word) {
     const [recent, last] = await Promise.all([readKv<About[]>(recentKey(bot.id, chat)), readKv<About[]>(lastKey(bot.id, chat))]);
     const answered = last?.filter(isRecent) ?? [];
-    if (word === 'back' && answered.length) {
+    const stopped = word === 'back' ? await onlyStopped(bot, recent ?? []) : [];
+    // 还有刚提醒过、没回的人也停着时，说不清是哪位，往下问
+    if (word === 'back' && answered.length && stopped.every((x) => answered.some((y) => samePerson(x, y)))) {
+      if (nudge === 'held') await forgetHeld(bot.id, chat);
       await answer(await giveBack(bot, chat, answered));
       return true;
     }
     // 从来没有提醒过他：和客人无关
     if (!recent) return false;
-    const waiting = word === 'back' ? await onlyStopped(bot, recent) : [...recent, ...answered.filter((x) => !recent.some((y) => samePerson(x, y)))].slice(0, 9);
+    // 刚才问着发给谁的那句不发了
+    if (nudge === 'held') await forgetHeld(bot.id, chat);
+    const first = word === 'back' ? stopped : recent;
+    const waiting = [...first, ...answered.filter((x) => !first.some((y) => samePerson(x, y)))].slice(0, 9);
     if (waiting.length === 1) await act(word, waiting[0]);
     else if (waiting.length) await ask({ text: '', to: await withNames(bot, waiting), act: word });
     else if (word === 'back') return false;
@@ -385,16 +403,20 @@ async function aim(bot: Bot, chat: ChatPeer, about: About): Promise<Said> {
 }
 
 /** 点了“不用回了” */
-async function letGo(bot: Bot, chat: ChatPeer, about: About): Promise<Said> {
+async function letGo(bot: Bot, chat: ChatPeer, who: About): Promise<Said> {
+  let about = who;
   const zh = isZh(about);
   const from = await botOfAbout(bot, about);
   if (!from) return { text: zh ? '没有改：那个机器人已经停了' : 'Nothing changed: that bot is off' };
   const again = (acts: Act[]) => buttonsFor(bot.id, chat.peerId, { ...about, botId: from.id, at: Date.now() }, acts, zh);
   // 提醒以后他又说了话，主人可能还没看到
-  const newer = about.peerType === 'contact' ? await saidSince(from, about) : null;
+  const newer = about.peerType === 'contact' ? await saidSince(from, about).catch(() => 'unknown' as const) : null;
+  if (newer === 'unknown') return { text: zh ? '刚才没弄成，请再点一次。' : 'That did not work. Please try again.', buttons: await buttonsFor(bot.id, chat.peerId, about, ['reply', 'done'], zh), about };
   if (newer) {
+    about = { ...about, botId: from.id, said: newer.text.slice(0, SAID), seen: newer.at };
+    await changeRecent(bot.id, chat, (old) => [{ ...about, at: Date.now() }, ...old.filter((x) => !samePerson(x, { ...about, botId: x.botId ?? bot.id }))].slice(0, RECENT));
     return {
-      text: zh ? `${about.name}后来又说了：${newer}\n还在等你回。真的不用回，就再点一次“不用回了”。` : `${about.name} has since said: ${newer}\nThis still waits for you. If no reply is needed, tap “Skip reply” again.`,
+      text: zh ? `${about.name}后来又说了：${newer.text}\n还在等你回。真的不用回，就再点一次“不用回了”。` : `${about.name} has since said: ${newer.text}\nThis still waits for you. If no reply is needed, tap “Skip reply” again.`,
       buttons: await again(['reply', 'done']),
       about,
     };
@@ -412,12 +434,21 @@ async function letGo(bot: Bot, chat: ChatPeer, about: About): Promise<Said> {
 const isOff = async (botId: string) => Boolean((await getBotSettings(botId).catch(() => null))?.paused);
 
 /** 提醒以后他说的最后一句 */
-async function saidSince(from: Pick<Bot, 'id' | 'platform'>, { peerId, at }: About): Promise<string | null> {
-  if (!at) return null;
-  const row = await db
-    .queryOne<{ content: string }>("SELECT content FROM messages WHERE platform = ? AND bot_id = ? AND peer_type = 'contact' AND peer_id = ? AND role = 'user' AND created_at > ? ORDER BY created_at DESC LIMIT 1", [from.platform, from.id, peerId, new Date(at).toISOString()])
-    .catch(() => null);
-  return row ? row.content.slice(0, 200) : null;
+async function saidSince(from: Pick<Bot, 'id'>, { peerId, at, seen = at }: About): Promise<{ text: string; at: number } | null> {
+  if (!seen) return null;
+  const [row] = await latestSaid(from.id, peerId, 1);
+  const time = row ? Date.parse(row.created_at) : 0;
+  return time > seen ? { text: row.content.slice(0, 200), at: time } : null;
+}
+
+const latestSaid = (botId: string, peerId: string, count: number) =>
+  db.query<{ content: string; created_at: string }>("SELECT content, created_at FROM messages WHERE bot_id = ? AND peer_type = 'contact' AND peer_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT ?", [botId, peerId, count]);
+
+/** 提醒里写了他到什么时候为止的话。AI 答得慢，提醒发出前他可能又说了一句，那句主人没看到 */
+async function shownUntil(botId: string, { peerType, peerId, said = '' }: ChatPeer & { said?: string }): Promise<number> {
+  const rows = peerType === 'contact' ? await latestSaid(botId, peerId, 10).catch(() => []) : [];
+  const shown = rows.find(({ content }) => content.trim() && (said.includes(content.trim()) || (said.length >= 20 && content.startsWith(said))));
+  return shown ? Date.parse(shown.created_at) : Date.now();
 }
 
 const forgetHeld = (botId: string, chat: ChatPeer) => Promise.all([heldKey(botId, chat), nudgeKey(botId, chat)].map((key) => getKvRedis().del(key).catch(() => undefined)));
@@ -495,7 +526,7 @@ export async function passToOwner(bot: Bot, peer: ChatPeer, name: string, said: 
 async function sendTo(bot: Bot, chat: ChatPeer, about: About, text: string): Promise<Said> {
   const zh = /\p{Script=Han}/u.test(text + about.name);
   const buttons = (...acts: Act[]) => (chat.peerType === 'contact' ? buttonsFor(bot.id, chat.peerId, { ...about, at: Date.now() }, acts, zh) : Promise.resolve([]));
-  if (!text) return { text: ONLY_TEXT[zh ? 'zh' : 'en'], about };
+  if (!text) return { text: ONLY_TEXT[zh ? 'zh' : 'en'], buttons: await buttons('reply'), about };
   const from = await botOfAbout(bot, about);
   if (!from) return { text: zh ? '没有发出去：那个机器人已经停了' : 'Not sent: that bot is off' };
   const allowed = await allowBotAction(bot.ownerId || 'global');
