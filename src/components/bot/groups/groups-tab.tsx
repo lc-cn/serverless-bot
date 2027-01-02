@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { BellRing, Pause, Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { hookWay } from '@/components/bot/hook-field';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Overlay } from '@/components/ui/overlay';
@@ -212,7 +213,7 @@ export function GroupsTab({
         ) : null}
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <BellRing className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 break-words">{hasNotify ? t('notify.now', { to: notify.notifyTo ? notify.notifyTo.name || notify.notifyTo.id : notify.notifyUrl ? t('notify.hook') : notify.auto! }) : t('notify.none')}</span>
+          <span className="min-w-0 break-words">{hasNotify ? t('notify.now', { to: notify.notifyTo ? notify.notifyTo.name || notify.notifyTo.id : notify.notifyUrl ? t(hookWay(notify.notifyUrl) === 'wechat' ? 'notify.wechat' : 'notify.hook') : notify.auto! }) : t('notify.none')}</span>
           {canEdit ? (
             <button type="button" className="font-medium text-brand underline underline-offset-4" onClick={() => setStep({ type: 'notify' })}>
               {t(hasNotify ? 'notify.change' : 'notify.set')}

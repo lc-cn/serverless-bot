@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { TimeZoneSelect } from '@/components/schedule/time-zone';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
+import { HookField, hookWay, type HookWay } from './hook-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,14 +14,14 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { BotSettings } from '@/lib/bots/bot-settings';
-import { hookKind } from '@/lib/bots/hook-notice';
 import { canPush } from '@/lib/bots/platform-abilities';
+import { hookKind } from '@/lib/bots/hook-notice';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
-import { cn } from '@/lib/shared/utils';
 
 type Change = (patch: Partial<BotSettings>) => void;
 const DIGESTS = ['weekly', 'daily', 'off'] as const;
+const HOOK_WAYS = ['wechat', 'group'] as const;
 const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 
 /** 什么都不选时会告诉谁；via 是替它去说的那个机器人 */
@@ -36,9 +37,21 @@ export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; 
   const byAuto = Boolean(auto && notifyAuto && !notifyTo && !notifyUrl.trim());
   const autoHint = auto ? t(auto.via ? 'autoVia' : 'autoOwn', { name: auto.name, via: auto.via ?? '' }) : '';
   /** 第一次填好收提醒的地方时，顺便每周发一次总结 */
-  const first = !notifyTo && !notifyUrl.trim();
+  const first = !notifyTo && !notifyUrl.trim() && settings.digest === 'off';
   const zone = settings.hours || settings.aiDailyLimit ? {} : { timezone: localTimeZone() };
   const place = (patch: Partial<BotSettings>, filled: boolean) => set({ ...patch, ...(first && filled && { digest: 'weekly' as const, ...zone }) });
+  const locale = useLocale();
+  const [way, setWay] = useState<HookWay>(hookWay(notifyUrl) ?? (locale.startsWith('zh') ? 'wechat' : 'group'));
+  /** 现在填的是哪一种：认不出来的，就是正在这一格里打的字 */
+  const [typing, setTyping] = useState(way);
+  const active = hookKind(notifyUrl) ? hookWay(notifyUrl)! : typing;
+  /** 只是切过去看看，不改已经填好的 */
+  const shown = way === active ? notifyUrl : '';
+  const type = (url: string, to: HookWay) => {
+    setWay(to);
+    setTyping(to);
+    place({ notifyUrl: url }, Boolean(url.trim()));
+  };
   const bad = Boolean(notifyUrl.trim()) && !hookKind(notifyUrl);
   const test = async () => {
     setBusy(true);
@@ -71,10 +84,12 @@ export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; 
         <p className="text-sm text-muted-foreground">{t('webNone')}</p>
       ) : null}
       <div className="space-y-2">
-        <Label htmlFor="set-notifyUrl">{t(push ? 'url' : 'urlOnly')}</Label>
-        <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => place({ notifyUrl: e.target.value }, Boolean(e.target.value.trim()))} />
-        <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{t(bad ? 'urlBad' : hookKind(notifyUrl) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
+        <p className="text-sm font-medium">{t(notifyTo && push ? 'also' : 'where')}</p>
+        <Segmented label={t('where')} value={way} options={HOOK_WAYS.map((value) => ({ value, label: t(`ways.${value}`) }))} onChange={setWay} />
       </div>
+      <HookField id="set-notifyUrl" way={way} value={shown} onChange={type} />
+      {way !== active && notifyUrl.trim() ? <p className="text-xs text-muted-foreground">{t('nowTo', { way: t(`ways.${active}`) })}</p> : null}
+      {auto && notifyAuto && !notifyTo && notifyUrl.trim() ? <p className="text-xs text-muted-foreground">{t('insteadOfAuto', { name: auto.name })}</p> : null}
       {notifyTo || byAuto || (notifyUrl.trim() && !bad) ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('digest')}</p>

@@ -12,6 +12,8 @@ import type { BotConfig } from '@/types';
 import { getBotSettings, type BotSettings } from './bot-settings';
 import { isBotOn } from './is-bot-on';
 import { ownerReadsChinese, sendHook, targetOf, tellHalfway } from './owner-notice';
+import { hookKind } from './hook-notice';
+import { sendMissedWechat, wechatSpent } from './wechat-notice';
 import { botOf, ownerPlace, ownersPeers } from './owner-place';
 import { withoutCheck } from '@/lib/groups/outgoing';
 import '@/adapters';
@@ -35,11 +37,14 @@ const QUIET_MS = 30 * 60_000;
 /** 一处都没送到时，隔十分钟再试，最多这么多次 */
 const TRIES = 3;
 
+/** 只能发到个人微信，今天的次数又用完了：先不占，明天接着说 */
+const isSpent = async (place: unknown, { notifyUrl }: BotSettings) => !place && hookKind(notifyUrl) === 'wechat' && (await wechatSpent(notifyUrl)) !== null;
+
 /** 每十分钟看一次 */
 export async function remindWaitingIfDue(now = Date.now()): Promise<void> {
   if ((await getKvRedis().set(`bots:waiting-check:${Math.floor(now / CHECK_MS)}`, 1, { nx: true, ex: 3600 })) == null) return;
   const until = Date.now() + BUDGET_MS;
-  await Promise.all([remindWaiting(now, until), tellAbandoned(now, until)].map((x) => x.catch((e) => console.error('[waiting] check failed', e))));
+  await Promise.all([remindWaiting(now, until), tellAbandoned(now, until), sendMissedWechat(now, until)].map((x) => x.catch((e) => console.error('[waiting] check failed', e))));
 }
 
 async function eachBot(rows: { bot_id: string }[], until: number, work: (config: BotConfig, settings: BotSettings) => Promise<void>): Promise<void> {
@@ -84,7 +89,7 @@ async function remindWaiting(now: number, until: number): Promise<void> {
     const hour = localHour(settings.timezone, now);
     if (hour === null || hour < FROM_HOUR || hour >= TO_HOUR) return;
     const place = await ownerPlace(config.id, settings);
-    if (!place && !settings.notifyUrl) return;
+    if ((!place && !settings.notifyUrl) || (await isSpent(place, settings))) return;
     if (!(await allowBotAction(config.ownerId || 'global'))) return;
     const own = await ownersPeers(config.id);
     const mine = fresh.filter((x) => x.bot_id === config.id && !(own.has(x.peer_id) && (x.reason === 'unsure' || x.reason === 'missed')));

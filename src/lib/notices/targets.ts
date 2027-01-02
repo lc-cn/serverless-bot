@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hookKind } from '@/lib/bots/hook-notice';
+import { groupHookKind } from '@/lib/bots/hook-notice';
 import { openString, sealString } from '@/lib/crypto/secret-box';
 import { generateId } from '@/lib/shared/utils';
 import { keyOfTarget, MAX_TARGETS, type PublicTarget } from './target-rules';
@@ -31,7 +31,7 @@ export function sealTargets(inputs: TargetInput[], saved: readonly Target[] = []
     let target: Target;
     if (x.type !== 'hook') target = { type: x.type, id: x.id, name: x.name };
     else if (x.address) {
-      if (!hookKind(x.address)) return null;
+      if (!groupHookKind(x.address)) return null;
       target = { type: 'hook', id: generateId(), name: x.name, address_enc: sealString(x.address, SEAL) };
     } else {
       const old = saved.find((s) => s.type === 'hook' && s.id === x.id);

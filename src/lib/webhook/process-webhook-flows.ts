@@ -614,7 +614,7 @@ export async function runWebhookFlowPipeline(params: {
       await tellWaiting(
         params.bot,
         settings,
-        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : unheard ? (needs?.reason ?? 'missed') : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent) },
+        { ...peer, name: inGroup ? await nameInGroup(params.bot, event as MessageEvent) : event.sender?.nickname || peer.peerId, reason: filled ? 'filled' : inGroup ? needs!.reason : unheard ? (needs?.reason ?? 'missed') : waits.reason, said: needs?.said ?? messageTextFromMessageEvent(event as MessageEvent), again: unheard },
         told,
       ).catch((e) => console.warn('[Webhook] tell owner failed', e));
     }

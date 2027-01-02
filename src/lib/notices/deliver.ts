@@ -5,7 +5,7 @@ import { userCanAccessBot } from '@/lib/auth/permissions';
 import { isBotPaused } from '@/lib/bots/bot-settings';
 import { fillName, hasName } from '@/lib/bots/fill-name';
 import { canHoldSockets } from '@/lib/bots/gateway-socket';
-import { hookKind } from '@/lib/bots/hook-notice';
+import { groupHookKind } from '@/lib/bots/hook-notice';
 import { isBotOn } from '@/lib/bots/is-bot-on';
 import { hookParts, sendToHook } from '@/lib/bots/owner-notice';
 import { plainText } from '@/lib/chat/message-text';
@@ -202,7 +202,7 @@ async function sendOne(outgoingId: string, position: number): Promise<void> {
 
 /** 发给这里要占几条的次数：群机器人的长内容会分几条 */
 function postsFor(target: Target, { message }: Body): number {
-  const kind = target.type === 'hook' && hookKind(openAddress(target));
+  const kind = target.type === 'hook' && groupHookKind(openAddress(target));
   return kind ? hookParts(kind, plainText(message)).length : 1;
 }
 
