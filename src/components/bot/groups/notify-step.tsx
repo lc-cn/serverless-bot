@@ -4,15 +4,12 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, Send } from 'lucide-react';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
+import { HookField, hookReady, hookWay, type HookWay } from '@/components/bot/hook-field';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Overlay } from '@/components/ui/overlay';
 import { Segmented } from '@/components/ui/segmented';
-import { hookKind } from '@/lib/bots/hook-notice';
 import type { GroupsOverview } from '@/lib/groups/overview';
 import { sendJson } from '@/lib/http/send-json';
-import { cn } from '@/lib/shared/utils';
 
 type Notify = GroupsOverview['notify'];
 const NOBODY = { type: 'private' as const, id: '', name: '' };
@@ -21,14 +18,13 @@ const NOBODY = { type: 'private' as const, id: '', name: '' };
 export function NotifyStep({ bot, value, first, onDone, onClose }: { bot: { id: string; platform: string }; value: Notify; /** 正在打开第一张卡片 */ first: boolean; onDone: (notify: Notify) => void; onClose: () => void }) {
   const t = useTranslations('Groups.notify');
   const b = useTranslations('BotSettings.notify');
-  const [way, setWay] = useState<'chat' | 'url'>(!value.notifyTo && value.notifyUrl ? 'url' : 'chat');
+  const [way, setWay] = useState<'chat' | HookWay>((!value.notifyTo && hookWay(value.notifyUrl)) || 'chat');
   const [to, setTo] = useState(value.notifyTo ?? NOBODY);
   const [url, setUrl] = useState(value.notifyUrl);
   const [busy, setBusy] = useState(false);
   /** 测试已经发出，等主人说收没收到 */
   const [sent, setSent] = useState<'asking' | 'no' | null>(null);
-  const bad = Boolean(url.trim()) && !hookKind(url);
-  const ready = way === 'chat' ? Boolean(to.id.trim()) : Boolean(url.trim()) && !bad;
+  const ready = way === 'chat' ? Boolean(to.id.trim()) : hookReady(way, url);
   const base = `/api/bots/${encodeURIComponent(bot.id)}`;
   /** 换了一种方式，另一种原来设好的留着 */
   const chosen: Notify = way === 'chat' ? { notifyTo: { ...to, id: to.id.trim() }, notifyUrl: value.notifyUrl } : { notifyTo: value.notifyTo, notifyUrl: url.trim() };
@@ -56,9 +52,10 @@ export function NotifyStep({ bot, value, first, onDone, onClose }: { bot: { id: 
         <Segmented
           label={t('way')}
           value={way}
-          options={(['chat', 'url'] as const).map((x) => ({ value: x, label: t(`ways.${x}`) }))}
+          options={(['chat', 'wechat', 'group'] as const).map((x) => ({ value: x, label: t(`ways.${x}`) }))}
           onChange={(x) => {
             setWay(x);
+            if (x !== 'chat') setUrl(hookWay(value.notifyUrl) === x ? value.notifyUrl : '');
             setSent(null);
           }}
         />
@@ -77,23 +74,15 @@ export function NotifyStep({ bot, value, first, onDone, onClose }: { bot: { id: 
             {to.type === 'group' && to.id ? <p className="text-xs text-muted-foreground">{t('seenByGroup')}</p> : null}
           </>
         ) : (
-          <div className="space-y-2">
-            <Label htmlFor="groups-notify-url">{b('url')}</Label>
-            <Input
-              id="groups-notify-url"
-              inputMode="url"
-              autoComplete="off"
-              maxLength={500}
-              value={url}
-              placeholder={b('urlPlaceholder')}
-              aria-invalid={bad}
-              onChange={(e) => {
-                setUrl(e.target.value);
-                setSent(null);
-              }}
-            />
-            <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{b(bad ? 'urlBad' : hookKind(url) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
-          </div>
+          <HookField
+            id="groups-notify-url"
+            way={way}
+            value={url}
+            onChange={(x) => {
+              setUrl(x);
+              setSent(null);
+            }}
+          />
         )}
         {sent === 'asking' ? (
           <div className="space-y-3 rounded-lg bg-primary-soft p-3 text-sm" role="status">
@@ -110,7 +99,7 @@ export function NotifyStep({ bot, value, first, onDone, onClose }: { bot: { id: 
           </div>
         ) : (
           <>
-            {sent === 'no' ? <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]" role="status">{t(way === 'url' ? 'tryUrl' : bot.platform === 'qq' ? 'tryQq' : 'tryChat')}</p> : null}
+            {sent === 'no' ? <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]" role="status">{t(way === 'wechat' ? 'tryWechat' : way === 'group' ? 'tryUrl' : bot.platform === 'qq' ? 'tryQq' : 'tryChat')}</p> : null}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
                 {t('cancel')}

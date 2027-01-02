@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { hookKind } from '@/lib/bots/hook-notice';
+import { groupHookKind } from '@/lib/bots/hook-notice';
 import { canBroadcastToPeople, canPush } from '@/lib/bots/platform-abilities';
 import { getJson } from '@/lib/http/get-json';
 import { sendJson } from '@/lib/http/send-json';
@@ -227,7 +227,7 @@ function HookFields({ quiet, onAdd, onCancel }: { quiet?: boolean; onAdd: (targe
   const t = useTranslations('TargetsPicker');
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
-  const kind = hookKind(address);
+  const kind = groupHookKind(address);
   const bad = Boolean(address.trim()) && !kind;
   // id 只在这一页里用来分清是哪一个，保存时换成新的
   const add = () => onAdd({ type: 'hook', id: crypto.randomUUID(), name: name.trim() || t('defaultHook'), address: address.trim() });

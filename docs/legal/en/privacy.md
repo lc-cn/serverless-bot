@@ -17,6 +17,7 @@ The operator can access the database when maintaining the server.
 
 - **Chat platforms** you connect, to send and receive messages.
 - **Recipients of automatic messages**: what arrives is sent to the groups and people you chose, including groups in Feishu, WeCom and DingTalk. Phone numbers, ID numbers and email addresses are partly hidden in groups.
+- **ServerChan** (Server酱): if you enter its SendKey under “Tell me when needed”, alerts pass through it to your WeChat. They contain customer names, what they said and the bot’s name. Nothing is sent to it if you leave this empty.
 - **Model providers**: when AI answers, the message, recent chat and related material go to the provider you chose. For built-in AI, the operator chooses it.
 - **AI for the personal assistant**: messages the assistant cannot work out by itself go, with your recent chat with it, to the model provider your bot uses. So do the notices, pictures and web pages you forward to it. What we recognise in text as a password, ID number or bank card number is not saved or sent; we cannot recognise it in pictures.
 - **AI for chat summaries**: in groups with summaries on, what members say goes to the model provider you chose. For built-in AI, the operator chooses it. Cleanup and join requests do not use AI.

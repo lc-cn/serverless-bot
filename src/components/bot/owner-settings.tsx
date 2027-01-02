@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { TimeZoneSelect } from '@/components/schedule/time-zone';
 import { RecipientPicker } from '@/components/schedule/recipient-picker';
+import { HookField, hookReady, hookWay, type HookWay } from './hook-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,14 +14,13 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { BotSettings } from '@/lib/bots/bot-settings';
-import { hookKind } from '@/lib/bots/hook-notice';
 import { canPush } from '@/lib/bots/platform-abilities';
 import { sendJson } from '@/lib/http/send-json';
 import { localTimeZone } from '@/lib/shared/time-zone';
-import { cn } from '@/lib/shared/utils';
 
 type Change = (patch: Partial<BotSettings>) => void;
 const DIGESTS = ['weekly', 'daily', 'off'] as const;
+const HOOK_WAYS = ['wechat', 'group'] as const;
 const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 
 /** 什么都不选时会告诉谁；via 是替它去说的那个机器人 */
@@ -39,7 +39,17 @@ export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; 
   const first = !notifyTo && !notifyUrl.trim();
   const zone = settings.hours || settings.aiDailyLimit ? {} : { timezone: localTimeZone() };
   const place = (patch: Partial<BotSettings>, filled: boolean) => set({ ...patch, ...(first && filled && { digest: 'weekly' as const, ...zone }) });
-  const bad = Boolean(notifyUrl.trim()) && !hookKind(notifyUrl);
+  const locale = useLocale();
+  const [way, setWay] = useState<HookWay>(hookWay(notifyUrl) ?? (locale.startsWith('zh') ? 'wechat' : 'group'));
+  /** 换了一种，原来填的先留着，换回来还在 */
+  const [other, setOther] = useState('');
+  const turn = (next: HookWay) => {
+    if (next === way) return;
+    setWay(next);
+    setOther(notifyUrl);
+    if (notifyUrl || other) set({ notifyUrl: other });
+  };
+  const bad = Boolean(notifyUrl.trim()) && !hookReady(way, notifyUrl);
   const test = async () => {
     setBusy(true);
     if (await sendJson(`/api/bots/${encodeURIComponent(bot.id)}/notify-test`, 'POST', { notifyTo, notifyUrl, notifyAuto }, t('testFailed'))) toast.success(t('tested'));
@@ -71,10 +81,10 @@ export function NotifyFields({ bot, settings, auto, set }: { bot: { id: string; 
         <p className="text-sm text-muted-foreground">{t('webNone')}</p>
       ) : null}
       <div className="space-y-2">
-        <Label htmlFor="set-notifyUrl">{t(push ? 'url' : 'urlOnly')}</Label>
-        <Input id="set-notifyUrl" inputMode="url" autoComplete="off" maxLength={500} value={notifyUrl} placeholder={t('urlPlaceholder')} aria-invalid={bad} onChange={(e) => place({ notifyUrl: e.target.value }, Boolean(e.target.value.trim()))} />
-        <p className={cn('text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{t(bad ? 'urlBad' : hookKind(notifyUrl) === 'dingtalk' ? 'dingtalk' : 'urlHint')}</p>
+        <p className="text-sm font-medium">{t(push || auto ? 'also' : 'where')}</p>
+        <Segmented label={t('where')} value={way} options={HOOK_WAYS.map((value) => ({ value, label: t(`ways.${value}`) }))} onChange={turn} />
       </div>
+      <HookField id="set-notifyUrl" way={way} value={notifyUrl} onChange={(url) => place({ notifyUrl: url }, Boolean(url.trim()))} />
       {notifyTo || byAuto || (notifyUrl.trim() && !bad) ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('digest')}</p>

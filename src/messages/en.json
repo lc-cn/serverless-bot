@@ -173,7 +173,7 @@
     "botNotFound": "Bot not found",
     "lineTokenInvalid": "LINE rejected this channel access token. Copy it again from the Messaging API tab.",
     "notify": {
-      "badAddress": "Paste the URL of a Feishu, WeCom or DingTalk group bot",
+      "badAddress": "That doesn’t look right. For personal WeChat paste your ServerChan SendKey; for a group paste the group bot’s URL",
       "test": "🔔 Alerts from your bot “{bot}” will arrive here. (机器人)",
       "failed": "Not sent: {reason}"
     },
@@ -2119,7 +2119,6 @@
     },
     "notify": {
       "to": "Who this bot tells",
-      "url": "Also post to a Feishu, WeCom or DingTalk group",
       "urlPlaceholder": "Paste the group bot’s webhook URL",
       "urlHint": "Add a custom bot in the group settings and paste its URL here. Leave empty if you don’t need it.",
       "urlBad": "This is not a Feishu, WeCom or DingTalk bot URL. Copy the whole address",
@@ -2127,7 +2126,6 @@
       "test": "Send a test",
       "tested": "Sent. Check that it arrived",
       "testFailed": "Could not send it. Try again",
-      "urlOnly": "Post to a Feishu, WeCom or DingTalk group",
       "digest": "Summary",
       "digests": {
         "weekly": "Weekly",
@@ -2139,7 +2137,19 @@
       "autoVia": "Unless you choose otherwise, your bot “{via}” tells {name} in a private chat.",
       "autoOwn": "Unless you choose otherwise, your linked assistant account {name} is told in a private chat.",
       "autoSwitch": "Message me when I’m needed",
-      "webNone": "Web chat can’t reach your phone by itself. Add a group bot URL below, or add a Telegram, QQ or LINE bot for yourself and it will tell you for this one."
+      "webNone": "Web chat can’t reach your phone by itself. Add your personal WeChat below to hear when someone is waiting, or add a Telegram, QQ or LINE bot for yourself and it will tell you for this one.",
+      "also": "Also send to",
+      "where": "Send to",
+      "ways": {
+        "wechat": "My personal WeChat",
+        "group": "Feishu, WeCom or DingTalk group"
+      },
+      "wechatKey": "ServerChan SendKey",
+      "groupUrl": "Group bot URL",
+      "wechatPlaceholder": "Starts with SCT",
+      "wechatBad": "This is not a SendKey. Copy the whole code that starts with SCT",
+      "wechatHow": "Open <link>ServerChan</link> (Server酱), sign in by scanning with WeChat, and paste the SendKey it gives you here. No app, phone number or ID needed.",
+      "wechatLimits": "The free plan sends 5 a day. After that, you hear about customers who are still waiting the next morning. ServerChan is a separate service: customer names and messages in your alerts pass through it on the way to your WeChat."
     },
     "hours": {
       "label": "I only answer at certain hours",
@@ -2162,7 +2172,7 @@
       "documents": "Documents ({count})",
       "cases": "Special cases ({count})",
       "phrases": "Saved replies ({count})",
-      "settings": "Other settings",
+      "settings": "Welcome message, staffed hours, AI limits, the reply for errors, and which WeChat or group gets alerts",
       "groups": "Groups ({count, plural, one {# card} other {# cards}})"
     },
     "partHint": {
@@ -4435,7 +4445,8 @@
       "way": "How to alert you",
       "ways": {
         "chat": "This bot",
-        "url": "Feishu, WeCom, DingTalk"
+        "wechat": "Personal WeChat",
+        "group": "Team group"
       },
       "to": "Send to",
       "qqFriend": "On QQ, a bot can only message people who added it as a friend. Add it in mobile QQ first, or choose an admin group.",
@@ -4443,12 +4454,14 @@
       "sent": "Test sent. Did it arrive?",
       "got": "Got it",
       "notGot": "Nothing came",
-      "tryChat": "Message the bot from your own account first, then try again. You can also choose a group, or Feishu, WeCom or DingTalk.",
-      "tryQq": "Add the bot as a friend in mobile QQ, then try again. You can also choose an admin group, or Feishu, WeCom or DingTalk.",
+      "tryChat": "Message the bot from your own account first, then try again. You can also choose a group, or another way above.",
+      "tryQq": "Add the bot as a friend in mobile QQ, then try again. You can also choose an admin group, or another way above.",
       "tryUrl": "Check the URL and that the group bot is still active, then try again.",
       "test": "Send a test",
       "cancel": "Cancel",
-      "failed": "Not saved. Please try again"
+      "failed": "Not saved. Please try again",
+      "wechat": "your personal WeChat",
+      "tryWechat": "Check that you still follow ServerChan’s account in WeChat and that the SendKey is complete. The free plan sends 5 a day, so today’s may be used up."
     },
     "flow": {
       "title": "You already have a flow for this",

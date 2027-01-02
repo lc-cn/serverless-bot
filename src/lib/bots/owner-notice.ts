@@ -8,8 +8,9 @@ import type { SendResult, SendTarget } from '@/types';
 import { type BotSettings, type ChatPeer } from './bot-settings';
 import { withoutCheck } from '@/lib/groups/outgoing';
 import { splitText, utf8Bytes } from '@/lib/shared/split-text';
-import { hookBody, hookError, hookKind, type HookKind } from './hook-notice';
+import { groupHookKind, hookBody, hookError, hookKind, isScarce, type GroupHook } from './hook-notice';
 import { botOf, ownerPlace } from './owner-place';
+import { sendWechat } from './wechat-notice';
 
 type Where = Pick<BotSettings, 'notifyTo' | 'notifyUrl' | 'notifyAuto'>;
 export const targetOf = ({ type, id }: NonNullable<Where['notifyTo']>): SendTarget => (type === 'group' ? { type, groupId: id } : { type, userId: id });
@@ -18,16 +19,17 @@ export const targetOf = ({ type, id }: NonNullable<Where['notifyTo']>): SendTarg
  * 太长的分成几条。企业微信一条最多 2048 个字节，飞书和钉钉按整个请求约 20 KB 算。
  * 钉钉的每一条后面可能还要加上机器人的名字，留出余地
  */
-export const hookParts = (kind: HookKind, text: string): string[] => (kind === 'wecom' ? splitText(text, 2000, utf8Bytes) : splitText(text, 4000));
+export const hookParts = (kind: GroupHook, text: string): string[] => (kind === 'wecom' ? splitText(text, 2000, utf8Bytes) : splitText(text, 4000));
 
-/** 发到飞书、企业微信或钉钉的群，太长时只发前面一条；没成时抛出那边说的原因 */
+/** 发到主人填的地址：个人微信，或飞书、企业微信、钉钉的群。太长时只发前面一条；没成时抛出那边说的原因 */
 export async function sendHook(address: string, text: string): Promise<void> {
   const kind = hookKind(address);
   if (!kind) throw new Error('unknown address');
+  if (kind === 'wechat') return sendWechat(address, text);
   await post(address, kind, hookParts(kind, text)[0]);
 }
 
-async function post(address: string, kind: HookKind, text: string): Promise<void> {
+async function post(address: string, kind: GroupHook, text: string): Promise<void> {
   const res = await outboundFetch(address.trim(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -48,7 +50,7 @@ async function post(address: string, kind: HookKind, text: string): Promise<void
 
 /** 发到飞书、企业微信、钉钉的群，太长的分成几条 */
 export async function sendToHook(bot: Pick<Bot, 'name'>, address: string, text: string): Promise<SendResult> {
-  const kind = hookKind(address);
+  const kind = groupHookKind(address);
   if (!kind) return { success: false, error: 'unknown address' };
   const parts = hookParts(kind, text);
   for (const [i, part] of parts.entries()) {
@@ -129,9 +131,11 @@ export const ownerReadsChinese = (name: string, { notifyTo, notifyUrl }: Where) 
 
 /** 机器人坏了会让每个人都等着，一小时说一次就够 */
 const BROKEN_SEC = 60 * 60;
+/** 个人微信一天只有几条，留给在等的客人 */
+const BROKEN_WECHAT_SEC = 24 * 60 * 60;
 
 export async function tellBroken(bot: Bot, settings: Where): Promise<void> {
-  if ((await getKvRedis().set(`bots:broken-notice:${bot.id}`, 1, { nx: true, ex: BROKEN_SEC })) == null) return;
+  if ((await getKvRedis().set(`bots:broken-notice:${bot.id}`, 1, { nx: true, ex: isScarce(settings) ? BROKEN_WECHAT_SEC : BROKEN_SEC })) == null) return;
   const zh = ownerReadsChinese(bot.name, settings);
   const text = zh
     ? `⚠️ 机器人「${bot.name}」刚才有一条消息没有回成功，客人可能还在等。原因和办法在控制台里这个机器人的「概览」里。`
